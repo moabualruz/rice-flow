@@ -10,11 +10,13 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./editor": {
       "types": "./dist/editor.d.ts",
-      "import": "./dist/editor.js"
+      "import": "./dist/editor.js",
+      "default": "./dist/editor.js"
     }
   },
   "files": [
@@ -23,14 +25,18 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --import tsx --test test/*.test.mjs"
+    "test": "node --import tsx --test test/*.test.mjs",
+    "prepublishOnly": "node ../../scripts/publish.mjs guard"
   },
   "dependencies": {
-    "@moabualruz/rice-flow-model": "0.1.0",
+    "@moabualruz/rice-flow-model": "0.2.0",
     "fast-xml-parser": "5.11.2"
   },
   "devDependencies": {
     "@floken-io/dmn": "0.0.3",
     "@floken-io/feel": "0.0.4"
+  },
+  "publishConfig": {
+    "access": "restricted"
   }
 }

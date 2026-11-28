@@ -13,6 +13,10 @@ servers, worker activities, the Temporal workflow sandbox, web and Hermes.
   (`WorkflowModel`, `WorkflowNode`, `WorkflowEdge`, `TypedBinding`, `DecisionModel`, `DecisionTable`, `InputDeclaration`,
   `LiteralValue` and the rest) and the exact value helpers `canonicalJson`, `sha256Hex`, `sha256BytesHex`, `isInstant`,
   `isLocalDate`, `isIanaZone`, `parseInstant` and the money conversions (root entry only).
+- `.` also holds the authoring artifact: `AuthoringArtifact` (workflow `presentation`, decision `decisionPresentation`
+  and the imported `sources`), its parts and `validateAuthoringArtifact`, with `AUTHORING_BOUNDS`. It is editor state
+  stored beside a model and never changes the semantic hash. Servers that store drafts and the rice-ui editors validate
+  the same shape; the editors add the checks that need the model (known ids, byte sizes, zoom range).
 - `./profile`: the frozen profile document this build was generated from (`boundedProfile`, `modelProfile`) with
   lookups (`findConstruct`, `isConstructSupported`, `constructsOf`, `findBound`, `boundValue`), plus everything in
   `./profile-format`.
