@@ -331,6 +331,7 @@ test('package export closure is portable: relative imports only, no Node/DOM mod
     'generated/model-validators.js',
     'generated/profile-bounds.js',
     'generated/profile-document.js',
+    'src/authoring.ts',
     'src/index.ts',
     'src/model/index.ts',
     'src/profile-format.ts',
