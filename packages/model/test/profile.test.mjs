@@ -344,7 +344,7 @@ test('package export closure is portable: relative imports only, no Node/DOM mod
   const uses = files.filter((file) => file.endsWith('.ts')).flatMap(hostGlobalUses);
   assert.deepEqual(uses, []);
   const manifest = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8'));
-  assert.deepEqual(manifest.exports['.'], { types: './dist/index.d.ts', import: './dist/index.js' });
+  assert.deepEqual(manifest.exports['.'], { types: './dist/index.d.ts', import: './dist/index.js', default: './dist/index.js' });
 });
 
 // A consumer profile family keeps its own format name, owner ids and origin words: the origin product profile is

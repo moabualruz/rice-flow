@@ -10,31 +10,38 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./workflows": {
       "types": "./dist/workflows.d.ts",
-      "import": "./dist/workflows.js"
+      "import": "./dist/workflows.js",
+      "default": "./dist/workflows.js"
     },
     "./bounded-workflows": {
       "types": "./dist/bounded-workflows.d.ts",
-      "import": "./dist/bounded-workflows.js"
+      "import": "./dist/bounded-workflows.js",
+      "default": "./dist/bounded-workflows.js"
     },
     "./interpreter": {
       "types": "./dist/interpreter/index.d.ts",
-      "import": "./dist/interpreter/index.js"
+      "import": "./dist/interpreter/index.js",
+      "default": "./dist/interpreter/index.js"
     },
     "./model": {
       "types": "./dist/model/index.d.ts",
-      "import": "./dist/model/index.js"
+      "import": "./dist/model/index.js",
+      "default": "./dist/model/index.js"
     },
     "./history": {
       "types": "./dist/history/index.d.ts",
-      "import": "./dist/history/index.js"
+      "import": "./dist/history/index.js",
+      "default": "./dist/history/index.js"
     },
     "./messaging": {
       "types": "./dist/messaging/index.d.ts",
-      "import": "./dist/messaging/index.js"
+      "import": "./dist/messaging/index.js",
+      "default": "./dist/messaging/index.js"
     }
   },
   "files": [
