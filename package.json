@@ -18,12 +18,13 @@
     "build": "npm run build -w @moabualruz/rice-flow-model && npm run build -w @moabualruz/rice-flow-decision-engine && npm run build -w @moabualruz/rice-flow-workflow-engine",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "biome check",
-    "test": "npm run test -w @moabualruz/rice-flow-model && npm run test -w @moabualruz/rice-flow-decision-engine && npm run test -w @moabualruz/rice-flow-workflow-engine",
+    "test": "node --test scripts/*.test.mjs && npm run test -w @moabualruz/rice-flow-model && npm run test -w @moabualruz/rice-flow-decision-engine && npm run test -w @moabualruz/rice-flow-workflow-engine",
     "check:dashes": "bash scripts/check-no-dashes.sh --tree",
     "check:private-endpoints": "node scripts/check-private-endpoints.mjs",
     "check:vendor": "rice-agent vendor --check .",
     "gate": "node scripts/gate.mjs",
-    "ci": "npm run gate"
+    "ci": "npm run gate",
+    "pack": "node scripts/publish.mjs pack"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",

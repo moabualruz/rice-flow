@@ -1,6 +1,6 @@
 {
   "name": "@moabualruz/rice-flow-model",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Neutral canonical workflow and decision model: JSON Schemas, the bounded profile format, generated portable validators and exact value helpers.",
   "license": "Apache-2.0",
   "type": "module",
@@ -36,10 +36,14 @@
     "check": "node tools/generate.mjs --check",
     "build": "npm run generate && tsc -p tsconfig.json",
     "typecheck": "node tools/generate.mjs --check && tsc -p tsconfig.json --noEmit",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "prepublishOnly": "node ../../scripts/publish.mjs guard"
   },
   "devDependencies": {
     "ajv": "8.20.0",
     "json-schema-to-typescript": "16.0.0"
+  },
+  "publishConfig": {
+    "access": "restricted"
   }
 }
