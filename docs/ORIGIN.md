@@ -58,8 +58,12 @@ own profile (`tools/generate.mjs --profile ... --conventions ...`) and migrating
 `profile/rice-flow-bounded-v1.json` is the AirFVR profile with: the neutral format, id, scope (`reference`) and status
 text; every repository source turned into a `repository-snapshot` pinned to the source commit; bound and question
 owners set to `consumer`; the origin `demo-bound chosen in PR01` renamed `profile-chosen`; schema hint paths moved to
-`packages/model/schema/model/`; and the owned evaluator id renamed. Constructs, bounds and invariants are unchanged.
-Source ids such as `SP06-03` are kept as opaque citation keys.
+`packages/model/schema/model/`; and the owned evaluator id renamed. Four text edits remove the product name: the
+`BD-dmn-wrapper` anchor drops its leading product name; two bound rationales say "rice-flow does not enforce it" and
+"the profile payload bounds"; the `oq.contracts-alignment` question names the origin profiles `origin-workflow-bounded`
+and `origin-dmn15-bounded`. Constructs, bounds, values and invariants are otherwise unchanged. Source ids such as
+`SP06-03`, the origin source paths and rationale text that cites origin roadmap ids are kept as opaque citations of
+where each bound came from; replacing them with rice-flow sources is open work.
 
 ## Integration changes
 

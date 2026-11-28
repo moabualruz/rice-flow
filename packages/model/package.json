@@ -29,8 +29,7 @@
     "dist",
     "generated",
     "schema",
-    "profile",
-    "tools"
+    "profile"
   ],
   "scripts": {
     "generate": "node tools/generate.mjs",

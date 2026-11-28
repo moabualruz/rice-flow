@@ -26,7 +26,8 @@ profile identity, supported and excluded constructs, routes and every numeric bo
 schema directives against the profile and writes the standalone validators, types, bounds and the profile document
 module to `generated/`; `npm run check -w @moabualruz/rice-flow-model` fails on drift.
 
-A product with its own profile generates against it:
+A product with its own profile generates against it from a rice-flow checkout (the generator reads `src/` and needs
+the development dependencies; the published package carries the generated output of the default profile):
 
 ```
 node tools/generate.mjs --profile <profile.json> --conventions <conventions.json> [--out <dir>]
