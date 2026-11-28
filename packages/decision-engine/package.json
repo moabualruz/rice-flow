@@ -1,0 +1,36 @@
+{
+  "name": "@moabualruz/rice-flow-decision-engine",
+  "version": "0.1.0",
+  "description": "Bounded decision table evaluator for the rice-flow canonical decision model, with DMN XML interchange and killable worker isolation.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./editor": {
+      "types": "./dist/editor.d.ts",
+      "import": "./dist/editor.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@moabualruz/rice-flow-model": "0.1.0",
+    "fast-xml-parser": "5.11.2"
+  },
+  "devDependencies": {
+    "@floken-io/dmn": "0.0.3",
+    "@floken-io/feel": "0.0.4"
+  }
+}

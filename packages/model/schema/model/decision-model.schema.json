@@ -1,0 +1,261 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://rice-flow.invalid/schema/model/decision-model.schema.json",
+  "title": "DecisionModel",
+  "description": "Canonical bounded DMN 1.5 decision model envelope (SP05 initial profile, rice-flow-bounded-v1). Structured tests only; no FEEL functions, scripts, ambient time or host callbacks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "modelId", "revision", "baseRevision", "profile", "evaluator", "context", "inputs", "decisions"],
+  "properties": {
+    "schema": { "const": "rice-flow.decision-model/1" },
+    "modelId": { "$ref": "common.schema.json#/definitions/StableId" },
+    "revision": { "$ref": "common.schema.json#/definitions/Revision" },
+    "baseRevision": { "$ref": "common.schema.json#/definitions/NullableRevision" },
+    "profile": { "$ref": "common.schema.json#/definitions/ProfileRef" },
+    "evaluator": {
+      "description": "Exact evaluator identity (id, kind and version) pinned by a release, one of the profile dmn.evaluator-identity list. Silent substitution is prohibited. Only an identity whose profile role is activatable may back an active release (isActivatableEvaluator); a differential-oracle identity validates for differential evidence only.",
+      "type": "object",
+      "discriminator": { "propertyName": "id" },
+      "x-rice-flow-profile": { "oneOf": "evaluator-identities" }
+    },
+    "context": {
+      "description": "Evaluation clock and zone. Local-date facts are interpreted in this explicit zone at the recorded decision instant.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["clock", "zone"],
+      "properties": {
+        "clock": { "const": "recorded-decision-instant" },
+        "zone": { "$ref": "common.schema.json#/definitions/IanaZone" }
+      }
+    },
+    "inputs": {
+      "type": "array",
+      "minItems": 1,
+      "x-rice-flow-bound": { "maxItems": "decision.release.maxInputData" },
+      "items": { "$ref": "common.schema.json#/definitions/InputDeclaration" }
+    },
+    "decisions": {
+      "type": "array",
+      "minItems": 1,
+      "x-rice-flow-bound": { "maxItems": "decision.release.maxDecisions" },
+      "items": { "$ref": "#/definitions/DecisionTable" }
+    },
+    "semanticHash": {
+      "description": "Optional client-reported digest. Servers recompute it and never trust this value.",
+      "$ref": "common.schema.json#/definitions/Sha256"
+    }
+  },
+  "definitions": {
+    "FactReference": {
+      "description": "Reference to a declared input fact by binding name (feel.output.constant-or-fact). The input has the output's type; an enum input's set is a subset of the output's set. A nullable or optional input can yield null.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "input"],
+      "properties": {
+        "type": { "const": "fact" },
+        "input": { "$ref": "common.schema.json#/definitions/BindingName" }
+      }
+    },
+    "ConstantOrFact": {
+      "description": "Output expression: a typed literal of the output's type (or null), or a declared fact reference.",
+      "type": "object",
+      "discriminator": { "propertyName": "type" },
+      "oneOf": [
+        { "$ref": "common.schema.json#/definitions/StringLiteral" },
+        { "$ref": "common.schema.json#/definitions/BooleanLiteral" },
+        { "$ref": "common.schema.json#/definitions/IntegerLiteral" },
+        { "$ref": "common.schema.json#/definitions/MoneyLiteral" },
+        { "$ref": "common.schema.json#/definitions/LocalDateLiteral" },
+        { "$ref": "common.schema.json#/definitions/InstantLiteral" },
+        { "$ref": "common.schema.json#/definitions/TimeZoneLiteral" },
+        { "$ref": "common.schema.json#/definitions/EnumLiteral" },
+        { "$ref": "common.schema.json#/definitions/NullLiteral" },
+        { "$ref": "#/definitions/FactReference" }
+      ]
+    },
+    "OutputAssignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["output", "value"],
+      "properties": {
+        "output": { "$ref": "common.schema.json#/definitions/StableId" },
+        "value": { "$ref": "#/definitions/ConstantOrFact" }
+      }
+    },
+    "OutputDeclaration": {
+      "description": "Typed output column. An enum output declares its closed value set in values; other types take none.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/definitions/StableId" },
+        "type": { "$ref": "common.schema.json#/definitions/FactType" },
+        "values": { "$ref": "common.schema.json#/definitions/EnumValues" }
+      },
+      "if": { "properties": { "type": { "const": "enum" } } },
+      "then": { "properties": { "values": true }, "required": ["values"] },
+      "else": { "not": { "properties": { "values": true }, "required": ["values"] } }
+    },
+    "DecisionOutputColumn": {
+      "description": "Input column bound to a typed output of a decision listed in this decision's requires (dmn.drg.acyclic data flow). Typed by that output, including its enum set. Its name must not reuse a declared input name. If the required decision does not decide, this decision is blocked and propagates that outcome.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "decision", "output"],
+      "properties": {
+        "name": { "$ref": "common.schema.json#/definitions/BindingName" },
+        "decision": { "$ref": "common.schema.json#/definitions/StableId" },
+        "output": { "$ref": "common.schema.json#/definitions/StableId" }
+      }
+    },
+    "InputColumn": {
+      "description": "A declared input fact by binding name, or a required decision's output.",
+      "oneOf": [{ "$ref": "common.schema.json#/definitions/BindingName" }, { "$ref": "#/definitions/DecisionOutputColumn" }]
+    },
+    "OutputAssignments": {
+      "type": "array",
+      "minItems": 1,
+      "x-rice-flow-bound": { "maxItems": "decision.table.maxOutputColumns" },
+      "items": { "$ref": "#/definitions/OutputAssignment" }
+    },
+    "LiteralList": {
+      "description": "Bounded disjunctive list of typed literals (feel.test.literal-list) for in and not-in.",
+      "type": "array",
+      "minItems": 1,
+      "x-rice-flow-bound": { "maxItems": "feel.list.maxLiteralItems" },
+      "items": { "$ref": "common.schema.json#/definitions/LiteralValue" }
+    },
+    "Test": {
+      "description": "Structured input test. Unknown facts follow the input declaration policy, never this test. eq and ne compare with a typed literal or a declared input fact of the column's type (feel.test.equality); in and not-in take literal lists (null allowed in eq, ne, in and not-in). Order tests (lt, le, gt, ge), between and not-between take non-null literals, apply only to integer, money (one currency), local-date and instant columns and compare one kind only (instants in UTC after normalization; feel.test.order, feel.test.range). ne, not-in and not-between are the reviewed negations of eq, in and between (feel.bool.combination); null inputs follow the profile's three-valued semantics.",
+      "type": "object",
+      "discriminator": { "propertyName": "op" },
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op"],
+          "properties": { "op": { "const": "any" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op"],
+          "properties": { "op": { "const": "is-null" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "value"],
+          "properties": {
+            "op": { "enum": ["eq", "ne"] },
+            "value": { "$ref": "#/definitions/ConstantOrFact" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "values"],
+          "properties": {
+            "op": { "enum": ["in", "not-in"] },
+            "values": { "$ref": "#/definitions/LiteralList" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "value"],
+          "properties": {
+            "op": { "enum": ["lt", "le", "gt", "ge"] },
+            "value": { "$ref": "common.schema.json#/definitions/LiteralValue" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "min", "max", "inclusive"],
+          "properties": {
+            "op": { "enum": ["between", "not-between"] },
+            "min": { "$ref": "common.schema.json#/definitions/LiteralValue" },
+            "max": { "$ref": "common.schema.json#/definitions/LiteralValue" },
+            "inclusive": { "type": "boolean" }
+          }
+        }
+      ]
+    },
+    "DecisionTable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "hitPolicy", "inputs", "outputs", "rules", "noMatch", "requires"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/definitions/StableId" },
+        "name": { "$ref": "common.schema.json#/definitions/Label" },
+        "hitPolicy": { "type": "string", "x-rice-flow-profile": { "enum": "hit-policies" } },
+        "inputs": {
+          "type": "array",
+          "minItems": 1,
+          "x-rice-flow-bound": { "maxItems": "decision.table.maxInputColumns" },
+          "items": { "$ref": "#/definitions/InputColumn" }
+        },
+        "outputs": {
+          "type": "array",
+          "minItems": 1,
+          "x-rice-flow-bound": { "maxItems": "decision.table.maxOutputColumns" },
+          "items": { "$ref": "#/definitions/OutputDeclaration" }
+        },
+        "rules": {
+          "type": "array",
+          "x-rice-flow-bound": { "maxItems": "decision.table.maxRules" },
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "when", "then"],
+            "properties": {
+              "id": { "$ref": "common.schema.json#/definitions/StableId" },
+              "when": {
+                "type": "array",
+                "x-rice-flow-bound": { "maxItems": "decision.table.maxInputColumns" },
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["input", "test"],
+                  "properties": {
+                    "input": { "$ref": "common.schema.json#/definitions/BindingName" },
+                    "test": { "$ref": "#/definitions/Test" }
+                  }
+                }
+              },
+              "then": { "$ref": "#/definitions/OutputAssignments" }
+            }
+          }
+        },
+        "noMatch": {
+          "description": "No match yields a typed hold unless the reviewed table defines an explicit default output.",
+          "type": "object",
+          "discriminator": { "propertyName": "kind" },
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind"],
+              "properties": { "kind": { "const": "hold" } }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "then"],
+              "properties": {
+                "kind": { "const": "default" },
+                "then": { "$ref": "#/definitions/OutputAssignments" }
+              }
+            }
+          ]
+        },
+        "requires": {
+          "description": "Acyclic dependencies on other decisions in this model. A DecisionOutputColumn may bind only a decision listed here, so data flows along this graph; the validator rejects cycles and enforces the profile dependency depth.",
+          "type": "array",
+          "x-rice-flow-bound": { "maxItems": "decision.release.maxDecisions", "validator": "decision.drg.maxDependencyDepth" },
+          "items": { "$ref": "common.schema.json#/definitions/StableId" }
+        }
+      }
+    }
+  }
+}

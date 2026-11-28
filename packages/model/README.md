@@ -1,0 +1,36 @@
+# @moabualruz/rice-flow-model
+
+Neutral canonical workflow and decision model shared by the rice-flow engines and the authoring editors. Portable by
+construction: no Node built-ins, DOM, React Native, Effect or runtime schema compilation, so the same module runs in
+servers, worker activities, the Temporal workflow sandbox, web and Hermes.
+
+## Entry points
+
+- `.` (also `./model`): `validateWorkflowModel`, `validateDecisionModel` (return `{ status: 'valid', model }` or
+  `{ status: 'invalid', diagnostics }` with stable `ModelDiagnostic` codes, paths and node, edge, decision and rule
+  ids), `checkBaseRevision`, `isoDurationSeconds`, `evaluatorRole`, `isActivatableEvaluator`, the generated constants
+  `MODEL_PROFILE`, `MODEL_BOUNDS`, `MODEL_ROUTES`, `MODEL_EVALUATORS`, `MODEL_STABLE_ID`, `MODEL_SCHEMAS`, the model types
+  (`WorkflowModel`, `WorkflowNode`, `WorkflowEdge`, `TypedBinding`, `DecisionModel`, `DecisionTable`, `InputDeclaration`,
+  `LiteralValue` and the rest) and the exact value helpers `canonicalJson`, `sha256Hex`, `sha256BytesHex`, `isInstant`,
+  `isLocalDate`, `isIanaZone`, `parseInstant` and the money conversions (root entry only).
+- `./profile`: the frozen profile document this build was generated from (`boundedProfile`, `modelProfile`) with
+  lookups (`findConstruct`, `isConstructSupported`, `constructsOf`, `findBound`, `boundValue`), plus everything in
+  `./profile-format`.
+- `./profile-format`: profile document types, `checkProfileConsistency(doc, conventions?)`, `ProfileConventions` and
+  `defaultProfileConventions`. It loads no profile document.
+
+## Profiles
+
+`schema/model/*.schema.json` owns the model shape. The profile (default `profile/rice-flow-bounded-v1.json`) owns the
+profile identity, supported and excluded constructs, routes and every numeric bound. `tools/generate.mjs` resolves the
+schema directives against the profile and writes the standalone validators, types, bounds and the profile document
+module to `generated/`; `npm run check -w @moabualruz/rice-flow-model` fails on drift.
+
+A product with its own profile generates against it:
+
+```
+node tools/generate.mjs --profile <profile.json> --conventions <conventions.json> [--out <dir>]
+```
+
+`conventions.json` names the profile family: `{ "format": "...", "owner": "<RegExp source>", "origins": [...] }`.
+`test/fixtures/airfvr-bounded-v1.json` with `airfvr-conventions.json` is the worked example.

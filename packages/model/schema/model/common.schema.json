@@ -1,0 +1,302 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://rice-flow.invalid/schema/model/common.schema.json",
+  "title": "CanonicalModelCommon",
+  "description": "Shared canonical model definitions. x-rice-flow-bound and x-rice-flow-profile directives are resolved at build time from packages/models/profile/rice-flow-bounded-v1.json; the resolved schema is generated/resolved-model-schemas.json.",
+  "definitions": {
+    "StableId": {
+      "description": "Stable semantic identity. Never reused for a different meaning within one model lineage.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9._-]*$",
+      "x-rice-flow-bound": { "maxLength": "workflow.model.maxIdChars" }
+    },
+    "Label": {
+      "description": "Single-line display label. Labels never change execution semantics.",
+      "type": "string",
+      "pattern": "^[^\\u0000-\\u001f\\u007f]+$",
+      "x-rice-flow-bound": { "maxLength": "workflow.model.maxLabelChars" }
+    },
+    "BindingName": {
+      "description": "Typed binding or column name.",
+      "type": "string",
+      "pattern": "^[a-z][A-Za-z0-9]*$",
+      "x-rice-flow-bound": { "maxLength": "model.maxBindingNameChars" }
+    },
+    "FactPath": {
+      "description": "Declared fact path. Selects only declared facts; never an arbitrary expression.",
+      "type": "string",
+      "pattern": "^[a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*$",
+      "x-rice-flow-bound": { "maxLength": "model.maxFactPathChars" }
+    },
+    "Revision": {
+      "description": "Non-negative safe integer revision.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "NullableRevision": {
+      "description": "Base revision; null only for the first draft of a lineage.",
+      "anyOf": [{ "$ref": "#/definitions/Revision" }, { "type": "null" }]
+    },
+    "ProfileRef": {
+      "description": "The single supported model profile and its bounds configuration version.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "configurationVersion"],
+      "properties": {
+        "id": { "x-rice-flow-profile": { "const": "profile-id" } },
+        "configurationVersion": { "x-rice-flow-profile": { "const": "configuration-version" } }
+      }
+    },
+    "ExactVersion": {
+      "description": "Exact pinned version. Ranges, tags and latest are rejected.",
+      "type": "string",
+      "pattern": "^(?:0|[1-9][0-9]{0,5})\\.(?:0|[1-9][0-9]{0,5})\\.(?:0|[1-9][0-9]{0,5})$"
+    },
+    "Sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "VersionRef": {
+      "description": "Immutable reference to a registry entry or contract.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "$ref": "#/definitions/StableId" },
+        "version": { "$ref": "#/definitions/ExactVersion" }
+      }
+    },
+    "IanaZone": {
+      "description": "IANA zone name shape. Membership in the deployed tz database is a server domain check.",
+      "type": "string",
+      "pattern": "^(?:UTC|Etc/(?:UTC|GMT(?:\\+(?:[0-9]|1[0-2])|-(?:[0-9]|1[0-4]))?)|(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific)/[A-Za-z][A-Za-z0-9_+-]{1,30}(?:/[A-Za-z][A-Za-z0-9_+-]{1,30}){0,2})$"
+    },
+    "LocalDate": {
+      "description": "Date-only value without zone. Calendar validity is checked by the model identity validator.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$"
+    },
+    "Instant": {
+      "description": "UTC instant with an explicit offset or Z and optional milliseconds (exactly three digits). Calendar validity and the -12:00..+14:00 offset range are checked by the model identity validator with the API Instant rule; values compare in UTC after normalization.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{3})?(?:Z|[+-](?:0[0-9]|1[0-4]):[0-5][0-9])$"
+    },
+    "IsoDuration": {
+      "description": "ISO 8601 duration in days, hours, minutes and seconds. The model validator enforces the profile timer horizon.",
+      "type": "string",
+      "pattern": "^P(?=[0-9T])(?:[0-9]{1,4}D)?(?:T(?=[0-9])(?:[0-9]{1,4}H)?(?:[0-9]{1,6}M)?(?:[0-9]{1,8}S)?)?$",
+      "x-rice-flow-bound": { "validator": "workflow.timer.maxHorizonSeconds" }
+    },
+    "CurrencyCode": {
+      "description": "Supported ISO 4217 currency. Must equal the API contract currency table (equivalence-tested).",
+      "type": "string",
+      "enum": ["AED", "BHD", "CAD", "EGP", "EUR", "GBP", "JOD", "JPY", "KWD", "OMR", "QAR", "SAR", "USD"]
+    },
+    "MinorUnitMoney": {
+      "description": "Exact money as checked currency plus non-negative safe integer minor units. Never a float.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["currency", "minorUnits"],
+      "properties": {
+        "currency": { "$ref": "#/definitions/CurrencyCode" },
+        "minorUnits": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+      }
+    },
+    "FactType": {
+      "description": "Supported profile data types only; anything else is rejected.",
+      "type": "string",
+      "x-rice-flow-profile": { "enum": "data-types" }
+    },
+    "EnumValues": {
+      "description": "Closed value set of one enum input or output (type.enum), versioned with the model revision. Values are unique stable ids; order is display order and membership is the semantics.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "x-rice-flow-bound": { "maxItems": "model.maxEnumValues" },
+      "items": { "type": "string", "$ref": "#/definitions/StableId" }
+    },
+    "StringLiteral": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "value"],
+      "properties": {
+        "type": { "const": "string" },
+        "value": { "type": "string", "pattern": "^[\\s\\S]*$", "x-rice-flow-bound": { "maxLength": "model.maxStringLiteralChars" } }
+      }
+    },
+    "BooleanLiteral": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "value"],
+      "properties": {
+        "type": { "const": "boolean" },
+        "value": { "type": "boolean" }
+      }
+    },
+    "IntegerLiteral": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "value"],
+      "properties": {
+        "type": { "const": "integer" },
+        "value": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+      }
+    },
+    "MoneyLiteral": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "value"],
+      "properties": {
+        "type": { "const": "money-exact-decimal" },
+        "value": { "$ref": "#/definitions/MinorUnitMoney" }
+      }
+    },
+    "LocalDateLiteral": {
+      "description": "Calendar date constant (feel.literal.temporal); compared in calendar order with local-date values only.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "value"],
+      "properties": {
+        "type": { "const": "local-date" },
+        "value": { "$ref": "#/definitions/LocalDate" }
+      }
+    },
+    "InstantLiteral": {
+      "description": "Instant constant (feel.literal.temporal); compared in UTC with instant values only.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "value"],
+      "properties": {
+        "type": { "const": "instant" },
+        "value": { "$ref": "#/definitions/Instant" }
+      }
+    },
+    "TimeZoneLiteral": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "value"],
+      "properties": {
+        "type": { "const": "time-zone" },
+        "value": { "$ref": "#/definitions/IanaZone" }
+      }
+    },
+    "EnumLiteral": {
+      "description": "Enum constant; must be a member of the declared set of the tested input or assigned output (feel.literal.enum).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "value"],
+      "properties": {
+        "type": { "const": "enum" },
+        "value": { "$ref": "#/definitions/StableId" }
+      }
+    },
+    "NullLiteral": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "null" }
+      }
+    },
+    "LiteralValue": {
+      "description": "Typed literal. Explicit null is distinct from a missing value and from unknown.",
+      "type": "object",
+      "discriminator": { "propertyName": "type" },
+      "oneOf": [
+        { "$ref": "#/definitions/StringLiteral" },
+        { "$ref": "#/definitions/BooleanLiteral" },
+        { "$ref": "#/definitions/IntegerLiteral" },
+        { "$ref": "#/definitions/MoneyLiteral" },
+        { "$ref": "#/definitions/LocalDateLiteral" },
+        { "$ref": "#/definitions/InstantLiteral" },
+        { "$ref": "#/definitions/TimeZoneLiteral" },
+        { "$ref": "#/definitions/EnumLiteral" },
+        { "$ref": "#/definitions/NullLiteral" }
+      ]
+    },
+    "InputDeclaration": {
+      "description": "Typed input fact. required=false allows a missing fact; nullable=true allows explicit null. unknown is the explicit non-permissive route (hold, deny or error) when a required fact is missing, so it is present exactly when required is true (decision D3); an optional input has no unknown route because a missing optional fact is a legitimate absence. An enum input declares its closed value set in values; other types take none.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type", "factPath", "required", "nullable"],
+      "properties": {
+        "name": { "$ref": "#/definitions/BindingName" },
+        "type": { "$ref": "#/definitions/FactType" },
+        "factPath": { "$ref": "#/definitions/FactPath" },
+        "required": { "type": "boolean" },
+        "nullable": { "type": "boolean" },
+        "unknown": { "type": "string", "enum": ["hold", "deny", "error"] },
+        "values": { "$ref": "#/definitions/EnumValues" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "enum" } } },
+          "then": { "properties": { "values": true }, "required": ["values"] },
+          "else": { "not": { "properties": { "values": true }, "required": ["values"] } }
+        },
+        {
+          "if": { "properties": { "required": { "const": true } } },
+          "then": { "properties": { "unknown": true }, "required": ["unknown"] },
+          "else": { "not": { "properties": { "unknown": true }, "required": ["unknown"] } }
+        }
+      ]
+    },
+    "TypedBinding": {
+      "description": "Typed binding from a declared input, a prior node output or a typed literal.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type", "source"],
+      "properties": {
+        "name": { "$ref": "#/definitions/BindingName" },
+        "type": { "$ref": "#/definitions/FactType" },
+        "source": {
+          "type": "object",
+          "discriminator": { "propertyName": "kind" },
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "input"],
+              "properties": {
+                "kind": { "const": "input" },
+                "input": { "$ref": "#/definitions/BindingName" }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "nodeId", "output"],
+              "properties": {
+                "kind": { "const": "node-output" },
+                "nodeId": { "$ref": "#/definitions/StableId" },
+                "output": { "$ref": "#/definitions/BindingName" }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "value"],
+              "properties": {
+                "kind": { "const": "literal" },
+                "value": { "$ref": "#/definitions/LiteralValue" }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "DecisionReleaseRef": {
+      "description": "Exact hash-bound decision release and table identity.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["modelId", "release", "semanticHash", "decisionId"],
+      "properties": {
+        "modelId": { "$ref": "#/definitions/StableId" },
+        "release": { "$ref": "#/definitions/ExactVersion" },
+        "semanticHash": { "$ref": "#/definitions/Sha256" },
+        "decisionId": { "$ref": "#/definitions/StableId" }
+      }
+    }
+  }
+}

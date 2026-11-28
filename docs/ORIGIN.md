@@ -1,0 +1,73 @@
+# Origin of this repository
+
+rice-flow was created from the AirFVR repository by copying files at one commit (no history import), then
+integrating them into npm workspaces and renaming product-specific identifiers to neutral ones. AirFVR is owned
+by the same author; the code is redistributed here under the Apache License 2.0 (see `LICENSE` and `NOTICE`).
+AirFVR keeps its own copies and does not depend on rice-flow yet.
+
+| Item | Value |
+| --- | --- |
+| Source repository | AirFVR (private) |
+| Source commit | `614596717747811398598899a109c3729a7f6c37` |
+| Copied on | 2026-11-28 |
+| Method | `git archive <commit> -- <paths>`, extracted into this layout |
+
+## Where the files came from
+
+| Here | AirFVR path at the source commit |
+| --- | --- |
+| `packages/model/schema/model/*.schema.json` | `packages/contracts/schema/model/` |
+| `packages/model/tools/generate.mjs` | `packages/contracts/tools/generate.mjs` |
+| `packages/model/src/model/index.ts` | `packages/contracts/src/model/index.ts` |
+| `packages/model/src/shared/{canonical,money,sha256,time}.ts` | `packages/contracts/src/shared/` (operation-id left behind: API concern) |
+| `packages/model/src/index.ts` | `packages/contracts/src/index.ts` (model and value helpers only) |
+| `packages/model/src/profile-format.ts`, `src/profile.ts` | `packages/models/src/profile.ts`, split into the pure format and the generated document view |
+| `packages/model/profile/rice-flow-bounded-v1.json` | derived from `packages/models/profile/airfvr-bounded-v1.json` (see below) |
+| `packages/model/test/fixtures/airfvr-bounded-v1.json` | `packages/models/profile/airfvr-bounded-v1.json`, byte-identical |
+| `packages/model/test/fixtures/models.mjs` | the canonical model section of `tests/contracts/fixtures.mjs` |
+| `packages/model/test/profile.test.mjs` | `packages/models/test/profile.test.mjs` |
+| `packages/model/test/{profile-alignment,decision-outcome-rules,model-contracts,decision-model-forms}.test.mjs` | `packages/contracts/test/` |
+| `packages/decision-engine/**` | `packages/decision-engine/**` |
+| `packages/decision-engine/test/tck/**` | `tests/decision-tck/**` (without `run-receipts.mjs`) |
+| `packages/decision-engine/test/tck/scenarios/scenario-{catalogue,fixtures}.ts` | `packages/server/src/domain/policy/` |
+| `packages/workflow-engine/**` | `packages/workflow-engine/**` |
+| `packages/workflow-engine/test/interpreter.test.mjs` | `tests/domain/workflow-interpreter-wave1.test.mjs` |
+
+## Renames
+
+| AirFVR | rice-flow |
+| --- | --- |
+| `@airfvr/contracts`, `@airfvr/contracts/model`, `@airfvr/models` | `@moabualruz/rice-flow-model` |
+| `@airfvr/decision-engine` | `@moabualruz/rice-flow-decision-engine` (also the owned evaluator identity id) |
+| `@airfvr/workflow-engine` | `@moabualruz/rice-flow-workflow-engine` |
+| profile `airfvr-bounded-v1`, format `airfvr-model-profile` | `rice-flow-bounded-v1`, `rice-flow-model-profile` |
+| schema ids `airfvr.workflow-model/1`, `airfvr.decision-model/1` | `rice-flow.workflow-model/1`, `rice-flow.decision-model/1` |
+| `$id` and DMN namespaces under `https://airfvr.invalid/` | `https://rice-flow.invalid/` |
+| schema directives `x-airfvr-bound`, `x-airfvr-profile` | `x-rice-flow-bound`, `x-rice-flow-profile` |
+| release format `airfvr-bounded-release/1` | `rice-flow-bounded-release/1` |
+| workflow markers and Temporal patch ids `airfvr-*`, `airfvr.workflow.*` | `rice-flow-*`, `rice-flow.workflow.*` |
+| TCK provenance format `airfvr-tck-provenance` | `rice-flow-tck-provenance` (provenance digest re-pinned) |
+
+Consequences for a future AirFVR adoption: models stored with the AirFVR schema ids, evaluator pin or profile id do
+not validate against the neutral defaults, every canonical hash and evaluator implementation digest differs, and the
+renamed Temporal patch ids do not replay histories recorded under the AirFVR ids. AirFVR adopts by generating with its
+own profile (`tools/generate.mjs --profile ... --conventions ...`) and migrating stored ids, or by a planned cutover.
+
+## Neutral profile
+
+`profile/rice-flow-bounded-v1.json` is the AirFVR profile with: the neutral format, id, scope (`reference`) and status
+text; every repository source turned into a `repository-snapshot` pinned to the source commit; bound and question
+owners set to `consumer`; the origin `demo-bound chosen in PR01` renamed `profile-chosen`; schema hint paths moved to
+`packages/model/schema/model/`; and the owned evaluator id renamed. Constructs, bounds and invariants are unchanged.
+Source ids such as `SP06-03` are kept as opaque citation keys.
+
+## Integration changes
+
+- The profile format takes `ProfileConventions` (format name, owner id shape, bound origins), so a consumer profile
+  keeps its own vocabulary; the AirFVR profile checks and generates unchanged through its conventions fixture.
+- The generator matches schema hints by their `schema/model/<file>` suffix, takes `--conventions` and `--out`, and
+  writes the profile document as `generated/profile-document.js`, so the profile view needs no JSON import.
+- The workflow interpreter refuses a `live` execution unless the profile scope is `live` (was: refuse when `demo`).
+- Transitive runtime packages of the decision engine are pinned with `overrides` to the reviewed closure.
+- Tests that needed the AirFVR server, the Effect API schemas or a Temporal server were left behind; the API
+  equivalence tests now compare the JSON Schemas with the portable value helpers.

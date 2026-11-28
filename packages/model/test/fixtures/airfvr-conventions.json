@@ -1,0 +1,5 @@
+{
+  "format": "airfvr-model-profile",
+  "owner": "^PR\\d{2}$",
+  "origins": ["spec-given", "upstream-default", "demo-bound chosen in PR01"]
+}

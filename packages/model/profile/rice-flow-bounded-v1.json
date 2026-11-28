@@ -1,0 +1,3371 @@
+{
+  "format": "rice-flow-model-profile",
+  "formatVersion": 1,
+  "profileId": "rice-flow-bounded-v1",
+  "configurationVersion": 1,
+  "recordedOn": "2026-11-28",
+  "recordedBy": "Neutral reference profile for the rice-flow workflow and decision engines, derived from the origin bounded profile (docs/ORIGIN.md)",
+  "scope": "reference",
+  "liveLimitsOwner": "consumer",
+  "status": {
+    "profileCapabilities": "Supported and excluded constructs carried from the origin profile; each consumer confirms them for its own scope.",
+    "decisionConformance": "The owned bounded-table evaluator passes the package conformance suite (DMN TCK subset, edge cases, policy scenarios).",
+    "activation": "held",
+    "liveLimits": "Not approved. Reference bounds cannot authorize live publication; a consumer profile signs its own workload, history, payload and device budgets."
+  },
+  "defaultRule": {
+    "statement": "Any workflow or decision construct, edge, data type, FEEL feature or hit policy that is not listed here with status supported is rejected at import, save and activation with an exact location and explanation. Unsupported content is never silently dropped or converted.",
+    "sources": [
+      "SP06-03",
+      "SP05-profile",
+      "RES-workflow-profile",
+      "RES-decision-profile",
+      "SP11-R07"
+    ]
+  },
+  "sources": [
+    {
+      "id": "SP02-04",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/02-identity-evidence-and-privacy.md",
+      "anchor": "| SP02-04 |",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP02-evidence",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/02-identity-evidence-and-privacy.md",
+      "anchor": "## Evidence lifecycle",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP05-01",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/05-policy-consent-and-decisions.md",
+      "anchor": "| SP05-01 |",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP05-02",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/05-policy-consent-and-decisions.md",
+      "anchor": "| SP05-02 |",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP05-03",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/05-policy-consent-and-decisions.md",
+      "anchor": "| SP05-03 |",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP05-07",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/05-policy-consent-and-decisions.md",
+      "anchor": "| SP05-07 |",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP05-profile",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/05-policy-consent-and-decisions.md",
+      "anchor": "## Initial decision profile",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP06-01",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/06-durable-workflows-and-model-governance.md",
+      "anchor": "## SP06-01: One durable coordinator and bounded process composition",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP06-02",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/06-durable-workflows-and-model-governance.md",
+      "anchor": "## SP06-02: Canonical workflow contract and identity",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP06-03",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/06-durable-workflows-and-model-governance.md",
+      "anchor": "## SP06-03: Required finite execution profile",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP06-04",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/06-durable-workflows-and-model-governance.md",
+      "anchor": "## SP06-04: Operation registry and effect categories",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP06-06",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/06-durable-workflows-and-model-governance.md",
+      "anchor": "## SP06-06: Lifecycle, validation and simulation",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP06-09",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/06-durable-workflows-and-model-governance.md",
+      "anchor": "## SP06-09: Durable input, Signals, Updates and Queries",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP06-10",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/06-durable-workflows-and-model-governance.md",
+      "anchor": "## SP06-10: Time, history and Continue-As-New",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP06-11",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/06-durable-workflows-and-model-governance.md",
+      "anchor": "## SP06-11: Activity facade, resource lifetimes and cancellation",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP06-12",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/06-durable-workflows-and-model-governance.md",
+      "anchor": "## SP06-12: Failure taxonomy and compensation",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP06-13",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/06-durable-workflows-and-model-governance.md",
+      "anchor": "## SP06-13: Pure decision and expression isolation",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP06-activation-inputs",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/06-durable-workflows-and-model-governance.md",
+      "anchor": "## Required decisions before activation",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP10-R19",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/10-consumer-and-staff-experiences.md",
+      "anchor": "SP10-R19. New/changed web UI meets WCAG 2.2 AA",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP11-R05",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/11-shared-components-and-native-authoring.md",
+      "anchor": "SP11-R05. Share field/schema rules with the platform contract",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP11-R07",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/11-shared-components-and-native-authoring.md",
+      "anchor": "SP11-R07. Editors create and edit the bounded JSON/statechart workflow profile",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP11-R18",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/11-shared-components-and-native-authoring.md",
+      "anchor": "SP11-R18. Decision authoring edits every capability accepted by the selected bounded profile",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP11-R24",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/11-shared-components-and-native-authoring.md",
+      "anchor": "SP11-R24. New web components and authoring journeys must meet WCAG 2.2 AA",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP11-R26",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/11-shared-components-and-native-authoring.md",
+      "anchor": "SP11-R26. Bound performance and maintained reuse with an approved representative corpus",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP11-residual",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/11-shared-components-and-native-authoring.md",
+      "anchor": "## Coverage and residual inputs",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP12-limits",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/12-quality-security-and-operations.md",
+      "anchor": "Numeric performance/SLO/resource thresholds are not invented here.",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "RES-dependency-scope",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/research/official-temporal-and-model-foundations.md",
+      "anchor": "## Dependency and license scope",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "RES-workflow-profile",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/research/official-temporal-and-model-foundations.md",
+      "anchor": "## Implementable workflow profile v1",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "RES-decision-profile",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/research/official-temporal-and-model-foundations.md",
+      "anchor": "## Decision profile v1 and unknown outcomes",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "RES-sdk-runtime",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/research/official-temporal-and-model-foundations.md",
+      "anchor": "## Official SDK runtime contracts",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "ADR-0009",
+      "kind": "repository-snapshot",
+      "path": "docs/adr/0009-versioned-visual-models-on-temporal.md",
+      "anchor": "# Interpret versioned visual models on the approved Temporal core",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "ADR-0010",
+      "kind": "repository-snapshot",
+      "path": "docs/adr/0010-official-temporal-sdk-and-bounded-decision-reuse.md",
+      "anchor": "# Build on the official Temporal SDK with bounded decision reuse",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "ADR-0012",
+      "kind": "repository-snapshot",
+      "path": "docs/adr/0012-reusable-workflow-and-decision-engine-modules.md",
+      "anchor": "# Reuse separate workflow and decision engine modules",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "ADR-0013",
+      "kind": "repository-snapshot",
+      "path": "docs/adr/0013-owned-bounded-decision-table-evaluator.md",
+      "anchor": "# Evaluate the bounded decision profile with an owned table evaluator",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SP07-04",
+      "kind": "repository-snapshot",
+      "path": ".scratch/platform-roadmap/specs/07-detection-recovery-and-human-resolution.md",
+      "anchor": "## SP07-04: Clocks, cutoffs and last safe reroute point",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "BD-dmn-wrapper",
+      "kind": "repository-snapshot",
+      "path": ".scratch/backend-discovery/research/typescript-bpmn-dmn.md",
+      "anchor": "needs the following wrapper semantics regardless of engine",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "BD-interpreter-payload",
+      "kind": "repository-snapshot",
+      "path": ".scratch/backend-discovery/research/temporal-visual-workflows.md",
+      "anchor": "If a model is too large for the approved payload profile",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "BD-tv11",
+      "kind": "repository-snapshot",
+      "path": ".scratch/backend-discovery/research/temporal-visual-workflows.md",
+      "anchor": "| TV11 Bounded custom effort and operational fit |",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "BD-decision-readiness",
+      "kind": "repository-snapshot",
+      "path": ".scratch/backend-discovery/research/decision-readiness.md",
+      "anchor": "Unknown, conflicting or stale material rules cannot authorize a new irreversible commitment.",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "DS-ios-target",
+      "kind": "repository-snapshot",
+      "path": "docs/design/design-system.md",
+      "anchor": "at least 44pt touch targets",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "DS-android-target",
+      "kind": "repository-snapshot",
+      "path": "docs/design/design-system.md",
+      "anchor": "at least 48dp targets",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "SM-web-target",
+      "kind": "repository-snapshot",
+      "path": "docs/research/frontend-evolution-screen-map.md",
+      "anchor": "The 24 CSS-pixel web criterion",
+      "revision": "614596717747811398598899a109c3729a7f6c37",
+      "note": "origin repository source"
+    },
+    {
+      "id": "CODE-decision-probe-options",
+      "kind": "repository-snapshot",
+      "path": "packages/decision-engine/src/index.ts",
+      "revision": "95092ab99c7acece4a2937bc504ab5041e445ba9",
+      "anchor": "const options = { maxNodes: 256, maxDepth: 16, timeoutMs: 100 };",
+      "note": "SC01 scaffold compatibility probe guard, owned by the decision-engine package; PR17 replaces the probe adapter."
+    },
+    {
+      "id": "CODE-decision-probe-expression",
+      "kind": "repository-snapshot",
+      "path": "packages/decision-engine/src/index.ts",
+      "revision": "95092ab99c7acece4a2937bc504ab5041e445ba9",
+      "anchor": "if (expression.length > 4096)",
+      "note": "SC01 scaffold compatibility probe guard."
+    },
+    {
+      "id": "CODE-decision-probe-xml",
+      "kind": "repository-snapshot",
+      "path": "packages/decision-engine/src/index.ts",
+      "revision": "95092ab99c7acece4a2937bc504ab5041e445ba9",
+      "anchor": "if (xml.length > 16384)",
+      "note": "SC01 scaffold compatibility probe guard; smaller than this profile's decision XML bound, see openQuestions."
+    },
+    {
+      "id": "CODE-contracts-decimal",
+      "kind": "repository-snapshot",
+      "path": "packages/contracts/schema/model/scaffold-model.json",
+      "revision": "95092ab99c7acece4a2937bc504ab5041e445ba9",
+      "anchor": "\"amountDecimal\": {\"type\": \"string\"",
+      "note": "SC01 scaffold encoded decimal string with exactly two fractional digits; packages/contracts owns the final schema."
+    },
+    {
+      "id": "INFRA-temporal-image",
+      "kind": "repository-snapshot",
+      "path": "infra/compose/images.lock.json",
+      "revision": "95092ab99c7acece4a2937bc504ab5041e445ba9",
+      "anchor": "temporalio/server:1.32.1",
+      "note": "Project-owned Compose pins Temporal server 1.32.1 by digest."
+    },
+    {
+      "id": "INFRA-temporal-dynamicconfig",
+      "kind": "repository-snapshot",
+      "path": "infra/compose/temporal/dynamicconfig.yaml",
+      "revision": "95092ab99c7acece4a2937bc504ab5041e445ba9",
+      "anchor": "system.enableActivityEagerExecution",
+      "note": "Only override present; no limit.* override, so Temporal server defaults apply."
+    },
+    {
+      "id": "UP-temporal-constants",
+      "kind": "external",
+      "url": "https://raw.githubusercontent.com/temporalio/temporal/v1.32.1/common/dynamicconfig/constants.go",
+      "observedOn": "2026-10-10",
+      "sha256": "39f2f2235bc6b8304f749792f98273b127219ea3d52c9fe73bde3c983d3b28a9",
+      "note": "Server source at the tag matching the Compose pin. Keys limit.blobSize.warn/error, limit.historySize.warn/error/suggestContinueAsNew, limit.historyCount.warn/error/suggestContinueAsNew read with curl and grep."
+    },
+    {
+      "id": "UP-temporal-defaults-doc",
+      "kind": "external",
+      "url": "https://docs.temporal.io/self-hosted-guide/defaults",
+      "observedOn": "2026-10-10",
+      "sha256": "13546e1b0f1b1f3800cfb182d8f809bffa68eba292693770b81788d11c3e4a73",
+      "note": "Current documentation page (HTML digest at observation). States blob warn 256 KB, error 2 MB; history warn 10 MB / 10,240 events, error 50 MB / 51,200 events. The 256 KB warn differs from the pinned source value 512*1024."
+    }
+  ],
+  "constructs": [
+    {
+      "id": "wf.node.start",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Start",
+      "semantics": "One entry with typed initialization from a declared input schema reference.",
+      "requiredRoutes": [
+        "edge.next"
+      ],
+      "sources": [
+        "SP06-03",
+        "RES-workflow-profile",
+        "SP11-R07"
+      ]
+    },
+    {
+      "id": "wf.node.end",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "End",
+      "semantics": "Typed terminal output and a named disposition (successful, held, escalated, cancelled or failed). The completion gate checks remaining obligations; reaching the last node never completes a case while unknown effects or mandatory tasks remain.",
+      "dispositions": [
+        "successful",
+        "held",
+        "escalated",
+        "cancelled",
+        "failed"
+      ],
+      "requiredRoutes": [],
+      "sources": [
+        "SP06-03",
+        "RES-workflow-profile",
+        "SP11-R07"
+      ]
+    },
+    {
+      "id": "wf.node.sequence",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Sequence",
+      "semantics": "Stable ordered child IDs; the next child starts after the prior result is recorded. Order never derives from graph coordinates.",
+      "requiredRoutes": [
+        "edge.next"
+      ],
+      "boundIds": [
+        "workflow.model.maxNestingDepth"
+      ],
+      "sources": [
+        "SP06-03",
+        "RES-workflow-profile",
+        "SP11-R07"
+      ]
+    },
+    {
+      "id": "wf.node.action",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Registered action",
+      "semantics": "Exact catalogued operation ID/version, typed input bindings, stable logical action identity and explicit result/error routes. Invoked through an official SDK activity proxy; the activity rechecks current authority at commitment.",
+      "requiredRoutes": [
+        "edge.result",
+        "edge.error"
+      ],
+      "conditionalRoutes": [
+        {
+          "edge": "edge.unknown",
+          "when": "The operation's registry effect category can leave an external effect unknown (reservation, consequential commitment or external reconciliation); the route enters reconciliation and prohibits duplicate commitment."
+        }
+      ],
+      "boundIds": [
+        "workflow.payload.maxActivityPayloadBytes"
+      ],
+      "sources": [
+        "SP06-03",
+        "SP06-04",
+        "SP06-12",
+        "RES-workflow-profile"
+      ]
+    },
+    {
+      "id": "wf.node.decision",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Decision",
+      "semantics": "Exact compatible decision release/profile, typed fact snapshot, recorded result/reasons and explicit outcome branches. Unknown or evaluator failure is never treated as false, permit or default clearance.",
+      "requiredRoutes": [
+        "edge.outcome"
+      ],
+      "outcomes": {
+        "required": [
+          "permit",
+          "deny",
+          "unknown",
+          "conflict",
+          "error"
+        ],
+        "additional": [
+          "require-evidence",
+          "hold"
+        ]
+      },
+      "boundIds": [
+        "decision.evaluation.maxResultBytes"
+      ],
+      "sources": [
+        "SP06-03",
+        "SP06-13",
+        "SP05-02",
+        "RES-workflow-profile"
+      ]
+    },
+    {
+      "id": "wf.node.exclusive-choice",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Exclusive choice",
+      "semantics": "Ordered typed predicates over recorded decision/fact results with a mandatory default disposition and explicit unknown/error path. Conflicting predicates follow the profile validation rule; no unspecified winner or hidden fall-through.",
+      "requiredRoutes": [
+        "edge.branch",
+        "edge.default"
+      ],
+      "boundIds": [
+        "workflow.choice.maxPredicates"
+      ],
+      "sources": [
+        "SP06-03",
+        "RES-workflow-profile",
+        "SP11-R07"
+      ]
+    },
+    {
+      "id": "wf.node.parallel",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Parallel branches",
+      "semantics": "Fixed branch order, isolated branch outputs and bounded concurrency. Merge fields are declared, disjoint or deterministically reduced; no last-write-wins shared object.",
+      "requiredRoutes": [
+        "edge.parallel-branch"
+      ],
+      "boundIds": [
+        "workflow.parallel.maxBranches",
+        "workflow.execution.maxConcurrentActivities"
+      ],
+      "sources": [
+        "SP06-03",
+        "RES-workflow-profile",
+        "SP11-R07"
+      ]
+    },
+    {
+      "id": "wf.node.join",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "All-branch join",
+      "semantics": "Waits for all branches with stable result binding. A failing branch cancels unstarted work and reconciles started effects; failed branches are never dropped to report success.",
+      "requiredRoutes": [
+        "edge.next",
+        "edge.error"
+      ],
+      "sources": [
+        "SP06-03",
+        "RES-workflow-profile"
+      ]
+    },
+    {
+      "id": "wf.node.event-wait",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Event or human wait",
+      "semantics": "Typed correlated inbox event with expected case/task generation, consumption rule, deadline and explicit late and timeout routes. Early events are retained before the wait starts; duplicates return the original disposition.",
+      "requiredRoutes": [
+        "edge.event",
+        "edge.timeout",
+        "edge.late"
+      ],
+      "boundIds": [
+        "workflow.wait.maxDeadlineSeconds",
+        "workflow.inbox.maxBufferedEvents"
+      ],
+      "sources": [
+        "SP06-03",
+        "SP06-09",
+        "RES-workflow-profile"
+      ]
+    },
+    {
+      "id": "wf.node.timer",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Durable timer",
+      "semantics": "Server-derived UTC deadline or bounded duration with a source/policy reference and an expiry disposition, using official SDK durable timers.",
+      "requiredRoutes": [
+        "edge.expiry"
+      ],
+      "boundIds": [
+        "workflow.timer.maxHorizonSeconds"
+      ],
+      "sources": [
+        "SP06-03",
+        "SP06-10",
+        "RES-workflow-profile"
+      ]
+    },
+    {
+      "id": "wf.node.repeat",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Bounded repeat",
+      "semantics": "Explicit maximum iterations, overall deadline, progress/exit condition and stable iteration IDs. Each occurrence gets a distinct action identity and references the cumulative budget.",
+      "requiredRoutes": [
+        "edge.next",
+        "edge.exhausted"
+      ],
+      "boundIds": [
+        "workflow.repeat.maxIterations"
+      ],
+      "sources": [
+        "SP06-03",
+        "RES-workflow-profile"
+      ]
+    },
+    {
+      "id": "wf.node.subflow",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Named subflow",
+      "semantics": "Pinned model release with a versioned typed input/output contract, explicit same-interpreter or Temporal child ownership, bounded depth, parent-close and cancellation behavior. Recursion is rejected.",
+      "requiredRoutes": [
+        "edge.result",
+        "edge.error"
+      ],
+      "boundIds": [
+        "workflow.subflow.maxDepth"
+      ],
+      "sources": [
+        "SP06-03",
+        "SP06-01",
+        "RES-workflow-profile"
+      ]
+    },
+    {
+      "id": "wf.node.error-scope",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Error and cancellation scope",
+      "semantics": "Named failure classes, contained cancellation, cleanup/reconciliation path and visible unresolved result, using official cancellation scopes.",
+      "requiredRoutes": [
+        "edge.error",
+        "edge.cancel"
+      ],
+      "failureClasses": [
+        "validation-or-unsupported",
+        "current-denial",
+        "transient",
+        "external-effect-unknown",
+        "permanent-denial",
+        "cancelled",
+        "interpreter-defect",
+        "compensation-unresolved"
+      ],
+      "sources": [
+        "SP06-03",
+        "SP06-12",
+        "RES-workflow-profile"
+      ]
+    },
+    {
+      "id": "wf.node.compensation-scope",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Compensation scope",
+      "semantics": "Registers the applicable named compensation operation before a vulnerable effect and executes it only against actual completed effect references with current authority. Denied, unknown or impossible compensation remains an explicit unresolved obligation with an accountable owner.",
+      "requiredRoutes": [
+        "edge.compensate",
+        "edge.error",
+        "edge.unknown"
+      ],
+      "sources": [
+        "SP06-03",
+        "SP06-12",
+        "RES-workflow-profile"
+      ]
+    },
+    {
+      "id": "edge.next",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Next",
+      "semantics": "Normal ordered continuation after a recorded result.",
+      "sources": [
+        "SP06-03"
+      ],
+      "taxonomyOrigin": "Edge taxonomy derived in PR01 from the SP06-03 construct table cells; the specifications do not name edge kinds."
+    },
+    {
+      "id": "edge.result",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Result",
+      "semantics": "Typed successful result of an action or subflow, bound to declared output fields.",
+      "sources": [
+        "SP06-03"
+      ],
+      "taxonomyOrigin": "Derived in PR01 from SP06-03 'explicit result/error routes'."
+    },
+    {
+      "id": "edge.branch",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Ordered predicate branch",
+      "semantics": "Exclusive-choice branch guarded by an ordered typed predicate.",
+      "sources": [
+        "SP06-03"
+      ],
+      "taxonomyOrigin": "Derived in PR01 from SP06-03 exclusive choice row."
+    },
+    {
+      "id": "edge.default",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Default disposition",
+      "semantics": "Mandatory exclusive-choice default route.",
+      "sources": [
+        "SP06-03"
+      ],
+      "taxonomyOrigin": "Derived in PR01 from SP06-03 'mandatory default disposition'."
+    },
+    {
+      "id": "edge.parallel-branch",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Parallel branch",
+      "semantics": "One fixed-order branch of a parallel node, ending at its join.",
+      "sources": [
+        "SP06-03"
+      ],
+      "taxonomyOrigin": "Derived in PR01 from SP06-03 parallel row."
+    },
+    {
+      "id": "edge.outcome",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Decision outcome",
+      "semantics": "Route keyed by a decision disposition (see wf.node.decision outcomes).",
+      "sources": [
+        "SP06-03",
+        "SP06-13"
+      ],
+      "taxonomyOrigin": "Derived in PR01 from SP06-03 'permit/deny/unknown/conflict/error branches'."
+    },
+    {
+      "id": "edge.event",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Event accepted",
+      "semantics": "Wait satisfied by an accepted, correlated, deduplicated inbox event.",
+      "sources": [
+        "SP06-03",
+        "SP06-09"
+      ],
+      "taxonomyOrigin": "Derived in PR01 from SP06-03 event or human wait row."
+    },
+    {
+      "id": "edge.timeout",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Timeout",
+      "semantics": "Wait deadline reached without an accepted event.",
+      "sources": [
+        "SP06-03"
+      ],
+      "taxonomyOrigin": "Derived in PR01 from SP06-03 'explicit late/timeout route'."
+    },
+    {
+      "id": "edge.late",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Late event",
+      "semantics": "Event arriving after timeout, revocation or plan change; it cannot reopen the old task and may only trigger audited re-evaluation.",
+      "sources": [
+        "SP06-03",
+        "SP06-09"
+      ],
+      "taxonomyOrigin": "Derived in PR01 from SP06-03 'explicit late/timeout route'."
+    },
+    {
+      "id": "edge.expiry",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Timer expiry",
+      "semantics": "Durable timer fired; continues with the declared expiry disposition.",
+      "sources": [
+        "SP06-03"
+      ],
+      "taxonomyOrigin": "Derived in PR01 from SP06-03 'expiry disposition'."
+    },
+    {
+      "id": "edge.error",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Error",
+      "semantics": "Route for a named failure class from the SP06-12 taxonomy.",
+      "sources": [
+        "SP06-03",
+        "SP06-12"
+      ],
+      "taxonomyOrigin": "Derived in PR01 from SP06-03 result/error routes and SP06-12 failure classes."
+    },
+    {
+      "id": "edge.unknown",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Unknown",
+      "semantics": "Unknown external effect or unknown compensation outcome: preserve action identity, enter reconciliation, prohibit duplicate commitment until resolved.",
+      "sources": [
+        "SP06-12",
+        "SP06-06"
+      ],
+      "taxonomyOrigin": "Derived in PR01 from SP06-12 'External effect unknown' and SP06-06 'required error/timeout/unknown routes'."
+    },
+    {
+      "id": "edge.cancel",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Cancellation",
+      "semantics": "Contained cancellation path that stops unstarted work and reconciles started work.",
+      "sources": [
+        "SP06-03",
+        "SP06-12"
+      ],
+      "taxonomyOrigin": "Derived in PR01 from SP06-03 error and cancellation scope row."
+    },
+    {
+      "id": "edge.compensate",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Compensation link",
+      "semantics": "Link from a vulnerable effect to its registered named compensation operation.",
+      "sources": [
+        "SP06-03",
+        "SP06-12"
+      ],
+      "taxonomyOrigin": "Derived in PR01 from SP06-03 compensation scope row."
+    },
+    {
+      "id": "edge.exhausted",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Repeat exhausted",
+      "semantics": "Bounded repeat reached its maximum iterations or overall deadline without its exit condition.",
+      "sources": [
+        "SP06-03"
+      ],
+      "taxonomyOrigin": "Derived in PR01 from SP06-03 bounded repeat row."
+    },
+    {
+      "id": "wf.rule.required-routes",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Required routes validated",
+      "semantics": "Validation rejects a model whose nodes lack their required error, timeout or unknown routes, or whose loops, subflows or parallelism are unbounded.",
+      "sources": [
+        "SP06-06"
+      ]
+    },
+    {
+      "id": "wf.rule.single-durable-owner",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Temporal is the sole durable owner",
+      "semantics": "Temporal owns persisted timers, message waits, activity retry progression, child workflow progression and compensation progression; a model invoking an independent scheduler for the same action is rejected.",
+      "sources": [
+        "SP06-01",
+        "ADR-0009",
+        "ADR-0010"
+      ]
+    },
+    {
+      "id": "wf.rule.semantic-layout-split",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Semantic hash excludes layout",
+      "semantics": "Layout, viewport, collapsed groups, selection and display labels are stored separately with their own digest; the server recomputes the semantic hash.",
+      "sources": [
+        "SP06-02",
+        "SP11-R07"
+      ]
+    },
+    {
+      "id": "wf.rule.pinned-dependencies",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Pinned dependency closure",
+      "semantics": "Execution pins model release, schema/profile, operation catalog, decision release/evaluator, interpreter and input schema identities; replay never rereads mutable latest content.",
+      "sources": [
+        "SP06-02",
+        "RES-workflow-profile",
+        "BD-interpreter-payload"
+      ]
+    },
+    {
+      "id": "wf.rule.continue-as-new",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Continue-As-New at safe boundary",
+      "semantics": "Continue from the main workflow at a safe boundary after handlers complete, carrying pinned model/dependencies, semantic state, waits, inbox deduplication state and action journal links.",
+      "boundIds": [
+        "workflow.execution.continueAsNewAtHistoryEvents",
+        "workflow.execution.continueAsNewAtHistoryBytes"
+      ],
+      "sources": [
+        "SP06-10",
+        "RES-sdk-runtime"
+      ]
+    },
+    {
+      "id": "wf.x.arbitrary-code",
+      "domain": "workflow",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Arbitrary code",
+      "reason": "Arbitrary code, JS functions, script, shell or container nodes, callbacks and imported host functions.",
+      "sources": [
+        "SP06-03",
+        "RES-workflow-profile"
+      ]
+    },
+    {
+      "id": "wf.x.dynamic-endpoint",
+      "domain": "workflow",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Dynamic URLs and credentials",
+      "reason": "Arbitrary or dynamic URLs and credential material in the model; a node references a catalog entry and cannot select an adapter endpoint or credential.",
+      "sources": [
+        "SP06-03",
+        "SP06-04",
+        "RES-workflow-profile"
+      ]
+    },
+    {
+      "id": "wf.x.mutable-latest",
+      "domain": "workflow",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Mutable latest dependencies",
+      "reason": "Dynamic import of mutable latest definitions or dependencies.",
+      "sources": [
+        "SP06-03",
+        "RES-workflow-profile"
+      ]
+    },
+    {
+      "id": "wf.x.unbounded-cycle",
+      "domain": "workflow",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Unbounded cycles and recursion",
+      "reason": "Arbitrary cycles, recursion, unbounded loops, implicit retries and repeated reroute spend without cumulative bounds.",
+      "sources": [
+        "SP06-03",
+        "RES-workflow-profile"
+      ]
+    },
+    {
+      "id": "wf.x.unsupported-gateway",
+      "domain": "workflow",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Other gateways and race winners",
+      "reason": "Any gateway other than exclusive choice and parallel all-branch join, implicit race winners and unbounded fan-out.",
+      "sources": [
+        "SP06-03"
+      ]
+    },
+    {
+      "id": "wf.x.dynamic-graph-mutation",
+      "domain": "workflow",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Dynamic graph mutation",
+      "reason": "Runtime mutation of the model graph or evaluation constructs.",
+      "sources": [
+        "SP06-03"
+      ]
+    },
+    {
+      "id": "wf.x.standard-interchange",
+      "domain": "workflow",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "BPMN and Open Workflow interchange",
+      "reason": "No automatic BPMN XML or Open Workflow Specification import/export in v1 and no promise of BPMN token semantics; a later exchange adapter needs its own proven subset.",
+      "sources": [
+        "SP06-03",
+        "RES-workflow-profile"
+      ]
+    },
+    {
+      "id": "wf.x.statechart-callbacks",
+      "domain": "workflow",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Statechart callbacks and actor scheduling",
+      "reason": "Arbitrary statechart callbacks and XState actor scheduling; optional XState reuse is pure transitions only.",
+      "sources": [
+        "RES-workflow-profile",
+        "ADR-0010"
+      ]
+    },
+    {
+      "id": "wf.x.second-scheduler",
+      "domain": "workflow",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Second scheduler",
+      "reason": "An editor preview, Effect retry loop or polling worker scheduling a competing business deadline or repeating a commitment.",
+      "sources": [
+        "SP06-01",
+        "ADR-0009"
+      ]
+    },
+    {
+      "id": "wf.x.client-clock-deadline",
+      "domain": "workflow",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Client clock deadlines",
+      "reason": "Untrusted phone time, a foreground JavaScript timeout or a deadline with no fallback.",
+      "sources": [
+        "SP06-03",
+        "SP06-10"
+      ]
+    },
+    {
+      "id": "wf.x.execution-timeout-deadline",
+      "domain": "workflow",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Execution timeout as business deadline",
+      "reason": "Using a workflow execution timeout as a business action; it must not discard cleanup or unresolved custody/money obligations.",
+      "sources": [
+        "SP06-10"
+      ]
+    },
+    {
+      "id": "wf.x.bearer-approval",
+      "domain": "workflow",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Bearer approvals and silence as consent",
+      "reason": "A bearer message approving any task, silence as consent or an event disappearing before a waiter exists.",
+      "sources": [
+        "SP06-03",
+        "SP06-09"
+      ]
+    },
+    {
+      "id": "wf.x.general-rewind",
+      "domain": "workflow",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "General rewind",
+      "reason": "General rewind, deletion of historical effects, compensation that assumes an external action failed, or canceling a node as a fictional reversal of money or custody.",
+      "sources": [
+        "SP06-03",
+        "SP06-12"
+      ]
+    },
+    {
+      "id": "wf.x.reverse-compilation",
+      "domain": "workflow",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Reverse compilation",
+      "reason": "Reconstructing arbitrary Temporal TypeScript or unvisited branches from execution history.",
+      "sources": [
+        "SP06-02",
+        "ADR-0009"
+      ]
+    },
+    {
+      "id": "dmn.decision-table",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Bounded pure decision table",
+      "semantics": "DMN 1.5 decision table with typed input and output clauses, stable rule/column IDs and pure evaluation; no host callbacks or expression-side I/O.",
+      "boundIds": [
+        "decision.table.maxRules",
+        "decision.table.maxInputColumns",
+        "decision.table.maxOutputColumns"
+      ],
+      "sources": [
+        "SP05-profile",
+        "RES-decision-profile",
+        "ADR-0010"
+      ]
+    },
+    {
+      "id": "dmn.multi-output",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Single and multiple outputs",
+      "semantics": "Typed single and multiple output columns.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "dmn.hit.UNIQUE",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "supported",
+      "title": "UNIQUE (default)",
+      "semantics": "Default for eligibility and permission routing. At most one rule may match; multiple matches are a conflict/error, never an arbitrary winner.",
+      "sources": [
+        "SP05-profile",
+        "RES-decision-profile",
+        "ADR-0010"
+      ]
+    },
+    {
+      "id": "dmn.hit.FIRST",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "supported",
+      "title": "FIRST (explicitly reviewed)",
+      "semantics": "Allowed only for reviewed ordered routing tables. Row order is semantic, included in canonical identity, semantic hash, structural diff and review, and visible in every editor.",
+      "sources": [
+        "SP05-profile",
+        "RES-decision-profile",
+        "SP11-R18"
+      ]
+    },
+    {
+      "id": "dmn.no-match",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "No match",
+      "semantics": "No matching rule yields a typed no-result/hold unless the approved table defines an explicit typed default output for the no-match case.",
+      "sources": [
+        "SP05-profile"
+      ]
+    },
+    {
+      "id": "dmn.default-output",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Default output",
+      "semantics": "Evaluated only after no rule matches; never an unconditional competing UNIQUE row.",
+      "sources": [
+        "SP05-profile"
+      ]
+    },
+    {
+      "id": "dmn.drg.acyclic",
+      "domain": "decision",
+      "category": "drg",
+      "status": "supported",
+      "title": "Acyclic decision dependencies",
+      "semantics": "Explicitly declared acyclic decision dependencies within one immutable release. A dependent decision may bind an input column to a typed output of a decision it lists in requires (decision id and output id), so data flows only along the acyclic dependency graph; a binding to a decision that is not required, and any cycle, is rejected. A required decision that does not decide blocks its dependents, which propagate its outcome.",
+      "boundIds": [
+        "decision.release.maxDecisions",
+        "decision.drg.maxDependencyDepth"
+      ],
+      "sources": [
+        "SP05-profile",
+        "RES-decision-profile",
+        "ADR-0010",
+        "ADR-0013"
+      ]
+    },
+    {
+      "id": "dmn.evaluator-identity",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Pinned evaluator identity",
+      "semantics": "Every decision model pins exactly one evaluator identity (id, kind and version) listed here, and a release never substitutes another. Only an identity with role activatable may back an active release; a differential-oracle identity validates and evaluates for differential evidence only and is not activatable by default.",
+      "evaluators": [
+        {
+          "id": "@moabualruz/rice-flow-decision-engine",
+          "kind": "bounded-table",
+          "version": "1.0.0",
+          "role": "activatable"
+        },
+        {
+          "id": "@floken-io/dmn",
+          "kind": "floken-guarded",
+          "version": "0.0.3",
+          "role": "differential-oracle"
+        }
+      ],
+      "sources": [
+        "SP05-03",
+        "SP05-profile",
+        "ADR-0010",
+        "ADR-0013"
+      ]
+    },
+    {
+      "id": "dmn.xml-interchange",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Generated DMN XML for the accepted subset",
+      "semantics": "One canonical profile representation; deterministic generated DMN 1.5 XML is a versioned evaluator/interchange form verified against the semantic hash. Unknown XML features fail import.",
+      "boundIds": [
+        "decision.release.maxXmlBytes"
+      ],
+      "sources": [
+        "RES-decision-profile",
+        "SP05-profile"
+      ]
+    },
+    {
+      "id": "feel.fact-ref",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Typed fact reference",
+      "semantics": "Input expressions select only declared fact paths.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "feel.literal.boolean",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Boolean literal",
+      "semantics": "true and false.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "feel.literal.string",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "String literal",
+      "semantics": "Quoted string literal.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "feel.literal.enum",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Enum literal",
+      "semantics": "String literal constrained to the declared enum of the referenced fact or output.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "feel.literal.integer",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Integer literal",
+      "semantics": "Safe integer literal; unsafe integer conversion is rejected.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "feel.literal.temporal",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Local-date and instant literals",
+      "semantics": "Typed constants only: a local-date literal is a calendar-valid YYYY-MM-DD date, and an instant literal is an ISO 8601 date-time with an explicit offset within -12:00..+14:00 or Z and at most millisecond precision. They serve equality, order, range and literal-list tests and outputs on inputs of the same kind; no time-of-day, duration, temporal function or calendar arithmetic.",
+      "sources": [
+        "RES-decision-profile",
+        "SP05-01",
+        "SP07-04",
+        "SP06-10"
+      ]
+    },
+    {
+      "id": "feel.test.equality",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Equality test",
+      "semantics": "Equality and inequality unary tests against literals or declared facts.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "feel.test.order",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Order test",
+      "semantics": "Order comparisons (<, <=, >, >=) between two values of one kind: safe integers, money minor units of the same currency, local dates in calendar order, and instants compared in UTC after normalizing their explicit offsets. Cross-kind comparisons (for example a local date against an instant) and null operands are rejected. Local-date and instant order serve effective-dated and sourced rule applicability (SP05-01, SP05-02) and accountable cutoffs (SP07-04).",
+      "sources": [
+        "RES-decision-profile",
+        "SP05-01",
+        "SP05-02",
+        "SP07-04"
+      ]
+    },
+    {
+      "id": "feel.test.literal-list",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Bounded literal list",
+      "semantics": "Bounded list of literals as a disjunctive unary test.",
+      "boundIds": [
+        "feel.list.maxLiteralItems"
+      ],
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "feel.test.range",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Scalar range test",
+      "semantics": "Inclusive or exclusive scalar range test with explicit non-null endpoints of the tested input's kind, for the order-test kinds only (safe integer, same-currency money, local date and instant) under the feel.test.order comparison rules.",
+      "sources": [
+        "RES-decision-profile",
+        "SP05-01",
+        "SP07-04"
+      ]
+    },
+    {
+      "id": "feel.test.any",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Any input entry",
+      "semantics": "The '-' input entry matches any value and stays distinguishable from an omitted required input.",
+      "sources": [
+        "BD-dmn-wrapper"
+      ]
+    },
+    {
+      "id": "feel.bool.combination",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Reviewed Boolean combination",
+      "semantics": "Explicitly reviewed and/or/not combinations of supported tests: and across the input columns of one rule, or within literal lists and across rules, and not as the reviewed negations ne, not-in and not-between.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "feel.output.constant-or-fact",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Output expression",
+      "semantics": "Output expressions are typed constants or declared fact references. A fact reference names a declared input by binding name; the input has the output's type, and an enum input's closed set is a subset of the output's set. A nullable or optional input can yield null.",
+      "sources": [
+        "RES-decision-profile",
+        "ADR-0013"
+      ]
+    },
+    {
+      "id": "type.boolean",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "Boolean",
+      "semantics": "true, false or explicit null where the schema declares the fact nullable.",
+      "sources": [
+        "RES-decision-profile",
+        "SP11-R05"
+      ]
+    },
+    {
+      "id": "type.string",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "String",
+      "semantics": "Bounded Unicode string.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "type.enum",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "Enum",
+      "semantics": "Closed string set versioned with the schema/capability catalog: every enum input and output declares its unique stable values (bounded by model.maxEnumValues) in the model revision, and enum literals and enum facts must be members.",
+      "boundIds": [
+        "model.maxEnumValues"
+      ],
+      "sources": [
+        "RES-decision-profile",
+        "SP11-R05"
+      ]
+    },
+    {
+      "id": "type.integer",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "Safe integer",
+      "semantics": "Integer within the IEEE-754 safe integer range; unsafe conversion is rejected.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "type.money-exact-decimal",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "Exact decimal money",
+      "semantics": "Encoded fact/contract value is an exact decimal string plus currency (SC01 scaffold: two fractional digits, never a JSON number). Inside the initial decision profile money compares as checked currency plus bounded safe-integer minor units supplied by the domain adapter. Reservations, caps, taxes and refunds use the domain's exact monetary authority.",
+      "representation": {
+        "contract": "decimal string with currency",
+        "decisionComparison": "currency code plus safe-integer minor units"
+      },
+      "sources": [
+        "SP05-07",
+        "SP05-profile",
+        "RES-decision-profile",
+        "CODE-contracts-decimal",
+        "SP11-R05"
+      ]
+    },
+    {
+      "id": "type.instant",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "Instant with explicit offset",
+      "semantics": "UTC instant encoded with an explicit offset or Z; zone-less timestamps are rejected. Source timezone/local representation is recorded alongside.",
+      "sources": [
+        "SP06-10",
+        "SP11-R05",
+        "CODE-contracts-decimal"
+      ]
+    },
+    {
+      "id": "type.local-date",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "Date-only value with zone context",
+      "semantics": "Jurisdictional local date evaluated with a recorded clock/context and explicit zone semantics; never derived from the device clock.",
+      "sources": [
+        "SP05-profile",
+        "SP11-R05",
+        "SP06-10"
+      ]
+    },
+    {
+      "id": "type.time-zone",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "Explicit time zone",
+      "semantics": "Explicit time zone identifier recorded with local dates and deadlines. PR01 proposes IANA tz names; packages/contracts confirms the encoding.",
+      "sources": [
+        "SP06-10",
+        "SP05-profile"
+      ]
+    },
+    {
+      "id": "sem.null-three-valued",
+      "domain": "decision",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Three-valued null",
+      "semantics": "Preserve legitimate FEEL three-valued/null behavior; do not globally enable a throw mode.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "sem.missing-unknown-not-permission",
+      "domain": "decision",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Missing and unknown never permit",
+      "semantics": "Missing, conflicting or stale mandatory facts, evaluation errors, unmet applicability, no match and invalid output map to explicit unknown, conflict, error or hold outcomes. Defaults never silently authorize.",
+      "sources": [
+        "RES-decision-profile",
+        "SP05-02",
+        "BD-decision-readiness"
+      ]
+    },
+    {
+      "id": "sem.optional-null-explicit",
+      "domain": "decision",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Explicit optional and null",
+      "semantics": "Optional/null is explicit in the schema; empty or wildcard entries remain distinguishable from an omitted required input.",
+      "sources": [
+        "SP11-R05",
+        "BD-dmn-wrapper"
+      ]
+    },
+    {
+      "id": "sem.decision-instant-input",
+      "domain": "decision",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Decision instant is an input",
+      "semantics": "The decision instant and normalized elapsed/deadline facts are supplied as inputs; ambient evaluator time never changes a release result.",
+      "sources": [
+        "RES-decision-profile",
+        "SP05-profile"
+      ]
+    },
+    {
+      "id": "sem.row-order-identity",
+      "domain": "decision",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Row order identity",
+      "semantics": "Canonical table/rule/dependency IDs and the semantic hash include row order where meaningful; display sort or filter never changes semantic priority.",
+      "sources": [
+        "SP05-profile",
+        "SP11-R18"
+      ]
+    },
+    {
+      "id": "sem.no-silent-translation",
+      "domain": "decision",
+      "category": "semantics",
+      "status": "supported",
+      "title": "No silent translation or substitution",
+      "semantics": "UNIQUE is never silently translated into FIRST, FIRST rules are never reordered, and evaluator failure never selects another engine or reinterprets FEEL as JavaScript.",
+      "sources": [
+        "SP11-R18",
+        "SP06-13",
+        "SP05-profile"
+      ]
+    },
+    {
+      "id": "dmn.hit.ANY",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "excluded",
+      "title": "ANY",
+      "reason": "Not activated in v1 even though the candidate supports it.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "dmn.hit.PRIORITY",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "excluded",
+      "title": "PRIORITY",
+      "reason": "Not activated in v1.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "dmn.hit.COLLECT",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "excluded",
+      "title": "COLLECT and aggregation",
+      "reason": "COLLECT with or without aggregation is not activated in v1.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "dmn.hit.RULE_ORDER",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "excluded",
+      "title": "RULE ORDER",
+      "reason": "Not activated in v1.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "dmn.hit.OUTPUT_ORDER",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "excluded",
+      "title": "OUTPUT ORDER",
+      "reason": "Not activated in v1.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "dmn.x.bkm-function-definitions",
+      "domain": "decision",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "BKM and function definitions",
+      "reason": "Business knowledge models and function definitions.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "dmn.x.imports",
+      "domain": "decision",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "DMN imports",
+      "reason": "DMN imports and mutable imports.",
+      "sources": [
+        "RES-decision-profile",
+        "SP05-profile"
+      ]
+    },
+    {
+      "id": "dmn.x.decision-services",
+      "domain": "decision",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Decision services",
+      "reason": "Decision services.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "dmn.x.onnx-bfeel",
+      "domain": "decision",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "ONNX and B-FEEL",
+      "reason": "ONNX/B-FEEL features.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "dmn.x.cyclic-drg",
+      "domain": "decision",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Cyclic decision dependencies",
+      "reason": "Decision dependency cycles.",
+      "sources": [
+        "SP05-profile",
+        "ADR-0010"
+      ]
+    },
+    {
+      "id": "dmn.x.other-boxed-expressions",
+      "domain": "decision",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Boxed expressions other than decision tables",
+      "reason": "Literal-expression, context, relation, list and invocation decisions are outside the bounded pure decision-table subset (default-deny reading of the supported list).",
+      "sources": [
+        "SP05-profile"
+      ]
+    },
+    {
+      "id": "dmn.x.arbitrary-coercion",
+      "domain": "decision",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Arbitrary type coercion",
+      "reason": "Arbitrary type/coercion behavior.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "feel.x.function-definitions",
+      "domain": "decision",
+      "category": "feel",
+      "status": "excluded",
+      "title": "FEEL function definitions",
+      "reason": "FEEL function definitions.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "feel.x.external-functions",
+      "domain": "decision",
+      "category": "feel",
+      "status": "excluded",
+      "title": "External functions and host values",
+      "reason": "External functions, JavaScript/host callbacks, arbitrary host values, filesystem/network access, credential resolution and dynamic imports.",
+      "sources": [
+        "RES-decision-profile",
+        "SP05-profile",
+        "SP06-13"
+      ]
+    },
+    {
+      "id": "feel.x.ambient-time",
+      "domain": "decision",
+      "category": "feel",
+      "status": "excluded",
+      "title": "Ambient now/today",
+      "reason": "Ambient now() and today().",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "feel.x.regex",
+      "domain": "decision",
+      "category": "feel",
+      "status": "excluded",
+      "title": "Regular expressions",
+      "reason": "Regex functions.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "feel.x.iteration",
+      "domain": "decision",
+      "category": "feel",
+      "status": "excluded",
+      "title": "Loops, filters and recursion",
+      "reason": "Recursive, for, some, every and filter constructs.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "feel.x.temporal-functions",
+      "domain": "decision",
+      "category": "feel",
+      "status": "excluded",
+      "title": "Temporal functions, durations and calendar arithmetic",
+      "reason": "date, time, date and time and duration functions, time-of-day and duration literals, and calendar arithmetic. Typed local-date and instant constants (feel.literal.temporal) are the only temporal literals; timezone/calendar calculations are reviewed registered domain calculations that supply typed facts.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "feel.x.arithmetic-and-non-integer",
+      "domain": "decision",
+      "category": "feel",
+      "status": "excluded",
+      "title": "Arithmetic and non-integer numbers",
+      "reason": "Arithmetic expressions, non-integer number literals and floating-point money formulas; monetary formulas are registered domain calculations and a wider decimal profile needs its own scale/rounding oracles.",
+      "sources": [
+        "RES-decision-profile",
+        "SP06-13"
+      ]
+    },
+    {
+      "id": "feel.x.global-throw-mode",
+      "domain": "decision",
+      "category": "feel",
+      "status": "excluded",
+      "title": "Global throw mode",
+      "reason": "Globally forcing throw mode instead of preserving FEEL null semantics.",
+      "sources": [
+        "RES-decision-profile"
+      ]
+    },
+    {
+      "id": "feel.x.evaluator-substitution",
+      "domain": "decision",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Evaluator substitution",
+      "reason": "Silent switch to Feelin, a handwritten first-match loop, changed hit policies or a custom whole DMN engine. A different evaluator enters only as a new pinned identity accepted with differential evidence (dmn.evaluator-identity, ADR 0013), never as a substitute for a pinned one.",
+      "sources": [
+        "SP05-profile",
+        "RES-decision-profile",
+        "ADR-0010",
+        "ADR-0013"
+      ]
+    }
+  ],
+  "bounds": [
+    {
+      "id": "workflow.model.maxNodes",
+      "value": 150,
+      "unit": "nodes",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-activation-inputs",
+        "SP11-R26",
+        "SP12-limits"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "server-model-validator",
+        "editor-web",
+        "editor-native"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/workflow-model.schema.json#/properties/nodes",
+        "keyword": "maxItems"
+      },
+      "rationale": "Specs require schema limits but give no number. 150 covers a complete recovery model built from the 12 SP06-03 constructs with headroom, keeps a full phone outline navigable and keeps the semantic JSON under workflow.model.maxSemanticJsonBytes at roughly 1 KiB per node with bindings. Lower it if PR37/PR39 device measurement of the maximum corpus fails its budgets."
+    },
+    {
+      "id": "workflow.model.maxEdges",
+      "value": 300,
+      "unit": "edges",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-activation-inputs",
+        "SP11-R26"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "server-model-validator",
+        "editor-web",
+        "editor-native"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/workflow-model.schema.json#/properties/edges",
+        "keyword": "maxItems"
+      },
+      "rationale": "Two edges per node on average: structured nodes have one continuation plus declared result, error, timeout or unknown routes."
+    },
+    {
+      "id": "workflow.model.maxNestingDepth",
+      "value": 8,
+      "unit": "levels",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-02",
+        "SP06-06"
+      ],
+      "appliesTo": [
+        "wf.node.sequence",
+        "wf.node.parallel",
+        "wf.node.repeat",
+        "wf.node.error-scope",
+        "wf.node.compensation-scope"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "server-model-validator",
+        "editor-native"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/workflow-model.schema.json#/definitions/Node (sequence steps, scope contains, repeat body)",
+        "keyword": "nesting depth check in the model validator (no JSON Schema keyword)"
+      },
+      "rationale": "SP06-02 requires nested ordered structure and SP06-06 bounded validation without a number. Eight container levels allow scope inside parallel inside repeat inside sequence with spare levels while keeping a phone breadcrumb/outline usable."
+    },
+    {
+      "id": "workflow.subflow.maxDepth",
+      "value": 3,
+      "unit": "levels",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-03",
+        "RES-workflow-profile"
+      ],
+      "appliesTo": [
+        "wf.node.subflow"
+      ],
+      "enforcedBy": [
+        "server-model-validator",
+        "workflow-interpreter"
+      ],
+      "rationale": "SP06-03 requires bounded subflow depth and the research rejects recursion; no number is given. Three pinned levels (parent, child, grandchild) cover reusable recovery fragments while keeping parent-close and cancellation analysis tractable."
+    },
+    {
+      "id": "workflow.parallel.maxBranches",
+      "value": 8,
+      "unit": "branches",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-03",
+        "SP06-01"
+      ],
+      "appliesTo": [
+        "wf.node.parallel",
+        "wf.node.join"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "server-model-validator",
+        "workflow-interpreter"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/workflow-model.schema.json#/definitions/Node/oneOf/6/properties/branches and maxConcurrency",
+        "keyword": "maxItems and maximum"
+      },
+      "rationale": "SP06-03 requires bounded fan-out and SP06-01 bounded child fan-out without a number. Eight fixed branches cover the parties/channels a recovery step coordinates in parallel."
+    },
+    {
+      "id": "workflow.choice.maxPredicates",
+      "value": 16,
+      "unit": "predicates",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-03"
+      ],
+      "appliesTo": [
+        "wf.node.exclusive-choice"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "server-model-validator"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/workflow-model.schema.json#/definitions/Node/oneOf/5/properties/branches",
+        "keyword": "maxItems"
+      },
+      "rationale": "Ordered predicates per exclusive choice, excluding the mandatory default. Larger routing belongs in a decision table."
+    },
+    {
+      "id": "workflow.execution.maxConcurrentActivities",
+      "value": 16,
+      "unit": "activities",
+      "scope": "workflow-execution",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-03",
+        "RES-workflow-profile"
+      ],
+      "appliesTo": [
+        "wf.node.parallel"
+      ],
+      "enforcedBy": [
+        "workflow-interpreter"
+      ],
+      "rationale": "Bounded concurrency across nested parallel nodes in one execution; twice workflow.parallel.maxBranches so one nested parallel level fits."
+    },
+    {
+      "id": "workflow.repeat.maxIterations",
+      "value": 25,
+      "unit": "iterations",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-03",
+        "RES-workflow-profile"
+      ],
+      "appliesTo": [
+        "wf.node.repeat"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "server-model-validator",
+        "workflow-interpreter"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/workflow-model.schema.json#/definitions/Node/oneOf/9/properties/maxIterations",
+        "keyword": "maximum"
+      },
+      "rationale": "SP06-03 requires an explicit maximum per repeat without a number. 25 bounds reroute/notification attempts per repeat; each iteration still consumes the cumulative budget and history, which Continue-As-New bounds."
+    },
+    {
+      "id": "workflow.timer.maxHorizonSeconds",
+      "value": 2592000,
+      "unit": "seconds",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-03",
+        "SP06-10"
+      ],
+      "appliesTo": [
+        "wf.node.timer"
+      ],
+      "enforcedBy": [
+        "server-model-validator",
+        "workflow-interpreter"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/common.schema.json#/definitions/IsoDuration",
+        "keyword": "pattern allows up to 9999 days; validator enforces this horizon"
+      },
+      "rationale": "30 days. Specs require a bounded duration or server-derived deadline but no horizon. 30 days covers demo trip, custody and recovery deadlines; this is a product bound, not a Temporal limit, and live horizons need PR48 approval."
+    },
+    {
+      "id": "workflow.wait.maxDeadlineSeconds",
+      "value": 2592000,
+      "unit": "seconds",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-03",
+        "SP06-09"
+      ],
+      "appliesTo": [
+        "wf.node.event-wait"
+      ],
+      "enforcedBy": [
+        "server-model-validator",
+        "workflow-interpreter"
+      ],
+      "rationale": "Same 30-day demo horizon for event/human wait deadlines so no wait outlives the timer bound."
+    },
+    {
+      "id": "workflow.inbox.maxBufferedEvents",
+      "value": 64,
+      "unit": "events",
+      "scope": "workflow-execution",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-09",
+        "SP06-10"
+      ],
+      "appliesTo": [
+        "wf.node.event-wait"
+      ],
+      "enforcedBy": [
+        "workflow-interpreter",
+        "gateway-command-decoder"
+      ],
+      "rationale": "Early/unprocessed correlated events retained in workflow state before their wait starts. Excess is rejected at the gateway with an audited reason rather than silently dropped; durable inbox records stay in PostgreSQL."
+    },
+    {
+      "id": "workflow.model.maxSemanticJsonBytes",
+      "value": 196608,
+      "unit": "bytes",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "RES-workflow-profile",
+        "BD-interpreter-payload",
+        "SP06-10",
+        "UP-temporal-constants",
+        "UP-temporal-defaults-doc"
+      ],
+      "appliesTo": [
+        "wf.rule.pinned-dependencies"
+      ],
+      "enforcedBy": [
+        "gateway-command-decoder",
+        "server-model-validator",
+        "editor-web",
+        "editor-native"
+      ],
+      "contractsHint": {
+        "path": "canonical semantic model serialization",
+        "keyword": "byte length check (no JSON Schema keyword)"
+      },
+      "rationale": "192 KiB of canonical semantic JSON. The pinned model is carried once in bounded workflow input or a hash-bound activity result, so it must stay under the Temporal blob warn threshold; 192 KiB stays below both the pinned v1.32.1 source value (524288) and the documented 256 KB."
+    },
+    {
+      "id": "workflow.layout.maxJsonBytes",
+      "value": 196608,
+      "unit": "bytes",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-02",
+        "SP11-R07"
+      ],
+      "appliesTo": [
+        "wf.rule.semantic-layout-split"
+      ],
+      "enforcedBy": [
+        "gateway-command-decoder",
+        "editor-web",
+        "editor-native"
+      ],
+      "rationale": "Layout documents are versioned separately and never enter workflow payloads; the same 192 KiB keeps per-platform layouts symmetric with the semantic document."
+    },
+    {
+      "id": "workflow.model.maxIdChars",
+      "value": 128,
+      "unit": "characters",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-02"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/common.schema.json#/definitions/StableId",
+        "keyword": "maxLength or pattern length"
+      },
+      "rationale": "Stable semantic IDs for nodes, edges, rules and columns; 128 characters fits namespaced readable IDs without bloating history."
+    },
+    {
+      "id": "workflow.model.maxLabelChars",
+      "value": 200,
+      "unit": "characters",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-02",
+        "SP11-R07"
+      ],
+      "appliesTo": [
+        "wf.rule.semantic-layout-split"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "editor-web",
+        "editor-native"
+      ],
+      "contractsHint": {
+        "path": "display labels",
+        "keyword": "maxLength"
+      },
+      "rationale": "Display labels are presentation metadata; 200 characters fits localized English/Arabic labels."
+    },
+    {
+      "id": "workflow.payload.maxActivityPayloadBytes",
+      "value": 131072,
+      "unit": "bytes",
+      "scope": "workflow-execution",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-10",
+        "SP06-11",
+        "UP-temporal-constants",
+        "UP-temporal-defaults-doc"
+      ],
+      "appliesTo": [
+        "wf.node.action"
+      ],
+      "enforcedBy": [
+        "workflow-interpreter"
+      ],
+      "rationale": "128 KiB per activity input/result, Signal or Update payload. Large originals and sensitive documents remain object references (SP06-10); half of the documented 256 KB blob warn."
+    },
+    {
+      "id": "workflow.execution.continueAsNewAtHistoryEvents",
+      "value": 2048,
+      "unit": "events",
+      "scope": "workflow-execution",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-10",
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "wf.rule.continue-as-new"
+      ],
+      "enforcedBy": [
+        "workflow-interpreter"
+      ],
+      "rationale": "SP06-10 requires a documented continuation threshold. Continue at the next safe boundary once history length reaches 2048 events or the SDK reports continueAsNewSuggested, whichever is first. Half the pinned server suggestion (4096) leaves room to finish handlers and reach a safe boundary."
+    },
+    {
+      "id": "workflow.execution.continueAsNewAtHistoryBytes",
+      "value": 2097152,
+      "unit": "bytes",
+      "scope": "workflow-execution",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-10",
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "wf.rule.continue-as-new"
+      ],
+      "enforcedBy": [
+        "workflow-interpreter"
+      ],
+      "rationale": "2 MiB history size continuation threshold, half the pinned server suggestion (4 MiB), applied with the same first-safe-boundary rule."
+    },
+    {
+      "id": "temporal.historyCountSuggestContinueAsNew",
+      "value": 4096,
+      "unit": "events",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-constants",
+        "INFRA-temporal-image",
+        "INFRA-temporal-dynamicconfig"
+      ],
+      "appliesTo": [
+        "wf.rule.continue-as-new"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "limit.historyCount.suggestContinueAsNew = 4*1024 at temporal v1.32.1; not overridden by the Compose dynamic config. Reference only; rice-flow does not enforce it."
+    },
+    {
+      "id": "temporal.historySizeSuggestContinueAsNew",
+      "value": 4194304,
+      "unit": "bytes",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-constants",
+        "INFRA-temporal-image",
+        "INFRA-temporal-dynamicconfig"
+      ],
+      "appliesTo": [
+        "wf.rule.continue-as-new"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "limit.historySize.suggestContinueAsNew = 4*1024*1024 at v1.32.1. Reference only."
+    },
+    {
+      "id": "temporal.historyCountWarn",
+      "value": 10240,
+      "unit": "events",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-constants",
+        "UP-temporal-defaults-doc"
+      ],
+      "appliesTo": [
+        "wf.rule.continue-as-new"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "limit.historyCount.warn = 10*1024 at v1.32.1; the documentation also states 10,240 events."
+    },
+    {
+      "id": "temporal.historyCountError",
+      "value": 51200,
+      "unit": "events",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-constants",
+        "UP-temporal-defaults-doc"
+      ],
+      "appliesTo": [
+        "wf.rule.continue-as-new"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "limit.historyCount.error = 50*1024 at v1.32.1; reaching it terminates the execution."
+    },
+    {
+      "id": "temporal.historySizeWarn",
+      "value": 10485760,
+      "unit": "bytes",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-constants",
+        "UP-temporal-defaults-doc"
+      ],
+      "appliesTo": [
+        "wf.rule.continue-as-new"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "limit.historySize.warn = 10*1024*1024 at v1.32.1."
+    },
+    {
+      "id": "temporal.historySizeError",
+      "value": 52428800,
+      "unit": "bytes",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-constants",
+        "UP-temporal-defaults-doc"
+      ],
+      "appliesTo": [
+        "wf.rule.continue-as-new"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "limit.historySize.error = 50*1024*1024 at v1.32.1; reaching it terminates the execution."
+    },
+    {
+      "id": "temporal.blobSizeWarnBytes",
+      "value": 524288,
+      "unit": "bytes",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-constants",
+        "INFRA-temporal-image"
+      ],
+      "appliesTo": [
+        "wf.node.action"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "limit.blobSize.warn = 512*1024 in the pinned v1.32.1 source."
+    },
+    {
+      "id": "temporal.blobSizeWarnBytesDocumented",
+      "value": 256000,
+      "unit": "bytes",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-defaults-doc"
+      ],
+      "appliesTo": [
+        "wf.node.action"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "The current documentation states 256 KB, which differs from the pinned source. Recorded conservatively as 256,000 bytes so the profile payload bounds sit under both readings."
+    },
+    {
+      "id": "temporal.blobSizeErrorBytes",
+      "value": 2097152,
+      "unit": "bytes",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-constants",
+        "UP-temporal-defaults-doc"
+      ],
+      "appliesTo": [
+        "wf.node.action"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "limit.blobSize.error = 2*1024*1024 at v1.32.1; documentation also states 2 MB."
+    },
+    {
+      "id": "api.command.maxPayloadBytes",
+      "value": 65536,
+      "unit": "bytes",
+      "scope": "api-command",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-09",
+        "SP06-10",
+        "SP12-limits"
+      ],
+      "appliesTo": [
+        "wf.node.event-wait"
+      ],
+      "enforcedBy": [
+        "gateway-command-decoder"
+      ],
+      "rationale": "64 KiB encoded command body (IDs, revisions, typed facts, references). Commands become Signal/Update payloads, so this stays under workflow.payload.maxActivityPayloadBytes; uploads and documents travel as object references. Model and layout saves use their own bounds."
+    },
+    {
+      "id": "api.command.maxModelPayloadBytes",
+      "value": 262144,
+      "unit": "bytes",
+      "scope": "api-command",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-06",
+        "SP12-limits"
+      ],
+      "enforcedBy": [
+        "gateway-command-decoder"
+      ],
+      "rationale": "Encoded body of a model-carrying configuration command (the canonical model plus its envelope): workflow.model.maxSemanticJsonBytes (192 KiB) plus headroom for the envelope, intent and references. Only kinds and operations whose catalog entry names this bound may use it; ordinary commands keep api.command.maxPayloadBytes. Configuration commands go to the configuration service, never into a workflow Signal or Update payload. Chosen on 2026-10-10 under the PR01 contract authority."
+    },
+    {
+      "id": "evidence.metadata.maxBytes",
+      "value": 16384,
+      "unit": "bytes",
+      "scope": "evidence-metadata",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-10",
+        "SP12-limits"
+      ],
+      "appliesTo": [
+        "wf.node.action"
+      ],
+      "enforcedBy": [
+        "gateway-command-decoder",
+        "evidence-service"
+      ],
+      "rationale": "16 KiB per evidence metadata record (provenance, digests, freshness, references). Binary originals stay in object storage behind protected references."
+    },
+    {
+      "id": "evidence.upload.maxBytes",
+      "value": 26214400,
+      "unit": "bytes",
+      "scope": "evidence-upload",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP02-04",
+        "SP02-evidence"
+      ],
+      "enforcedBy": [
+        "gateway-command-decoder",
+        "evidence-service"
+      ],
+      "rationale": "Declared size ceiling of one evidence file in a document upload intent (25 MiB); the upload target and quarantine inspection enforce the same limit on the bytes. Chosen on 2026-10-10 under the PR01 contract authority for the PR06 evidence payloads."
+    },
+    {
+      "id": "validation.report.maxDiagnostics",
+      "value": 500,
+      "unit": "items",
+      "scope": "validation-report",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-06",
+        "RES-decision-profile"
+      ],
+      "appliesTo": [
+        "wf.rule.required-routes"
+      ],
+      "enforcedBy": [
+        "server-model-validator"
+      ],
+      "rationale": "Bounded diagnostics per validation report; a truncated report states that it was truncated and remains blocking."
+    },
+    {
+      "id": "decision.release.maxDecisions",
+      "value": 16,
+      "unit": "decisions",
+      "scope": "decision-release",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "RES-decision-profile",
+        "SP05-profile"
+      ],
+      "appliesTo": [
+        "dmn.drg.acyclic"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "decision-adapter"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/decision-model.schema.json#/properties/decisions",
+        "keyword": "maxItems"
+      },
+      "rationale": "Research requires bounding decision count without a number. 16 decisions per release matches the 16 existing policy cases (PC01-PC16) as an upper scale for one applicability bundle."
+    },
+    {
+      "id": "decision.drg.maxDependencyDepth",
+      "value": 6,
+      "unit": "levels",
+      "scope": "decision-release",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "RES-decision-profile",
+        "SP05-profile"
+      ],
+      "appliesTo": [
+        "dmn.drg.acyclic"
+      ],
+      "enforcedBy": [
+        "decision-adapter",
+        "server-model-validator"
+      ],
+      "rationale": "Longest acyclic dependency chain; keeps reviewed explanations and traces short."
+    },
+    {
+      "id": "decision.table.maxRules",
+      "value": 200,
+      "unit": "rules",
+      "scope": "decision-table",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "RES-decision-profile",
+        "SP11-R26"
+      ],
+      "appliesTo": [
+        "dmn.decision-table",
+        "dmn.hit.UNIQUE",
+        "dmn.hit.FIRST"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "decision-adapter",
+        "editor-web",
+        "editor-native"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/decision-model.schema.json#/definitions/DecisionTable/properties/rules",
+        "keyword": "maxItems"
+      },
+      "rationale": "Rows per table. Covers jurisdiction applicability tables (for example 13 Canadian provinces/territories times several activity classes) with headroom, while UNIQUE overlap checking and native rule lists stay measurable."
+    },
+    {
+      "id": "decision.table.maxInputColumns",
+      "value": 12,
+      "unit": "columns",
+      "scope": "decision-table",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "RES-decision-profile",
+        "SP11-R18"
+      ],
+      "appliesTo": [
+        "dmn.decision-table"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "decision-adapter",
+        "editor-web",
+        "editor-native"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/decision-model.schema.json#/definitions/DecisionTable/properties/inputs",
+        "keyword": "maxItems"
+      },
+      "rationale": "Input clauses per table; every column must stay editable through native focused row forms (SP11-R18)."
+    },
+    {
+      "id": "decision.table.maxOutputColumns",
+      "value": 6,
+      "unit": "columns",
+      "scope": "decision-table",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "RES-decision-profile"
+      ],
+      "appliesTo": [
+        "dmn.multi-output"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "decision-adapter"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/decision-model.schema.json#/definitions/DecisionTable/properties/outputs",
+        "keyword": "maxItems"
+      },
+      "rationale": "Typed outputs per table: outcome, reason code and a few typed limits."
+    },
+    {
+      "id": "decision.release.maxInputData",
+      "value": 32,
+      "unit": "inputs",
+      "scope": "decision-release",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "RES-decision-profile",
+        "SP05-profile"
+      ],
+      "appliesTo": [
+        "feel.fact-ref"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "decision-adapter"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/decision-model.schema.json#/properties/inputs",
+        "keyword": "maxItems"
+      },
+      "rationale": "Declared typed fact inputs per release; each needs provenance/freshness, so the set stays reviewable."
+    },
+    {
+      "id": "decision.release.maxXmlBytes",
+      "value": 262144,
+      "unit": "bytes",
+      "scope": "decision-release",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "RES-decision-profile",
+        "CODE-decision-probe-xml"
+      ],
+      "appliesTo": [
+        "dmn.xml-interchange"
+      ],
+      "enforcedBy": [
+        "decision-adapter",
+        "gateway-command-decoder"
+      ],
+      "rationale": "256 KiB generated or imported DMN XML. A maximum table (200 rules times 12 inputs) needs well over the SC01 probe guard of 16384 characters; the decision adapter must adopt this bound in PR17."
+    },
+    {
+      "id": "feel.expression.maxChars",
+      "value": 4096,
+      "unit": "characters",
+      "scope": "feel-expression",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "RES-decision-profile",
+        "CODE-decision-probe-expression"
+      ],
+      "appliesTo": [
+        "feel.bool.combination",
+        "feel.test.literal-list"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "decision-adapter",
+        "editor-web",
+        "editor-native"
+      ],
+      "contractsHint": {
+        "path": "raw FEEL text in generated XML and optional raw expression editing (current contracts schema uses structured tests)",
+        "keyword": "maxLength"
+      },
+      "rationale": "Aligned with the SC01 decision-engine probe guard (4096). The research requires bounded expression length without a number."
+    },
+    {
+      "id": "feel.expression.maxAstNodes",
+      "value": 256,
+      "unit": "ast-nodes",
+      "scope": "feel-expression",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "RES-decision-profile",
+        "CODE-decision-probe-options"
+      ],
+      "appliesTo": [
+        "feel.bool.combination"
+      ],
+      "enforcedBy": [
+        "decision-adapter"
+      ],
+      "rationale": "Aligned with the SC01 probe evaluator option maxNodes: 256."
+    },
+    {
+      "id": "feel.expression.maxDepth",
+      "value": 16,
+      "unit": "levels",
+      "scope": "feel-expression",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "RES-decision-profile",
+        "CODE-decision-probe-options"
+      ],
+      "appliesTo": [
+        "feel.bool.combination"
+      ],
+      "enforcedBy": [
+        "decision-adapter"
+      ],
+      "rationale": "Aligned with the SC01 probe evaluator option maxDepth: 16."
+    },
+    {
+      "id": "feel.list.maxLiteralItems",
+      "value": 64,
+      "unit": "items",
+      "scope": "feel-expression",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "RES-decision-profile"
+      ],
+      "appliesTo": [
+        "feel.test.literal-list",
+        "feel.bool.combination"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "decision-adapter",
+        "editor-web",
+        "editor-native"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/decision-model.schema.json#/definitions/LiteralList",
+        "keyword": "maxItems"
+      },
+      "rationale": "Bounded literal list size required by the research; 64 covers province/category/code sets."
+    },
+    {
+      "id": "decision.evaluation.maxTimeMs",
+      "value": 100,
+      "unit": "milliseconds",
+      "scope": "decision-evaluation",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "RES-decision-profile",
+        "SP06-13",
+        "CODE-decision-probe-options"
+      ],
+      "appliesTo": [
+        "dmn.decision-table"
+      ],
+      "enforcedBy": [
+        "decision-adapter"
+      ],
+      "rationale": "Per decision evaluation wall time, aligned with the SC01 probe timeoutMs: 100. Hard enforcement needs a killable worker/process because a Promise timeout cannot interrupt a synchronous evaluator."
+    },
+    {
+      "id": "decision.evaluation.maxHeapMiB",
+      "value": 64,
+      "unit": "mebibytes",
+      "scope": "decision-evaluation",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "RES-decision-profile",
+        "SP06-13"
+      ],
+      "appliesTo": [
+        "dmn.decision-table"
+      ],
+      "enforcedBy": [
+        "decision-adapter"
+      ],
+      "rationale": "Old-generation heap limit for the killable evaluation worker (for example worker_threads resourceLimits). Bounded tables of this profile need far less; unmeasured until PR17."
+    },
+    {
+      "id": "decision.evaluation.maxDiagnostics",
+      "value": 100,
+      "unit": "items",
+      "scope": "decision-evaluation",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "RES-decision-profile"
+      ],
+      "appliesTo": [
+        "sem.missing-unknown-not-permission"
+      ],
+      "enforcedBy": [
+        "decision-adapter"
+      ],
+      "rationale": "Bounded diagnostics per evaluation as required by the research."
+    },
+    {
+      "id": "decision.evaluation.maxResultBytes",
+      "value": 65536,
+      "unit": "bytes",
+      "scope": "decision-evaluation",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-13",
+        "SP06-10"
+      ],
+      "appliesTo": [
+        "wf.node.decision"
+      ],
+      "enforcedBy": [
+        "decision-adapter",
+        "workflow-interpreter"
+      ],
+      "rationale": "Recorded decision result (outcome, matched rule IDs, reasons, trace, versions) enters workflow history as an activity result, so it stays under workflow.payload.maxActivityPayloadBytes."
+    },
+    {
+      "id": "editor.ios.minTargetPt",
+      "value": 44,
+      "unit": "points",
+      "scope": "editor-ios",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "spec-given",
+      "sources": [
+        "SP11-R24",
+        "SP10-R19",
+        "DS-ios-target"
+      ],
+      "enforcedBy": [
+        "editor-native",
+        "device-measurement"
+      ],
+      "rationale": "SP11-R24 and SP10-R19 state the 44 pt iOS interactive target; the design system repeats it."
+    },
+    {
+      "id": "editor.android.minTargetDp",
+      "value": 48,
+      "unit": "density-independent-pixels",
+      "scope": "editor-android",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "spec-given",
+      "sources": [
+        "SP11-R24",
+        "SP10-R19",
+        "DS-android-target"
+      ],
+      "enforcedBy": [
+        "editor-native",
+        "device-measurement"
+      ],
+      "rationale": "SP11-R24 and SP10-R19 state the 48 dp Android interactive target."
+    },
+    {
+      "id": "editor.web.minTargetCssPx",
+      "value": 24,
+      "unit": "css-pixels",
+      "scope": "editor-web",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "spec-given",
+      "sources": [
+        "SP11-R24",
+        "SM-web-target"
+      ],
+      "enforcedBy": [
+        "editor-web"
+      ],
+      "rationale": "SP11-R24 requires WCAG 2.2 AA, whose target-size minimum is the 24 CSS-pixel criterion cited in the screen map."
+    },
+    {
+      "id": "editor.frameBudgetMs",
+      "value": 16,
+      "unit": "milliseconds",
+      "scope": "editor-phone-tablet",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP11-R26",
+        "SP11-residual"
+      ],
+      "enforcedBy": [
+        "device-measurement"
+      ],
+      "rationale": "Demo target, unmeasured: 60 fps frame budget for pan, zoom and drag on the maximum supported model. SP11-R26 requires measured device budgets; PR39 records actual corpus/device/build results."
+    },
+    {
+      "id": "editor.phone.openMaxModelMs",
+      "value": 3000,
+      "unit": "milliseconds",
+      "scope": "editor-phone",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP11-R26"
+      ],
+      "enforcedBy": [
+        "device-measurement"
+      ],
+      "rationale": "Demo target, unmeasured: open a maximum-supported model to an interactive outline/canvas on the reference phone class."
+    },
+    {
+      "id": "editor.tablet.openMaxModelMs",
+      "value": 2000,
+      "unit": "milliseconds",
+      "scope": "editor-tablet",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP11-R26"
+      ],
+      "enforcedBy": [
+        "device-measurement"
+      ],
+      "rationale": "Demo target, unmeasured: same journey on the reference tablet class."
+    },
+    {
+      "id": "editor.commandFeedbackMs",
+      "value": 100,
+      "unit": "milliseconds",
+      "scope": "editor-phone-tablet",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP11-R26"
+      ],
+      "enforcedBy": [
+        "device-measurement"
+      ],
+      "rationale": "Demo target, unmeasured: visible selection or edit feedback after a tap/key command on the maximum model."
+    },
+    {
+      "id": "editor.native.maxAuthoringMemoryMiB",
+      "value": 256,
+      "unit": "mebibytes",
+      "scope": "editor-phone-tablet",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP11-R26"
+      ],
+      "enforcedBy": [
+        "device-measurement"
+      ],
+      "rationale": "Demo target, unmeasured: peak resident memory of the staff authoring host with the maximum model and table open. SP11-R26 requires memory budgets without a number."
+    },
+    {
+      "id": "workflow.model.maxDecisionReleases",
+      "value": 32,
+      "unit": "decisions",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-activation-inputs",
+        "SP12-limits"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "server-model-validator",
+        "editor-web",
+        "editor-native"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/workflow-model.schema.json#/properties/dependencies/properties/decisionReleases",
+        "keyword": "maxItems"
+      },
+      "rationale": "Pinned decision releases one workflow model may reference. Twice the per-release decision bound leaves room for policy, eligibility and recovery releases without unbounded dependency closure."
+    },
+    {
+      "id": "workflow.model.maxInputs",
+      "value": 64,
+      "unit": "inputs",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-activation-inputs",
+        "SP12-limits"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "server-model-validator",
+        "editor-web",
+        "editor-native"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/workflow-model.schema.json#/properties/inputs",
+        "keyword": "maxItems"
+      },
+      "rationale": "Declared workflow input facts. Matches twice the decision release input bound so a model can feed several releases while staying reviewable in an outline on a phone."
+    },
+    {
+      "id": "workflow.model.maxBindings",
+      "value": 64,
+      "unit": "items",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-activation-inputs",
+        "SP12-limits"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "server-model-validator",
+        "editor-web",
+        "editor-native"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/workflow-model.schema.json#/definitions/Bindings",
+        "keyword": "maxItems"
+      },
+      "rationale": "Typed bindings per action, decision, subflow or compensation node. Equal to the input bound so every declared input can be bound once on one node."
+    },
+    {
+      "id": "model.maxBindingNameChars",
+      "value": 64,
+      "unit": "characters",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-activation-inputs",
+        "SP12-limits"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "server-model-validator",
+        "editor-web",
+        "editor-native"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/common.schema.json#/definitions/BindingName",
+        "keyword": "maxLength"
+      },
+      "rationale": "Binding, input and column names stay short identifiers that fit editor inspectors on phones; longer explanation belongs in labels."
+    },
+    {
+      "id": "model.maxFactPathChars",
+      "value": 256,
+      "unit": "characters",
+      "scope": "workflow-model",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-activation-inputs",
+        "SP12-limits"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "server-model-validator",
+        "editor-web",
+        "editor-native"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/common.schema.json#/definitions/FactPath",
+        "keyword": "maxLength"
+      },
+      "rationale": "Declared fact paths such as a nested package or grant attribute; 256 characters allows deep but bounded structured paths."
+    },
+    {
+      "id": "model.maxStringLiteralChars",
+      "value": 256,
+      "unit": "characters",
+      "scope": "decision-table",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "SP06-activation-inputs",
+        "SP12-limits"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "server-model-validator",
+        "editor-web",
+        "editor-native"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/common.schema.json#/definitions/StringLiteral/properties/value",
+        "keyword": "maxLength"
+      },
+      "rationale": "Typed string literal values in rules and assignments; long free text does not belong in decision tables."
+    },
+    {
+      "id": "model.maxEnumValues",
+      "value": 64,
+      "unit": "items",
+      "scope": "decision-table",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "RES-decision-profile",
+        "SP11-R05"
+      ],
+      "appliesTo": [
+        "type.enum",
+        "feel.literal.enum"
+      ],
+      "enforcedBy": [
+        "contracts-json-schema",
+        "server-model-validator",
+        "decision-adapter",
+        "editor-web",
+        "editor-native"
+      ],
+      "contractsHint": {
+        "path": "packages/model/schema/model/common.schema.json#/definitions/EnumValues",
+        "keyword": "maxItems"
+      },
+      "rationale": "Closed value set per enum input or output. 64 equals feel.list.maxLiteralItems so one literal-list test can name every member, and covers province, category and reason-code sets. Chosen on 2026-10-10 under the PR01 contract authority for the PR17 decision-model change."
+    }
+  ],
+  "invariants": [
+    {
+      "id": "inv.model-under-blob-warn",
+      "lhs": "workflow.model.maxSemanticJsonBytes",
+      "op": "<",
+      "rhs": "temporal.blobSizeWarnBytesDocumented"
+    },
+    {
+      "id": "inv.payload-under-blob-warn",
+      "lhs": "workflow.payload.maxActivityPayloadBytes",
+      "op": "<",
+      "rhs": "temporal.blobSizeWarnBytesDocumented"
+    },
+    {
+      "id": "inv.documented-warn-not-above-source",
+      "lhs": "temporal.blobSizeWarnBytesDocumented",
+      "op": "<=",
+      "rhs": "temporal.blobSizeWarnBytes"
+    },
+    {
+      "id": "inv.blob-warn-under-error",
+      "lhs": "temporal.blobSizeWarnBytes",
+      "op": "<",
+      "rhs": "temporal.blobSizeErrorBytes"
+    },
+    {
+      "id": "inv.command-fits-payload",
+      "lhs": "api.command.maxPayloadBytes",
+      "op": "<=",
+      "rhs": "workflow.payload.maxActivityPayloadBytes"
+    },
+    {
+      "id": "inv.model-fits-model-command",
+      "lhs": "workflow.model.maxSemanticJsonBytes",
+      "op": "<",
+      "rhs": "api.command.maxModelPayloadBytes"
+    },
+    {
+      "id": "inv.ordinary-under-model-command",
+      "lhs": "api.command.maxPayloadBytes",
+      "op": "<",
+      "rhs": "api.command.maxModelPayloadBytes"
+    },
+    {
+      "id": "inv.evidence-fits-command",
+      "lhs": "evidence.metadata.maxBytes",
+      "op": "<=",
+      "rhs": "api.command.maxPayloadBytes"
+    },
+    {
+      "id": "inv.decision-result-fits-payload",
+      "lhs": "decision.evaluation.maxResultBytes",
+      "op": "<=",
+      "rhs": "workflow.payload.maxActivityPayloadBytes"
+    },
+    {
+      "id": "inv.can-events-under-suggest",
+      "lhs": "workflow.execution.continueAsNewAtHistoryEvents",
+      "op": "<=",
+      "rhs": "temporal.historyCountSuggestContinueAsNew"
+    },
+    {
+      "id": "inv.can-bytes-under-suggest",
+      "lhs": "workflow.execution.continueAsNewAtHistoryBytes",
+      "op": "<=",
+      "rhs": "temporal.historySizeSuggestContinueAsNew"
+    },
+    {
+      "id": "inv.suggest-events-under-warn",
+      "lhs": "temporal.historyCountSuggestContinueAsNew",
+      "op": "<",
+      "rhs": "temporal.historyCountWarn"
+    },
+    {
+      "id": "inv.warn-events-under-error",
+      "lhs": "temporal.historyCountWarn",
+      "op": "<",
+      "rhs": "temporal.historyCountError"
+    },
+    {
+      "id": "inv.suggest-bytes-under-warn",
+      "lhs": "temporal.historySizeSuggestContinueAsNew",
+      "op": "<",
+      "rhs": "temporal.historySizeWarn"
+    },
+    {
+      "id": "inv.warn-bytes-under-error",
+      "lhs": "temporal.historySizeWarn",
+      "op": "<",
+      "rhs": "temporal.historySizeError"
+    },
+    {
+      "id": "inv.model-under-can-bytes",
+      "lhs": "workflow.model.maxSemanticJsonBytes",
+      "op": "<",
+      "rhs": "workflow.execution.continueAsNewAtHistoryBytes"
+    },
+    {
+      "id": "inv.parallel-within-concurrency",
+      "lhs": "workflow.parallel.maxBranches",
+      "op": "<=",
+      "rhs": "workflow.execution.maxConcurrentActivities"
+    },
+    {
+      "id": "inv.nodes-within-edges",
+      "lhs": "workflow.model.maxNodes",
+      "op": "<=",
+      "rhs": "workflow.model.maxEdges"
+    },
+    {
+      "id": "inv.wait-within-timer-horizon",
+      "lhs": "workflow.wait.maxDeadlineSeconds",
+      "op": "<=",
+      "rhs": "workflow.timer.maxHorizonSeconds"
+    },
+    {
+      "id": "inv.tablet-open-within-phone",
+      "lhs": "editor.tablet.openMaxModelMs",
+      "op": "<=",
+      "rhs": "editor.phone.openMaxModelMs"
+    }
+  ],
+  "openQuestions": [
+    {
+      "id": "oq.decision-outcome-enum",
+      "owner": "consumer",
+      "question": "SP06-03 names decision branches permit/deny/unknown/conflict/error, SP06-13 adds require-evidence and hold, and SP05-02 names allowed/denied/hold-unknown/evaluation error. wf.node.decision records the union; packages/contracts and PR17 must close one enum."
+    },
+    {
+      "id": "oq.money-representation",
+      "owner": "consumer",
+      "question": "SP05-07 requires exact decimal money; the research's initial decision profile compares currency plus safe-integer minor units; the SC01 contracts scaffold encodes a two-fractional-digit decimal string. Observed 2026-10-10: the in-progress contracts common.schema.json already encodes model money as MinorUnitMoney (currency plus non-negative safe-integer minorUnits), matching decisionComparison here; a decimal-string form, if kept, belongs to the API contract. packages/contracts must define currency-specific scale, the decimal-string to minor-units conversion with unsafe-integer rejection, and whether negative amounts (refunds, adjustments) need a signed form."
+    },
+    {
+      "id": "oq.temporal-blob-warn",
+      "owner": "consumer",
+      "question": "Temporal v1.32.1 source sets limit.blobSize.warn to 512*1024, while the current documentation states 256 KB. Bounds sit under the documented value until PR24 observes the running server's warning threshold."
+    },
+    {
+      "id": "oq.decision-probe-guards",
+      "owner": "consumer",
+      "question": "The SC01 decision-engine probe rejects DMN XML above 16384 characters; decision.release.maxXmlBytes is 262144 bytes. PR17 must adopt the profile bound (and measure characters versus bytes) when it replaces the probe adapter."
+    },
+    {
+      "id": "oq.edge-taxonomy",
+      "owner": "consumer",
+      "question": "Edge kinds are a PR01 derivation from SP06-03 table cells. PR23/PR35 confirm or revise them in the canonical model schema; a revision bumps configurationVersion."
+    },
+    {
+      "id": "oq.contracts-alignment",
+      "owner": "consumer",
+      "question": "Observed 2026-10-10 while packages/contracts model schemas were in progress (untracked): nodes maxItems 500 vs 150 here, edges 2000 vs 300, choice branches 32 vs 16, parallel branches NodeIdList 64 and maxConcurrency 16 vs 8 branches, repeat maxIterations 100 vs 25, decisions 32 vs 16, decision inputs 64 vs 32, table inputs 32 vs 12, outputs 8 vs 6, rules 500 vs 200, literal list 32 vs 64, StableId 64 characters vs 128. Contracts also name profiles origin-workflow-bounded/origin-dmn15-bounded, use end disposition 'succeeded' (research says successful), merge join into parallel, and its edge routes lack late, expiry, compensate, exhausted, require-evidence and hold. One authority must win; this profile proposes that contracts schema keywords take their values from these bounds."
+    }
+  ]
+}

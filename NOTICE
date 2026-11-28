@@ -1,0 +1,18 @@
+rice-flow
+Copyright 2026 Mo Abualruz
+
+This product includes software developed in the AirFVR repository, at commit
+614596717747811398598899a109c3729a7f6c37 (see docs/ORIGIN.md). AirFVR is owned
+by the same author and the code is redistributed here under the Apache License
+2.0 (see LICENSE).
+
+packages/decision-engine/test/tck/corpus holds a selection of the Decision
+Model and Notation Technology Compatibility Kit (DMN TCK,
+https://github.com/dmn-tck/tck, commit 0456e1a2fa5b9c2382cc7380cc6b95f0031e4793),
+licensed under the Apache License 2.0 (corpus/LICENSE-ASL-2.0.txt); its README
+and PROVENANCE.json record the source, selection and per-file digests. The
+corpus is a test fixture and is not part of any published package.
+
+The @floken-io/dmn and @floken-io/feel packages are development dependencies
+used only as a differential test oracle; they are not part of any published
+package or runtime closure.

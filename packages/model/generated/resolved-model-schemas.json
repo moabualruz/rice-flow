@@ -1,0 +1,2246 @@
+{
+  "profile": {
+    "id": "rice-flow-bounded-v1",
+    "formatVersion": 1,
+    "configurationVersion": 1,
+    "scope": "reference",
+    "inputsSha256": "3c1a5f93bc15eb63d060f2952e051999ae87c037cda6e17739864488b78fe31d"
+  },
+  "localBounds": [],
+  "notApplicable": {
+    "feel.expression.maxChars": "Canonical decision tests are structured; no raw FEEL text exists in the model."
+  },
+  "bindings": [
+    {
+      "file": "common.schema.json",
+      "pointer": "/definitions/StableId",
+      "keyword": "maxLength",
+      "boundId": "workflow.model.maxIdChars",
+      "value": 128,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "common.schema.json",
+      "pointer": "/definitions/Label",
+      "keyword": "maxLength",
+      "boundId": "workflow.model.maxLabelChars",
+      "value": 200,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "common.schema.json",
+      "pointer": "/definitions/BindingName",
+      "keyword": "maxLength",
+      "boundId": "model.maxBindingNameChars",
+      "value": 64,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "common.schema.json",
+      "pointer": "/definitions/FactPath",
+      "keyword": "maxLength",
+      "boundId": "model.maxFactPathChars",
+      "value": 256,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "common.schema.json",
+      "pointer": "/definitions/ProfileRef/properties/id",
+      "keyword": "const",
+      "selector": "profile-id",
+      "value": "rice-flow-bounded-v1",
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "common.schema.json",
+      "pointer": "/definitions/ProfileRef/properties/configurationVersion",
+      "keyword": "const",
+      "selector": "configuration-version",
+      "value": 1,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "common.schema.json",
+      "pointer": "/definitions/IsoDuration",
+      "keyword": "validator",
+      "boundId": "workflow.timer.maxHorizonSeconds",
+      "value": 2592000,
+      "local": false,
+      "enforcement": "model-validator"
+    },
+    {
+      "file": "common.schema.json",
+      "pointer": "/definitions/FactType",
+      "keyword": "enum",
+      "selector": "data-types",
+      "value": [
+        "boolean",
+        "string",
+        "enum",
+        "integer",
+        "money-exact-decimal",
+        "instant",
+        "local-date",
+        "time-zone"
+      ],
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "common.schema.json",
+      "pointer": "/definitions/EnumValues",
+      "keyword": "maxItems",
+      "boundId": "model.maxEnumValues",
+      "value": 64,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "common.schema.json",
+      "pointer": "/definitions/StringLiteral/properties/value",
+      "keyword": "maxLength",
+      "boundId": "model.maxStringLiteralChars",
+      "value": 256,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "workflow-model.schema.json",
+      "pointer": "",
+      "keyword": "validator",
+      "boundId": "workflow.model.maxSemanticJsonBytes",
+      "value": 196608,
+      "local": false,
+      "enforcement": "model-validator"
+    },
+    {
+      "file": "workflow-model.schema.json",
+      "pointer": "/properties/dependencies/properties/decisionReleases",
+      "keyword": "maxItems",
+      "boundId": "workflow.model.maxDecisionReleases",
+      "value": 32,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "workflow-model.schema.json",
+      "pointer": "/properties/inputs",
+      "keyword": "maxItems",
+      "boundId": "workflow.model.maxInputs",
+      "value": 64,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "workflow-model.schema.json",
+      "pointer": "/properties/nodes",
+      "keyword": "maxItems",
+      "boundId": "workflow.model.maxNodes",
+      "value": 150,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "workflow-model.schema.json",
+      "pointer": "/properties/edges",
+      "keyword": "maxItems",
+      "boundId": "workflow.model.maxEdges",
+      "value": 300,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "workflow-model.schema.json",
+      "pointer": "/definitions/Edge/oneOf/0/properties/kind",
+      "keyword": "enum",
+      "selector": "unqualified-edge-kinds",
+      "value": [
+        "next",
+        "result",
+        "default",
+        "parallel-branch",
+        "event",
+        "timeout",
+        "late",
+        "expiry",
+        "error",
+        "unknown",
+        "cancel",
+        "compensate",
+        "exhausted"
+      ],
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "workflow-model.schema.json",
+      "pointer": "/definitions/Edge/oneOf/2/properties/outcome",
+      "keyword": "enum",
+      "selector": "decision-outcomes",
+      "value": [
+        "permit",
+        "deny",
+        "unknown",
+        "conflict",
+        "error",
+        "require-evidence",
+        "hold"
+      ],
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "workflow-model.schema.json",
+      "pointer": "/definitions/NodeIdList",
+      "keyword": "maxItems",
+      "boundId": "workflow.model.maxNodes",
+      "value": 150,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "workflow-model.schema.json",
+      "pointer": "/definitions/Bindings",
+      "keyword": "maxItems",
+      "boundId": "workflow.model.maxBindings",
+      "value": 64,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "workflow-model.schema.json",
+      "pointer": "/definitions/Node",
+      "keyword": "validator",
+      "boundId": "workflow.model.maxNestingDepth",
+      "value": 8,
+      "local": false,
+      "enforcement": "model-validator"
+    },
+    {
+      "file": "workflow-model.schema.json",
+      "pointer": "/definitions/Node/oneOf/1/properties/disposition",
+      "keyword": "enum",
+      "selector": "end-dispositions",
+      "value": [
+        "successful",
+        "held",
+        "escalated",
+        "cancelled",
+        "failed"
+      ],
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "workflow-model.schema.json",
+      "pointer": "/definitions/Node/oneOf/5/properties/branches",
+      "keyword": "maxItems",
+      "boundId": "workflow.choice.maxPredicates",
+      "value": 16,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "workflow-model.schema.json",
+      "pointer": "/definitions/Node/oneOf/6/properties/branches",
+      "keyword": "maxItems",
+      "boundId": "workflow.parallel.maxBranches",
+      "value": 8,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "workflow-model.schema.json",
+      "pointer": "/definitions/Node/oneOf/6/properties/maxConcurrency",
+      "keyword": "maximum",
+      "boundId": "workflow.parallel.maxBranches",
+      "value": 8,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "workflow-model.schema.json",
+      "pointer": "/definitions/Node/oneOf/7/properties/deadline",
+      "keyword": "validator",
+      "boundId": "workflow.wait.maxDeadlineSeconds",
+      "value": 2592000,
+      "local": false,
+      "enforcement": "model-validator"
+    },
+    {
+      "file": "workflow-model.schema.json",
+      "pointer": "/definitions/Node/oneOf/9/properties/maxIterations",
+      "keyword": "maximum",
+      "boundId": "workflow.repeat.maxIterations",
+      "value": 25,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "decision-model.schema.json",
+      "pointer": "/properties/evaluator",
+      "keyword": "oneOf",
+      "selector": "evaluator-identities",
+      "value": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "kind",
+            "version"
+          ],
+          "properties": {
+            "id": {
+              "const": "@moabualruz/rice-flow-decision-engine"
+            },
+            "kind": {
+              "const": "bounded-table"
+            },
+            "version": {
+              "const": "1.0.0"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "kind",
+            "version"
+          ],
+          "properties": {
+            "id": {
+              "const": "@floken-io/dmn"
+            },
+            "kind": {
+              "const": "floken-guarded"
+            },
+            "version": {
+              "const": "0.0.3"
+            }
+          }
+        }
+      ],
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "decision-model.schema.json",
+      "pointer": "/properties/inputs",
+      "keyword": "maxItems",
+      "boundId": "decision.release.maxInputData",
+      "value": 32,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "decision-model.schema.json",
+      "pointer": "/properties/decisions",
+      "keyword": "maxItems",
+      "boundId": "decision.release.maxDecisions",
+      "value": 16,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "decision-model.schema.json",
+      "pointer": "/definitions/OutputAssignments",
+      "keyword": "maxItems",
+      "boundId": "decision.table.maxOutputColumns",
+      "value": 6,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "decision-model.schema.json",
+      "pointer": "/definitions/LiteralList",
+      "keyword": "maxItems",
+      "boundId": "feel.list.maxLiteralItems",
+      "value": 64,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "decision-model.schema.json",
+      "pointer": "/definitions/DecisionTable/properties/hitPolicy",
+      "keyword": "enum",
+      "selector": "hit-policies",
+      "value": [
+        "UNIQUE",
+        "FIRST"
+      ],
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "decision-model.schema.json",
+      "pointer": "/definitions/DecisionTable/properties/inputs",
+      "keyword": "maxItems",
+      "boundId": "decision.table.maxInputColumns",
+      "value": 12,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "decision-model.schema.json",
+      "pointer": "/definitions/DecisionTable/properties/outputs",
+      "keyword": "maxItems",
+      "boundId": "decision.table.maxOutputColumns",
+      "value": 6,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "decision-model.schema.json",
+      "pointer": "/definitions/DecisionTable/properties/rules",
+      "keyword": "maxItems",
+      "boundId": "decision.table.maxRules",
+      "value": 200,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "decision-model.schema.json",
+      "pointer": "/definitions/DecisionTable/properties/rules/items/properties/when",
+      "keyword": "maxItems",
+      "boundId": "decision.table.maxInputColumns",
+      "value": 12,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "decision-model.schema.json",
+      "pointer": "/definitions/DecisionTable/properties/requires",
+      "keyword": "maxItems",
+      "boundId": "decision.release.maxDecisions",
+      "value": 16,
+      "local": false,
+      "enforcement": "json-schema"
+    },
+    {
+      "file": "decision-model.schema.json",
+      "pointer": "/definitions/DecisionTable/properties/requires",
+      "keyword": "validator",
+      "boundId": "decision.drg.maxDependencyDepth",
+      "value": 6,
+      "local": false,
+      "enforcement": "model-validator"
+    }
+  ],
+  "schemas": {
+    "common.schema.json": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "$id": "https://rice-flow.invalid/schema/model/common.schema.json",
+      "title": "CanonicalModelCommon",
+      "description": "Shared canonical model definitions. x-rice-flow-bound and x-rice-flow-profile directives are resolved at build time from packages/models/profile/rice-flow-bounded-v1.json; the resolved schema is generated/resolved-model-schemas.json.",
+      "definitions": {
+        "StableId": {
+          "description": "Stable semantic identity. Never reused for a different meaning within one model lineage.",
+          "type": "string",
+          "pattern": "^(?=[\\s\\S]{0,128}$)[a-z][a-z0-9._-]*$"
+        },
+        "Label": {
+          "description": "Single-line display label. Labels never change execution semantics.",
+          "type": "string",
+          "pattern": "^(?=[\\s\\S]{0,200}$)[^\\u0000-\\u001f\\u007f]+$"
+        },
+        "BindingName": {
+          "description": "Typed binding or column name.",
+          "type": "string",
+          "pattern": "^(?=[\\s\\S]{0,64}$)[a-z][A-Za-z0-9]*$"
+        },
+        "FactPath": {
+          "description": "Declared fact path. Selects only declared facts; never an arbitrary expression.",
+          "type": "string",
+          "pattern": "^(?=[\\s\\S]{0,256}$)[a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*$"
+        },
+        "Revision": {
+          "description": "Non-negative safe integer revision.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "NullableRevision": {
+          "description": "Base revision; null only for the first draft of a lineage.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Revision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ProfileRef": {
+          "description": "The single supported model profile and its bounds configuration version.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "configurationVersion"
+          ],
+          "properties": {
+            "id": {
+              "const": "rice-flow-bounded-v1"
+            },
+            "configurationVersion": {
+              "const": 1
+            }
+          }
+        },
+        "ExactVersion": {
+          "description": "Exact pinned version. Ranges, tags and latest are rejected.",
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]{0,5})\\.(?:0|[1-9][0-9]{0,5})\\.(?:0|[1-9][0-9]{0,5})$"
+        },
+        "Sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "VersionRef": {
+          "description": "Immutable reference to a registry entry or contract.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "version"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "version": {
+              "$ref": "#/definitions/ExactVersion"
+            }
+          }
+        },
+        "IanaZone": {
+          "description": "IANA zone name shape. Membership in the deployed tz database is a server domain check.",
+          "type": "string",
+          "pattern": "^(?:UTC|Etc/(?:UTC|GMT(?:\\+(?:[0-9]|1[0-2])|-(?:[0-9]|1[0-4]))?)|(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific)/[A-Za-z][A-Za-z0-9_+-]{1,30}(?:/[A-Za-z][A-Za-z0-9_+-]{1,30}){0,2})$"
+        },
+        "LocalDate": {
+          "description": "Date-only value without zone. Calendar validity is checked by the model identity validator.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$"
+        },
+        "Instant": {
+          "description": "UTC instant with an explicit offset or Z and optional milliseconds (exactly three digits). Calendar validity and the -12:00..+14:00 offset range are checked by the model identity validator with the API Instant rule; values compare in UTC after normalization.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{3})?(?:Z|[+-](?:0[0-9]|1[0-4]):[0-5][0-9])$"
+        },
+        "IsoDuration": {
+          "description": "ISO 8601 duration in days, hours, minutes and seconds. The model validator enforces the profile timer horizon.",
+          "type": "string",
+          "pattern": "^P(?=[0-9T])(?:[0-9]{1,4}D)?(?:T(?=[0-9])(?:[0-9]{1,4}H)?(?:[0-9]{1,6}M)?(?:[0-9]{1,8}S)?)?$"
+        },
+        "CurrencyCode": {
+          "description": "Supported ISO 4217 currency. Must equal the API contract currency table (equivalence-tested).",
+          "type": "string",
+          "enum": [
+            "AED",
+            "BHD",
+            "CAD",
+            "EGP",
+            "EUR",
+            "GBP",
+            "JOD",
+            "JPY",
+            "KWD",
+            "OMR",
+            "QAR",
+            "SAR",
+            "USD"
+          ]
+        },
+        "MinorUnitMoney": {
+          "description": "Exact money as checked currency plus non-negative safe integer minor units. Never a float.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "currency",
+            "minorUnits"
+          ],
+          "properties": {
+            "currency": {
+              "$ref": "#/definitions/CurrencyCode"
+            },
+            "minorUnits": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        },
+        "FactType": {
+          "description": "Supported profile data types only; anything else is rejected.",
+          "type": "string",
+          "enum": [
+            "boolean",
+            "string",
+            "enum",
+            "integer",
+            "money-exact-decimal",
+            "instant",
+            "local-date",
+            "time-zone"
+          ]
+        },
+        "EnumValues": {
+          "description": "Closed value set of one enum input or output (type.enum), versioned with the model revision. Values are unique stable ids; order is display order and membership is the semantics.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "$ref": "#/definitions/StableId"
+          }
+        },
+        "StringLiteral": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "string"
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^(?=[\\s\\S]{0,256}$)[\\s\\S]*$"
+            }
+          }
+        },
+        "BooleanLiteral": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "boolean"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          }
+        },
+        "IntegerLiteral": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "integer"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          }
+        },
+        "MoneyLiteral": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "money-exact-decimal"
+            },
+            "value": {
+              "$ref": "#/definitions/MinorUnitMoney"
+            }
+          }
+        },
+        "LocalDateLiteral": {
+          "description": "Calendar date constant (feel.literal.temporal); compared in calendar order with local-date values only.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "local-date"
+            },
+            "value": {
+              "$ref": "#/definitions/LocalDate"
+            }
+          }
+        },
+        "InstantLiteral": {
+          "description": "Instant constant (feel.literal.temporal); compared in UTC with instant values only.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "instant"
+            },
+            "value": {
+              "$ref": "#/definitions/Instant"
+            }
+          }
+        },
+        "TimeZoneLiteral": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "time-zone"
+            },
+            "value": {
+              "$ref": "#/definitions/IanaZone"
+            }
+          }
+        },
+        "EnumLiteral": {
+          "description": "Enum constant; must be a member of the declared set of the tested input or assigned output (feel.literal.enum).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "enum"
+            },
+            "value": {
+              "$ref": "#/definitions/StableId"
+            }
+          }
+        },
+        "NullLiteral": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "null"
+            }
+          }
+        },
+        "LiteralValue": {
+          "description": "Typed literal. Explicit null is distinct from a missing value and from unknown.",
+          "type": "object",
+          "discriminator": {
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/definitions/StringLiteral"
+            },
+            {
+              "$ref": "#/definitions/BooleanLiteral"
+            },
+            {
+              "$ref": "#/definitions/IntegerLiteral"
+            },
+            {
+              "$ref": "#/definitions/MoneyLiteral"
+            },
+            {
+              "$ref": "#/definitions/LocalDateLiteral"
+            },
+            {
+              "$ref": "#/definitions/InstantLiteral"
+            },
+            {
+              "$ref": "#/definitions/TimeZoneLiteral"
+            },
+            {
+              "$ref": "#/definitions/EnumLiteral"
+            },
+            {
+              "$ref": "#/definitions/NullLiteral"
+            }
+          ]
+        },
+        "InputDeclaration": {
+          "description": "Typed input fact. required=false allows a missing fact; nullable=true allows explicit null. unknown is the explicit non-permissive route (hold, deny or error) when a required fact is missing, so it is present exactly when required is true (decision D3); an optional input has no unknown route because a missing optional fact is a legitimate absence. An enum input declares its closed value set in values; other types take none.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "type",
+            "factPath",
+            "required",
+            "nullable"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/definitions/BindingName"
+            },
+            "type": {
+              "$ref": "#/definitions/FactType"
+            },
+            "factPath": {
+              "$ref": "#/definitions/FactPath"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "nullable": {
+              "type": "boolean"
+            },
+            "unknown": {
+              "type": "string",
+              "enum": [
+                "hold",
+                "deny",
+                "error"
+              ]
+            },
+            "values": {
+              "$ref": "#/definitions/EnumValues"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "enum"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "values": true
+                },
+                "required": [
+                  "values"
+                ]
+              },
+              "else": {
+                "not": {
+                  "properties": {
+                    "values": true
+                  },
+                  "required": [
+                    "values"
+                  ]
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "required": {
+                    "const": true
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "unknown": true
+                },
+                "required": [
+                  "unknown"
+                ]
+              },
+              "else": {
+                "not": {
+                  "properties": {
+                    "unknown": true
+                  },
+                  "required": [
+                    "unknown"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "TypedBinding": {
+          "description": "Typed binding from a declared input, a prior node output or a typed literal.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "type",
+            "source"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/definitions/BindingName"
+            },
+            "type": {
+              "$ref": "#/definitions/FactType"
+            },
+            "source": {
+              "type": "object",
+              "discriminator": {
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "input"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "input"
+                    },
+                    "input": {
+                      "$ref": "#/definitions/BindingName"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "nodeId",
+                    "output"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "node-output"
+                    },
+                    "nodeId": {
+                      "$ref": "#/definitions/StableId"
+                    },
+                    "output": {
+                      "$ref": "#/definitions/BindingName"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "literal"
+                    },
+                    "value": {
+                      "$ref": "#/definitions/LiteralValue"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "DecisionReleaseRef": {
+          "description": "Exact hash-bound decision release and table identity.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "modelId",
+            "release",
+            "semanticHash",
+            "decisionId"
+          ],
+          "properties": {
+            "modelId": {
+              "$ref": "#/definitions/StableId"
+            },
+            "release": {
+              "$ref": "#/definitions/ExactVersion"
+            },
+            "semanticHash": {
+              "$ref": "#/definitions/Sha256"
+            },
+            "decisionId": {
+              "$ref": "#/definitions/StableId"
+            }
+          }
+        }
+      }
+    },
+    "workflow-model.schema.json": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "$id": "https://rice-flow.invalid/schema/model/workflow-model.schema.json",
+      "title": "WorkflowModel",
+      "description": "Canonical workflow model draft/release content (SP06-02 envelope level, profile rice-flow-bounded-v1). Semantic content only; presentation metadata has a separate identity and is not part of this schema. Node oneOf order is referenced by profile contractsHint paths; append new kinds at the end.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "modelId",
+        "revision",
+        "baseRevision",
+        "profile",
+        "dependencies",
+        "inputs",
+        "start",
+        "nodes",
+        "edges"
+      ],
+      "properties": {
+        "schema": {
+          "const": "rice-flow.workflow-model/1"
+        },
+        "modelId": {
+          "$ref": "common.schema.json#/definitions/StableId"
+        },
+        "revision": {
+          "$ref": "common.schema.json#/definitions/Revision"
+        },
+        "baseRevision": {
+          "$ref": "common.schema.json#/definitions/NullableRevision"
+        },
+        "profile": {
+          "$ref": "common.schema.json#/definitions/ProfileRef"
+        },
+        "dependencies": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operationCatalog",
+            "inputSchema",
+            "decisionReleases"
+          ],
+          "properties": {
+            "operationCatalog": {
+              "$ref": "common.schema.json#/definitions/VersionRef"
+            },
+            "inputSchema": {
+              "$ref": "common.schema.json#/definitions/VersionRef"
+            },
+            "decisionReleases": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "$ref": "common.schema.json#/definitions/DecisionReleaseRef"
+              }
+            }
+          }
+        },
+        "inputs": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "common.schema.json#/definitions/InputDeclaration"
+          }
+        },
+        "start": {
+          "$ref": "common.schema.json#/definitions/StableId"
+        },
+        "nodes": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 150,
+          "items": {
+            "$ref": "#/definitions/Node"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 300,
+          "items": {
+            "$ref": "#/definitions/Edge"
+          }
+        },
+        "semanticHash": {
+          "description": "Optional client-reported digest. Servers recompute it and never trust this value.",
+          "$ref": "common.schema.json#/definitions/Sha256"
+        }
+      },
+      "definitions": {
+        "Edge": {
+          "description": "Typed route between nodes. Only the profile's supported edge kinds are accepted.",
+          "type": "object",
+          "discriminator": {
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "title": "RouteEdge",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "from",
+                "to",
+                "kind"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "from": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "to": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "enum": [
+                    "next",
+                    "result",
+                    "default",
+                    "parallel-branch",
+                    "event",
+                    "timeout",
+                    "late",
+                    "expiry",
+                    "error",
+                    "unknown",
+                    "cancel",
+                    "compensate",
+                    "exhausted"
+                  ]
+                }
+              }
+            },
+            {
+              "title": "BranchEdge",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "from",
+                "to",
+                "kind",
+                "branch"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "from": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "to": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "const": "branch"
+                },
+                "branch": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                }
+              }
+            },
+            {
+              "title": "OutcomeEdge",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "from",
+                "to",
+                "kind",
+                "outcome"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "from": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "to": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "const": "outcome"
+                },
+                "outcome": {
+                  "type": "string",
+                  "enum": [
+                    "permit",
+                    "deny",
+                    "unknown",
+                    "conflict",
+                    "error",
+                    "require-evidence",
+                    "hold"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "NodeIdList": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "maxItems": 150,
+          "items": {
+            "type": "string",
+            "$ref": "common.schema.json#/definitions/StableId"
+          }
+        },
+        "Bindings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "common.schema.json#/definitions/TypedBinding"
+          }
+        },
+        "Predicate": {
+          "description": "Typed comparison on a declared binding. No executable expression.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "binding",
+            "op",
+            "value"
+          ],
+          "properties": {
+            "binding": {
+              "$ref": "common.schema.json#/definitions/BindingName"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "eq",
+                "ne",
+                "lt",
+                "le",
+                "gt",
+                "ge"
+              ]
+            },
+            "value": {
+              "$ref": "common.schema.json#/definitions/LiteralValue"
+            }
+          }
+        },
+        "DeadlinePolicy": {
+          "description": "Server-derived deadline: bounded duration or a declared instant fact with its source zone. Never a client clock.",
+          "type": "object",
+          "discriminator": {
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "duration"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "duration"
+                },
+                "duration": {
+                  "$ref": "common.schema.json#/definitions/IsoDuration"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "binding",
+                "sourceZone"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "fact-instant"
+                },
+                "binding": {
+                  "$ref": "common.schema.json#/definitions/BindingName"
+                },
+                "sourceZone": {
+                  "$ref": "common.schema.json#/definitions/IanaZone"
+                }
+              }
+            }
+          ]
+        },
+        "Node": {
+          "type": "object",
+          "discriminator": {
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "title": "StartNode",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "const": "start"
+                }
+              }
+            },
+            {
+              "title": "EndNode",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "disposition"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "const": "end"
+                },
+                "disposition": {
+                  "type": "string",
+                  "enum": [
+                    "successful",
+                    "held",
+                    "escalated",
+                    "cancelled",
+                    "failed"
+                  ]
+                }
+              }
+            },
+            {
+              "title": "SequenceNode",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "steps"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "const": "sequence"
+                },
+                "steps": {
+                  "$ref": "#/definitions/NodeIdList"
+                }
+              }
+            },
+            {
+              "title": "ActionNode",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "operation",
+                "inputs",
+                "idempotencyBinding"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "const": "action"
+                },
+                "operation": {
+                  "$ref": "common.schema.json#/definitions/VersionRef"
+                },
+                "inputs": {
+                  "$ref": "#/definitions/Bindings"
+                },
+                "idempotencyBinding": {
+                  "$ref": "common.schema.json#/definitions/BindingName"
+                }
+              }
+            },
+            {
+              "title": "DecisionNode",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "decision",
+                "facts"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "const": "decision"
+                },
+                "decision": {
+                  "$ref": "common.schema.json#/definitions/DecisionReleaseRef"
+                },
+                "facts": {
+                  "$ref": "#/definitions/Bindings"
+                }
+              }
+            },
+            {
+              "title": "ExclusiveChoiceNode",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "branches"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "const": "exclusive-choice"
+                },
+                "branches": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 16,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "when"
+                    ],
+                    "properties": {
+                      "id": {
+                        "$ref": "common.schema.json#/definitions/StableId"
+                      },
+                      "when": {
+                        "$ref": "#/definitions/Predicate"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "title": "ParallelNode",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "branches",
+                "maxConcurrency"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "const": "parallel"
+                },
+                "branches": {
+                  "type": "array",
+                  "minItems": 2,
+                  "uniqueItems": true,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "$ref": "common.schema.json#/definitions/StableId"
+                  }
+                },
+                "maxConcurrency": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8
+                }
+              }
+            },
+            {
+              "title": "EventWaitNode",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "event",
+                "correlationBinding",
+                "deadline"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "const": "event-wait"
+                },
+                "event": {
+                  "$ref": "common.schema.json#/definitions/VersionRef"
+                },
+                "correlationBinding": {
+                  "$ref": "common.schema.json#/definitions/BindingName"
+                },
+                "deadline": {
+                  "$ref": "#/definitions/DeadlinePolicy"
+                }
+              }
+            },
+            {
+              "title": "TimerNode",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "deadline"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "const": "timer"
+                },
+                "deadline": {
+                  "$ref": "#/definitions/DeadlinePolicy"
+                }
+              }
+            },
+            {
+              "title": "RepeatNode",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "body",
+                "maxIterations",
+                "exitWhen",
+                "deadline"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "const": "repeat"
+                },
+                "body": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "maxIterations": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 25
+                },
+                "exitWhen": {
+                  "$ref": "#/definitions/Predicate"
+                },
+                "deadline": {
+                  "$ref": "#/definitions/DeadlinePolicy"
+                }
+              }
+            },
+            {
+              "title": "SubflowNode",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "model",
+                "inputs",
+                "ownership"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "const": "subflow"
+                },
+                "model": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "modelId",
+                    "release",
+                    "semanticHash"
+                  ],
+                  "properties": {
+                    "modelId": {
+                      "$ref": "common.schema.json#/definitions/StableId"
+                    },
+                    "release": {
+                      "$ref": "common.schema.json#/definitions/ExactVersion"
+                    },
+                    "semanticHash": {
+                      "$ref": "common.schema.json#/definitions/Sha256"
+                    }
+                  }
+                },
+                "inputs": {
+                  "$ref": "#/definitions/Bindings"
+                },
+                "ownership": {
+                  "type": "string",
+                  "enum": [
+                    "child-workflow",
+                    "inline"
+                  ]
+                }
+              }
+            },
+            {
+              "title": "ErrorScopeNode",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "contains",
+                "handles"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "const": "error-scope"
+                },
+                "contains": {
+                  "$ref": "#/definitions/NodeIdList"
+                },
+                "handles": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "validation",
+                      "denied",
+                      "transient",
+                      "unknown-effect",
+                      "permanent",
+                      "cancelled"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "title": "CompensationScopeNode",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "operation",
+                "compensates",
+                "inputs"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "const": "compensation-scope"
+                },
+                "operation": {
+                  "$ref": "common.schema.json#/definitions/VersionRef"
+                },
+                "compensates": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "inputs": {
+                  "$ref": "#/definitions/Bindings"
+                }
+              }
+            },
+            {
+              "title": "JoinNode",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "parallel"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                },
+                "kind": {
+                  "const": "join"
+                },
+                "parallel": {
+                  "$ref": "common.schema.json#/definitions/StableId"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "decision-model.schema.json": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "$id": "https://rice-flow.invalid/schema/model/decision-model.schema.json",
+      "title": "DecisionModel",
+      "description": "Canonical bounded DMN 1.5 decision model envelope (SP05 initial profile, rice-flow-bounded-v1). Structured tests only; no FEEL functions, scripts, ambient time or host callbacks.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "modelId",
+        "revision",
+        "baseRevision",
+        "profile",
+        "evaluator",
+        "context",
+        "inputs",
+        "decisions"
+      ],
+      "properties": {
+        "schema": {
+          "const": "rice-flow.decision-model/1"
+        },
+        "modelId": {
+          "$ref": "common.schema.json#/definitions/StableId"
+        },
+        "revision": {
+          "$ref": "common.schema.json#/definitions/Revision"
+        },
+        "baseRevision": {
+          "$ref": "common.schema.json#/definitions/NullableRevision"
+        },
+        "profile": {
+          "$ref": "common.schema.json#/definitions/ProfileRef"
+        },
+        "evaluator": {
+          "description": "Exact evaluator identity (id, kind and version) pinned by a release, one of the profile dmn.evaluator-identity list. Silent substitution is prohibited. Only an identity whose profile role is activatable may back an active release (isActivatableEvaluator); a differential-oracle identity validates for differential evidence only.",
+          "type": "object",
+          "discriminator": {
+            "propertyName": "id"
+          },
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "version"
+              ],
+              "properties": {
+                "id": {
+                  "const": "@moabualruz/rice-flow-decision-engine"
+                },
+                "kind": {
+                  "const": "bounded-table"
+                },
+                "version": {
+                  "const": "1.0.0"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "version"
+              ],
+              "properties": {
+                "id": {
+                  "const": "@floken-io/dmn"
+                },
+                "kind": {
+                  "const": "floken-guarded"
+                },
+                "version": {
+                  "const": "0.0.3"
+                }
+              }
+            }
+          ]
+        },
+        "context": {
+          "description": "Evaluation clock and zone. Local-date facts are interpreted in this explicit zone at the recorded decision instant.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "clock",
+            "zone"
+          ],
+          "properties": {
+            "clock": {
+              "const": "recorded-decision-instant"
+            },
+            "zone": {
+              "$ref": "common.schema.json#/definitions/IanaZone"
+            }
+          }
+        },
+        "inputs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "common.schema.json#/definitions/InputDeclaration"
+          }
+        },
+        "decisions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/definitions/DecisionTable"
+          }
+        },
+        "semanticHash": {
+          "description": "Optional client-reported digest. Servers recompute it and never trust this value.",
+          "$ref": "common.schema.json#/definitions/Sha256"
+        }
+      },
+      "definitions": {
+        "FactReference": {
+          "description": "Reference to a declared input fact by binding name (feel.output.constant-or-fact). The input has the output's type; an enum input's set is a subset of the output's set. A nullable or optional input can yield null.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "input"
+          ],
+          "properties": {
+            "type": {
+              "const": "fact"
+            },
+            "input": {
+              "$ref": "common.schema.json#/definitions/BindingName"
+            }
+          }
+        },
+        "ConstantOrFact": {
+          "description": "Output expression: a typed literal of the output's type (or null), or a declared fact reference.",
+          "type": "object",
+          "discriminator": {
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "common.schema.json#/definitions/StringLiteral"
+            },
+            {
+              "$ref": "common.schema.json#/definitions/BooleanLiteral"
+            },
+            {
+              "$ref": "common.schema.json#/definitions/IntegerLiteral"
+            },
+            {
+              "$ref": "common.schema.json#/definitions/MoneyLiteral"
+            },
+            {
+              "$ref": "common.schema.json#/definitions/LocalDateLiteral"
+            },
+            {
+              "$ref": "common.schema.json#/definitions/InstantLiteral"
+            },
+            {
+              "$ref": "common.schema.json#/definitions/TimeZoneLiteral"
+            },
+            {
+              "$ref": "common.schema.json#/definitions/EnumLiteral"
+            },
+            {
+              "$ref": "common.schema.json#/definitions/NullLiteral"
+            },
+            {
+              "$ref": "#/definitions/FactReference"
+            }
+          ]
+        },
+        "OutputAssignment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "output",
+            "value"
+          ],
+          "properties": {
+            "output": {
+              "$ref": "common.schema.json#/definitions/StableId"
+            },
+            "value": {
+              "$ref": "#/definitions/ConstantOrFact"
+            }
+          }
+        },
+        "OutputDeclaration": {
+          "description": "Typed output column. An enum output declares its closed value set in values; other types take none.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "type"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "common.schema.json#/definitions/StableId"
+            },
+            "type": {
+              "$ref": "common.schema.json#/definitions/FactType"
+            },
+            "values": {
+              "$ref": "common.schema.json#/definitions/EnumValues"
+            }
+          },
+          "if": {
+            "properties": {
+              "type": {
+                "const": "enum"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "values": true
+            },
+            "required": [
+              "values"
+            ]
+          },
+          "else": {
+            "not": {
+              "properties": {
+                "values": true
+              },
+              "required": [
+                "values"
+              ]
+            }
+          }
+        },
+        "DecisionOutputColumn": {
+          "description": "Input column bound to a typed output of a decision listed in this decision's requires (dmn.drg.acyclic data flow). Typed by that output, including its enum set. Its name must not reuse a declared input name. If the required decision does not decide, this decision is blocked and propagates that outcome.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "decision",
+            "output"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "common.schema.json#/definitions/BindingName"
+            },
+            "decision": {
+              "$ref": "common.schema.json#/definitions/StableId"
+            },
+            "output": {
+              "$ref": "common.schema.json#/definitions/StableId"
+            }
+          }
+        },
+        "InputColumn": {
+          "description": "A declared input fact by binding name, or a required decision's output.",
+          "oneOf": [
+            {
+              "$ref": "common.schema.json#/definitions/BindingName"
+            },
+            {
+              "$ref": "#/definitions/DecisionOutputColumn"
+            }
+          ]
+        },
+        "OutputAssignments": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/definitions/OutputAssignment"
+          }
+        },
+        "LiteralList": {
+          "description": "Bounded disjunctive list of typed literals (feel.test.literal-list) for in and not-in.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "common.schema.json#/definitions/LiteralValue"
+          }
+        },
+        "Test": {
+          "description": "Structured input test. Unknown facts follow the input declaration policy, never this test. eq and ne compare with a typed literal or a declared input fact of the column's type (feel.test.equality); in and not-in take literal lists (null allowed in eq, ne, in and not-in). Order tests (lt, le, gt, ge), between and not-between take non-null literals, apply only to integer, money (one currency), local-date and instant columns and compare one kind only (instants in UTC after normalization; feel.test.order, feel.test.range). ne, not-in and not-between are the reviewed negations of eq, in and between (feel.bool.combination); null inputs follow the profile's three-valued semantics.",
+          "type": "object",
+          "discriminator": {
+            "propertyName": "op"
+          },
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "op"
+              ],
+              "properties": {
+                "op": {
+                  "const": "any"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "op"
+              ],
+              "properties": {
+                "op": {
+                  "const": "is-null"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "value"
+              ],
+              "properties": {
+                "op": {
+                  "enum": [
+                    "eq",
+                    "ne"
+                  ]
+                },
+                "value": {
+                  "$ref": "#/definitions/ConstantOrFact"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "values"
+              ],
+              "properties": {
+                "op": {
+                  "enum": [
+                    "in",
+                    "not-in"
+                  ]
+                },
+                "values": {
+                  "$ref": "#/definitions/LiteralList"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "value"
+              ],
+              "properties": {
+                "op": {
+                  "enum": [
+                    "lt",
+                    "le",
+                    "gt",
+                    "ge"
+                  ]
+                },
+                "value": {
+                  "$ref": "common.schema.json#/definitions/LiteralValue"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "min",
+                "max",
+                "inclusive"
+              ],
+              "properties": {
+                "op": {
+                  "enum": [
+                    "between",
+                    "not-between"
+                  ]
+                },
+                "min": {
+                  "$ref": "common.schema.json#/definitions/LiteralValue"
+                },
+                "max": {
+                  "$ref": "common.schema.json#/definitions/LiteralValue"
+                },
+                "inclusive": {
+                  "type": "boolean"
+                }
+              }
+            }
+          ]
+        },
+        "DecisionTable": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "name",
+            "hitPolicy",
+            "inputs",
+            "outputs",
+            "rules",
+            "noMatch",
+            "requires"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "common.schema.json#/definitions/StableId"
+            },
+            "name": {
+              "$ref": "common.schema.json#/definitions/Label"
+            },
+            "hitPolicy": {
+              "type": "string",
+              "enum": [
+                "UNIQUE",
+                "FIRST"
+              ]
+            },
+            "inputs": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 12,
+              "items": {
+                "$ref": "#/definitions/InputColumn"
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 6,
+              "items": {
+                "$ref": "#/definitions/OutputDeclaration"
+              }
+            },
+            "rules": {
+              "type": "array",
+              "maxItems": 200,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "when",
+                  "then"
+                ],
+                "properties": {
+                  "id": {
+                    "$ref": "common.schema.json#/definitions/StableId"
+                  },
+                  "when": {
+                    "type": "array",
+                    "maxItems": 12,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "input",
+                        "test"
+                      ],
+                      "properties": {
+                        "input": {
+                          "$ref": "common.schema.json#/definitions/BindingName"
+                        },
+                        "test": {
+                          "$ref": "#/definitions/Test"
+                        }
+                      }
+                    }
+                  },
+                  "then": {
+                    "$ref": "#/definitions/OutputAssignments"
+                  }
+                }
+              }
+            },
+            "noMatch": {
+              "description": "No match yields a typed hold unless the reviewed table defines an explicit default output.",
+              "type": "object",
+              "discriminator": {
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "hold"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "then"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "default"
+                    },
+                    "then": {
+                      "$ref": "#/definitions/OutputAssignments"
+                    }
+                  }
+                }
+              ]
+            },
+            "requires": {
+              "description": "Acyclic dependencies on other decisions in this model. A DecisionOutputColumn may bind only a decision listed here, so data flows along this graph; the validator rejects cycles and enforces the profile dependency depth.",
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "$ref": "common.schema.json#/definitions/StableId"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

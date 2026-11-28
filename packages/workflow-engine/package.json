@@ -1,0 +1,53 @@
+{
+  "name": "@moabualruz/rice-flow-workflow-engine",
+  "version": "0.1.0",
+  "description": "Deterministic bounded workflow interpreter on the official Temporal TypeScript SDK for the rice-flow canonical workflow model.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./workflows": {
+      "types": "./dist/workflows.d.ts",
+      "import": "./dist/workflows.js"
+    },
+    "./bounded-workflows": {
+      "types": "./dist/bounded-workflows.d.ts",
+      "import": "./dist/bounded-workflows.js"
+    },
+    "./interpreter": {
+      "types": "./dist/interpreter/index.d.ts",
+      "import": "./dist/interpreter/index.js"
+    },
+    "./model": {
+      "types": "./dist/model/index.d.ts",
+      "import": "./dist/model/index.js"
+    },
+    "./history": {
+      "types": "./dist/history/index.d.ts",
+      "import": "./dist/history/index.js"
+    },
+    "./messaging": {
+      "types": "./dist/messaging/index.d.ts",
+      "import": "./dist/messaging/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@moabualruz/rice-flow-model": "0.1.0",
+    "@moabualruz/rice-flow-decision-engine": "0.1.0",
+    "@temporalio/workflow": "1.24.0"
+  }
+}

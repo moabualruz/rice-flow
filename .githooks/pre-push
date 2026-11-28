@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Push gate: the full npm run gate. Enable once per clone with git config core.hooksPath .githooks.
+set -euo pipefail
+for name in $(git rev-parse --local-env-vars); do unset "$name"; done
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+if ! command -v node >/dev/null 2>&1; then
+  printf '%s\n' 'pre-push: Node unavailable; install Node 24 (mise use node@24)' >&2
+  exit 1
+fi
+npm run gate

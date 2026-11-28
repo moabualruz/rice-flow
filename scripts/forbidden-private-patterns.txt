@@ -1,0 +1,18 @@
+# Private endpoints that must never be tracked or shipped. scripts/check-private-endpoints.mjs reads this file.
+#
+#   label<TAB>regular expression   a rule: JavaScript syntax, matched case-insensitively against every line of every tracked text
+#                                  file, of every file inside a tracked archive, and of every file inside the tarball that
+#                                  `npm pack` makes for each publishable package
+#   exempt<TAB>glob<TAB>reason     a path the rules do not apply to (glob: * within a segment, ** across segments)
+#
+# A network prefix (an address with no host bits, a slash and a prefix length of 30 or less, not followed by another digit or slash) is
+# removed from a line before the rules run: 100.64.0.0/10 is the public carrier-grade range of RFC 6598 and a prefix is not an endpoint.
+# An address with host bits under any prefix, and any /31 or /32, names a machine and is matched.
+# An address followed by a URL path (http://ADDRESS/repository/...) is not a CIDR literal and is matched. The documentation ranges
+# 192.0.2.0/24, 198.51.100.0/24 and 203.0.113.0/24 are outside every rule, so tests use them for synthetic addresses.
+# A deployment that needs a private address reads it from a repository variable or secret by name, never from a literal in the tree.
+tailnet-address	(?<![0-9.])100\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}(?![0-9])
+homelab-hostname	(?<![a-z0-9])(?:mkh-pc|hetzner)|[a-z0-9-]+\.ts\.net(?![a-z0-9-])|[a-z0-9-]+\.netbird\.(?:cloud|selfhosted)(?![a-z0-9-])
+vault-path	(?<![a-z0-9])kv/homelab
+local-user-path	(?:/Users/mkh|/home/mkh|[a-z]:\\+Users\\+mkh)(?![a-z0-9_-])
+exempt	scripts/forbidden-private-patterns.txt	names the patterns it forbids
