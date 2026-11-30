@@ -1,0 +1,22 @@
+{
+  "feelin": {
+    "repository": "https://github.com/nikku/feelin",
+    "tag": "v8.2.2",
+    "commit": "26913952c3d517e10588da610f8c1d90b44a82dc",
+    "license": "MIT",
+    "copyright": "Copyright (c) 2019-present Nico Rehwaldt",
+    "from": "src",
+    "into": "src/feelin",
+    "files": ["builtins.ts", "function.ts", "index.ts", "interpreter.ts", "parser.ts", "range.ts", "temporal.ts", "types.ts", "utils.ts"]
+  },
+  "lezer-feel": {
+    "repository": "https://github.com/nikku/lezer-feel",
+    "tag": "v3.0.1",
+    "commit": "1bb50e5e5d5a4542c3e17a949f01e29cf24be304",
+    "license": "MIT",
+    "copyright": "Copyright (C) 2020 by Nico Rehwaldt and others",
+    "from": "src",
+    "into": "src/lezer-feel",
+    "files": ["feel.grammar", "highlight.js", "index.js", "tokens.js"]
+  }
+}
