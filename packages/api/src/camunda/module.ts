@@ -133,8 +133,8 @@ function deploymentItem(item: DeploymentItem): Record<string, unknown> {
       'tenantId',
       'decisionRequirementsKey',
     ]),
-    form: pick(has('form'), ['formId', 'version', 'resourceName', 'tenantId', 'formKey']),
-    resource: pick(has('resource'), ['resourceId', 'version', 'resourceName', 'tenantId', 'resourceKey']),
+    form: has('form'),
+    resource: has('resource'),
   };
 }
 

@@ -65,28 +65,18 @@ export interface DeployedDecisionRequirements {
   readonly decisionRequirementsKey: string;
 }
 
-export interface DeployedForm {
-  readonly formId: string;
-  readonly version: number;
-  readonly resourceName: string;
-  readonly tenantId: string;
-  readonly formKey: string;
-}
-
-export interface DeployedResource {
-  readonly resourceId: string;
-  readonly version: number;
-  readonly resourceName: string;
-  readonly tenantId: string;
-  readonly resourceKey: string;
-}
+/**
+ * Form and generic resource deployment items have no recorded shape yet (the golden runs deployed none), so the API
+ * renders them as the runtime returns them; a recording fixes their field order before any form support ships.
+ */
+export type UnrecordedDeploymentItem = Readonly<Record<string, unknown>>;
 
 export type DeploymentItem =
   | { readonly processDefinition: DeployedProcess }
   | { readonly decisionDefinition: DeployedDecision }
   | { readonly decisionRequirements: DeployedDecisionRequirements }
-  | { readonly form: DeployedForm }
-  | { readonly resource: DeployedResource };
+  | { readonly form: UnrecordedDeploymentItem }
+  | { readonly resource: UnrecordedDeploymentItem };
 
 export interface DeploymentResult {
   readonly deploymentKey: string;
