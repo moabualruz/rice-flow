@@ -3,11 +3,13 @@
 
 import { feelLiteral } from './feel.js';
 import { IMPLEMENTATION_DIGEST, PACKAGE_VERSION } from './identity.generated.js';
+import { expectedTypeOf, toIrJuelProgram, toJuelProgram } from './ir.js';
 import { invokeMethod, valueProperty } from './methods.js';
 import { longToInt, parseJavaDouble } from './numbers.js';
 import { parseJuel } from './parser.js';
 import type {
   EvaluatorIdentity,
+  IrJuelProgram,
   JuelCompileOptions,
   JuelDiagnostics,
   JuelEffect,
@@ -205,10 +207,10 @@ function literal(node: Extract<JuelNode, { k: 'literal' }>): JuelValue {
 }
 
 /** Evaluates a program: pure and deterministic given the environment and the host objects' answers. */
-export function evaluateProgram(program: JuelProgram, env: JuelEnvironment): JuelResult {
+export function evaluateProgram(program: JuelProgram | IrJuelProgram, env: JuelEnvironment): JuelResult {
   const run = new Run(env);
   try {
-    const value = coerceToExpected(run.eval(program.ast), program.expectedType);
+    const value = coerceToExpected(run.eval(program.ast), expectedTypeOf(program));
     return { ok: true, value: toJson(run.checkString(value)), effects: run.effects };
   } catch (error) {
     if (error instanceof JuelError) return { ok: false, failure: { code: error.code, message: error.message } };
@@ -234,8 +236,9 @@ export function compileJuel(source: string, options?: JuelCompileOptions): JuelP
 }
 
 /** The exact FEEL form of a program, or undefined (see feel.ts): only constants translate. */
-export function juelToFeel(program: JuelProgram): string | undefined {
-  if (program.identifiers.length > 0 || program.functions.length > 0) return undefined;
+export function juelToFeel(program: JuelProgram | IrJuelProgram): string | undefined {
+  const { identifiers, functions } = toJuelProgram(program);
+  if (identifiers.length > 0 || functions.length > 0) return undefined;
   const result = evaluateProgram(program, { variables: {}, limits: DEFAULT_JUEL_LIMITS });
   return result.ok ? feelLiteral(result.value) : undefined;
 }
@@ -244,3 +247,24 @@ export function juelToFeel(program: JuelProgram): string | undefined {
 export function createJuelEvaluator(): JuelEvaluator {
   return { identity: juelIdentity, compileExpression: compileJuel, evaluate: evaluateProgram, toFeel: juelToFeel };
 }
+
+/** A compile diagnostic with its source range, as the BPMN compiler's diagnostics carry it. */
+export interface JuelRangedDiagnostics {
+  readonly kind: 'diagnostics';
+  readonly diagnostics: readonly { readonly code: string; readonly message: string; readonly from: number; readonly to: number }[];
+}
+
+/**
+ * A compiler for the BPMN compiler's `languages.juel` seam: `compile(source)` answers the IR form, or diagnostics with a
+ * source range. The compiler passes the expected type where the context fixes it (a condition is `boolean`).
+ */
+export const juelCompiler = Object.freeze({
+  identity: juelIdentity,
+  compile(source: string, options?: JuelCompileOptions): IrJuelProgram | JuelRangedDiagnostics {
+    const program = compileJuel(source, options);
+    if (program.kind === 'diagnostics') {
+      return { kind: 'diagnostics', diagnostics: program.diagnostics.map((d) => ({ code: d.code, message: d.message, from: d.from ?? 0, to: d.to ?? source.length })) };
+    }
+    return toIrJuelProgram(program);
+  },
+});
