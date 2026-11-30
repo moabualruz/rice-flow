@@ -142,6 +142,17 @@ retries expression). A `callActivity` binding also accepts `{ mode: 'versionTag'
 error (code), escalation (code), compensation (activity ref, waitForCompletion), conditional (condition program, variable
 filter), link (name), cancel and terminate, plus multiple and parallel multiple sets.
 
+Landed in `packages/bpmn/src/ir.ts` (the authority; the sketches above summarize it), with every supporting type above.
+Refinements: every task binding carries a `kind` discriminant (`job`, `userTask`, `decision`, `feelScript`) so the union
+narrows; `callActivity.binding` is a `ResourceBinding`; a multi-instance `LoopSpec` adds `body` (the id of its
+`multiInstanceBody` scope) and `behavior` (`all` for Camunda models); elements carry an optional `name`; events may carry
+`io` and a `JobBinding`; activities add `isForCompensation` (present only when true); subprocesses add `adHoc`, `io` and
+`async`; receive tasks add `message`; gateways add `eventGatewayType`; flows carry their `scope`; timers are
+`{ kind, value: IrExpression }`; the IR adds `dataObjects`, `dataStores`, `name` and `versionTag`. Canonical form: every
+table and id list sorted by id, optional fields omitted, scope ids are the process id, the subprocess id or
+`<activityId>#body`. Producers seal with `sealIr` and check with `validateIr` (schema in
+`packages/bpmn/schema/bpmn-ir.schema.json`).
+
 ### C4 Token engine (`rice-flow-bpmn-runtime`)
 
 ```ts

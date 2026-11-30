@@ -1,0 +1,1115 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://rice-flow.invalid/schema/bpmn/bpmn-ir.schema.json",
+  "title": "BpmnIr",
+  "description": "Compiled BPMN intermediate representation, schema id rice-flow.bpmn-ir/1 (plan contract C3). Structural authority for src/ir.ts; canonical ordering, referential integrity and the hash are checked by validateIr.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "sha256", "bpmnProcessId", "feel", "elements", "flows", "scopes", "messages", "signals", "errors", "escalations", "dataObjects", "dataStores", "source"],
+  "properties": {
+    "schema": {
+      "const": "rice-flow.bpmn-ir/1"
+    },
+    "sha256": {
+      "$ref": "#/definitions/Sha256"
+    },
+    "bpmnProcessId": {
+      "$ref": "#/definitions/Id"
+    },
+    "name": {
+      "type": "string"
+    },
+    "versionTag": {
+      "type": "string"
+    },
+    "feel": {
+      "$ref": "#/definitions/EvaluatorIdentity"
+    },
+    "elements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Element"
+      }
+    },
+    "flows": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Flow"
+      }
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Scope"
+      }
+    },
+    "messages": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Message"
+      }
+    },
+    "signals": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/NamedDefinition"
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/CodedDefinition"
+      }
+    },
+    "escalations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/CodedDefinition"
+      }
+    },
+    "dataObjects": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/DataObject"
+      }
+    },
+    "dataStores": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/DataStore"
+      }
+    },
+    "collaboration": {
+      "$ref": "#/definitions/Collaboration"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "resourceSha256"],
+      "properties": {
+        "format": {
+          "enum": ["bpmn", "camunda7", "camunda8"]
+        },
+        "resourceSha256": {
+          "$ref": "#/definitions/Sha256"
+        }
+      }
+    }
+  },
+  "definitions": {
+    "Id": {
+      "type": "string",
+      "pattern": "^\\S+$"
+    },
+    "Sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "IdList": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Id"
+      }
+    },
+    "StringMap": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "EvaluatorIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "implementationDigest"],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "implementationDigest": {
+          "type": "string"
+        }
+      }
+    },
+    "FeelProgram": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "ast", "source", "evaluator"],
+      "properties": {
+        "kind": {
+          "enum": ["expression", "unaryTests"]
+        },
+        "ast": true,
+        "source": {
+          "type": "string"
+        },
+        "evaluator": {
+          "$ref": "#/definitions/EvaluatorIdentity"
+        }
+      }
+    },
+    "Expression": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/FeelProgram"
+        }
+      ]
+    },
+    "Async": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["before", "after"],
+      "properties": {
+        "before": {
+          "type": "boolean"
+        },
+        "after": {
+          "type": "boolean"
+        }
+      }
+    },
+    "IoMapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inputs", "outputs"],
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IoParameter"
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IoParameter"
+          }
+        },
+        "propagateAll": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["toChild", "toParent"],
+          "properties": {
+            "toChild": {
+              "type": "boolean"
+            },
+            "toParent": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "LoopSpec": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "testBefore"],
+          "properties": {
+            "kind": {
+              "const": "standard"
+            },
+            "condition": {
+              "$ref": "#/definitions/FeelProgram"
+            },
+            "testBefore": {
+              "type": "boolean"
+            },
+            "maximum": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "sequential", "body", "behavior"],
+          "properties": {
+            "kind": {
+              "const": "multiInstance"
+            },
+            "sequential": {
+              "type": "boolean"
+            },
+            "body": {
+              "$ref": "#/definitions/Id"
+            },
+            "cardinality": {
+              "$ref": "#/definitions/FeelProgram"
+            },
+            "inputCollection": {
+              "$ref": "#/definitions/FeelProgram"
+            },
+            "inputElement": {
+              "type": "string"
+            },
+            "outputCollection": {
+              "type": "string"
+            },
+            "outputElement": {
+              "$ref": "#/definitions/FeelProgram"
+            },
+            "completionCondition": {
+              "$ref": "#/definitions/FeelProgram"
+            },
+            "behavior": {
+              "enum": ["all", "one", "complex", "none"]
+            }
+          }
+        }
+      ]
+    },
+    "JobBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "mode", "type", "retries", "headers"],
+      "properties": {
+        "kind": {
+          "const": "job"
+        },
+        "mode": {
+          "enum": ["job", "native"]
+        },
+        "type": {
+          "$ref": "#/definitions/Expression"
+        },
+        "retries": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "$ref": "#/definitions/FeelProgram"
+            }
+          ]
+        },
+        "headers": {
+          "$ref": "#/definitions/StringMap"
+        },
+        "taskQueue": {
+          "type": "string"
+        }
+      }
+    },
+    "UserTaskBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "headers"],
+      "properties": {
+        "kind": {
+          "const": "userTask"
+        },
+        "assignee": {
+          "$ref": "#/definitions/Expression"
+        },
+        "candidateUsers": {
+          "$ref": "#/definitions/Expression"
+        },
+        "candidateGroups": {
+          "$ref": "#/definitions/Expression"
+        },
+        "dueDate": {
+          "$ref": "#/definitions/Expression"
+        },
+        "followUpDate": {
+          "$ref": "#/definitions/Expression"
+        },
+        "priority": {
+          "$ref": "#/definitions/Expression"
+        },
+        "form": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": {
+            "kind": {
+              "enum": ["formId", "formKey", "externalReference"]
+            },
+            "value": {
+              "$ref": "#/definitions/Expression"
+            },
+            "binding": {
+              "$ref": "#/definitions/ResourceBinding"
+            }
+          }
+        },
+        "headers": {
+          "$ref": "#/definitions/StringMap"
+        }
+      }
+    },
+    "DecisionBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "decisionId", "binding", "resultVariable"],
+      "properties": {
+        "kind": {
+          "const": "decision"
+        },
+        "decisionId": {
+          "$ref": "#/definitions/Expression"
+        },
+        "binding": {
+          "$ref": "#/definitions/ResourceBinding"
+        },
+        "resultVariable": {
+          "type": "string"
+        }
+      }
+    },
+    "FeelScript": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "expression", "resultVariable"],
+      "properties": {
+        "kind": {
+          "const": "feelScript"
+        },
+        "expression": {
+          "$ref": "#/definitions/FeelProgram"
+        },
+        "resultVariable": {
+          "type": "string"
+        }
+      }
+    },
+    "Timer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "value"],
+      "properties": {
+        "kind": {
+          "enum": ["date", "duration", "cycle"]
+        },
+        "value": {
+          "$ref": "#/definitions/Expression"
+        }
+      }
+    },
+    "SingleEventDefinition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {
+              "const": "none"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {
+              "const": "message"
+            },
+            "message": {
+              "$ref": "#/definitions/Id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {
+              "const": "signal"
+            },
+            "signal": {
+              "$ref": "#/definitions/Id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "timer"],
+          "properties": {
+            "type": {
+              "const": "timer"
+            },
+            "timer": {
+              "$ref": "#/definitions/Timer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {
+              "const": "error"
+            },
+            "error": {
+              "$ref": "#/definitions/Id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {
+              "const": "escalation"
+            },
+            "escalation": {
+              "$ref": "#/definitions/Id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "waitForCompletion"],
+          "properties": {
+            "type": {
+              "const": "compensation"
+            },
+            "activity": {
+              "$ref": "#/definitions/Id"
+            },
+            "waitForCompletion": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "condition"],
+          "properties": {
+            "type": {
+              "const": "conditional"
+            },
+            "condition": {
+              "$ref": "#/definitions/FeelProgram"
+            },
+            "variableNames": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "variableEvents": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "name"],
+          "properties": {
+            "type": {
+              "const": "link"
+            },
+            "name": {
+              "type": "string"
+            },
+            "target": {
+              "$ref": "#/definitions/Id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {
+              "const": "cancel"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {
+              "const": "terminate"
+            }
+          }
+        }
+      ]
+    },
+    "EventDefinition": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/SingleEventDefinition"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "parallel", "definitions"],
+          "properties": {
+            "type": {
+              "const": "multiple"
+            },
+            "parallel": {
+              "type": "boolean"
+            },
+            "definitions": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "$ref": "#/definitions/SingleEventDefinition"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Element": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id", "scope", "event"],
+          "properties": {
+            "kind": {
+              "enum": ["startEvent", "endEvent", "intermediateCatch", "intermediateThrow", "boundaryEvent"]
+            },
+            "id": {
+              "$ref": "#/definitions/Id"
+            },
+            "scope": {
+              "$ref": "#/definitions/Id"
+            },
+            "name": {
+              "type": "string"
+            },
+            "event": {
+              "$ref": "#/definitions/EventDefinition"
+            },
+            "interrupting": {
+              "type": "boolean"
+            },
+            "attachedTo": {
+              "$ref": "#/definitions/Id"
+            },
+            "io": {
+              "$ref": "#/definitions/IoMapping"
+            },
+            "binding": {
+              "$ref": "#/definitions/JobBinding"
+            },
+            "listeners": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Listener"
+              }
+            },
+            "extensions": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id", "scope", "taskType", "io"],
+          "properties": {
+            "kind": {
+              "const": "task"
+            },
+            "id": {
+              "$ref": "#/definitions/Id"
+            },
+            "scope": {
+              "$ref": "#/definitions/Id"
+            },
+            "name": {
+              "type": "string"
+            },
+            "taskType": {
+              "enum": ["service", "send", "receive", "user", "manual", "script", "businessRule", "none"]
+            },
+            "binding": {
+              "oneOf": [
+                {
+                  "$ref": "#/definitions/JobBinding"
+                },
+                {
+                  "$ref": "#/definitions/UserTaskBinding"
+                },
+                {
+                  "$ref": "#/definitions/DecisionBinding"
+                },
+                {
+                  "$ref": "#/definitions/FeelScript"
+                }
+              ]
+            },
+            "io": {
+              "$ref": "#/definitions/IoMapping"
+            },
+            "loop": {
+              "$ref": "#/definitions/LoopSpec"
+            },
+            "compensation": {
+              "$ref": "#/definitions/Id"
+            },
+            "isForCompensation": {
+              "const": true
+            },
+            "async": {
+              "$ref": "#/definitions/Async"
+            },
+            "message": {
+              "$ref": "#/definitions/Id"
+            },
+            "listeners": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Listener"
+              }
+            },
+            "extensions": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id", "scope", "gatewayType"],
+          "properties": {
+            "kind": {
+              "const": "gateway"
+            },
+            "id": {
+              "$ref": "#/definitions/Id"
+            },
+            "scope": {
+              "$ref": "#/definitions/Id"
+            },
+            "name": {
+              "type": "string"
+            },
+            "gatewayType": {
+              "enum": ["exclusive", "parallel", "inclusive", "complex", "eventBased"]
+            },
+            "activation": {
+              "$ref": "#/definitions/FeelProgram"
+            },
+            "instantiate": {
+              "type": "boolean"
+            },
+            "eventGatewayType": {
+              "enum": ["exclusive", "parallel"]
+            },
+            "default": {
+              "$ref": "#/definitions/Id"
+            },
+            "listeners": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Listener"
+              }
+            },
+            "extensions": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id", "scope", "inner", "triggeredByEvent", "transaction"],
+          "properties": {
+            "kind": {
+              "const": "subProcess"
+            },
+            "id": {
+              "$ref": "#/definitions/Id"
+            },
+            "scope": {
+              "$ref": "#/definitions/Id"
+            },
+            "name": {
+              "type": "string"
+            },
+            "inner": {
+              "$ref": "#/definitions/Id"
+            },
+            "triggeredByEvent": {
+              "type": "boolean"
+            },
+            "transaction": {
+              "type": "boolean"
+            },
+            "adHoc": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["ordering", "cancelRemainingInstances"],
+              "properties": {
+                "ordering": {
+                  "enum": ["parallel", "sequential"]
+                },
+                "completionCondition": {
+                  "$ref": "#/definitions/FeelProgram"
+                },
+                "cancelRemainingInstances": {
+                  "type": "boolean"
+                },
+                "activeElements": {
+                  "$ref": "#/definitions/FeelProgram"
+                }
+              }
+            },
+            "io": {
+              "$ref": "#/definitions/IoMapping"
+            },
+            "loop": {
+              "$ref": "#/definitions/LoopSpec"
+            },
+            "compensation": {
+              "$ref": "#/definitions/Id"
+            },
+            "isForCompensation": {
+              "const": true
+            },
+            "async": {
+              "$ref": "#/definitions/Async"
+            },
+            "listeners": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Listener"
+              }
+            },
+            "extensions": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id", "scope", "called", "binding", "propagate"],
+          "properties": {
+            "kind": {
+              "const": "callActivity"
+            },
+            "id": {
+              "$ref": "#/definitions/Id"
+            },
+            "scope": {
+              "$ref": "#/definitions/Id"
+            },
+            "name": {
+              "type": "string"
+            },
+            "called": {
+              "$ref": "#/definitions/Expression"
+            },
+            "binding": {
+              "$ref": "#/definitions/ResourceBinding"
+            },
+            "propagate": {
+              "$ref": "#/definitions/IoMapping"
+            },
+            "loop": {
+              "$ref": "#/definitions/LoopSpec"
+            },
+            "compensation": {
+              "$ref": "#/definitions/Id"
+            },
+            "isForCompensation": {
+              "const": true
+            },
+            "async": {
+              "$ref": "#/definitions/Async"
+            },
+            "listeners": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Listener"
+              }
+            },
+            "extensions": {
+              "type": "object"
+            }
+          }
+        }
+      ]
+    },
+    "Flow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "scope", "source", "target", "isDefault"],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Id"
+        },
+        "scope": {
+          "$ref": "#/definitions/Id"
+        },
+        "source": {
+          "$ref": "#/definitions/Id"
+        },
+        "target": {
+          "$ref": "#/definitions/Id"
+        },
+        "condition": {
+          "$ref": "#/definitions/FeelProgram"
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "Scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "elements", "startEvents"],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Id"
+        },
+        "kind": {
+          "enum": ["process", "subProcess", "eventSubProcess", "transaction", "adHocSubProcess", "multiInstanceBody"]
+        },
+        "parent": {
+          "$ref": "#/definitions/Id"
+        },
+        "owner": {
+          "$ref": "#/definitions/Id"
+        },
+        "elements": {
+          "$ref": "#/definitions/IdList"
+        },
+        "startEvents": {
+          "$ref": "#/definitions/IdList"
+        }
+      }
+    },
+    "Message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Id"
+        },
+        "name": {
+          "$ref": "#/definitions/Expression"
+        },
+        "correlationKey": {
+          "$ref": "#/definitions/FeelProgram"
+        },
+        "timeToLive": {
+          "type": "string"
+        }
+      }
+    },
+    "NamedDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Id"
+        },
+        "name": {
+          "$ref": "#/definitions/Expression"
+        }
+      }
+    },
+    "CodedDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Id"
+        },
+        "code": {
+          "$ref": "#/definitions/Expression"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "DataObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "scope", "variable", "isCollection"],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Id"
+        },
+        "scope": {
+          "$ref": "#/definitions/Id"
+        },
+        "variable": {
+          "type": "string"
+        },
+        "isCollection": {
+          "type": "boolean"
+        }
+      }
+    },
+    "DataStore": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "isUnlimited"],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "isUnlimited": {
+          "type": "boolean"
+        }
+      }
+    },
+    "Collaboration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "participants", "messageFlows"],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Id"
+        },
+        "participants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id"],
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/Id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "processRef": {
+                "$ref": "#/definitions/Id"
+              }
+            }
+          }
+        },
+        "messageFlows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "source", "target"],
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/Id"
+              },
+              "source": {
+                "$ref": "#/definitions/Id"
+              },
+              "target": {
+                "$ref": "#/definitions/Id"
+              },
+              "message": {
+                "$ref": "#/definitions/Id"
+              }
+            }
+          }
+        }
+      }
+    },
+    "ResourceBinding": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode"],
+          "properties": {
+            "mode": {
+              "enum": ["latest", "deployment"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "versionTag"],
+          "properties": {
+            "mode": {
+              "const": "versionTag"
+            },
+            "versionTag": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "version"],
+          "properties": {
+            "mode": {
+              "const": "version"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      ]
+    },
+    "IoParameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target"],
+      "properties": {
+        "target": {
+          "type": "string",
+          "pattern": "^\\S"
+        },
+        "source": {
+          "$ref": "#/definitions/Expression"
+        }
+      }
+    },
+    "Listener": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event", "job"],
+      "properties": {
+        "event": {
+          "enum": ["start", "end", "creating", "assigning", "updating", "completing", "canceling"]
+        },
+        "job": {
+          "$ref": "#/definitions/JobBinding"
+        }
+      }
+    }
+  }
+}

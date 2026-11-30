@@ -1,0 +1,51 @@
+{
+  "name": "@moabualruz/rice-flow-bpmn",
+  "version": "0.1.0",
+  "description": "Compiled BPMN 2.0 intermediate representation (rice-flow.bpmn-ir/1): types, JSON Schema, portable validator, canonical hash and the compiler from bpmn-moddle trees.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./schema/bpmn-ir.schema.json": "./schema/bpmn-ir.schema.json"
+  },
+  "files": [
+    "dist",
+    "generated",
+    "schema"
+  ],
+  "scripts": {
+    "generate": "node tools/generate.mjs",
+    "check": "node tools/generate.mjs --check",
+    "build": "npm run generate && tsc -p tsconfig.json",
+    "typecheck": "node tools/generate.mjs --check && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
+    "test": "node --import tsx --test test/*.test.mjs",
+    "prepublishOnly": "node ../../scripts/publish.mjs guard"
+  },
+  "dependencies": {
+    "@moabualruz/rice-flow-feel": "0.1.0",
+    "@moabualruz/rice-flow-model": "0.2.0"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  },
+  "riceFlow": {
+    "portable": {
+      "entries": [
+        "src/index.ts"
+      ],
+      "allowedModules": [
+        "@moabualruz/rice-flow-model"
+      ]
+    }
+  }
+}
