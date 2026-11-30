@@ -2,6 +2,16 @@
 // validator. No Node built-ins, DOM or host globals; the same module runs at deploy time and in the Temporal workflow
 // sandbox.
 
+export { BPMN_COMPILE_CODES, type BpmnCompileCode, type BpmnCompileCodeClass, compileCodeClass } from './compiler/codes.js';
+export {
+  type CompileOptions,
+  compileBpmn,
+  FEEL_LANGUAGE,
+  isFeelLanguage,
+  type ModdleNode,
+  type ProcessCompileResult,
+  XPATH_LANGUAGE,
+} from './compiler/compile.js';
 export type { EvaluatorIdentity, FeelCompiler, FeelDiagnostic, FeelDiagnostics, FeelProgram, Json } from './feel-contract.js';
 export { computeIrHash, sealIr, type UnsealedBpmnIr } from './hash.js';
 export * from './ir.js';
