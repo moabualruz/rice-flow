@@ -197,7 +197,7 @@ export interface EngineOptions {
 }
 export const ENGINE_OPTIONS: Readonly<Record<keyof EngineOptions, readonly string[]>> = { terminateEndEvent: ['complete', 'terminate'] };
 
-export type ClauseStatus ='required' | 'owner-question';
+export type ClauseStatus = 'required' | 'owner-question';
 
 export interface ClauseEntry {
   readonly id: string;

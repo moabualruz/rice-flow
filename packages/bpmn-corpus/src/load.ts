@@ -5,7 +5,18 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isUnordered } from './match.js';
-import { ALLOWED_LICENSES, type ClauseEntry, COMMAND_TYPES, type CorpusInput, ENGINE_OPTIONS, type ExecutionCase, INPUT_TYPES, type LoadedCase, TRANSITIONS, type TraceEntry } from './types.js';
+import {
+  ALLOWED_LICENSES,
+  type ClauseEntry,
+  COMMAND_TYPES,
+  type CorpusInput,
+  ENGINE_OPTIONS,
+  type ExecutionCase,
+  INPUT_TYPES,
+  type LoadedCase,
+  TRANSITIONS,
+  type TraceEntry,
+} from './types.js';
 
 export const CORPUS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'corpus');
 export const CASE_SUFFIX = '.case.json';
