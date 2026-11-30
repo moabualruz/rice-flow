@@ -11,6 +11,7 @@
       "!**/dist",
       "!**/coverage",
       "!packages/model/generated",
+      "!packages/bpmn/generated",
       "!packages/model/profile",
       "!packages/model/test/fixtures",
       "!packages/decision-engine/test/tck/corpus"
