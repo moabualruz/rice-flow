@@ -35,7 +35,8 @@
     "gate": "node scripts/gate.mjs",
     "ci": "npm run gate",
     "pack": "node scripts/publish.mjs pack",
-    "e2e": "npm run e2e -w @moabualruz/rice-flow-e2e --"
+    "e2e": "npm run e2e -w @moabualruz/rice-flow-e2e --",
+    "test:store-backends": "npm run test:backends -w @moabualruz/rice-flow-store"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
