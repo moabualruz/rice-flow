@@ -6,6 +6,7 @@
       "WFP-6-": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       }
     },
@@ -18,6 +19,7 @@
       "WFP-6-": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       }
     },
@@ -29,15 +31,15 @@
     "processes": {
       "_To9ZoTOCEeSknpIVFCxNIQ": {
         "isExecutable": false,
-        "compile": [
-          "bpmn.expression.empty@_To9Z-TOCEeSknpIVFCxNIQ",
-          "bpmn.expression.empty@_To9Z8zOCEeSknpIVFCxNIQ",
-          "bpmn.expression.empty@_To9Z9jOCEeSknpIVFCxNIQ",
-          "bpmn.expression.empty@_To9Z_DOCEeSknpIVFCxNIQ",
-          "bpmn.expression.language@_To9Z7TOCEeSknpIVFCxNIQ"
+        "compile": "ir",
+        "warnings": [
+          "bpmn.expression.empty-ignored@_To9Z-TOCEeSknpIVFCxNIQ",
+          "bpmn.expression.empty-ignored@_To9Z8zOCEeSknpIVFCxNIQ",
+          "bpmn.expression.empty-ignored@_To9Z9jOCEeSknpIVFCxNIQ",
+          "bpmn.expression.empty-ignored@_To9Z_DOCEeSknpIVFCxNIQ"
         ],
         "classes": [
-          "expression"
+          "warning"
         ]
       }
     },
@@ -50,6 +52,7 @@
       "WFP-6-": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       }
     },
@@ -62,11 +65,13 @@
       "WFP-6-1": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       },
       "WFP-6-2": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       }
     },
@@ -79,11 +84,13 @@
       "sid-34746A54-1D7D-46CA-B219-0C4CEAE51170": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       },
       "sid-54D696FD-DEDC-45F3-99DB-1404DA433FC4": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       }
     },
@@ -96,25 +103,29 @@
       "Process_ba16239e-181e-4b9f-bc5b-0bb2ee973450": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       },
       "WFP-6-1": {
         "isExecutable": false,
-        "compile": [
-          "bpmn.expression.empty@_e314751e-5c3a-41f2-a1ae-4cb99efa0916"
+        "compile": "ir",
+        "warnings": [
+          "bpmn.timer.never-fires@_e314751e-5c3a-41f2-a1ae-4cb99efa0916"
         ],
         "classes": [
-          "expression"
+          "warning"
         ]
       },
       "WFP-6-2": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       },
       "WFP-0-": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       }
     },
@@ -126,39 +137,43 @@
     "processes": {
       "Process_ba16239e-181e-4b9f-bc5b-0bb2ee973450": {
         "isExecutable": false,
-        "compile": [
-          "bpmn.expression.empty@_cba8fbed-2bb6-40a9-8ac5-83e827ce9d9f"
+        "compile": "ir",
+        "warnings": [
+          "bpmn.expression.empty-ignored@_cba8fbed-2bb6-40a9-8ac5-83e827ce9d9f"
         ],
         "classes": [
-          "expression"
+          "warning"
         ]
       },
       "WFP-6-1": {
         "isExecutable": false,
-        "compile": [
-          "bpmn.expression.empty@_4e71bf73-1719-401e-a9a2-85dc89fc1150",
-          "bpmn.expression.empty@_732c0641-b12f-448b-b9f8-a68b355782e3",
-          "bpmn.expression.empty@_c9cb2415-6a2e-49d6-84b9-27babcde4088"
+        "compile": "ir",
+        "warnings": [
+          "bpmn.expression.empty-ignored@_732c0641-b12f-448b-b9f8-a68b355782e3",
+          "bpmn.expression.empty-ignored@_c9cb2415-6a2e-49d6-84b9-27babcde4088",
+          "bpmn.timer.never-fires@_4e71bf73-1719-401e-a9a2-85dc89fc1150"
         ],
         "classes": [
-          "expression"
+          "warning"
         ]
       },
       "WFP-6-2": {
         "isExecutable": false,
-        "compile": [
-          "bpmn.expression.empty@_034907bf-d3d7-4629-818c-14c3e69d5bc6",
-          "bpmn.expression.empty@_5a6baa94-303a-4750-bde2-e1cd6edace37",
-          "bpmn.expression.empty@_68ca1f8b-5028-4079-9e35-619b529f4d71",
-          "bpmn.expression.empty@_79341f54-50d4-4c60-85f3-fe8839a7554b"
+        "compile": "ir",
+        "warnings": [
+          "bpmn.expression.empty-ignored@_68ca1f8b-5028-4079-9e35-619b529f4d71",
+          "bpmn.timer.never-fires@_034907bf-d3d7-4629-818c-14c3e69d5bc6",
+          "bpmn.timer.never-fires@_5a6baa94-303a-4750-bde2-e1cd6edace37",
+          "bpmn.timer.never-fires@_79341f54-50d4-4c60-85f3-fe8839a7554b"
         ],
         "classes": [
-          "expression"
+          "warning"
         ]
       },
       "WFP-0-": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       }
     },
@@ -170,11 +185,12 @@
     "processes": {
       "sid-5FBB6CB3-8A7C-42B5-9024-15BB2684EC57": {
         "isExecutable": false,
-        "compile": [
-          "bpmn.timer.missing@sid-0E349B8B-14A7-4565-988A-38F3A9B624D2"
+        "compile": "ir",
+        "warnings": [
+          "bpmn.timer.never-fires@sid-0E349B8B-14A7-4565-988A-38F3A9B624D2"
         ],
         "classes": [
-          "value"
+          "warning"
         ]
       },
       "bpmn-miwg-test-case-c.1.0": {
@@ -185,6 +201,7 @@
           "bpmn.expression.language@reviewNotSuccessful",
           "bpmn.expression.language@reviewSuccessful"
         ],
+        "warnings": [],
         "classes": [
           "expression"
         ]
@@ -198,15 +215,9 @@
     "processes": {
       "handle-invoice": {
         "isExecutable": true,
-        "compile": [
-          "bpmn.expression.language@invoiceApproved",
-          "bpmn.expression.language@invoiceNotApproved",
-          "bpmn.expression.language@reviewNotSuccessful",
-          "bpmn.expression.language@reviewSuccessful"
-        ],
-        "classes": [
-          "expression"
-        ]
+        "compile": "ir",
+        "warnings": [],
+        "classes": []
       }
     },
     "knownLosses": []
@@ -218,11 +229,13 @@
       "_8": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       },
       "Process_ID-73a31a41-43d5-11f1-744d-b02628b36240": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       }
     },
@@ -235,21 +248,25 @@
       "WFP-Page_1-1": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       },
       "WFP-Page_1-2": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       },
       "WFP-Page_1-3": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       },
       "WFP-Page_1-4": {
         "isExecutable": false,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       }
     },
@@ -261,11 +278,12 @@
     "processes": {
       "_8170787a-3207-434d-9bea-4787059f444f": {
         "isExecutable": true,
-        "compile": [
-          "bpmn.expression.language@_be893987-caec-4605-b078-bd96b7cd6c12"
+        "compile": "ir",
+        "warnings": [
+          "bpmn.expression.unevaluable@_be893987-caec-4605-b078-bd96b7cd6c12"
         ],
         "classes": [
-          "expression"
+          "warning"
         ]
       }
     },
@@ -278,21 +296,25 @@
       "_42cba3a9-a8ab-40b5-b9a4-2e8f32be364e": {
         "isExecutable": null,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       },
       "_f0035388-f829-470c-b82b-0b15c3da3399": {
         "isExecutable": null,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       },
       "_da743a6f-d9e5-4fcf-8a96-d2fd5cfb73d4": {
         "isExecutable": null,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       },
       "_3486bf55-0a7f-4ff1-be15-1555669f58ad": {
         "isExecutable": null,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       }
     },
@@ -305,11 +327,13 @@
       "_3d1ef204-2d4c-4643-8fc5-c319cc032ec0": {
         "isExecutable": null,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       },
       "_774bc005-0917-43d5-ab70-0f9fe123fbd1": {
         "isExecutable": null,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       }
     },
@@ -321,12 +345,13 @@
     "processes": {
       "_898aa942-9a96-4405-ae71-22b5e2e3d235": {
         "isExecutable": null,
-        "compile": [
-          "bpmn.expression.empty@_32c4138c-74ae-484a-a7e5-0609370d7080",
-          "bpmn.expression.empty@_87baeef0-f32e-4a93-b802-fdd588aaf729"
+        "compile": "ir",
+        "warnings": [
+          "bpmn.timer.never-fires@_32c4138c-74ae-484a-a7e5-0609370d7080",
+          "bpmn.timer.never-fires@_87baeef0-f32e-4a93-b802-fdd588aaf729"
         ],
         "classes": [
-          "expression"
+          "warning"
         ]
       }
     },
@@ -339,6 +364,7 @@
       "_4a690dd7-809a-4fa9-ad63-515ac6685375": {
         "isExecutable": null,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       }
     },
@@ -350,13 +376,14 @@
     "processes": {
       "VacationRequestProcess": {
         "isExecutable": false,
-        "compile": [
-          "bpmn.expression.language@_0a1c4f20-509f-4aeb-baf9-acc762f4fdf9",
-          "bpmn.expression.language@_325973e7-0bc8-4136-b6df-be1e681d8608",
-          "bpmn.expression.language@_f2b0da63-d841-4457-ad85-7d86c8b5c1d2"
+        "compile": "ir",
+        "warnings": [
+          "bpmn.expression.language-inferred@_0a1c4f20-509f-4aeb-baf9-acc762f4fdf9",
+          "bpmn.expression.language-inferred@_325973e7-0bc8-4136-b6df-be1e681d8608",
+          "bpmn.expression.language-inferred@_f2b0da63-d841-4457-ad85-7d86c8b5c1d2"
         ],
         "classes": [
-          "expression"
+          "warning"
         ]
       }
     },
@@ -372,13 +399,14 @@
     "processes": {
       "VacationRequestProcess": {
         "isExecutable": true,
-        "compile": [
-          "bpmn.expression.language@_1a818a94-ba6f-413b-a7e8-6f8fd2a11e32",
-          "bpmn.expression.language@_1a818a94-ba6f-413b-a7e8-6f8fd2a11e32",
-          "bpmn.expression.language@_2b960d84-feb1-46a9-a1a1-c300dd996b99"
+        "compile": "ir",
+        "warnings": [
+          "bpmn.expression.language-inferred@_1a818a94-ba6f-413b-a7e8-6f8fd2a11e32",
+          "bpmn.expression.language-inferred@_1a818a94-ba6f-413b-a7e8-6f8fd2a11e32",
+          "bpmn.expression.language-inferred@_2b960d84-feb1-46a9-a1a1-c300dd996b99"
         ],
         "classes": [
-          "expression"
+          "warning"
         ]
       }
     },
@@ -411,14 +439,15 @@
     "processes": {
       "customer_onboarding_en": {
         "isExecutable": true,
-        "compile": [
-          "bpmn.expression.language@SequenceFlow_ApplicationAccepted",
-          "bpmn.expression.language@SequenceFlow_ApplicationDeclined",
-          "bpmn.expression.language@SequenceFlow_Red",
-          "bpmn.expression.language@SequenceFlow_Yellow"
+        "compile": "ir",
+        "warnings": [
+          "bpmn.expression.language-inferred@SequenceFlow_ApplicationAccepted",
+          "bpmn.expression.language-inferred@SequenceFlow_ApplicationDeclined",
+          "bpmn.expression.language-inferred@SequenceFlow_Red",
+          "bpmn.expression.language-inferred@SequenceFlow_Yellow"
         ],
         "classes": [
-          "expression"
+          "warning"
         ]
       }
     },
@@ -431,6 +460,7 @@
       "requestDocument_en": {
         "isExecutable": true,
         "compile": "ir",
+        "warnings": [],
         "classes": []
       }
     },
@@ -442,11 +472,12 @@
     "processes": {
       "ManualCheck": {
         "isExecutable": true,
-        "compile": [
-          "bpmn.expression.language@SequenceFlow_Yes"
+        "compile": "ir",
+        "warnings": [
+          "bpmn.expression.language-inferred@SequenceFlow_Yes"
         ],
         "classes": [
-          "expression"
+          "warning"
         ]
       }
     },
