@@ -58,6 +58,19 @@ export interface JuelProgram {
   readonly evaluator: EvaluatorIdentity;
 }
 
+/**
+ * The form the BPMN IR stores (`IrJuelProgram` in `packages/bpmn`): the program without the fields derivable from the AST
+ * (`identifiers`, `functions`, `literal`). `expectedType` is absent when it is `object`. `toIrJuelProgram` produces it, and
+ * `evaluate` and `toFeel` accept it as well as a full program.
+ */
+export interface IrJuelProgram {
+  readonly kind: 'juel';
+  readonly source: string;
+  readonly ast: JuelNode;
+  readonly expectedType?: JuelExpectedType;
+  readonly evaluator: EvaluatorIdentity;
+}
+
 export interface JuelDiagnostic {
   /** A stable code, for example `juel.syntax`. */
   readonly code: string;
@@ -172,11 +185,11 @@ export interface JuelEvaluator {
   /** Parses JUEL text (composite `${}` and `#{}` text, or a plain literal). Never refuses valid EL 2.2. */
   compileExpression(source: string, options?: JuelCompileOptions): JuelProgram | JuelDiagnostics;
   /** Evaluates a program. Pure and deterministic given the environment and the host objects' answers. */
-  evaluate(program: JuelProgram, env: JuelEnvironment): JuelResult;
+  evaluate(program: JuelProgram | IrJuelProgram, env: JuelEnvironment): JuelResult;
   /**
    * The FEEL source with exactly the same result for every input, when one exists; undefined otherwise. An optimization
    * only. EL coerces strings to numbers and booleans and fails on an unknown name where FEEL yields null, so only constant
    * programs (no identifier, no function) have an exact FEEL form.
    */
-  toFeel(program: JuelProgram): string | undefined;
+  toFeel(program: JuelProgram | IrJuelProgram): string | undefined;
 }
