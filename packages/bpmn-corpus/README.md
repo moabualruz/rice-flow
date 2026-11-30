@@ -38,10 +38,13 @@ if (!report.ok) throw new Error(formatReport(report));
 
 Selections take `tags`, `clauses` or `ids`. A selection that matches no case throws. `unsupported`, `error` and a thrown
 exception count as failures, so an engine cannot pass by skipping. Tags select the unit that owns the behavior: `core`
-(U07), `scopes`, `compensation`, `transaction`, `multi-instance` (U08), and `adhoc` (owner question, see below).
+(U07), `scopes`, `compensation`, `transaction`, `multi-instance` (U08), and `adhoc` (owner question, see below). A case
+inherits its clause's tags unless it sets its own, as the terminate end event case under 13.5.6 does (`scopes`, U08).
 
 `npm run coverage -w @moabualruz/rice-flow-bpmn-corpus` prints case counts per clause and fails when a required clause
-has no case.
+has no case. `tools/validate-xsd.sh <xsd-dir>` validates every model against the OMG BPMN 2.0 XML schema (fetched, not
+vendored); the gated tests parse every model with `bpmn-moddle` and refuse warnings, unresolved references and
+attributes outside the metamodel.
 
 ## Subject contract
 
@@ -54,9 +57,11 @@ Case inputs never contain engine-generated ids. They name BPMN elements and the 
   `childCompleted`, `childFailed`, `resolveIncident`: name the `element` whose open job, timer, user task, child or incident
   is meant. `instance` picks among that element's open items in creation order (default 1, the oldest open).
 - `message`: by `name` and optional `correlationKey`, delivered to the matching open subscription. With
-  `expectDelivery: false` the case asserts that no open subscription matches; the subject delivers nothing.
+  `expectDelivery: false` the case asserts that no open subscription matches.
 - `signal` (`name`), `setVariables` (optional `element` scope, default the process), `cancel`.
 - `now` on any input moves the subject clock first. The clock starts at the case `clock`.
+- An input the subject cannot resolve is a failure, never a skip: an element with no matching open item, a message with
+  no matching subscription, or an `expectDelivery: false` message that does match makes the subject report `error`.
 
 ### Observations
 
@@ -127,6 +132,9 @@ one reading where it is not; a reading that turns out wrong is fixed in the corp
 - Timer definitions are ISO 8601 literals (`PT1H`, `2026-03-01T09:00:00Z`, `R/PT24H`), as Camunda 7 and 8 read them.
 - Loop and multi-instance expressions use the BPMN instance attribute names `loopCounter`, `numberOfInstances`,
   `numberOfActiveInstances`, `numberOfCompletedInstances` and `numberOfTerminatedInstances` (tables 10.27 and 10.30).
+  `loopCounter` is 1 based: it is 1 during and right after the first iteration or inner instance, so a post-tested
+  `loopCounter < 3` runs three iterations.
+- Link throw and catch pairs are compile-time edges (ADR 0001 section 4) and add no trace entries.
 - A complex gateway activation condition reads each incoming sequence flow id as that gate's `activationCount`, plus
   `waitingForStart` (clause 13.4.5).
 - Process variables are the data context: data objects and data inputs and outputs are names in their scope.

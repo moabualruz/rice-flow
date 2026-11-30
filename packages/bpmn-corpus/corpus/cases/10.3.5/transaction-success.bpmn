@@ -11,9 +11,9 @@
         <compensateEventDefinition id="ced" />
       </boundaryEvent>
       <serviceTask id="unbook" isForCompensation="true" />
-      <association id="as1" associationDirection="One" sourceRef="cbBook" targetRef="unbook" />
       <sequenceFlow id="t2" sourceRef="book" targetRef="txEnd" />
       <endEvent id="txEnd" />
+      <association id="as1" associationDirection="One" sourceRef="cbBook" targetRef="unbook" />
     </transaction>
     <sequenceFlow id="f2" sourceRef="tx" targetRef="end" />
     <endEvent id="end" />

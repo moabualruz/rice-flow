@@ -13,9 +13,22 @@ const FEEL = 'https://www.omg.org/spec/DMN/20191111/FEEL/';
 const corpus = loadCorpus();
 const moddle = new BpmnModdle();
 
-async function parse(path) {
-  const { rootElement, warnings } = await moddle.fromXML(readFileSync(path, 'utf8'));
-  return { definitions: rootElement, warnings };
+// Problems moddle reports, plus what it accepts silently: attributes outside the BPMN metamodel (kept in $attrs) and a
+// missing FEEL expression language.
+async function modelProblems(xml) {
+  const { rootElement: definitions, warnings } = await moddle.fromXML(xml);
+  const problems = warnings.map((warning) => warning.message);
+  if (definitions.expressionLanguage !== FEEL) problems.push('expressionLanguage must be FEEL');
+  const seen = new Set();
+  const visit = (node) => {
+    if (!node || typeof node !== 'object' || seen.has(node)) return;
+    seen.add(node);
+    if (Array.isArray(node)) return node.forEach(visit);
+    for (const name of Object.keys(node.$attrs ?? {})) if (!name.startsWith('xmlns') && name !== 'xsi:type') problems.push(`unknown attribute ${name} on ${node.id ?? node.$type}`);
+    for (const [key, value] of Object.entries(node)) if (key !== '$parent' && key !== '$attrs') visit(value);
+  };
+  visit(definitions);
+  return { definitions, problems };
 }
 
 function collectIds(node, ids = new Set()) {
@@ -45,9 +58,8 @@ test('every model parses without warnings, declares FEEL and contains every elem
   for (const testCase of corpus.cases) {
     const ids = new Set();
     for (const path of [testCase.bpmnPath, ...testCase.calledBpmnPaths]) {
-      const { definitions, warnings } = await parse(path);
-      if (warnings.length) problems.push(`${testCase.id}: ${path}: ${warnings.map((warning) => warning.message).join('; ')}`);
-      if (definitions.expressionLanguage !== FEEL) problems.push(`${testCase.id}: ${path}: expressionLanguage must be FEEL`);
+      const { definitions, problems: found } = await modelProblems(readFileSync(path, 'utf8'));
+      for (const problem of found) problems.push(`${testCase.id}: ${path}: ${problem}`);
       collectIds(definitions, ids);
     }
     for (const id of referencedElements(testCase)) if (!ids.has(id)) problems.push(`${testCase.id}: element ${id} is not in its models`);
@@ -98,4 +110,12 @@ test('case ids are unique and every adapted case names its upstream file', () =>
   for (const testCase of corpus.cases.filter((item) => item.source.origin !== 'owned')) {
     assert.ok(corpus.provenance.sources[testCase.source.origin].files[testCase.source.path], testCase.id);
   }
+});
+
+test('the model check catches broken references, unknown attributes and a missing FEEL declaration', async () => {
+  const xml = readFileSync(corpus.cases.find((testCase) => testCase.id === '13.4.1/fork-join').bpmnPath, 'utf8');
+  assert.deepEqual((await modelProblems(xml)).problems, []);
+  assert.match((await modelProblems(xml.replace('targetRef="join" />', 'targetRef="joinTypo" />'))).problems.join('\n'), /unresolved reference/);
+  assert.match((await modelProblems(xml.replace('<serviceTask id="a" />', '<serviceTask id="a" cancelActivty="true" />'))).problems.join('\n'), /unknown attribute cancelActivty/);
+  assert.match((await modelProblems(xml.replace(/ expressionLanguage="[^"]+"/, ''))).problems.join('\n'), /expressionLanguage must be FEEL/);
 });

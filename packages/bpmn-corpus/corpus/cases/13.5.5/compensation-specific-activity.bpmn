@@ -8,19 +8,19 @@
       <compensateEventDefinition id="cedA" />
     </boundaryEvent>
     <serviceTask id="undoA" isForCompensation="true" />
-    <association id="asA" associationDirection="One" sourceRef="cbA" targetRef="undoA" />
     <sequenceFlow id="f2" sourceRef="a" targetRef="b" />
     <serviceTask id="b" />
     <boundaryEvent id="cbB" attachedToRef="b">
       <compensateEventDefinition id="cedB" />
     </boundaryEvent>
     <serviceTask id="undoB" isForCompensation="true" />
-    <association id="asB" associationDirection="One" sourceRef="cbB" targetRef="undoB" />
     <sequenceFlow id="f3" sourceRef="b" targetRef="throwA" />
     <intermediateThrowEvent id="throwA">
       <compensateEventDefinition id="tced" activityRef="a" />
     </intermediateThrowEvent>
     <sequenceFlow id="f4" sourceRef="throwA" targetRef="end" />
     <endEvent id="end" />
+    <association id="asA" associationDirection="One" sourceRef="cbA" targetRef="undoA" />
+    <association id="asB" associationDirection="One" sourceRef="cbB" targetRef="undoB" />
   </process>
 </definitions>

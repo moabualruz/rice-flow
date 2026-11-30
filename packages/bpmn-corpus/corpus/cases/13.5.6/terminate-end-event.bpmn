@@ -5,10 +5,12 @@
     <sequenceFlow id="f1" sourceRef="start" targetRef="fork" />
     <parallelGateway id="fork" />
     <sequenceFlow id="f2" sourceRef="fork" targetRef="slow" />
-    <sequenceFlow id="f3" sourceRef="fork" targetRef="kill" />
+    <sequenceFlow id="f3" sourceRef="fork" targetRef="fast" />
     <serviceTask id="slow" />
     <sequenceFlow id="f4" sourceRef="slow" targetRef="end" />
     <endEvent id="end" />
+    <serviceTask id="fast" />
+    <sequenceFlow id="f5" sourceRef="fast" targetRef="kill" />
     <endEvent id="kill">
       <terminateEventDefinition id="ted" />
     </endEvent>

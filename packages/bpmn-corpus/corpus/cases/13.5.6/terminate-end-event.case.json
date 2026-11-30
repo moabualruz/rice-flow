@@ -4,7 +4,8 @@
   "title": "A terminate end event abnormally terminates the whole process instance, cancelling its other active work",
   "bpmn": "terminate-end-event.bpmn",
   "clock": "2026-01-01T00:00:00Z",
-  "inputs": [{ "type": "start" }],
+  "tags": ["scopes"],
+  "inputs": [{ "type": "start" }, { "type": "jobCompleted", "element": "fast" }],
   "expected": [
     { "element": "p", "transition": "activated", "instance": 1 },
     { "element": "start", "transition": "activated", "instance": 1 },
@@ -14,9 +15,12 @@
     {
       "unordered": [
         [{ "element": "slow", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "slow" } }],
-        [{ "element": "kill", "transition": "activated", "instance": 1 }, { "element": "kill", "transition": "completed", "instance": 1 }]
+        [{ "element": "fast", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "fast" } }]
       ]
     },
+    { "element": "fast", "transition": "completed", "instance": 1 },
+    { "element": "kill", "transition": "activated", "instance": 1 },
+    { "element": "kill", "transition": "completed", "instance": 1 },
     { "command": "cancelJob", "match": { "element": "slow" } },
     { "element": "slow", "transition": "terminated", "instance": 1 },
     { "element": "p", "transition": "terminated", "instance": 1 },

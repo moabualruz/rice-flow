@@ -8,12 +8,12 @@
       <compensateEventDefinition id="ced" />
     </boundaryEvent>
     <serviceTask id="undoA" isForCompensation="true" />
-    <association id="as1" associationDirection="One" sourceRef="cbA" targetRef="undoA" />
     <sequenceFlow id="f2" sourceRef="a" targetRef="throwComp" />
     <intermediateThrowEvent id="throwComp">
       <compensateEventDefinition id="tced" />
     </intermediateThrowEvent>
     <sequenceFlow id="f3" sourceRef="throwComp" targetRef="end" />
     <endEvent id="end" />
+    <association id="as1" associationDirection="One" sourceRef="cbA" targetRef="undoA" />
   </process>
 </definitions>

@@ -92,7 +92,9 @@ export interface CommandObservation {
 /**
  * Case inputs. Engine generated ids (job keys, timer ids, subscription ids) are never written in a case: inputs name the
  * BPMN element and the subject resolves them from the commands it has seen. `instance` picks among the open items of
- * that element in creation order (1 = oldest open, the default). `now` moves the subject clock before the input.
+ * that element in creation order (1 = oldest open, the default). `now` moves the subject clock before the input. An input
+ * that names an element with no matching open item, or a message with no matching subscription (unless
+ * `expectDelivery: false`), makes the subject report status error: the case is wrong or the engine is.
  */
 export type CorpusInput =
   | { readonly type: 'start'; readonly variables?: JsonObject; readonly startEvent?: string; readonly now?: string }
@@ -119,7 +121,7 @@ export type CorpusInput =
       readonly name: string;
       readonly correlationKey?: string;
       readonly variables?: JsonObject;
-      /** false: the case asserts no open subscription matches; the subject records nothing and moves on. */
+      /** false: the case asserts that no open subscription matches; a subject that finds one reports status error. */
       readonly expectDelivery?: boolean;
       readonly now?: string;
     }
