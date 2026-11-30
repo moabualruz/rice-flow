@@ -1,0 +1,455 @@
+{
+  "Reference/A.1.0.bpmn": {
+    "encoding": "ISO-8859-1",
+    "readerWarnings": [],
+    "processes": {
+      "WFP-6-": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/A.2.0.bpmn": {
+    "encoding": "ISO-8859-1",
+    "readerWarnings": [],
+    "processes": {
+      "WFP-6-": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/A.2.1.bpmn": {
+    "encoding": "UTF-8",
+    "readerWarnings": [],
+    "processes": {
+      "_To9ZoTOCEeSknpIVFCxNIQ": {
+        "isExecutable": false,
+        "compile": [
+          "bpmn.expression.empty@_To9Z-TOCEeSknpIVFCxNIQ",
+          "bpmn.expression.empty@_To9Z8zOCEeSknpIVFCxNIQ",
+          "bpmn.expression.empty@_To9Z9jOCEeSknpIVFCxNIQ",
+          "bpmn.expression.empty@_To9Z_DOCEeSknpIVFCxNIQ",
+          "bpmn.expression.language@_To9Z7TOCEeSknpIVFCxNIQ"
+        ],
+        "classes": [
+          "expression"
+        ]
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/A.3.0.bpmn": {
+    "encoding": "ISO-8859-1",
+    "readerWarnings": [],
+    "processes": {
+      "WFP-6-": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/A.4.0.bpmn": {
+    "encoding": "ISO-8859-1",
+    "readerWarnings": [],
+    "processes": {
+      "WFP-6-1": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      },
+      "WFP-6-2": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/A.4.1.bpmn": {
+    "encoding": "UTF-8",
+    "readerWarnings": [],
+    "processes": {
+      "sid-34746A54-1D7D-46CA-B219-0C4CEAE51170": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      },
+      "sid-54D696FD-DEDC-45F3-99DB-1404DA433FC4": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/B.1.0.bpmn": {
+    "encoding": "ISO-8859-1",
+    "readerWarnings": [],
+    "processes": {
+      "Process_ba16239e-181e-4b9f-bc5b-0bb2ee973450": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      },
+      "WFP-6-1": {
+        "isExecutable": false,
+        "compile": [
+          "bpmn.expression.empty@_e314751e-5c3a-41f2-a1ae-4cb99efa0916"
+        ],
+        "classes": [
+          "expression"
+        ]
+      },
+      "WFP-6-2": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      },
+      "WFP-0-": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/B.2.0.bpmn": {
+    "encoding": "ISO-8859-1",
+    "readerWarnings": [],
+    "processes": {
+      "Process_ba16239e-181e-4b9f-bc5b-0bb2ee973450": {
+        "isExecutable": false,
+        "compile": [
+          "bpmn.expression.empty@_cba8fbed-2bb6-40a9-8ac5-83e827ce9d9f"
+        ],
+        "classes": [
+          "expression"
+        ]
+      },
+      "WFP-6-1": {
+        "isExecutable": false,
+        "compile": [
+          "bpmn.expression.empty@_4e71bf73-1719-401e-a9a2-85dc89fc1150",
+          "bpmn.expression.empty@_732c0641-b12f-448b-b9f8-a68b355782e3",
+          "bpmn.expression.empty@_c9cb2415-6a2e-49d6-84b9-27babcde4088"
+        ],
+        "classes": [
+          "expression"
+        ]
+      },
+      "WFP-6-2": {
+        "isExecutable": false,
+        "compile": [
+          "bpmn.expression.empty@_034907bf-d3d7-4629-818c-14c3e69d5bc6",
+          "bpmn.expression.empty@_5a6baa94-303a-4750-bde2-e1cd6edace37",
+          "bpmn.expression.empty@_68ca1f8b-5028-4079-9e35-619b529f4d71",
+          "bpmn.expression.empty@_79341f54-50d4-4c60-85f3-fe8839a7554b"
+        ],
+        "classes": [
+          "expression"
+        ]
+      },
+      "WFP-0-": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/C.1.0.bpmn": {
+    "encoding": "UTF-8",
+    "readerWarnings": [],
+    "processes": {
+      "sid-5FBB6CB3-8A7C-42B5-9024-15BB2684EC57": {
+        "isExecutable": false,
+        "compile": [
+          "bpmn.timer.missing@sid-0E349B8B-14A7-4565-988A-38F3A9B624D2"
+        ],
+        "classes": [
+          "value"
+        ]
+      },
+      "bpmn-miwg-test-case-c.1.0": {
+        "isExecutable": true,
+        "compile": [
+          "bpmn.expression.language@invoiceApproved",
+          "bpmn.expression.language@invoiceNotApproved",
+          "bpmn.expression.language@reviewNotSuccessful",
+          "bpmn.expression.language@reviewSuccessful"
+        ],
+        "classes": [
+          "expression"
+        ]
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/C.1.1.bpmn": {
+    "encoding": "UTF-8",
+    "readerWarnings": [],
+    "processes": {
+      "handle-invoice": {
+        "isExecutable": true,
+        "compile": [
+          "bpmn.expression.language@invoiceApproved",
+          "bpmn.expression.language@invoiceNotApproved",
+          "bpmn.expression.language@reviewNotSuccessful",
+          "bpmn.expression.language@reviewSuccessful"
+        ],
+        "classes": [
+          "expression"
+        ]
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/C.10.0.bpmn": {
+    "encoding": "UTF-8",
+    "readerWarnings": [],
+    "processes": {
+      "_8": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      },
+      "Process_ID-73a31a41-43d5-11f1-744d-b02628b36240": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/C.2.0.bpmn": {
+    "encoding": "UTF-8",
+    "readerWarnings": [],
+    "processes": {
+      "WFP-Page_1-1": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      },
+      "WFP-Page_1-2": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      },
+      "WFP-Page_1-3": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      },
+      "WFP-Page_1-4": {
+        "isExecutable": false,
+        "compile": "ir",
+        "classes": []
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/C.3.0.bpmn": {
+    "encoding": "UTF-8",
+    "readerWarnings": [],
+    "processes": {
+      "_8170787a-3207-434d-9bea-4787059f444f": {
+        "isExecutable": true,
+        "compile": [
+          "bpmn.expression.language@_be893987-caec-4605-b078-bd96b7cd6c12"
+        ],
+        "classes": [
+          "expression"
+        ]
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/C.4.0.bpmn": {
+    "encoding": "UTF-8",
+    "readerWarnings": [],
+    "processes": {
+      "_42cba3a9-a8ab-40b5-b9a4-2e8f32be364e": {
+        "isExecutable": null,
+        "compile": "ir",
+        "classes": []
+      },
+      "_f0035388-f829-470c-b82b-0b15c3da3399": {
+        "isExecutable": null,
+        "compile": "ir",
+        "classes": []
+      },
+      "_da743a6f-d9e5-4fcf-8a96-d2fd5cfb73d4": {
+        "isExecutable": null,
+        "compile": "ir",
+        "classes": []
+      },
+      "_3486bf55-0a7f-4ff1-be15-1555669f58ad": {
+        "isExecutable": null,
+        "compile": "ir",
+        "classes": []
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/C.5.0.bpmn": {
+    "encoding": "UTF-8",
+    "readerWarnings": [],
+    "processes": {
+      "_3d1ef204-2d4c-4643-8fc5-c319cc032ec0": {
+        "isExecutable": null,
+        "compile": "ir",
+        "classes": []
+      },
+      "_774bc005-0917-43d5-ab70-0f9fe123fbd1": {
+        "isExecutable": null,
+        "compile": "ir",
+        "classes": []
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/C.6.0.bpmn": {
+    "encoding": "UTF-8",
+    "readerWarnings": [],
+    "processes": {
+      "_898aa942-9a96-4405-ae71-22b5e2e3d235": {
+        "isExecutable": null,
+        "compile": [
+          "bpmn.expression.empty@_32c4138c-74ae-484a-a7e5-0609370d7080",
+          "bpmn.expression.empty@_87baeef0-f32e-4a93-b802-fdd588aaf729"
+        ],
+        "classes": [
+          "expression"
+        ]
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/C.7.0.bpmn": {
+    "encoding": "UTF-8",
+    "readerWarnings": [],
+    "processes": {
+      "_4a690dd7-809a-4fa9-ad63-515ac6685375": {
+        "isExecutable": null,
+        "compile": "ir",
+        "classes": []
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/C.8.0.bpmn": {
+    "encoding": "UTF-8",
+    "readerWarnings": [],
+    "processes": {
+      "VacationRequestProcess": {
+        "isExecutable": false,
+        "compile": [
+          "bpmn.expression.language@_0a1c4f20-509f-4aeb-baf9-acc762f4fdf9",
+          "bpmn.expression.language@_325973e7-0bc8-4136-b6df-be1e681d8608",
+          "bpmn.expression.language@_f2b0da63-d841-4457-ad85-7d86c8b5c1d2"
+        ],
+        "classes": [
+          "expression"
+        ]
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/C.8.1.bpmn": {
+    "encoding": "UTF-8",
+    "readerWarnings": [
+      "unresolved reference <triso:unspecified>@_83f1c680-7e06-4a9a-9206-396ed8155a71",
+      "unresolved reference <triso:unspecified>@_a0e96e19-a01f-4dde-b613-0b774e8d350b",
+      "unresolved reference <triso:unspecified>@_04bf649c-423c-4312-b813-cf585ce5a82f"
+    ],
+    "processes": {
+      "VacationRequestProcess": {
+        "isExecutable": true,
+        "compile": [
+          "bpmn.expression.language@_1a818a94-ba6f-413b-a7e8-6f8fd2a11e32",
+          "bpmn.expression.language@_1a818a94-ba6f-413b-a7e8-6f8fd2a11e32",
+          "bpmn.expression.language@_2b960d84-feb1-46a9-a1a1-c300dd996b99"
+        ],
+        "classes": [
+          "expression"
+        ]
+      }
+    },
+    "knownLosses": [
+      {
+        "diff": "{http://www.omg.org/spec/BPMN/20100524/MODEL}definitions/{http://www.omg.org/spec/BPMN/20100524/MODEL}interface[_7df3e21f-23aa-455b-9851-de1fa89499c4]/{http://www.omg.org/spec/BPMN/20100524/MODEL}operation[_83f1c680-7e06-4a9a-9206-396ed8155a71]/{http://www.omg.org/spec/BPMN/20100524/MODEL}outMessageRef: 1 != 0 elements",
+        "reason": "Dangling reference: the model points at triso:unspecified, which it does not define. The reader warns (unresolved reference) and drops the reference."
+      },
+      {
+        "diff": "{http://www.omg.org/spec/BPMN/20100524/MODEL}definitions/{http://www.omg.org/spec/BPMN/20100524/MODEL}interface[_54b7cd6d-1e34-450f-8b7a-10567bdda33e]/{http://www.omg.org/spec/BPMN/20100524/MODEL}operation[_a0e96e19-a01f-4dde-b613-0b774e8d350b]/{http://www.omg.org/spec/BPMN/20100524/MODEL}outMessageRef: 1 != 0 elements",
+        "reason": "Dangling reference: the model points at triso:unspecified, which it does not define. The reader warns (unresolved reference) and drops the reference."
+      },
+      {
+        "diff": "{http://www.omg.org/spec/BPMN/20100524/MODEL}definitions/{http://www.omg.org/spec/BPMN/20100524/MODEL}interface[_54b7cd6d-1e34-450f-8b7a-10567bdda33e]/{http://www.omg.org/spec/BPMN/20100524/MODEL}operation[_04bf649c-423c-4312-b813-cf585ce5a82f]/{http://www.omg.org/spec/BPMN/20100524/MODEL}outMessageRef: 1 != 0 elements",
+        "reason": "Dangling reference: the model points at triso:unspecified, which it does not define. The reader warns (unresolved reference) and drops the reference."
+      },
+      {
+        "diff": "{http://www.omg.org/spec/BPMN/20100524/MODEL}definitions/{http://www.omg.org/spec/BPMN/20100524/MODEL}relationship[0]/{http://www.omg.org/spec/BPMN/20100524/MODEL}extensionElements[0]/{http://www.trisotech.com/2015/triso/modeling}itemDefinitions[0]/{http://www.trisotech.com/2015/triso/modeling}itemDefinition[4]/{http://www.trisotech.com/2015/triso/modeling}allowedValues[0]/@{http://www.trisotech.com/2015/triso/modeling}constraintsType: \"enumeration\" != undefined",
+        "reason": "Vendor extension element with the same attribute both unprefixed and triso-prefixed, equal values. A moddle generic element keeps attributes by local name, so the prefixed duplicate is dropped. Not BPMN content."
+      },
+      {
+        "diff": "{http://www.omg.org/spec/BPMN/20100524/MODEL}definitions/{http://www.omg.org/spec/BPMN/20100524/MODEL}relationship[0]/{http://www.omg.org/spec/BPMN/20100524/MODEL}extensionElements[0]/{http://www.trisotech.com/2015/triso/modeling}itemDefinitions[0]/{http://www.trisotech.com/2015/triso/modeling}itemDefinition[6]/{http://www.trisotech.com/2015/triso/modeling}allowedValues[0]/@{http://www.trisotech.com/2015/triso/modeling}constraintsType: \"enumeration\" != undefined",
+        "reason": "Vendor extension element with the same attribute both unprefixed and triso-prefixed, equal values. A moddle generic element keeps attributes by local name, so the prefixed duplicate is dropped. Not BPMN content."
+      }
+    ]
+  },
+  "Reference/C.9.0.bpmn": {
+    "encoding": "UTF-8",
+    "readerWarnings": [],
+    "processes": {
+      "customer_onboarding_en": {
+        "isExecutable": true,
+        "compile": [
+          "bpmn.expression.language@SequenceFlow_ApplicationAccepted",
+          "bpmn.expression.language@SequenceFlow_ApplicationDeclined",
+          "bpmn.expression.language@SequenceFlow_Red",
+          "bpmn.expression.language@SequenceFlow_Yellow"
+        ],
+        "classes": [
+          "expression"
+        ]
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/C.9.1.bpmn": {
+    "encoding": "UTF-8",
+    "readerWarnings": [],
+    "processes": {
+      "requestDocument_en": {
+        "isExecutable": true,
+        "compile": "ir",
+        "classes": []
+      }
+    },
+    "knownLosses": []
+  },
+  "Reference/C.9.2.bpmn": {
+    "encoding": "UTF-8",
+    "readerWarnings": [],
+    "processes": {
+      "ManualCheck": {
+        "isExecutable": true,
+        "compile": [
+          "bpmn.expression.language@SequenceFlow_Yes"
+        ],
+        "classes": [
+          "expression"
+        ]
+      }
+    },
+    "knownLosses": []
+  }
+}
