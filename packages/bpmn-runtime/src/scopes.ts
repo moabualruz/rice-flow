@@ -104,7 +104,7 @@ export class Engine extends Run {
     const childKey = this.nextKey();
     this.state.children[childKey] = instance.key;
     instance.status = 'waiting';
-    instance.wait = { kind: 'child', childKey };
+    instance.wait = { kind: 'child', childKey, bpmnProcessId: called.value };
     this.commands.push({
       type: 'startChild',
       child: {

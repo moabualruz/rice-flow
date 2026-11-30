@@ -181,7 +181,7 @@ export type Wait =
   | { readonly kind: 'job'; readonly jobKey: string }
   | { readonly kind: 'userTask'; readonly userTaskKey: string }
   | { readonly kind: 'decision'; readonly requestId: string }
-  | { readonly kind: 'child'; readonly childKey: string }
+  | { readonly kind: 'child'; readonly childKey: string; readonly bpmnProcessId?: string }
   | { readonly kind: 'event' }
   | { readonly kind: 'compensation' }
   | { readonly kind: 'incident'; readonly incidentKey: string };

@@ -1503,7 +1503,7 @@ export class Run {
       delete this.state.children[wait.childKey];
       this.commands.push({
         type: 'cancelChild',
-        child: { childKey: wait.childKey, processInstanceKey: this.state.processInstanceKey, elementInstanceKey: instance.key, elementId: instance.elementId },
+        child: { childKey: wait.childKey, processInstanceKey: this.state.processInstanceKey, elementInstanceKey: instance.key, elementId: instance.elementId, ...(wait.bpmnProcessId !== undefined ? { bpmnProcessId: wait.bpmnProcessId } : {}) },
       });
     } else if (wait?.kind === 'decision') {
       delete this.state.decisions[wait.requestId];
