@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Owned fixture (Apache-2.0, rice-flow): one use of every zeebe extension element and attribute. -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+  xmlns:modeler="http://camunda.org/schema/modeler/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  id="all" targetNamespace="urn:rice-flow:test" modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.10.0">
+  <bpmn:message id="msg" name="order-paid" zeebe:modelerTemplate="io.example.msg">
+    <bpmn:extensionElements><zeebe:subscription correlationKey="=order.id" /></bpmn:extensionElements>
+  </bpmn:message>
+  <bpmn:message id="msgDyn" name="=&#34;dyn-&#34; + kind" />
+  <bpmn:signal id="sig" name="=signalName" />
+  <bpmn:error id="err" errorCode="=errorCode" />
+  <bpmn:escalation id="esc" escalationCode="ESC_1" />
+  <bpmn:process id="all-extensions" isExecutable="true">
+    <bpmn:extensionElements>
+      <zeebe:versionTag value="v1.2" />
+      <zeebe:properties><zeebe:property name="owner" value="ops" /></zeebe:properties>
+      <zeebe:userTaskForm id="embeddedForm">{"components":[]}</zeebe:userTaskForm>
+      <zeebe:executionListeners><zeebe:executionListener eventType="start" type="audit" retries="2" /></zeebe:executionListeners>
+    </bpmn:extensionElements>
+    <bpmn:startEvent id="start" />
+    <bpmn:serviceTask id="charge" zeebe:modelerTemplate="io.example.charge" zeebe:modelerTemplateVersion="3">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="=&#34;charge-&#34; + region" retries="=maxRetries" />
+        <zeebe:taskHeaders><zeebe:header key="tier" value="gold" /><zeebe:header key="mode" value="sync" /></zeebe:taskHeaders>
+        <zeebe:ioMapping>
+          <zeebe:input source="=order.total" target="amount" zeebe:modelerConfigurationTemplate="tpl" zeebe:modelerConfigurationName="amount" />
+          <zeebe:input source="EUR" target="currency" />
+          <zeebe:input target="nothing" />
+          <zeebe:output source="=receipt" target="paymentReceipt" />
+        </zeebe:ioMapping>
+        <zeebe:executionListeners>
+          <zeebe:executionListener eventType="start" type="before-charge" retries="3">
+          </zeebe:executionListener>
+          <zeebe:executionListener eventType="end" type="after-charge" retries="1" />
+        </zeebe:executionListeners>
+        <zeebe:linkedResources><zeebe:linkedResource resourceId="rpa-1" resourceType="RPA" linkName="script" bindingType="versionTag" versionTag="v3" /></zeebe:linkedResources>
+        <zeebe:jobPriorityDefinition priority="=50" />
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:businessRuleTask id="decide">
+      <bpmn:extensionElements><zeebe:calledDecision decisionId="risk" resultVariable="risk" bindingType="deployment" /></bpmn:extensionElements>
+    </bpmn:businessRuleTask>
+    <bpmn:scriptTask id="compute">
+      <bpmn:extensionElements><zeebe:script expression="=a + b" resultVariable="sum" /></bpmn:extensionElements>
+    </bpmn:scriptTask>
+    <bpmn:userTask id="approve">
+      <bpmn:extensionElements>
+        <zeebe:userTask />
+        <zeebe:formDefinition formId="approval-form" bindingType="versionTag" versionTag="2026.11" />
+        <zeebe:assignmentDefinition assignee="=initiator" candidateGroups="managers, finance" candidateUsers="=[&#34;ann&#34;]" />
+        <zeebe:taskSchedule dueDate="=now() + duration(&#34;P2D&#34;)" followUpDate="2026-12-01T10:00:00Z" />
+        <zeebe:priorityDefinition priority="75" />
+        <zeebe:taskHeaders><zeebe:header key="ui" value="compact" /></zeebe:taskHeaders>
+        <zeebe:taskListeners>
+          <zeebe:taskListener eventType="creating" type="notify" retries="3" />
+          <zeebe:taskListener eventType="completing" type="validate" retries="=1 + 1" />
+        </zeebe:taskListeners>
+      </bpmn:extensionElements>
+    </bpmn:userTask>
+    <bpmn:userTask id="legacyTask">
+      <bpmn:extensionElements><zeebe:formDefinition formKey="camunda-forms:bpmn:embeddedForm" /></bpmn:extensionElements>
+    </bpmn:userTask>
+    <bpmn:userTask id="externalTask">
+      <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition externalReference="=&#34;https://forms.example/&#34; + id" /></bpmn:extensionElements>
+    </bpmn:userTask>
+    <bpmn:callActivity id="child">
+      <bpmn:extensionElements>
+        <zeebe:calledElement processId="=childProcess" propagateAllChildVariables="false" bindingType="versionTag" versionTag="v7" />
+        <zeebe:ioMapping><zeebe:input source="=items" target="items" /></zeebe:ioMapping>
+      </bpmn:extensionElements>
+    </bpmn:callActivity>
+    <bpmn:serviceTask id="each">
+      <bpmn:extensionElements><zeebe:taskDefinition type="item-worker" /></bpmn:extensionElements>
+      <bpmn:multiInstanceLoopCharacteristics isSequential="true">
+        <bpmn:extensionElements>
+          <zeebe:loopCharacteristics inputCollection="=items" inputElement="item" outputCollection="results" outputElement="=result" />
+        </bpmn:extensionElements>
+        <bpmn:completionCondition xsi:type="bpmn:tFormalExpression">=count(results) &gt;= 3</bpmn:completionCondition>
+      </bpmn:multiInstanceLoopCharacteristics>
+    </bpmn:serviceTask>
+    <bpmn:intermediateCatchEvent id="wait">
+      <bpmn:timerEventDefinition id="waitTimer"><bpmn:timeDuration xsi:type="bpmn:tFormalExpression">=duration(delay)</bpmn:timeDuration></bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="waitStatic">
+      <bpmn:timerEventDefinition id="waitStaticTimer"><bpmn:timeCycle xsi:type="bpmn:tFormalExpression">R3/PT10M</bpmn:timeCycle></bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="paid">
+      <bpmn:messageEventDefinition id="paidDef" messageRef="msg" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="cond">
+      <bpmn:extensionElements><zeebe:conditionalFilter variableNames="total, status" variableEvents="create,update" /></bpmn:extensionElements>
+      <bpmn:conditionalEventDefinition id="condDef"><bpmn:condition xsi:type="bpmn:tFormalExpression">=total &gt; 100</bpmn:condition></bpmn:conditionalEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateThrowEvent id="notify" zeebe:retryCounter="attempt">
+      <bpmn:extensionElements><zeebe:taskDefinition type="send-mail" retries="1" /></bpmn:extensionElements>
+      <bpmn:messageEventDefinition id="notifyDef" />
+    </bpmn:intermediateThrowEvent>
+    <bpmn:adHocSubProcess id="adhoc">
+      <bpmn:extensionElements>
+        <zeebe:adHoc activeElementsCollection="=toolCalls" outputCollection="results" outputElement="=result" />
+        <zeebe:agentDefinition agentType="llm" />
+      </bpmn:extensionElements>
+      <bpmn:task id="tool" />
+    </bpmn:adHocSubProcess>
+    <bpmn:exclusiveGateway id="split" default="toEnd" />
+    <bpmn:sequenceFlow id="toEnd" sourceRef="split" targetRef="end" />
+    <bpmn:sequenceFlow id="toApprove" sourceRef="split" targetRef="approve">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=amount &gt; 1000</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:endEvent id="end">
+      <bpmn:extensionElements><zeebe:ioMapping><zeebe:output source="=receipt" target="final" /></zeebe:ioMapping></bpmn:extensionElements>
+    </bpmn:endEvent>
+  </bpmn:process>
+</bpmn:definitions>
