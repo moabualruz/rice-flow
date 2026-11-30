@@ -228,8 +228,9 @@ matching rules, trace conventions and normalized command fields.
 
 Corpus models are plain BPMN 2.0 that the IR compiler (U05) and the reducer (U07, U08) must accept as follows:
 `definitions/@expressionLanguage` is FEEL and conditions are bare FEEL (no leading `=`); timer definitions are ISO 8601
-literals (`PT1H`, a date, `R/PT24H`); service, business rule and non-FEEL script tasks without a binding are jobs, a script
-task's job type being `script:<scriptFormat>`, and a send task with a message publishes it; loop and multi-instance
+literals (`PT1H`, a date, `R/PT24H`); service and business rule tasks without a binding are jobs whose type is the element id (3
+retries, no headers), a non-FEEL script task's job type is `script:<scriptFormat>`, a user task without a binding is a
+plain user task, and a send task with a message publishes it; loop and multi-instance
 expressions read `loopCounter` (1 based) and `numberOfInstances`, `numberOfActiveInstances`, `numberOfCompletedInstances`,
 `numberOfTerminatedInstances`; a complex gateway's activation condition reads `activationCount` (tokens on its incoming
 flows) and each incoming flow id as that gate's count, its outgoing conditions `waitingForStart`; process variables are the data context for data objects and data associations. In traces,

@@ -158,8 +158,9 @@ one reading where it is not; a reading that turns out wrong is fixed in the corp
 - A complex gateway activation condition reads `activationCount`, the number of tokens on its incoming flows, and each
   incoming sequence flow id as that gate's own count; outgoing conditions may read `waitingForStart` (clause 13.4.5).
 - Process variables are the data context: data objects and data inputs and outputs are names in their scope.
-- Plain service, script (non-FEEL) and business rule tasks without a binding are jobs; a script task's job type is
-  `script:<scriptFormat>` (ADR 0001 section 11). A send task with a message publishes it.
+- Plain service and business rule tasks without a binding are jobs whose type is the element id (3 retries, no headers);
+  a non-FEEL script task's job type is `script:<scriptFormat>` (ADR 0001 section 11); a user task without a binding is a
+  plain user task. A send task with a message publishes it.
 
 ## Provenance and licenses
 
