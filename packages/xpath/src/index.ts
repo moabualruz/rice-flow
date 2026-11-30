@@ -60,14 +60,14 @@ export type BpmnXPathFunction = keyof typeof BPMN_XPATH_FUNCTIONS;
 
 // ---- Data binding --------------------------------------------------------------------------------
 
-function toElement(document: Document, name: string, value: Json): Element {
-  const element = document.createElementNS(null, /^[A-Za-z_][\w.-]*$/.test(name) ? name : 'value');
+function toElement(xmlDocument: Document, name: string, value: Json): Element {
+  const element = xmlDocument.createElementNS(null, /^[A-Za-z_][\w.-]*$/.test(name) ? name : 'value');
   if (value === null) return element;
   if (Array.isArray(value)) {
-    for (const member of value) element.appendChild(toElement(document, 'item', member));
+    for (const member of value) element.appendChild(toElement(xmlDocument, 'item', member));
   } else if (typeof value === 'object') {
-    for (const [key, member] of Object.entries(value)) element.appendChild(toElement(document, key, member));
-  } else element.appendChild(document.createTextNode(String(value)));
+    for (const [key, member] of Object.entries(value)) element.appendChild(toElement(xmlDocument, key, member));
+  } else element.appendChild(xmlDocument.createTextNode(String(value)));
   return element;
 }
 
@@ -80,7 +80,7 @@ function fromNode(node: Node): Json {
 }
 
 interface CallContext {
-  readonly document: Document;
+  readonly xmlDocument: Document;
   readonly environment: XPathEnvironment;
 }
 
@@ -104,7 +104,7 @@ function registerFunctions() {
         'element()?',
         (call: { currentContext: CallContext }, ...args: string[]) => {
           const value = resolveValue(call.currentContext, name, args);
-          return value === undefined ? null : toElement(call.currentContext.document, args[args.length - 1], value);
+          return value === undefined ? null : toElement(call.currentContext.xmlDocument, args[args.length - 1], value);
         },
       );
     }
@@ -249,10 +249,10 @@ export function compileXPath(source: string, namespaces: Readonly<Record<string,
 
 function run<T>(program: XPathProgram, environment: XPathEnvironment, evaluate: (source: string, context: Document, variables: Record<string, unknown>, options: object) => T): T {
   registerFunctions();
-  const document = new Document();
+  const xmlDocument = new Document();
   const variables: Record<string, unknown> = { 'rf-now': new Date(environment.now), 'rf-seed': environment.seed ?? 0 };
-  const call: CallContext = { document, environment };
-  return evaluate(deterministicSource(program.source), document, variables, { ...resolvers(program.namespaces), currentContext: call });
+  const call: CallContext = { xmlDocument, environment };
+  return evaluate(deterministicSource(program.source), xmlDocument, variables, { ...resolvers(program.namespaces), currentContext: call });
 }
 
 function toJson(value: unknown): Json {
