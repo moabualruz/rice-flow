@@ -1,0 +1,35 @@
+{
+  "name": "@moabualruz/rice-flow-camunda",
+  "version": "0.1.0",
+  "description": "Camunda 7 and Camunda 8 BPMN ingest to the rice-flow BPMN IR and export back, with JUEL to FEEL translation and deployment bundle formats.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.mjs",
+    "prepublishOnly": "node ../../scripts/publish.mjs guard"
+  },
+  "dependencies": {
+    "@moabualruz/rice-flow-feel": "0.1.0",
+    "bpmn-moddle": "10.3.1",
+    "camunda-bpmn-moddle": "8.0.2",
+    "zeebe-bpmn-moddle": "2.0.0"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  }
+}
