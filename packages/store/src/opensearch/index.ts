@@ -1,0 +1,410 @@
+// The OpenSearch search backend: an `ExternalSearchBackend` the PostgreSQL store feeds through its outbox. It speaks the
+// OpenSearch REST API with `fetch` (no client dependency) and holds the normalized query semantics of `query.ts`:
+// keyword fields compare by code point, `missing: _last` both ways, `must_not` for neq and notIn so missing values match,
+// keyset paging compiled to range clauses (search_after cannot express null tuples). Text search reads per-field values
+// the adapter derives in TypeScript (words, folded text, Soundex codes), so match, prefix, substring, fuzzy and phonetic
+// select exactly what the reference does; `language` matches go through an analyzed English field.
+import { compileTextPredicate } from '../camunda.js';
+import { ENTITY_NAMES, type Entity, type EntityRow, entitySpec, type FieldSpec } from '../entities.js';
+import { StoreError } from '../errors.js';
+import { compareKeys } from '../keys.js';
+import type { BackendPage, Condition, ExternalSearchBackend, NormalizedQuery, Predicate, Scalar, SortSpec, SortValues } from '../query.js';
+import { fuzzyBudget, JSON_NUMBER, normalizeText, soundex, words } from '../semantics.js';
+import type { RankedHit, RankedTextQuery } from '../store.js';
+
+export interface OpenSearchOptions {
+  /** Base URL, for example `http://127.0.0.1:9200`. */
+  readonly node: string;
+  /** Index name prefix; one index per entity. Default `rice-flow`. */
+  readonly indexPrefix?: string;
+  /** Extra request headers (for example an Authorization header the caller reads from its secret store). */
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly fetch?: typeof fetch;
+}
+
+export interface OpenSearchBackend extends ExternalSearchBackend {
+  /** Delete this backend's indices (tests and rebuilds). */
+  drop(): Promise<void>;
+  /** The request body a search sends, for inspection. */
+  body(entity: Entity, query: NormalizedQuery): Promise<Record<string, unknown>>;
+}
+
+type Json = Record<string, unknown>;
+const MAX_TERMS = 65_536;
+
+const F = (field: string) => `f.${field}`;
+const T = (field: string, kind: 'words' | 'fold' | 'soundex' | 'text') => `t.${field}.${kind}`;
+
+function luceneWildcard(camunda: string): string {
+  let out = '';
+  const chars = Array.from(camunda);
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i];
+    if (c === '\\' && i + 1 < chars.length && (chars[i + 1] === '*' || chars[i + 1] === '?' || chars[i + 1] === '\\')) out += `\\${chars[++i]}`;
+    else if (c === '\\') out += '\\\\';
+    else out += c;
+  }
+  return out;
+}
+
+const escapeWildcard = (literal: string) => literal.replace(/[\\*?]/g, (c) => `\\${c}`);
+
+function fieldMapping(spec: FieldSpec): Json | undefined {
+  switch (spec.type) {
+    case 'key':
+      return { type: 'long', fields: { s: { type: 'keyword' } } };
+    case 'int':
+      return { type: 'long' };
+    case 'bool':
+      return { type: 'boolean' };
+    case 'date':
+      return { type: 'date', format: 'strict_date_optional_time||epoch_millis' };
+    case 'json':
+      return undefined;
+    default:
+      return { type: 'keyword' };
+  }
+}
+
+function mappings(entity: Entity): Json {
+  const spec = entitySpec(entity);
+  const f: Json = {};
+  for (const [name, field] of Object.entries(spec.fields)) {
+    const m = fieldMapping(field);
+    if (m) f[name] = m;
+    if (field.type === 'value') f[`${name}__num`] = { type: 'double' };
+  }
+  const t: Json = {};
+  for (const name of spec.text) {
+    t[name] = {
+      properties: {
+        words: { type: 'keyword' },
+        fold: { type: 'keyword' },
+        soundex: { type: 'keyword' },
+        text: { type: 'text', analyzer: 'rf_english' },
+      },
+    };
+  }
+  return { dynamic: 'strict', properties: { row: { type: 'object', enabled: false }, f: { properties: f }, t: { properties: t } } };
+}
+
+const SETTINGS = {
+  analysis: {
+    filter: { rf_english_stem: { type: 'stemmer', language: 'english' } },
+    analyzer: { rf_english: { type: 'custom', tokenizer: 'standard', filter: ['lowercase', 'asciifolding', 'rf_english_stem'] } },
+  },
+};
+
+export function document(entity: Entity, row: EntityRow<Entity>): Json {
+  const spec = entitySpec(entity);
+  const source = row as Record<string, unknown>;
+  const f: Json = {};
+  for (const [name, field] of Object.entries(spec.fields)) {
+    const v = source[name];
+    if (field.type === 'json' || v === undefined || v === null) continue;
+    if (field.type === 'list' && Array.isArray(v) && v.length === 0) continue;
+    f[name] = v;
+    if (field.type === 'value' && typeof v === 'string' && JSON_NUMBER.test(v)) f[`${name}__num`] = Number(v);
+  }
+  const t: Json = {};
+  for (const name of spec.text) {
+    const v = source[name];
+    if (typeof v !== 'string' || v.length === 0) continue;
+    const ws = words(v);
+    t[name] = { words: [...new Set(ws)], fold: normalizeText(v), soundex: [...new Set(ws.map(soundex).filter((c) => c !== ''))], text: v };
+  }
+  return { row, f, t };
+}
+
+const bool = (clauses: Json): Json => ({ bool: clauses });
+const MATCH_NONE: Json = { match_none: {} };
+const MATCH_ALL: Json = { match_all: {} };
+
+function scalar(spec: FieldSpec, v: Scalar): Scalar {
+  return spec.type === 'key' ? String(v) : v;
+}
+
+function condition(entity: Entity, field: string, cond: Condition): Json[] {
+  const spec = entitySpec(entity).fields[field];
+  if (!spec || spec.type === 'json') throw new StoreError('invalid-query', `${entity}.${field} is not filterable`);
+  const path = F(field);
+  const out: Json[] = [];
+  const v = (x: Scalar) => scalar(spec, x);
+  if (cond.exists !== undefined) out.push(cond.exists ? { exists: { field: path } } : bool({ must_not: [{ exists: { field: path } }] }));
+  if (cond.eq !== undefined) out.push({ term: { [path]: v(cond.eq) } });
+  if (cond.neq !== undefined) out.push(bool({ must_not: [{ term: { [path]: v(cond.neq) } }] }));
+  if (cond.in !== undefined) out.push(cond.in.length === 0 ? MATCH_NONE : { terms: { [path]: cond.in.map(v) } });
+  if (cond.notIn !== undefined && cond.notIn.length > 0) out.push(bool({ must_not: [{ terms: { [path]: cond.notIn.map(v) } }] }));
+  if (cond.like !== undefined) out.push({ wildcard: { [spec.type === 'key' ? `${path}.s` : path]: { value: luceneWildcard(cond.like), case_insensitive: false } } });
+  for (const op of ['gt', 'gte', 'lt', 'lte'] as const) {
+    const x = cond[op];
+    if (x === undefined) continue;
+    if (spec.type === 'value' && JSON_NUMBER.test(String(x))) out.push({ range: { [`${path}__num`]: { [op]: Number(x) } } });
+    else out.push({ range: { [path]: { [op]: v(x) } } });
+  }
+  return out;
+}
+
+export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchBackend {
+  const base = options.node.replace(/\/+$/, '');
+  const prefix = options.indexPrefix ?? 'rice-flow';
+  if (!/^[a-z0-9][a-z0-9_-]*$/.test(prefix)) throw new StoreError('invalid-argument', 'indexPrefix must be a lower case OpenSearch index name');
+  const doFetch = options.fetch ?? fetch;
+  const index = (entity: Entity) => `${prefix}-${entity.toLowerCase()}`;
+
+  async function call(method: string, path: string, body?: unknown, ndjson = false): Promise<{ status: number; json: Json }> {
+    const response = await doFetch(`${base}${path}`, {
+      method,
+      headers: { 'content-type': ndjson ? 'application/x-ndjson' : 'application/json', ...options.headers },
+      body: body === undefined ? undefined : ndjson ? (body as string) : JSON.stringify(body),
+    });
+    const text = await response.text();
+    let json: Json = {};
+    try {
+      json = text ? (JSON.parse(text) as Json) : {};
+    } catch {
+      json = { raw: text };
+    }
+    if (response.status >= 500) throw new StoreError('unavailable', `OpenSearch ${method} ${path} answered ${response.status}`);
+    return { status: response.status, json };
+  }
+
+  async function search(entity: Entity, body: Json): Promise<Json> {
+    const r = await call('POST', `/${index(entity)}/_search`, body);
+    if (r.status >= 400) {
+      const reason = JSON.stringify((r.json.error as Json | undefined)?.root_cause ?? r.json.error ?? r.json).slice(0, 300);
+      throw new StoreError(r.status === 400 ? 'invalid-query' : 'unavailable', `OpenSearch search failed: ${reason}`);
+    }
+    return r.json;
+  }
+
+  /** Send bulk actions; a version conflict (a newer write already indexed) and a missing delete target are success. */
+  async function bulk(lines: readonly string[]): Promise<void> {
+    const r = await call('POST', '/_bulk', `${lines.join('\n')}\n`, true);
+    if (r.status >= 400) throw new StoreError('unavailable', `OpenSearch bulk failed: ${r.status}`);
+    const items = (r.json.items as Record<string, { status: number; error?: unknown }>[] | undefined) ?? [];
+    const failed = items.map((i) => Object.values(i)[0]).filter((i) => i.status >= 400 && i.status !== 409 && i.status !== 404);
+    if (failed.length > 0) throw new StoreError('unavailable', `OpenSearch bulk failed: ${JSON.stringify(failed[0]).slice(0, 300)}`);
+  }
+
+  // Key fields aggregate on their keyword copy, so 64-bit values never pass through a JSON number.
+  /** Distinct values of a field over the documents a query selects (composite aggregation, paged). */
+  async function distinct(entity: Entity, field: string, query: Json): Promise<Scalar[]> {
+    const out: Scalar[] = [];
+    let after: Json | undefined;
+    for (;;) {
+      const r = await search(entity, {
+        size: 0,
+        query,
+        aggs: {
+          v: {
+            composite: {
+              size: 1000,
+              sources: [{ v: { terms: { field: entitySpec(entity).fields[field]?.type === 'key' ? `${F(field)}.s` : F(field) } } }],
+              ...(after ? { after } : {}),
+            },
+          },
+        },
+      });
+      const agg = (r.aggregations as Json).v as { buckets: { key: { v: Scalar } }[]; after_key?: Json };
+      for (const b of agg.buckets) out.push(b.key.v);
+      if (out.length > MAX_TERMS) throw new StoreError('unsupported', `a related filter matched more than ${MAX_TERMS} values; narrow the search`);
+      if (!agg.after_key || agg.buckets.length === 0) return out;
+      after = agg.after_key;
+    }
+  }
+
+  function text(entity: Entity, p: Extract<Predicate, { kind: 'text' }>): Json {
+    const any = (make: (field: string) => Json): Json => bool({ should: p.fields.map(make), minimum_should_match: 1 });
+    if (p.language !== undefined) {
+      if (p.language !== 'english') throw new StoreError('unsupported', `the OpenSearch backend has the english text configuration only, not ${p.language}`);
+      if (words(p.query).length === 0) return MATCH_NONE;
+      const type = p.mode === 'prefix' ? 'bool_prefix' : 'cross_fields';
+      return { multi_match: { query: p.query, fields: p.fields.map((f) => T(f, 'text')), operator: 'and', type } };
+    }
+    if (p.mode === 'substring') return any((f) => ({ wildcard: { [T(f, 'fold')]: { value: `*${escapeWildcard(normalizeText(p.query))}*` } } }));
+    const terms = words(p.query);
+    if (terms.length === 0) return MATCH_NONE;
+    if (p.mode === 'phonetic' && terms.some((t) => soundex(t) === '')) return MATCH_NONE;
+    const per = (t: string): Json => {
+      switch (p.mode) {
+        case 'match':
+          return any((f) => ({ term: { [T(f, 'words')]: t } }));
+        case 'prefix':
+          return any((f) => ({ prefix: { [T(f, 'words')]: t } }));
+        case 'fuzzy':
+          return any((f) => ({ fuzzy: { [T(f, 'words')]: { value: t, fuzziness: fuzzyBudget(t), transpositions: false, prefix_length: 0, max_expansions: 10_000 } } }));
+        default:
+          return any((f) => ({ term: { [T(f, 'soundex')]: soundex(t) } }));
+      }
+    };
+    return bool({ must: terms.map(per) });
+  }
+
+  async function compile(entity: Entity, p: Predicate): Promise<Json> {
+    switch (p.kind) {
+      case 'all':
+        return MATCH_ALL;
+      case 'and':
+        return p.items.length === 0 ? MATCH_ALL : bool({ must: await Promise.all(p.items.map((i) => compile(entity, i))) });
+      case 'or':
+        return p.items.length === 0 ? MATCH_NONE : bool({ should: await Promise.all(p.items.map((i) => compile(entity, i))), minimum_should_match: 1 });
+      case 'not':
+        return bool({ must_not: [await compile(entity, p.item)] });
+      case 'field': {
+        const parts = condition(entity, p.field, p.cond);
+        return parts.length === 0 ? MATCH_ALL : bool({ must: parts });
+      }
+      case 'containsAll':
+        return bool({ must: p.values.map((v) => ({ term: { [F(p.field)]: v } })) });
+      case 'related': {
+        if (p.on.length !== 1) throw new StoreError('unsupported', 'related filters join on one field pair');
+        const [[local, remote]] = p.on;
+        const values = await distinct(p.entity, remote, await compile(p.entity, p.where));
+        return values.length === 0 ? MATCH_NONE : { terms: { [F(local)]: values.map(String) } };
+      }
+      case 'latest': {
+        const sources = p.group.map((g) => ({ [g]: { terms: { field: F(g), missing_bucket: true } } }));
+        const groups: Json[] = [];
+        let after: Json | undefined;
+        for (;;) {
+          const r = await search(entity, {
+            size: 0,
+            aggs: { g: { composite: { size: 1000, sources, ...(after ? { after } : {}) }, aggs: { top: { max: { field: F(p.version) } } } } },
+          });
+          const agg = (r.aggregations as Json).g as { buckets: { key: Record<string, Scalar | null>; top: { value: number | null } }[]; after_key?: Json };
+          for (const b of agg.buckets) {
+            const must: Json[] = p.group.map((g) => (b.key[g] === null ? bool({ must_not: [{ exists: { field: F(g) } }] }) : { term: { [F(g)]: b.key[g] } }));
+            if (b.top.value !== null) must.push({ term: { [F(p.version)]: b.top.value } });
+            groups.push(bool({ must }));
+          }
+          if (!agg.after_key || agg.buckets.length === 0) break;
+          after = agg.after_key;
+        }
+        return groups.length === 0 ? MATCH_NONE : bool({ should: groups, minimum_should_match: 1 });
+      }
+      case 'text':
+        return text(entity, p);
+    }
+  }
+
+  function sortClause(entity: Entity, sort: readonly SortSpec[], reverse: boolean): Json[] {
+    return sort.map((s) => {
+      const asc = (s.order === 'ASC') !== reverse;
+      return { [F(s.field)]: { order: asc ? 'asc' : 'desc', missing: reverse ? '_first' : '_last', unmapped_type: 'keyword' } };
+    });
+  }
+
+  /** Documents strictly after (or before) the cursor tuple in the nulls-last order, as range and exists clauses. */
+  function keyset(entity: Entity, sort: readonly SortSpec[], values: SortValues, after: boolean): Json {
+    const spec = entitySpec(entity);
+    const branches: Json[] = [];
+    for (let i = 0; i < sort.length; i++) {
+      const must: Json[] = [];
+      for (let j = 0; j < i; j++) {
+        const fs = spec.fields[sort[j].field];
+        const v = values[j];
+        must.push(v === null ? bool({ must_not: [{ exists: { field: F(sort[j].field) } }] }) : { term: { [F(sort[j].field)]: scalar(fs, v) } });
+      }
+      const fs = spec.fields[sort[i].field];
+      const path = F(sort[i].field);
+      const v = values[i];
+      const greater = (sort[i].order === 'ASC') === after;
+      const range = (x: Scalar): Json => ({ range: { [path]: { [greater ? 'gt' : 'lt']: scalar(fs, x) } } });
+      if (after) {
+        if (v === null) continue;
+        must.push(bool({ should: [range(v), bool({ must_not: [{ exists: { field: path } }] })], minimum_should_match: 1 }));
+      } else must.push(v === null ? { exists: { field: path } } : range(v));
+      branches.push(bool({ must }));
+    }
+    return branches.length === 0 ? MATCH_NONE : bool({ should: branches, minimum_should_match: 1 });
+  }
+
+  async function body(entity: Entity, query: NormalizedQuery): Promise<Json> {
+    const where = await compile(entity, query.where);
+    const page = query.page;
+    if (page.mode === 'offset') {
+      return { query: where, sort: sortClause(entity, query.sort, false), from: page.from, size: page.limit, track_total_hits: query.totalCap + 1 };
+    }
+    return {
+      query: bool({ must: [where], filter: [keyset(entity, query.sort, page.values, page.mode === 'after')] }),
+      sort: sortClause(entity, query.sort, page.mode === 'before'),
+      size: page.limit,
+      track_total_hits: false,
+    };
+  }
+
+  async function count(entity: Entity, query: NormalizedQuery): Promise<number> {
+    const r = await search(entity, { size: 0, query: await compile(entity, query.where), track_total_hits: query.totalCap + 1 });
+    return ((r.hits as Json).total as { value: number }).value;
+  }
+
+  const hitsOf = (r: Json) => ((r.hits as Json).hits as { _source: { row: EntityRow<Entity> }; _score: number | null }[]) ?? [];
+
+  return {
+    id: 'opensearch',
+    body,
+    async ensure() {
+      for (const entity of ENTITY_NAMES) {
+        const exists = await call('HEAD', `/${index(entity)}`);
+        if (exists.status === 200) continue;
+        const r = await call('PUT', `/${index(entity)}`, { settings: { ...SETTINGS, 'index.max_result_window': 10_000 }, mappings: mappings(entity) });
+        if (r.status >= 400 && (r.json.error as Json | undefined)?.type !== 'resource_already_exists_exception') {
+          throw new StoreError('unavailable', `could not create index ${index(entity)}: ${JSON.stringify(r.json.error).slice(0, 300)}`);
+        }
+      }
+    },
+    async drop() {
+      await call('DELETE', `/${prefix}-*`);
+    },
+    async upsert(rows) {
+      if (rows.length === 0) return;
+      const lines: string[] = [];
+      for (const { entity, key, row, version } of rows) {
+        const versioned = version === undefined ? {} : { version, version_type: 'external' };
+        lines.push(JSON.stringify({ index: { _index: index(entity), _id: key, ...versioned } }), JSON.stringify(document(entity, row)));
+      }
+      await bulk(lines);
+    },
+    async remove(refs) {
+      if (refs.length === 0) return;
+      await bulk(
+        refs.map(([entity, key, version]) =>
+          JSON.stringify({ delete: { _index: index(entity), _id: key, ...(version === undefined ? {} : { version, version_type: 'external' }) } }),
+        ),
+      );
+    },
+    async refresh() {
+      await call('POST', `/${prefix}-*/_refresh`);
+    },
+    async search<E extends Entity>(entity: E, query: NormalizedQuery): Promise<BackendPage<E>> {
+      const [result, n] = await Promise.all([search(entity, await body(entity, query)), query.page.mode === 'offset' ? Promise.resolve(-1) : count(entity, query)]);
+      const total = n >= 0 ? n : ((result.hits as Json).total as { value: number }).value;
+      const rows = hitsOf(result).map((h) => h._source.row as EntityRow<E>);
+      if (query.page.mode === 'before') rows.reverse();
+      return { rows, total: Math.min(total, query.totalCap), capped: total > query.totalCap };
+    },
+    async get<E extends Entity>(entity: E, key: string) {
+      const r = await call('GET', `/${index(entity)}/_doc/${encodeURIComponent(key)}`);
+      if (r.status === 404) return undefined;
+      return (r.json._source as { row: EntityRow<E> } | undefined)?.row;
+    },
+    async rank<E extends Entity>(entity: E, query: RankedTextQuery): Promise<RankedHit<E>[]> {
+      const predicate = compileTextPredicate(entity, query) as Extract<Predicate, { kind: 'text' }>;
+      const filter: Json[] = [text(entity, predicate)];
+      if (query.tenantIds) filter.push({ terms: { [F('tenantId')]: [...query.tenantIds] } });
+      const limit = query.limit ?? 10;
+      const from = query.from ?? 0;
+      const r = await search(entity, {
+        query: bool({ filter, should: [{ multi_match: { query: query.query, fields: predicate.fields.map((f) => T(f, 'text')), type: 'most_fields' } }] }),
+        sort: [{ _score: { order: 'desc' } }, { [F(entitySpec(entity).key)]: { order: 'asc' } }],
+        from,
+        size: limit,
+      });
+      const key = entitySpec(entity).key;
+      return hitsOf(r)
+        .map((h) => ({ row: h._source.row as EntityRow<E>, score: h._score ?? 0 }))
+        .sort((a, b) => b.score - a.score || compareKeys(String((a.row as Record<string, unknown>)[key]), String((b.row as Record<string, unknown>)[key])));
+    },
+  };
+}
