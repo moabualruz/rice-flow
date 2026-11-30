@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { BpmnModdle } from 'bpmn-moddle';
+import { createModdle } from '../../camunda/src/index.ts';
 import { COMMAND_TYPES, CORPUS_DIR, coverage, INPUT_TYPES, leaves, loadCorpus, referencedElements, TRANSITIONS } from '../src/index.ts';
 
 const FEEL = 'https://www.omg.org/spec/DMN/20191111/FEEL/';
@@ -15,10 +16,11 @@ const moddle = new BpmnModdle();
 
 // Problems moddle reports, plus what it accepts silently: attributes outside the BPMN metamodel (kept in $attrs) and a
 // missing FEEL expression language.
-async function modelProblems(xml) {
-  const { rootElement: definitions, warnings } = await moddle.fromXML(xml);
+// Camunda 8 cases are read with the zeebe descriptor and use Camunda's `=` FEEL, so they declare no expression language.
+async function modelProblems(xml, format = 'bpmn') {
+  const { rootElement: definitions, warnings } = await (format === 'camunda8' ? createModdle('camunda8') : moddle).fromXML(xml);
   const problems = warnings.map((warning) => warning.message);
-  if (definitions.expressionLanguage !== FEEL) problems.push('expressionLanguage must be FEEL');
+  if (format !== 'camunda8' && definitions.expressionLanguage !== FEEL) problems.push('expressionLanguage must be FEEL');
   const seen = new Set();
   const visit = (node) => {
     if (!node || typeof node !== 'object' || seen.has(node)) return;
@@ -58,7 +60,7 @@ test('every model parses without warnings, declares FEEL and contains every elem
   for (const testCase of corpus.cases) {
     const ids = new Set();
     for (const path of [testCase.bpmnPath, ...testCase.calledBpmnPaths]) {
-      const { definitions, problems: found } = await modelProblems(readFileSync(path, 'utf8'));
+      const { definitions, problems: found } = await modelProblems(readFileSync(path, 'utf8'), testCase.format);
       for (const problem of found) problems.push(`${testCase.id}: ${path}: ${problem}`);
       collectIds(definitions, ids);
     }

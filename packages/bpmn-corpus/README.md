@@ -19,6 +19,7 @@ and its ratchet test import the BPMN compiler and the token engine from their so
 | `corpus/PROVENANCE.json` | Upstream sources of adapted cases: repository, pinned commit, license, license text, sha256 per vendored file |
 | `corpus/upstream/<source>/` | Vendored upstream files, byte for byte, checked against their digests |
 | `corpus/licenses/` | License texts of upstream sources |
+| `format: camunda8` cases | Camunda 8 models (zeebe extensions, `=` FEEL), ingested by `rice-flow-camunda` before compiling |
 | `src/` | Types (`ExecutionCase`, `TraceEntry`, `CorpusInput`, `CorpusSubject`), loader, matcher, runner |
 
 ## Running an engine against the corpus
@@ -69,6 +70,9 @@ Case inputs never contain engine-generated ids. They name BPMN elements and the 
 - `message`: by `name` and optional `correlationKey`, delivered to the matching open subscription. With
   `expectDelivery: false` the case asserts that no open subscription matches.
 - `signal` (`name`), `setVariables` (optional `element` scope, default the process), `cancel`.
+- `activateElements` (`element`, `elements`, optional `expectRejected`): select inner activities of an ad-hoc
+  sub-process. With `expectRejected: true` the engine must refuse the selection; a subject that sees it accepted reports
+  `error`.
 - `now` on any input moves the subject clock first. The clock starts at the case `clock`.
 - An input the subject cannot resolve is a failure, never a skip: an element with no matching open item, a message with
   no matching subscription, or an `expectDelivery: false` message that does match makes the subject report `error`.
@@ -184,11 +188,15 @@ JUEL or JavaScript expressions as FEEL, removes vendor extensions and diagram in
 where the note says so. Fixtures that the specification forbids are not adapted: for example the Operaton inclusive
 gateway merge tests put conditions on start event outgoing flows, which BPMN 2.0.2 does not allow.
 
-## Owner question
+## Ad-hoc sub-processes
 
-Clause 13.3.5 (ad-hoc sub-process) has status `owner-question`: no unit owns it in the plan, and clause 13.1 lists the
-Ad-Hoc Process as non-operational. Its cases, when written, carry the `adhoc` tag so they do not turn G3 red before the
-owner rules.
+Owner ruling 2026-12-01 (ADR 0001): ad-hoc sub-processes are supported, although clause 13.1 lists the Ad-Hoc Process
+as non-operational. The cases under 13.3.5 (tags `scopes`, `adhoc`; U08) cover the specification semantics (selection of
+enabled activities, repeat and skip, inner sequence flows, `completionCondition` after each inner completion,
+`cancelRemainingInstances`, `Parallel` and `Sequential` ordering) and Camunda 8 behavior (`format: camunda8`: the
+`zeebe:adHoc activeElementsCollection` selected on entry, completion when every activated element has completed absent a
+condition, and activation through the API). Selection is the `activateElements` input; `expectRejected` asserts that the
+engine refuses a selection (sequential ordering with an activity running, or after the completion condition held).
 
 ## Running the reducer
 

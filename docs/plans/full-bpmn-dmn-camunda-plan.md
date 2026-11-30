@@ -236,7 +236,9 @@ expressions read `loopCounter` (1 based) and `numberOfInstances`, `numberOfActiv
 flows) and each incoming flow id as that gate's count, its outgoing conditions `waitingForStart`; process variables are the data context for data objects and data associations. In traces,
 the process is an element, a loop or multi-instance activity reports its outer instance under the same id (activated
 first, completed last), converging gateways report only when they fire, boundary and event sub-process start events only
-when triggered, and link throw and catch events report like other flow nodes. A case may set `options`; the first is
+when triggered, and link throw and catch events report like other flow nodes. A case may set
+`format: camunda8` (ingested by `rice-flow-camunda` first). The `activateElements` input selects ad-hoc sub-process
+activities (owner ruling 2026-12-01: ad-hoc sub-processes are supported); C4 needs a matching engine event. A case may set `options`; the first is
 `terminateEndEvent` (owner ruling 2026-12-01): `complete` by default (Camunda 8: the process, or the sub-process, completes
 after its other work is terminated) or `terminate` per deployment (BPMN 2.0.2 clause 13.5.6: the process is abnormally
 terminated). The engine and the Temporal adapter carry the option per deployment; the corpus covers both modes.

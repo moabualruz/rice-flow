@@ -132,6 +132,16 @@ export type CorpusInput =
   | { readonly type: 'childFailed'; readonly element: string; readonly instance?: number; readonly errorCode?: string; readonly now?: string }
   | { readonly type: 'setVariables'; readonly element?: string; readonly variables: JsonObject; readonly now?: string }
   | { readonly type: 'resolveIncident'; readonly element: string; readonly instance?: number; readonly now?: string }
+  | {
+      /** Ad-hoc sub-process: select inner activities to run (BPMN 2.0.2 clause 13.3.5; Camunda 8 activation API). */
+      readonly type: 'activateElements';
+      readonly element: string;
+      readonly instance?: number;
+      readonly elements: readonly string[];
+      /** true: the engine must refuse the selection (sequential ordering, completed sub-process); accepting it is a failure. */
+      readonly expectRejected?: boolean;
+      readonly now?: string;
+    }
   | { readonly type: 'cancel'; readonly now?: string };
 
 export const INPUT_TYPES: readonly CorpusInput['type'][] = [
@@ -149,6 +159,7 @@ export const INPUT_TYPES: readonly CorpusInput['type'][] = [
   'setVariables',
   'resolveIncident',
   'cancel',
+  'activateElements',
 ];
 
 export type CorpusLicense = 'Apache-2.0' | 'MIT';
@@ -172,6 +183,8 @@ export interface ExecutionCase {
   readonly title: string;
   /** Path of the BPMN model, relative to the case file. */
   readonly bpmn: string;
+  /** How the model is read: plain BPMN 2.0 (default) or a Camunda 8 model (zeebe extensions, `=` FEEL) ingested first. */
+  readonly format?: 'bpmn' | 'camunda8';
   /** Called processes for call activity cases, relative to the case file. */
   readonly calledBpmn?: readonly string[];
   readonly dmn?: readonly string[];
