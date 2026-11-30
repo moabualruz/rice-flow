@@ -1,6 +1,6 @@
 // Type-only shim of plan contract C3 (rice-flow-bpmn, schema `rice-flow.bpmn-ir/1`) and its supporting types. It mirrors
 // docs/plans/full-bpmn-dmn-camunda-plan.md and is replaced by imports from the bpmn package once that package lands.
-import type { EvaluatorIdentity, FeelProgram, Json } from './feel.js';
+import type { EvaluatorIdentity, FeelProgram, Json } from '@moabualruz/rice-flow-feel';
 
 export type IrExpression = FeelProgram | string;
 

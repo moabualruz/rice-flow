@@ -9,8 +9,8 @@ U13 and U14. Deploy time only: nothing here runs in a Temporal workflow.
 - `parseBpmn(xml, dialect?)`, `writeBpmn(definitions, dialect)`, `detectDialect(xml)`, `createModdle(dialect)`: the moddle
   stack. The zeebe and camunda descriptors both extend flow elements with `modelerTemplate`, so each dialect gets its own
   moddle instance.
-- The IR and FEEL types come from type-only shims of plan contracts C1 and C3 (`src/contract`) until the `feel` and `bpmn`
-  packages land.
+- FEEL types come from `@moabualruz/rice-flow-feel` (C1). The IR types come from a type-only shim of plan contract C3
+  (`src/contract/ir.ts`) until the `bpmn` package lands.
 
 ## Dependencies
 
