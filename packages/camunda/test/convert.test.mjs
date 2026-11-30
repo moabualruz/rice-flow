@@ -16,13 +16,10 @@ test('a Camunda 8 model converts to an IR whose task bindings come from the zeeb
     diagnostics.filter((d) => d.severity === 'error'),
     [],
   );
-  // The known IR gaps, reported rather than dropped: process listeners and extension data, root element extension data.
+  // The compiled IR carries every fragment field, including process listeners and root element extension data.
   assert.deepEqual(
-    diagnostics
-      .filter((d) => d.code === 'ir.fragment-dropped')
-      .map((d) => `${d.element} ${d.message.split(' ')[0]}`)
-      .sort(),
-    ['all-extensions extensions.properties', 'all-extensions extensions.userTaskForms', 'all-extensions listeners', 'msg extensions.modeler'],
+    diagnostics.filter((d) => d.code === 'ir.fragment-dropped'),
+    [],
   );
   assert.equal(irs.length, 1);
   const [ir] = irs;
@@ -50,16 +47,13 @@ test('an IR exports to Camunda 8 and re-ingests to the same task, call and flow 
   const exported = await exportCamunda8(ingest.definitions, 'camunda8', fromIr);
   assert.deepEqual(exported.diagnostics, []);
   const again = await ingestCamunda8(exported.xml, { feel });
-  // Every fragment comes back except the reported gap fields.
-  const gaps = { 'all-extensions': ['listeners', 'properties', 'userTaskForms'], msg: ['modeler'] };
+  // Every fragment comes back.
   for (const [id, fragment] of ingest.fragments) {
     const { bpmnType: _a, ...expected } = strip(fragment);
-    for (const field of gaps[id] ?? []) {
-      if (field === 'listeners') delete expected.listeners;
-      else delete expected.extensions?.[field];
-    }
-    if (expected.extensions && !Object.keys(expected.extensions).length) delete expected.extensions;
     const { bpmnType: _b, ...actual } = strip(again.fragments.get(id) ?? { element: id });
+    assert.deepEqual(actual, expected, id);
+  }
+});
     assert.deepEqual(actual, expected, id);
   }
 });

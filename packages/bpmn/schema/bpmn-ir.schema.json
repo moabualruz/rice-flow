@@ -94,6 +94,15 @@
           "$ref": "#/definitions/Sha256"
         }
       }
+    },
+    "listeners": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Listener"
+      }
+    },
+    "extensions": {
+      "type": "object"
     }
   },
   "definitions": {
@@ -786,6 +795,9 @@
                 }
               }
             },
+            "binding": {
+              "$ref": "#/definitions/JobBinding"
+            },
             "io": {
               "$ref": "#/definitions/IoMapping"
             },
@@ -948,6 +960,9 @@
         },
         "timeToLive": {
           "type": "string"
+        },
+        "extensions": {
+          "type": "object"
         }
       }
     },
@@ -961,6 +976,9 @@
         },
         "name": {
           "$ref": "#/definitions/Expression"
+        },
+        "extensions": {
+          "type": "object"
         }
       }
     },
@@ -977,6 +995,9 @@
         },
         "name": {
           "type": "string"
+        },
+        "extensions": {
+          "type": "object"
         }
       }
     },
