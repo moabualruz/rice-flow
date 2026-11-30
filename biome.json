@@ -48,7 +48,7 @@
   },
   "overrides": [
     {
-      "includes": ["packages/workflow-engine/src/**"],
+      "includes": ["packages/workflow-engine/src/**", "packages/bpmn-temporal/src/**"],
       "linter": {
         "rules": {
           "style": {
