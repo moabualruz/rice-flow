@@ -12,7 +12,7 @@
 import { type Entity, type EntityRow, entitySpec, type FieldSpec, toCamundaItem } from './entities.js';
 import { StoreError } from './errors.js';
 import { isKey } from './keys.js';
-import type { BackendPage, Condition, NormalizedQuery, PageSpec, Predicate, Scalar, SortSpec, SortValues, TextQuery, TextMode } from './query.js';
+import type { BackendPage, Condition, NormalizedQuery, PageSpec, Predicate, Scalar, SortSpec, SortValues, TextMode, TextQuery } from './query.js';
 import { parseInstant } from './rows.js';
 
 export const DEFAULT_LIMIT = 100;
@@ -180,7 +180,7 @@ const VIRTUAL: Partial<Record<Entity, Readonly<Record<string, Virtual>>>> = {
         on: [['processInstanceKey', 'processInstanceKey']],
         where: { kind: 'field', field: 'hasFailedWithRetriesLeft', cond: { eq: true } },
       };
-      return value ? related : ({ kind: 'not', item: related });
+      return value ? related : { kind: 'not', item: related };
     },
     batchOperationId: renamed('batchOperationIds'),
     batchOperationKey: renamed('batchOperationIds'),
@@ -203,7 +203,7 @@ function compileFields(entity: Entity, filter: Readonly<Record<string, unknown>>
       continue;
     }
     const v = virtual[name];
-    const p = v ? v(entity, value) : (fieldOf(entity, name).internal ? invalid(`${entity} has no filter ${name}`) : plainField(entity, name, value));
+    const p = v ? v(entity, value) : fieldOf(entity, name).internal ? invalid(`${entity} has no filter ${name}`) : plainField(entity, name, value);
     if (p) items.push(p);
   }
   if (grouped.length > 0) items.push({ kind: 'related', entity: 'elementInstance', on: [['processInstanceKey', 'processInstanceKey']], where: { kind: 'and', items: grouped } });
@@ -278,7 +278,7 @@ export function decodeCursor(entity: Entity, sort: readonly SortSpec[], cursor: 
   if (typeof cursor !== 'string' || cursor.length === 0 || !BASE64.test(cursor)) bad();
   const text = Buffer.from(cursor as string, 'base64').toString('utf8');
   // Protect 64-bit integers from JSON number rounding: quote every bare integer literal before parsing.
-  const quoted = text.replace(/("(?:[^"\\]|\\.)*")|(-?\d+)(?=[,\]])/g, (m, str, num) => (str ? str : `"#${num}"`));
+  const quoted = text.replace(/("(?:[^"\\]|\\.)*")|(-?\d+)(?=[,\]])/g, (_m, str, num) => (str ? str : `{"n":"${num}"}`));
   let raw: unknown;
   try {
     raw = JSON.parse(quoted);
@@ -290,13 +290,12 @@ export function decodeCursor(entity: Entity, sort: readonly SortSpec[], cursor: 
   return (raw as unknown[]).map((value, i) => {
     if (value === null) return null;
     const type = spec.fields[sort[i].field].type;
-    const num = typeof value === 'string' && value.startsWith('#') ? value.slice(1) : undefined;
+    const num = typeof value === 'object' && typeof (value as { n?: unknown }).n === 'string' ? (value as { n: string }).n : undefined;
     if (type === 'key') return num !== undefined && isKey(num) ? num : bad();
     if (type === 'int') return num !== undefined && Number.isSafeInteger(Number(num)) ? Number(num) : bad();
     if (type === 'date') return num !== undefined ? new Date(Number(num)).toISOString() : bad();
     if (type === 'bool') return num === '1' ? true : num === '0' ? false : bad();
-    if (typeof value === 'string' && num === undefined) return value;
-    if (typeof value === 'string' && value.startsWith('#')) return bad();
+    if (typeof value === 'string') return value;
     return bad();
   });
 }

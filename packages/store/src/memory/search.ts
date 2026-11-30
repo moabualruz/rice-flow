@@ -1,10 +1,11 @@
 // The in-memory search backend: the reference implementation of the normalized query semantics in `query.ts`.
-import { type Entity, type EntityRow, entitySpec } from '../entities.js';
-import type { BackendPage, NormalizedQuery, Predicate, SearchBackend, SortSpec, SortValues, TextMode } from '../query.js';
-import type { RankedHit, RankedTextQuery } from '../store.js';
-import { compareForSort, conditionMatches, textMatcher, words } from '../semantics.js';
+
 import { compileTextPredicate } from '../camunda.js';
+import { type Entity, type EntityRow, entitySpec } from '../entities.js';
 import { compareKeys } from '../keys.js';
+import type { BackendPage, NormalizedQuery, Predicate, SearchBackend, SortSpec, SortValues, TextMode } from '../query.js';
+import { compareForSort, conditionMatches, textMatcher, words } from '../semantics.js';
+import type { RankedHit, RankedTextQuery } from '../store.js';
 
 export type Tables = Map<Entity, Map<string, EntityRow<Entity>>>;
 
@@ -59,10 +60,7 @@ function evaluate(tables: Tables, entity: Entity, row: Row, p: Predicate): boole
       return true;
     }
     case 'text':
-      return textMatcher(
-        p.query,
-        p.mode,
-      )(p.fields.map((f) => row[f]).filter((v): v is string => typeof v === 'string'));
+      return textMatcher(p.query, p.mode)(p.fields.map((f) => row[f]).filter((v): v is string => typeof v === 'string'));
   }
 }
 
@@ -89,7 +87,11 @@ export function createMemorySearch(tables: Tables): SearchBackend & { rank<E ext
       let rows: Row[];
       const page = query.page;
       if (page.mode === 'offset') rows = keyed.slice(page.from, page.from + page.limit).map((x) => x.row);
-      else if (page.mode === 'after') rows = keyed.filter((x) => compareTuples(entity, query.sort, x.values, page.values) > 0).slice(0, page.limit).map((x) => x.row);
+      else if (page.mode === 'after')
+        rows = keyed
+          .filter((x) => compareTuples(entity, query.sort, x.values, page.values) > 0)
+          .slice(0, page.limit)
+          .map((x) => x.row);
       else {
         const before = keyed.filter((x) => compareTuples(entity, query.sort, x.values, page.values) < 0);
         rows = (page.limit === 0 ? [] : before.slice(-page.limit)).map((x) => x.row);
@@ -108,7 +110,14 @@ export function createMemorySearch(tables: Tables): SearchBackend & { rank<E ext
         const r = row as Row;
         if (query.tenantIds && !query.tenantIds.includes(String(r.tenantId))) continue;
         if (!evaluate(tables, entity, r, predicate)) continue;
-        hits.push({ row: r, score: score(predicate.mode, terms, predicate.fields.map((f) => r[f]).filter((v): v is string => typeof v === 'string')) });
+        hits.push({
+          row: r,
+          score: score(
+            predicate.mode,
+            terms,
+            predicate.fields.map((f) => r[f]).filter((v): v is string => typeof v === 'string'),
+          ),
+        });
       }
       hits.sort((a, b) => b.score - a.score || compareKeys(String(a.row[spec.key]), String(b.row[spec.key])));
       const from = query.from ?? 0;

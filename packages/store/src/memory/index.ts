@@ -1,7 +1,6 @@
 // The in-memory store: every operation runs synchronously between awaits, so each is atomic. For tests and single
 // process development; it passes the same contract suite as PostgreSQL.
 import { compileCamundaQuery, formatCamundaPage } from '../camunda.js';
-import type { CorrelationTable, Delivery, DeliveryTarget, MessageRow, PublishResult, StartSubscription, Subscription, SweepResult } from '../correlation.js';
 import { planApply } from '../core/apply.js';
 import {
   checkMessage,
@@ -16,12 +15,13 @@ import {
   subscriptionSearchRow,
 } from '../core/correlation.js';
 import { checkClaimArgs, claimJob, isClaimable, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
+import type { CorrelationTable, Delivery, DeliveryTarget, MessageRow, PublishResult, StartSubscription, Subscription, SweepResult } from '../correlation.js';
 import type { Entity, EntityRow } from '../entities.js';
 import { StoreError } from '../errors.js';
 import type { JobInsert, JobOutcome, JobRow, JobTable, PendingOutcome } from '../jobs.js';
 import { assertKey, assertKeyCount, compareKeys, FIRST_KEY, type Key, type KeyBlock } from '../keys.js';
 import type { ProjectionRecord } from '../records.js';
-import { type ProjectionStore, type RiceFlowStore, type StoreOptions, DEFAULT_CLAIM_POLL_MS, DEFAULT_DELIVERY_LEASE_MS, DEFAULT_START_KEY_BLOCK } from '../store.js';
+import { DEFAULT_CLAIM_POLL_MS, DEFAULT_DELIVERY_LEASE_MS, DEFAULT_START_KEY_BLOCK, type ProjectionStore, type RiceFlowStore, type StoreOptions } from '../store.js';
 import { createMemorySearch, createTables, table } from './search.js';
 
 export { createMemorySearch, createTables } from './search.js';
@@ -188,7 +188,9 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
   const subRows = () => table(tables, 'messageSubscription');
 
   const openSubscriptions = (tenantId: string, name: string, correlationKey: string) =>
-    [...subs.values()].filter((s) => s.open && s.sub.kind === 'message' && s.sub.tenantId === tenantId && s.sub.name === name && (s.sub.correlationKey ?? '') === correlationKey).map((s) => s.sub);
+    [...subs.values()]
+      .filter((s) => s.open && s.sub.kind === 'message' && s.sub.tenantId === tenantId && s.sub.name === name && (s.sub.correlationKey ?? '') === correlationKey)
+      .map((s) => s.sub);
   const messageStarts = (tenantId: string, name: string) => [...starts.values()].flat().filter((s) => s.kind === 'message' && s.tenantId === tenantId && s.name === name);
   const activeProcesses = (tenantId: string, correlationKey: string) => {
     const out = new Set<string>();
@@ -290,7 +292,7 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
       live();
       assertKey(id, 'subscription id');
       const s = subs.get(id);
-      if (!s || !s.open) return;
+      if (!s?.open) return;
       s.open = false;
       setSubState(s.sub, 'DELETED', clock());
     },
@@ -351,7 +353,10 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
     async signalTargets(name, tenantId) {
       live();
       return {
-        subscriptions: [...subs.values()].filter((s) => s.open && s.sub.kind === 'signal' && s.sub.name === name && s.sub.tenantId === tenantId).map((s) => s.sub).sort((a, b) => compareKeys(a.id, b.id)),
+        subscriptions: [...subs.values()]
+          .filter((s) => s.open && s.sub.kind === 'signal' && s.sub.name === name && s.sub.tenantId === tenantId)
+          .map((s) => s.sub)
+          .sort((a, b) => compareKeys(a.id, b.id)),
         starts: [...starts.values()].flat().filter((s) => s.kind === 'signal' && s.name === name && s.tenantId === tenantId),
       };
     },
@@ -366,7 +371,14 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
       const now = clock();
       const start = (starts.get(JSON.stringify([tenantId, bpmnProcessId])) ?? []).filter((s) => s.kind === 'message');
       const waiting = [...messages.values()]
-        .filter((m) => m.row.tenantId === tenantId && m.row.correlationKey === correlationKey && isAlive(m.row, now) && !m.correlated.has(bpmnProcessId) && start.some((s) => s.name === m.row.name))
+        .filter(
+          (m) =>
+            m.row.tenantId === tenantId &&
+            m.row.correlationKey === correlationKey &&
+            isAlive(m.row, now) &&
+            !m.correlated.has(bpmnProcessId) &&
+            start.some((s) => s.name === m.row.name),
+        )
         .sort((a, b) => compareKeys(a.row.messageKey, b.row.messageKey));
       if (waiting.length === 0) return undefined;
       const m = waiting[0];
@@ -405,4 +417,3 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
     },
   };
 }
-

@@ -15,8 +15,10 @@ export function checkMessage(message: MessageInput, requireTtl = true): void {
   if (typeof message.name !== 'string' || message.name.length === 0) throw new StoreError('invalid-argument', 'message name is required');
   if (typeof message.correlationKey !== 'string') throw new StoreError('invalid-argument', 'correlationKey must be a string');
   if (typeof message.tenantId !== 'string' || message.tenantId.length === 0) throw new StoreError('invalid-argument', 'tenantId is required');
-  if (message.variables === null || typeof message.variables !== 'object' || Array.isArray(message.variables)) throw new StoreError('invalid-argument', 'variables must be an object');
-  if (requireTtl && (!Number.isSafeInteger(message.timeToLiveMs) || message.timeToLiveMs < 0)) throw new StoreError('invalid-argument', 'timeToLiveMs must be a non-negative integer');
+  if (message.variables === null || typeof message.variables !== 'object' || Array.isArray(message.variables))
+    throw new StoreError('invalid-argument', 'variables must be an object');
+  if (requireTtl && (!Number.isSafeInteger(message.timeToLiveMs) || message.timeToLiveMs < 0))
+    throw new StoreError('invalid-argument', 'timeToLiveMs must be a non-negative integer');
   if (message.messageId !== undefined && typeof message.messageId !== 'string') throw new StoreError('invalid-argument', 'messageId must be a string');
 }
 

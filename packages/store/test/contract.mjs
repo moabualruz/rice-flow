@@ -190,7 +190,10 @@ export function runContract(name, factory) {
     });
 
     withStore('apply is atomic and validates every record first', async (store) => {
-      await rejectsCode(store.projections.apply([up('processInstance', processInstance('8'), '8', 1), up('processInstance', { processInstanceKey: 'x' }, '9', 1)]), 'invalid-record');
+      await rejectsCode(
+        store.projections.apply([up('processInstance', processInstance('8'), '8', 1), up('processInstance', { processInstanceKey: 'x' }, '9', 1)]),
+        'invalid-record',
+      );
       assert.equal(await store.projections.get('processInstance', '8'), undefined);
       await rejectsCode(store.projections.apply([up('processInstance', processInstance('8'), '8', 2), up('processInstance', processInstance('8'), '8', 2)]), 'invalid-record');
       await rejectsCode(store.projections.apply([up('job', { jobKey: '1' }, '8', 1)]), 'invalid-record');
@@ -226,7 +229,13 @@ export function runContract(name, factory) {
     // Keys of different lengths catch lexical sorting; nullable fields catch null ordering.
     const instances = [
       processInstance('9', { processDefinitionName: 'Beta', processDefinitionVersion: 2, startDate: '2026-01-03T00:00:00.000Z', businessId: 'b-1', tags: ['x', 'y'] }),
-      processInstance('10', { processDefinitionName: null, processDefinitionVersion: 1, startDate: '2026-01-01T00:00:00.000Z', state: 'COMPLETED', endDate: '2026-01-05T00:00:00.000Z' }),
+      processInstance('10', {
+        processDefinitionName: null,
+        processDefinitionVersion: 1,
+        startDate: '2026-01-01T00:00:00.000Z',
+        state: 'COMPLETED',
+        endDate: '2026-01-05T00:00:00.000Z',
+      }),
       processInstance('2251799813685249', { processDefinitionName: 'alpha', processDefinitionVersion: 3, startDate: '2026-01-02T00:00:00.000Z', businessId: 'a*1', tags: ['x'] }),
       processInstance('100', { processDefinitionName: 'Zed', processDefinitionVersion: 2, startDate: '2026-01-04T00:00:00.000Z', hasIncident: true }),
       processInstance('11', { processDefinitionName: '�', processDefinitionVersion: 5, startDate: '2026-01-06T00:00:00.000Z', tenantId: 'other' }),
@@ -281,10 +290,10 @@ export function runContract(name, factory) {
     withStore('range operators compare ints, dates and keys by value', async (store) => {
       await seed(store);
       assert.deepEqual(keysOf(await search(store, { filter: { processDefinitionVersion: { $gte: 3, $lt: 5 } } }), 'processInstanceKey'), ['12', '2251799813685249']);
-      assert.deepEqual(
-        keysOf(await search(store, { filter: { startDate: { $gt: '2026-01-02T00:00:00.000Z', $lte: '2026-01-04T01:00:00+01:00' } } }), 'processInstanceKey'),
-        ['9', '100'],
-      );
+      assert.deepEqual(keysOf(await search(store, { filter: { startDate: { $gt: '2026-01-02T00:00:00.000Z', $lte: '2026-01-04T01:00:00+01:00' } } }), 'processInstanceKey'), [
+        '9',
+        '100',
+      ]);
       assert.deepEqual(keysOf(await search(store, { filter: { endDate: { $lt: '2027-01-01T00:00:00Z' } } }), 'processInstanceKey'), ['10']);
       assert.deepEqual(keysOf(await search(store, { filter: { processDefinitionVersion: { $in: [1, 2] } } }), 'processInstanceKey'), ['9', '10', '100']);
     });
@@ -441,8 +450,7 @@ export function runContract(name, factory) {
       pdef('4', 'receive-goods', 1, { name: 'Receive goods receipt receipt' }),
     ];
     const seed = (store) => store.projections.apply(defs.map((row) => up('processDefinition', row)));
-    const text = (store, query, mode, extra = {}) =>
-      store.projections.search('processDefinition', extra, { text: { query, mode } }).then((p) => keysOf(p, 'processDefinitionKey'));
+    const text = (store, query, mode, extra = {}) => store.projections.search('processDefinition', extra, { text: { query, mode } }).then((p) => keysOf(p, 'processDefinitionKey'));
 
     withStore('match is word based, case and accent insensitive', async (store) => {
       await seed(store);

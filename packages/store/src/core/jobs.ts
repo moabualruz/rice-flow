@@ -1,8 +1,8 @@
 // Job row construction and transitions shared by every primary store. Pure: the caller loads the row under its lock,
 // applies the transition and writes the result.
 import { StoreError } from '../errors.js';
-import { assertKey } from '../keys.js';
 import { isReportedOutcome, type JobInsert, type JobOutcome, type JobRow, type JobState, TERMINAL_JOB_STATES } from '../jobs.js';
+import { assertKey } from '../keys.js';
 import { validateRow } from '../rows.js';
 
 export const iso = (millis: number): string => new Date(millis).toISOString();
@@ -52,7 +52,8 @@ export function newJobRow(input: JobInsert, now: number): JobRow {
 /** Re-insert of an existing key: the same job (a retried broker activity) refreshes its task token; anything else conflicts. */
 export function reinsertJob(existing: JobRow, input: JobInsert, now: number): JobRow {
   const e = existing as unknown as Record<string, unknown>;
-  for (const field of IDENTITY) if (e[field] !== (input as unknown as Record<string, unknown>)[field]) throw new StoreError('conflict', `job ${input.jobKey} exists with a different ${field}`);
+  for (const field of IDENTITY)
+    if (e[field] !== (input as unknown as Record<string, unknown>)[field]) throw new StoreError('conflict', `job ${input.jobKey} exists with a different ${field}`);
   if (input.taskToken === undefined || input.taskToken === existing.taskToken) return existing;
   return { ...existing, taskToken: input.taskToken, lastUpdateTime: iso(now) };
 }
@@ -102,7 +103,16 @@ export function transitionJob(row: JobRow | undefined, outcome: JobOutcome, now:
       needOpen();
       if (typeof outcome.errorCode !== 'string' || outcome.errorCode.length === 0) throw new StoreError('invalid-argument', 'errorCode is required');
       return {
-        row: { ...base, state: 'ERROR_THROWN', errorCode: outcome.errorCode, errorMessage: outcome.errorMessage ?? null, endTime: t, deadline: null, retryAt: null, hasFailedWithRetriesLeft: false },
+        row: {
+          ...base,
+          state: 'ERROR_THROWN',
+          errorCode: outcome.errorCode,
+          errorMessage: outcome.errorMessage ?? null,
+          endTime: t,
+          deadline: null,
+          retryAt: null,
+          hasFailedWithRetriesLeft: false,
+        },
         report: true,
       };
     case 'fail': {
@@ -134,7 +144,8 @@ export function transitionJob(row: JobRow | undefined, outcome: JobOutcome, now:
       if (!leased) throw new StoreError('invalid-state', `job ${row.jobKey} is not activated`);
       return { row: { ...base, state: 'TIMEOUT_UPDATED', deadline: iso(now + outcome.timeoutMs) }, report: false };
     case 'updatePriority':
-      if (!Number.isSafeInteger(outcome.priority) || outcome.priority < 0 || outcome.priority > 100) throw new StoreError('invalid-argument', 'priority must be an integer from 0 to 100');
+      if (!Number.isSafeInteger(outcome.priority) || outcome.priority < 0 || outcome.priority > 100)
+        throw new StoreError('invalid-argument', 'priority must be an integer from 0 to 100');
       return { row: { ...base, state: 'PRIORITY_UPDATED', priority: outcome.priority }, report: false };
     default:
       throw new StoreError('invalid-argument', 'unknown job outcome');

@@ -1,9 +1,8 @@
 // Projection batch planning shared by every primary store: validation, per-instance ordering and high-water marks.
-import { entitySpec } from '../entities.js';
+import { entitySpec, isEntity } from '../entities.js';
 import { StoreError } from '../errors.js';
 import { isKey } from '../keys.js';
-import { TABLE_OWNED_ENTITIES, type ProjectionRecord } from '../records.js';
-import { isEntity } from '../entities.js';
+import { type ProjectionRecord, TABLE_OWNED_ENTITIES } from '../records.js';
 import { rowKey, validateRow } from '../rows.js';
 
 export interface PlannedWrite {

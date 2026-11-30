@@ -17,8 +17,9 @@
 // delivery not acknowledged within its lease is returned by `sweep` for redelivery; the workflow deduplicates by
 // message key. A buffered message reaches a subscription opened later through `subscribe`, which drains the oldest
 // matching unexpired message not yet correlated to that process, in the same transaction.
-import type { Key, KeyBlock } from './keys.js';
+
 import type { JsonObject } from './jobs.js';
+import type { Key, KeyBlock } from './keys.js';
 
 export interface Subscription {
   /** The subscription key (`messageSubscriptionKey` for messages). */

@@ -133,7 +133,26 @@ export function levenshtein(a: string, b: string): number {
 export function soundex(word: string): string {
   const letters = normalizeText(word).replace(/[^a-z]/g, '');
   if (letters.length === 0) return '';
-  const code: Record<string, string> = { b: '1', f: '1', p: '1', v: '1', c: '2', g: '2', j: '2', k: '2', q: '2', s: '2', x: '2', z: '2', d: '3', t: '3', l: '4', m: '5', n: '5', r: '6' };
+  const code: Record<string, string> = {
+    b: '1',
+    f: '1',
+    p: '1',
+    v: '1',
+    c: '2',
+    g: '2',
+    j: '2',
+    k: '2',
+    q: '2',
+    s: '2',
+    x: '2',
+    z: '2',
+    d: '3',
+    t: '3',
+    l: '4',
+    m: '5',
+    n: '5',
+    r: '6',
+  };
   let out = letters[0].toUpperCase();
   let last = code[letters[0]] ?? '';
   for (const c of letters.slice(1)) {
@@ -145,9 +164,7 @@ export function soundex(word: string): string {
   return out.padEnd(4, '0');
 }
 
-export interface TextMatcher {
-  (values: readonly string[]): boolean;
-}
+export type TextMatcher = (values: readonly string[]) => boolean;
 
 /** The reference text matcher for one query and mode. */
 export function textMatcher(query: string, mode: import('./query.js').TextMode): TextMatcher {
