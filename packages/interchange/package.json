@@ -1,0 +1,39 @@
+{
+  "name": "@moabualruz/rice-flow-interchange",
+  "version": "0.1.0",
+  "description": "Standards XML interchange for rice-flow: DMN 1.3, 1.4 and 1.5 read and write to a typed model over dmn-moddle (the BPMN half follows).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./dmn": {
+      "types": "./dist/dmn/index.d.ts",
+      "import": "./dist/dmn/index.js",
+      "default": "./dist/dmn/index.js"
+    },
+    "./dmn/types": {
+      "types": "./dist/dmn/types.d.ts",
+      "import": "./dist/dmn/types.js",
+      "default": "./dist/dmn/types.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.mjs",
+    "prepublishOnly": "node ../../scripts/publish.mjs guard"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  }
+}
