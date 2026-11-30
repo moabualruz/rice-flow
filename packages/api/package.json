@@ -1,0 +1,32 @@
+{
+  "name": "@moabualruz/rice-flow-api",
+  "version": "0.1.0",
+  "description": "The rice-flow unified API gateway: one auth layer and one OpenAPI document over the Camunda-compatible /v2, the Temporal HTTP /api/v1, the Temporal gRPC proxy and /rice-flow/v1.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p test/tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "prepublishOnly": "node ../../scripts/publish.mjs guard"
+  },
+  "dependencies": {
+    "jose": "6.2.18"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  }
+}

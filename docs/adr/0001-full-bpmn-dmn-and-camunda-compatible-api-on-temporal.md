@@ -267,6 +267,8 @@ in-process.
 
 ## Open owner decisions (defaults in force until ruled)
 
+Rows marked Ruled record the owner ruling, which replaces the default.
+
 | Decision | Default |
 | --- | --- |
 | Clean-room re-implementation of the Camunda 8 API shape (paths and field names) given the Camunda License 1.0 on the spec | Proceed clean-room from public docs; never copy or generate from the spec |
@@ -275,12 +277,12 @@ in-process.
 | Full JUEL and Java delegates in Camunda 7 models | Translate the expression subset to FEEL; convert delegates and bean calls to jobs |
 | Non-FEEL script tasks | Convert to `script:<language>` jobs for external workers; never execute in-process |
 | Tenant mapping | One Temporal namespace per Camunda tenant |
-| Projection store | PostgreSQL; an OpenSearch adapter only if measured search load needs it |
+| Projection store | Ruled 2026-11-30: search is pluggable. A search interface with PostgreSQL as the default implementation and an OpenSearch adapter |
 | Fork `feelin` or depend on it | Depend behind `FeelEvaluator`; fork if U01 finds architectural gaps |
 | Camunda API target version | 8.10 (current stable); the clean-room surface tracks the documented stable line |
 | Exposure of Temporal worker RPCs and admin RPCs through the gateway | Worker RPCs on the gRPC port only; admin RPCs require the admin role |
-| A Camunda 7 compatible REST surface (`/engine-rest`: deployment, process definition start, external task fetch and lock, message, signal, task, history). Its OpenAPI is Apache-2.0 and could be vendored, unlike the Camunda 8 spec | Not in this plan: Camunda 7 models are ingested and run, and their clients move to `/v2`. Adding it later is a fourth surface on the same gateway core |
-| Byte-level Camunda 8 compatibility versus a documented subset of behavior differences (for example element instance key values, error detail text, eventual consistency of search) | Wire-compatible paths, fields and status codes; documented differences allowed where Temporal semantics differ, each listed in the API reference |
+| A Camunda 7 compatible REST surface (`/engine-rest`: deployment, process definition start, external task fetch and lock, message, signal, task, history). Its OpenAPI is Apache-2.0 and could be vendored, unlike the Camunda 8 spec | Ruled 2026-11-30: no Camunda 7 REST API. Camunda 7 models are ingested and run; their clients move to `/v2` |
+| Byte-level Camunda 8 compatibility versus a documented subset of behavior differences (for example element instance key values, error detail text, eventual consistency of search) | Ruled 2026-11-30: byte-level compatibility. Responses are identical down to field names and order, error codes and texts, problem detail shapes, key formats, pagination and search semantics and HTTP status codes. The surface stays a clean-room rebuild from the public docs; where the docs are silent, behavior observed on a real Camunda 8.10 run (a disposable non-production container) is recorded as golden fixtures, and a byte-level conformance harness compares responses against them |
 
 ## Links
 
