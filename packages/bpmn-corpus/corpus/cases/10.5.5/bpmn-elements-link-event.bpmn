@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <process id="link-event" isExecutable="true">
+    <startEvent id="start" />
+    <sequenceFlow id="to-task1" sourceRef="start" targetRef="task1" />
+    <sequenceFlow id="to-throw" sourceRef="task1" targetRef="throw" />
+    <intermediateThrowEvent id="throw">
+      <linkEventDefinition id="LinkEventDefinition_1n7ts55" name="LINKA" />
+    </intermediateThrowEvent>
+    <scriptTask id="task1" name="Task 1" scriptFormat="js">
+      <script>log(id)</script>
+    </scriptTask>
+    <intermediateCatchEvent id="catch">
+      <linkEventDefinition id="LinkEventDefinition_1jc6atx" name="LINKA" />
+    </intermediateCatchEvent>
+    <sequenceFlow id="Flow_1ef9asg" sourceRef="catch" targetRef="task2" />
+    <scriptTask id="task2" name="Task 2" scriptFormat="js">
+      <script>log(id)</script>
+    </scriptTask>
+    <endEvent id="end" />
+    <sequenceFlow id="to-end" sourceRef="task2" targetRef="end" />
+  </process>
+</definitions>

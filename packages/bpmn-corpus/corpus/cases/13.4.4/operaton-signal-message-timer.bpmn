@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <signal id="alertSignal" name="alert" />
+  <message id="invoiceMessage" name="newInvoice" />
+  <process id="catchSignal" isExecutable="true">
+    <sequenceFlow id="flowTimer" sourceRef="timerEvent" targetRef="task1" />
+    <sequenceFlow id="flowSignal" sourceRef="signalEvent" targetRef="task2" />
+    <sequenceFlow id="flowMessage" sourceRef="messageEvent" targetRef="task3" />
+    <startEvent id="start" />
+    <sequenceFlow id="flowStart" sourceRef="start" targetRef="gw1" />
+    <eventBasedGateway id="gw1" />
+    <sequenceFlow id="toSignal" sourceRef="gw1" targetRef="signalEvent" />
+    <sequenceFlow id="toTimer" sourceRef="gw1" targetRef="timerEvent" />
+    <sequenceFlow id="toMessage" sourceRef="gw1" targetRef="messageEvent" />
+    <intermediateCatchEvent id="signalEvent" name="Alert">
+      <signalEventDefinition id="sed" signalRef="alertSignal" />
+    </intermediateCatchEvent>
+    <intermediateCatchEvent id="messageEvent" name="new invoice">
+      <messageEventDefinition id="med" messageRef="invoiceMessage" />
+    </intermediateCatchEvent>
+    <intermediateCatchEvent id="timerEvent" name="Alert">
+      <timerEventDefinition id="ted">
+        <timeDuration xsi:type="tFormalExpression">PT1H</timeDuration>
+      </timerEventDefinition>
+    </intermediateCatchEvent>
+    <userTask id="task1" name="afterTimer" />
+    <userTask id="task2" name="afterSignal" />
+    <userTask id="task3" name="afterMessage" />
+    <sequenceFlow id="end1" sourceRef="task1" targetRef="end" />
+    <sequenceFlow id="end2" sourceRef="task2" targetRef="end" />
+    <sequenceFlow id="end3" sourceRef="task3" targetRef="end" />
+    <endEvent id="end" />
+  </process>
+</definitions>

@@ -18,7 +18,8 @@
       "!packages/api/generated",
       "!packages/api/src/generated",
       "!packages/dmn-tck/corpus",
-      "!packages/camunda/test/fixtures"
+      "!packages/camunda/test/fixtures",
+      "!packages/bpmn-corpus/corpus/upstream"
     ]
   },
   "formatter": {

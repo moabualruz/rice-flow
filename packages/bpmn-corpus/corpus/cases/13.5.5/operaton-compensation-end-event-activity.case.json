@@ -1,0 +1,46 @@
+{
+  "id": "13.5.5/operaton-compensation-end-event-activity",
+  "clause": "13.5.5",
+  "title": "A compensation end event that references one of two completed activities compensates only that one, then the process completes (adapted from the Operaton engine tests)",
+  "bpmn": "operaton-compensation-end-event-activity.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [
+    { "type": "start" },
+    { "type": "jobCompleted", "element": "bookHotel" },
+    { "type": "jobCompleted", "element": "bookFlight" },
+    { "type": "userTaskCompleted", "element": "undoBookHotel" }
+  ],
+  "expected": [
+    { "element": "compensateProcess", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "fork", "transition": "activated", "instance": 1 },
+    { "element": "fork", "transition": "completed", "instance": 1 },
+    {
+      "unordered": [
+        [{ "element": "bookHotel", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "bookHotel" } }],
+        [{ "element": "bookFlight", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "bookFlight" } }]
+      ]
+    },
+    { "element": "bookHotel", "transition": "completed", "instance": 1 },
+    { "element": "bookFlight", "transition": "completed", "instance": 1 },
+    { "element": "join", "transition": "activated", "instance": 1 },
+    { "element": "join", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "compensateBookHotelEvt", "transition": "activated", "instance": 1 },
+    { "element": "compensateBookHotelEvt", "transition": "completed", "instance": 1 },
+    { "element": "undoBookHotel", "transition": "activated", "instance": 1 },
+    { "command": "createUserTask", "match": { "element": "undoBookHotel" } },
+    { "element": "undoBookHotel", "transition": "completed", "instance": 1 },
+    { "element": "bookHotel", "transition": "compensated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "compensateProcess", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": {
+    "origin": "operaton",
+    "license": "Apache-2.0",
+    "path": "engine/src/test/resources/org/operaton/bpm/engine/test/bpmn/event/compensate/CompensateEventTest.activityWithCompensationEndEvent.bpmn20.xml",
+    "modified": "JUEL expression bindings on the service tasks removed (plain tasks become jobs); ids added to flows, definitions and associations; associations moved after the flow elements; vendor namespace removed; FEEL expression language declared"
+  }
+}

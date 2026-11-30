@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { BpmnModdle } from 'bpmn-moddle';
-import { CORPUS_DIR, coverage, leaves, loadCorpus, referencedElements } from '../src/index.ts';
+import { COMMAND_TYPES, CORPUS_DIR, coverage, INPUT_TYPES, leaves, loadCorpus, referencedElements, TRANSITIONS } from '../src/index.ts';
 
 const FEEL = 'https://www.omg.org/spec/DMN/20191111/FEEL/';
 const corpus = loadCorpus();
@@ -118,4 +118,26 @@ test('the model check catches broken references, unknown attributes and a missin
   assert.match((await modelProblems(xml.replace('targetRef="join" />', 'targetRef="joinTypo" />'))).problems.join('\n'), /unresolved reference/);
   assert.match((await modelProblems(xml.replace('<serviceTask id="a" />', '<serviceTask id="a" cancelActivty="true" />'))).problems.join('\n'), /unknown attribute cancelActivty/);
   assert.match((await modelProblems(xml.replace(/ expressionLanguage="[^"]+"/, ''))).problems.join('\n'), /expressionLanguage must be FEEL/);
+});
+
+// Plain BPMN 2.0 has no standard way to bind a business rule task to a DMN decision, so decision evaluation is covered
+// once Camunda 8 cases (zeebe:calledDecision, U13) join. The list may only shrink: a covered item must leave it.
+const PENDING_SURFACE = new Set(['input:decisionEvaluated', 'command:evaluateDecision']);
+
+test('every input type, command type and transition of the contract occurs in some case', () => {
+  const used = new Set();
+  for (const testCase of corpus.cases) {
+    for (const input of testCase.inputs) used.add(`input:${input.type}`);
+    for (const entry of leaves(testCase.expected)) used.add('transition' in entry ? `transition:${entry.transition}` : `command:${entry.command}`);
+  }
+  const all = [...INPUT_TYPES.map((type) => `input:${type}`), ...COMMAND_TYPES.map((type) => `command:${type}`), ...TRANSITIONS.map((type) => `transition:${type}`)];
+  assert.deepEqual(
+    all.filter((item) => !used.has(item) && !PENDING_SURFACE.has(item)),
+    [],
+  );
+  assert.deepEqual(
+    [...PENDING_SURFACE].filter((item) => used.has(item)),
+    [],
+    'covered items must leave PENDING_SURFACE',
+  );
 });
