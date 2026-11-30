@@ -24,3 +24,7 @@ vendor results, the published scoreboard and schemas, licensed under the Apache
 License 2.0 (corpus/LICENSE-ASL-2.0.txt). Copyright the DMN TCK contributors.
 Its README and PROVENANCE.json record the source, selection and per-file
 digests. The corpus is a test fixture and is not part of any published package.
+
+packages/interchange/src/dmn/descriptors.ts derives its DMN model descriptor
+from dmn-moddle 12.2.1 (https://github.com/bpmn-io/dmn-moddle), Copyright
+camunda Services GmbH, MIT License (packages/interchange/THIRD-PARTY-NOTICES).
