@@ -1,0 +1,26 @@
+{
+  "id": "13.3.3/receive-task-key-correlation",
+  "clause": "13.3.3",
+  "title": "Key-based correlation: a receive task only accepts a message whose correlation key matches the instance's correlation subscription",
+  "bpmn": "receive-task-key-correlation.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [
+    { "type": "start", "variables": { "orderId": "o-1" } },
+    { "type": "message", "name": "paid", "correlationKey": "o-2", "expectDelivery": false },
+    { "type": "message", "name": "paid", "correlationKey": "o-1", "variables": { "paid": true } }
+  ],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "receive", "transition": "activated", "instance": 1 },
+    { "command": "openSubscription", "match": { "element": "receive", "kind": "message", "name": "paid", "correlationKey": "o-1" } },
+    { "command": "closeSubscription", "match": { "element": "receive", "kind": "message", "name": "paid", "correlationKey": "o-1" } },
+    { "element": "receive", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "orderId": "o-1", "paid": true } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

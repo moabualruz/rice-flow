@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <process id="Process_0" isExecutable="true">
+    <startEvent id="start" />
+    <sequenceFlow id="toOrderProcess" sourceRef="start" targetRef="orderProcess" />
+    <subProcess id="orderProcess">
+      <startEvent id="orderStart" />
+      <exclusiveGateway id="isAmountTooBig" name="Amount treshold too big" default="toPlaceOrder" />
+      <sequenceFlow id="toOrder" sourceRef="orderStart" targetRef="order" />
+      <sequenceFlow id="toEscalate" name="yes" sourceRef="isAmountTooBig" targetRef="escalate">
+        <conditionExpression xsi:type="tFormalExpression">amount &gt; 10</conditionExpression>
+      </sequenceFlow>
+      <intermediateThrowEvent id="escalate" name="Escalate">
+        <escalationEventDefinition id="eedThrow" escalationRef="AmountEscalation" />
+      </intermediateThrowEvent>
+      <task id="placeOrder" name="Place order" />
+      <sequenceFlow id="toPlaceOrder" name="no" sourceRef="isAmountTooBig" targetRef="placeOrder" />
+      <endEvent id="orderEnd" />
+      <sequenceFlow id="fromPlaceOrder2End" sourceRef="placeOrder" targetRef="orderEnd" />
+      <sequenceFlow id="fromEscalate2End" sourceRef="escalate" targetRef="orderEnd" />
+      <sequenceFlow id="fromOrder" sourceRef="order" targetRef="isAmountTooBig" />
+      <userTask id="order" name="Order" />
+    </subProcess>
+    <sequenceFlow id="fromEscalated" sourceRef="escalated" targetRef="endWithSignal" />
+    <boundaryEvent id="escalated" name="Monitor escalation" cancelActivity="false" attachedToRef="orderProcess">
+      <escalationEventDefinition id="eedCatch" escalationRef="AmountEscalation" />
+    </boundaryEvent>
+    <endEvent id="end" />
+    <sequenceFlow id="toEnd" sourceRef="orderProcess" targetRef="end" />
+    <endEvent id="endWithSignal">
+      <signalEventDefinition id="sedEnd" signalRef="EscalatedSignal" />
+    </endEvent>
+  </process>
+  <escalation id="AmountEscalation" name="Escalate amount too big" escalationCode="AmountTooBig" />
+  <signal id="EscalatedSignal" name="Too big signal" />
+</definitions>

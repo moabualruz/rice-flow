@@ -1,0 +1,43 @@
+{
+  "id": "13.5.3/operaton-subprocess-timer",
+  "clause": "13.5.3",
+  "title": "An interrupting boundary timer on a sub-process cancels the sub-process and its inner work; an activity without outgoing flows then ends the instance (adapted from the Operaton engine tests)",
+  "bpmn": "operaton-subprocess-timer.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [
+    { "type": "start" },
+    { "type": "timerFired", "element": "escalationTimer", "now": "2026-01-01T02:00:00Z" },
+    { "type": "userTaskCompleted", "element": "escalationTask" }
+  ],
+  "expected": [
+    { "element": "simpleSubProcess", "transition": "activated", "instance": 1 },
+    { "element": "theStart", "transition": "activated", "instance": 1 },
+    { "element": "theStart", "transition": "completed", "instance": 1 },
+    { "element": "subProcess", "transition": "activated", "instance": 1 },
+    { "element": "subProcessStart", "transition": "activated", "instance": 1 },
+    { "element": "subProcessStart", "transition": "completed", "instance": 1 },
+    { "element": "subProcessTask", "transition": "activated", "instance": 1 },
+    {
+      "unordered": [
+        [{ "command": "startTimer", "match": { "element": "escalationTimer", "at": "2026-01-01T02:00:00Z" } }],
+        [{ "command": "createUserTask", "match": { "element": "subProcessTask" } }]
+      ]
+    },
+    { "command": "cancelUserTask", "match": { "element": "subProcessTask" } },
+    { "element": "subProcessTask", "transition": "terminated", "instance": 1 },
+    { "element": "subProcess", "transition": "terminated", "instance": 1 },
+    { "element": "escalationTimer", "transition": "activated", "instance": 1 },
+    { "element": "escalationTimer", "transition": "completed", "instance": 1 },
+    { "element": "escalationTask", "transition": "activated", "instance": 1 },
+    { "command": "createUserTask", "match": { "element": "escalationTask" } },
+    { "element": "escalationTask", "transition": "completed", "instance": 1 },
+    { "element": "simpleSubProcess", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": {
+    "origin": "operaton",
+    "license": "Apache-2.0",
+    "path": "engine/src/test/resources/org/operaton/bpm/engine/test/bpmn/subprocess/SubProcessTest.testSimpleSubProcessWithTimer.bpmn20.xml",
+    "modified": "id added to the timer definition; vendor namespace removed; FEEL expression language declared"
+  }
+}
