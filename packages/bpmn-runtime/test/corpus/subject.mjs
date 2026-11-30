@@ -11,8 +11,6 @@ import { standInFeel } from '../../../bpmn/test/support/feelin-compiler.mjs';
 import { initialState, step } from '../../src/index.ts';
 
 const KEY = { start: '2251799813685248', end: '2251799814685248' };
-// The corpus fixes BPMN 2.0.2 readings (README trace conventions): a terminate end event terminates the instance.
-const CORPUS_OPTIONS = { terminateEndEvent: 'terminate' };
 
 // feelin evaluates FEEL source; temporal and other FEEL values are rendered to JSON by their string form.
 function toJson(value) {
@@ -135,7 +133,7 @@ function openItems(state, kind, element) {
   return [];
 }
 
-export function toEngineEvent(state, input) {
+export function toEngineEvent(state, input, options = {}) {
   const pick = (kind) => {
     const items = openItems(state, kind, input.element);
     const key = items[(input.instance ?? 1) - 1];
@@ -144,7 +142,7 @@ export function toEngineEvent(state, input) {
   };
   switch (input.type) {
     case 'start':
-      return { type: 'start', variables: input.variables ?? {}, key: KEY, options: CORPUS_OPTIONS, ...(input.startEvent ? { startEvent: input.startEvent } : {}) };
+      return { type: 'start', variables: input.variables ?? {}, key: KEY, options, ...(input.startEvent ? { startEvent: input.startEvent } : {}) };
     case 'jobCompleted':
       return { type: 'jobCompleted', jobKey: pick('job'), payload: { variables: input.variables ?? {} } };
     case 'jobFailed':
@@ -207,7 +205,7 @@ export async function runOnReducer(testCase) {
   const elementOf = new Map();
   for (const input of testCase.inputs) {
     if (input.now) now = input.now;
-    const event = toEngineEvent(state, input);
+    const event = toEngineEvent(state, input, testCase.options ?? {});
     if (!event) continue;
     const before = state;
     const { state: next, commands } = step(ir, state, event, { now: new Date(Date.parse(now)).toISOString(), feel: feelinEvaluator });
