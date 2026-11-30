@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { BLOCKED_FILE, BLOCKERS, rowKey, runMiwg } from '../tools/miwg-smoke.mjs';
+import { BLOCKED_FILE, isAllowedBlocker, rowKey, runMiwg } from '../tools/miwg-smoke.mjs';
 
 const blocked = JSON.parse(readFileSync(BLOCKED_FILE, 'utf8'));
 const rows = await runMiwg();
@@ -18,7 +18,7 @@ test('the MIWG reference models are present (39 processes)', () => {
 test('every pinned process exists and names an allowed blocker', () => {
   for (const [key, blocker] of Object.entries(blocked)) {
     assert.ok(byKey.has(key), `${key} is not an MIWG process`);
-    assert.ok(BLOCKERS.includes(blocker), `${key}: blocker ${blocker} is not allowed`);
+    assert.ok(isAllowedBlocker(blocker), `${key}: blocker ${blocker} is not juel, xpath or engine:#<issue>`);
   }
 });
 

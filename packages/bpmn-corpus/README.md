@@ -206,9 +206,10 @@ Temporal suite. `tools/miwg-smoke.mjs` reads the BPMN MIWG reference models in p
 compiles every process, starts it and drives it until it ends or goes idle: jobs and user tasks complete, timers fire,
 open subscriptions receive their trigger, children complete. An incident, an engine fault or 500 steps without an end is a
 failure. `test/miwg-smoke.test.mjs` gates it: every process passes except those pinned in `corpus/miwg-blocked.json`
-with an allowed blocker (`juel` until `rice-flow-juel`, U14; `xpath` until `rice-flow-xpath` reaches main). The pinned
-list only shrinks: a pinned process that runs cleanly fails the test until it is removed. `node --import tsx
-tools/miwg-smoke.mjs --pin` rewrites the list and refuses any failure without an allowed blocker.
+with an allowed blocker: `juel` until `rice-flow-juel` (U14), `xpath` until `rice-flow-xpath` reaches main, or
+`engine:#<n>` naming an open engine issue (U07, U08). The pinned list only shrinks: a pinned process that runs cleanly
+fails the test until it is removed. `node --import tsx tools/miwg-smoke.mjs --pin [--engine-issue <n>]` rewrites the list;
+it checks with `gh` that the issue is open and refuses any failure without an allowed blocker.
 
 ## Running the reducer
 

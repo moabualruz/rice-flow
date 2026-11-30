@@ -5,10 +5,12 @@
 // complete with no variables, timers fire, open message and signal subscriptions receive their trigger, children
 // complete. It stops when the process ends, when nothing is left to answer (idle), at an incident, or at a step bound.
 //
-//   node --import tsx tools/miwg-smoke.mjs [--json] [--pin]
+//   node --import tsx tools/miwg-smoke.mjs [--json] [--pin [--engine-issue <n>]]
 //
-// --pin writes corpus/miwg-blocked.json from a run: every failing process with its reason. Reasons that are not on the
-// allowed blocker list (BLOCKERS) are refused, so a failure is either a known cross-unit blocker or a defect to fix.
+// --pin writes corpus/miwg-blocked.json from a run: every failing process with its reason. A compile failure on JUEL or
+// XPath gets `juel` or `xpath`; any other failure needs `--engine-issue <n>`, an open rice-flow issue (checked with gh),
+// and is pinned as `engine:#<n>`. Without it the failure is refused: it is a defect to fix, not a blocker.
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,10 +29,13 @@ const STEP_BOUND = 500;
 const CLOCK = '2026-01-01T00:00:00Z';
 
 /**
- * Allowed blocker kinds for a pinned failing process. `juel` waits on rice-flow-juel (U14); `xpath` on rice-flow-xpath
- * reaching main (U05, U06). Both must shrink to empty: a pinned process that now passes fails the test until unpinned.
+ * Allowed blocker reasons for a pinned failing process: `juel` waits on rice-flow-juel (U14), `xpath` on rice-flow-xpath
+ * reaching main (U05, U06), `engine:#<n>` on the open engine issue n (U07, U08). All must shrink to empty: a pinned process
+ * that now passes fails the test until it is unpinned.
  */
 export const BLOCKERS = ['juel', 'xpath'];
+export const ENGINE_BLOCKER = /^engine:#([1-9][0-9]*)$/;
+export const isAllowedBlocker = (reason) => BLOCKERS.includes(reason) || ENGINE_BLOCKER.test(reason ?? '');
 
 const byKey = (a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -1 : a > b ? 1 : 0);
 
@@ -120,7 +125,7 @@ export async function runMiwg(dir = MIWG_DIR) {
 export const rowKey = (row) => `${row.file}#${row.process}`;
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({ options: { json: { type: 'boolean' }, pin: { type: 'boolean' } } });
+  const { values } = parseArgs({ options: { json: { type: 'boolean' }, pin: { type: 'boolean' }, 'engine-issue': { type: 'string' } } });
   const rows = await runMiwg();
   if (values.json) console.log(JSON.stringify(rows, null, 2));
   else {
@@ -129,8 +134,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(`${rows.filter((row) => row.ok).length}/${rows.length} MIWG processes ran with no incident`);
   }
   if (values.pin) {
-    const failing = rows.filter((row) => !row.ok);
-    const unblocked = failing.filter((row) => !BLOCKERS.includes(row.blocker));
+    const issue = values['engine-issue'];
+    if (issue !== undefined) {
+      if (!/^[1-9][0-9]*$/.test(issue)) throw new Error(`--engine-issue must be an issue number, got ${issue}`);
+      const state = execFileSync('gh', ['issue', 'view', issue, '--repo', 'moabualruz/rice-flow', '--json', 'state', '--jq', '.state'], { encoding: 'utf8' }).trim();
+      if (state !== 'OPEN') throw new Error(`issue #${issue} is ${state}, not open`);
+    }
+    const failing = rows.filter((row) => !row.ok).map((row) => (row.blocker || issue === undefined ? row : { ...row, blocker: `engine:#${issue}` }));
+    const unblocked = failing.filter((row) => !isAllowedBlocker(row.blocker));
     if (unblocked.length) {
       console.error(
         `not pinned: ${unblocked.length} failure(s) without an allowed blocker:\n${unblocked.map((row) => `  ${rowKey(row)} ${row.outcome} ${row.detail ?? ''}`).join('\n')}`,

@@ -33,8 +33,8 @@ export const feelinEvaluator = {
 const byKey = (a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -1 : a > b ? 1 : 0);
 const normalizeAt = (at) => new Date(at).toISOString().replace('.000Z', 'Z');
 
-class Unresolvable extends Error {}
-class Unsupported extends Error {}
+export class Unresolvable extends Error {}
+export class Unsupported extends Error {}
 
 function openKeys(state, kind, elementId) {
   const owned = (index) =>
@@ -76,7 +76,11 @@ function pick(state, kind, input) {
   return key;
 }
 
-function toEvent(state, input, index) {
+// Shared with other subjects (the U11 Temporal subject): `toEvent` resolves a corpus input against engine state to a C4
+// event (undefined for a message the case expects nobody to receive; throws Unresolvable or Unsupported), `normalize` turns a
+// C4 command into a corpus observation given `known = { jobs: Map<jobKey, elementId>, timers: Map<timerId, elementId> }`
+// kept from earlier commands and state, and `withDefaultBindings` adds the plan C5 plain-task bindings to an IR.
+export function toEvent(state, input, index) {
   switch (input.type) {
     case 'start':
       return { type: 'start', variables: input.variables ?? {}, ...(input.startEvent ? { startEvent: input.startEvent } : {}), key: KEY_BLOCK };
@@ -124,7 +128,7 @@ function toEvent(state, input, index) {
   throw new Error(`unknown input ${input.type}`);
 }
 
-function normalize(command, known) {
+export function normalize(command, known) {
   switch (command.type) {
     case 'scheduleJob':
       known.jobs.set(command.job.jobKey, command.job.elementId);
@@ -184,7 +188,7 @@ async function compile(path, format = 'bpmn') {
 // The corpus convention (plan C5) runs plain service and business rule tasks as jobs and plain user tasks as user tasks.
 // The compiler does not apply it yet (it binds only script tasks), so `defaultBindings` adds those bindings to the
 // compiled IR here, to show what the engine does beyond the missing bindings. Job type: the element id.
-function withDefaultBindings(ir) {
+export function withDefaultBindings(ir) {
   const elements = ir.elements.map((element) => {
     if (element.kind !== 'task' || element.binding) return element;
     if (element.taskType === 'service' || element.taskType === 'businessRule')
