@@ -41,12 +41,15 @@ not read.
   incident resolution, decision evaluation, the clock, and the definition XML reads. A refused command throws
   `CamundaRejection`; `reasons` holds the engine sentences so every implementation emits identical texts. Without a
   runtime, command endpoints answer 503.
+- **Provenance of shapes:** request and response field names, order and texts come only from the HTML docs prose and examples and from the golden recordings. Every optional request property and filter property the gateway binds is backed by a recording (`request-fields`, `request-fields-engine`, `search-filter-fields`), which also supplies the filter enum lists and the filter properties Camunda refuses.
 - **Binding** (`src/camunda/body.ts`) reproduces the recorded request binding: strict properties, strict scalar types (no coercion), case-insensitive enums and the
   texts `Failed to read request`, `Request property [x] cannot be parsed` and the enum error that lists the allowed values.
   Validation errors carry the rejection code as the problem title (`INVALID_ARGUMENT`), binding errors the reason phrase
   (`Bad Request`); unknown paths and methods get the Spring texts Camunda answers with.
 - **Coverage** (`src/camunda/coverage.ts`, `src/camunda/inventory.json`): the documented inventory lists 244 endpoints
-  (method, path, group, operation; compiled from docs.camunda.io on 2026-11-30). Of the 102 in the orchestration groups U15
+  (method, path, group, operation, URL). `tools/camunda-inventory.ts` rebuilds it from the rendered docs.camunda.io HTML pages
+  only (sitemap, method badge, endpoint heading, page heading, breadcrumb), never from the site JavaScript bundles; last
+  rebuilt 2026-12-01, `--check` fails on drift. Of the 102 in the orchestration groups U15
   owns, 44 are served and 58 are deferred, each with its reason (statistics, batch operations, U17 migration and
   modification, forms and generic resources, derived searches, cluster topology). Identity, administration, backup and
   `/cluster/v2` groups are outside U15. The inventory test fails on an in-scope endpoint that is neither served nor deferred.
@@ -61,7 +64,7 @@ not read.
 
 ### Byte-level conformance harness
 
-- `src/camunda/conformance/scenarios.ts` holds self-contained HTTP scenarios (17 today, 147 exchanges). The recorder
+- `src/camunda/conformance/scenarios.ts` holds self-contained HTTP scenarios (20 today, 354 exchanges). The recorder
   `npx tsx tools/camunda-golden.ts record` starts a disposable, uniquely named `camunda/camunda:8.10.12` container
   (non-production use, H2 secondary storage, unprotected API) on the `desktop-linux` Docker context, records every
   response into `test/fixtures/camunda-8.10/<scenario>.json` and removes the container. Where the documentation is silent,
@@ -69,7 +72,7 @@ not read.
 - `test/camunda-conformance.test.ts` replays each scenario against the gateway and compares status, content type and body
   byte for byte after one normalization: keys become `<key:n>` numbered by first appearance (references must still line
   up), cursors are compared on their decoded content, and instants, epoch milliseconds and UUIDs become placeholders.
-  Scenarios that need the engine are reported as blocked by name and never counted as passed; today 8 pass and 9 are
+  Scenarios that need the engine are reported as blocked by name and never counted as passed; today 10 pass and 10 are
   blocked on the token engine on Temporal (U11) and the runtime services (U12).
 - `test/camunda-projection.test.ts` loads every recorded GET and search item into a fresh store and requires the
   recorded bytes exactly, cursors included, with no normalization (13 cases).
