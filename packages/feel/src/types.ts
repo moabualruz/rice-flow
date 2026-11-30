@@ -84,15 +84,21 @@ export interface FeelYearsMonthsDuration {
 }
 
 /**
- * A range. An unbounded side has `start` or `end` set to null and is never included (the unary comparison `< 10` is
- * the range with an unbounded start and an excluded end of 10).
+ * A range. An unbounded side has `start` or `end` undefined and is never included (the unary comparison `< 10` is the
+ * range with an undefined start and an excluded end of 10). A null endpoint is a bound whose value is null, so tests
+ * against it are null (`5 in (null..10]` is null).
  */
 export interface FeelRange {
   readonly kind: 'range';
-  readonly start: FeelValue;
-  readonly end: FeelValue;
+  readonly start: FeelValue | undefined;
+  readonly end: FeelValue | undefined;
   readonly startIncluded: boolean;
   readonly endIncluded: boolean;
+  /**
+   * Set for the unary comparison values `= e` and `!= e` (start and end both e, included). `= e` matches values equal
+   * to e and `!= e` the others; neither equals an interval.
+   */
+  readonly operator?: '=' | '!=';
 }
 
 export interface FeelList {
@@ -121,7 +127,8 @@ export type FeelType =
   | { readonly kind: 'list'; readonly item: FeelType }
   | { readonly kind: 'range'; readonly item: FeelType }
   | { readonly kind: 'context'; readonly fields: readonly { readonly name: string; readonly type: FeelType }[] }
-  | { readonly kind: 'function'; readonly parameters: readonly FeelType[]; readonly result: FeelType }
+  /** `parameters` is absent for the bare `function` type, which every function value conforms to. */
+  | { readonly kind: 'function'; readonly parameters?: readonly FeelType[]; readonly result: FeelType }
   /** A named type the host resolves through `FeelEnvironment.types` (a DMN item definition). */
   | { readonly kind: 'named'; readonly name: string };
 
