@@ -1,20 +1,15 @@
 // The ports runtime services drive. `./temporal` implements the Temporal ones with the official client; tests use fakes.
-// Wire names (workflow type, workflow id, update and signal names) are plan contract C8 and must match the process
-// instance workflow (rice-flow-bpmn-temporal).
+// Wire names (workflow types, workflow ids, update and signal names, Schedule ids) come from the process instance
+// workflow package (rice-flow-bpmn-temporal, plan contract C8); nothing here repeats them.
 import type { Json, JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
 import type { KeyBlock } from '@moabualruz/rice-flow-store';
 
-export const PROCESS_INSTANCE_WORKFLOW = 'bpmnProcessInstance';
-export const DELIVER_MESSAGE_UPDATE = 'deliverMessage';
-export const BROADCAST_SIGNAL = 'broadcastSignal';
+export { PROCESS_INSTANCE_WORKFLOW, processInstanceWorkflowId, TIMER_START_WORKFLOW, timerStartScheduleId } from '@moabualruz/rice-flow-bpmn-temporal';
 
-export function processInstanceWorkflowId(processInstanceKey: string): string {
-  return `pi-${processInstanceKey}`;
-}
-
+/** A new instance. Its process instance key is the first key of `keyBlock` (the workflow input carries no separate key). */
 export interface StartInstance {
-  readonly processInstanceKey: string;
   readonly definitionKey: string;
+  readonly processDefinitionVersion: number;
   readonly irSha256: string;
   readonly bpmnProcessId: string;
   readonly tenantId: string;
@@ -58,6 +53,7 @@ export interface TimerStartSchedule {
   readonly startEvent: string;
   readonly definitionKey: string;
   readonly irSha256: string;
+  readonly processDefinitionVersion: number;
   readonly timer: TimerStartDefinition;
 }
 

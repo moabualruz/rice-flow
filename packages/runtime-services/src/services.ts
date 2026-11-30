@@ -1,5 +1,6 @@
 // One call wires every runtime service over a store and the ports.
 import type { RiceFlowStore } from '@moabualruz/rice-flow-store';
+import { createInstanceActivities } from './activities.js';
 import { createDecisionActivity } from './decision.js';
 import { type BpmnResourceCompiler, createDeploymentService, type DmnResourceReader } from './deployment.js';
 import { createJobBroker } from './jobs.js';
@@ -24,5 +25,6 @@ export function createRuntimeServices(options: RuntimeServicesOptions) {
   const jobs = createJobBroker({ store: options.store, completion: options.completion });
   const project = createProjectionActivity({ store: options.store, router, ...(options.onError ? { onError: options.onError } : {}) });
   const decide = createDecisionActivity({ store: options.store, ...(options.evaluator ? { evaluator: options.evaluator } : {}) });
-  return { deployments, router, jobs, project, decide };
+  const instances = createInstanceActivities({ store: options.store, router });
+  return { deployments, router, jobs, project, decide, instances };
 }

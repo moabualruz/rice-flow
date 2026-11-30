@@ -244,7 +244,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
       const writes: RowWrite[] = [];
       const metadata: DeploymentMetadata[] = [];
       const empty = { processDefinition: null, decisionDefinition: null, decisionRequirements: null, form: null, resource: null } as const;
-      const startChanges: { bpmnProcessId: string; definitionKey: string; irSha256: string; starts: StartEvents }[] = [];
+      const startChanges: { bpmnProcessId: string; definitionKey: string; irSha256: string; version: number; starts: StartEvents }[] = [];
 
       for (const { resource, process, starts } of processes) {
         const current = await latest('processDefinition', 'processDefinitionId', process.bpmnProcessId, tenantId);
@@ -276,7 +276,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
               xml: request.resources.find((r) => r.name === resource)?.content ?? null,
             },
           });
-          startChanges.push({ bpmnProcessId: process.bpmnProcessId, definitionKey: key, irSha256: process.ir.sha256, starts });
+          startChanges.push({ bpmnProcessId: process.bpmnProcessId, definitionKey: key, irSha256: process.ir.sha256, version, starts });
         }
         metadata.push({
           ...empty,
@@ -404,6 +404,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
             startEvent: t.elementId,
             definitionKey: change.definitionKey,
             irSha256: change.irSha256,
+            processDefinitionVersion: change.version,
             timer: t.timer,
           });
         }
@@ -420,7 +421,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
     async definition(processDefinitionKey) {
       const row = (await store.projections.get('processDefinition', processDefinitionKey)) as Record<string, unknown> | undefined;
       if (!row || typeof row.irSha256 !== 'string') return undefined;
-      return { irSha256: row.irSha256, bpmnProcessId: String(row.processDefinitionId) };
+      return { irSha256: row.irSha256, bpmnProcessId: String(row.processDefinitionId), processDefinitionVersion: Number(row.version) };
     },
   };
 }

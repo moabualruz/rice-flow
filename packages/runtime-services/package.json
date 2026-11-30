@@ -32,6 +32,7 @@
   "dependencies": {
     "@moabualruz/rice-flow-bpmn": "0.1.0",
     "@moabualruz/rice-flow-bpmn-runtime": "0.1.0",
+    "@moabualruz/rice-flow-bpmn-temporal": "0.1.0",
     "@moabualruz/rice-flow-camunda": "0.1.0",
     "@moabualruz/rice-flow-interchange": "0.1.0",
     "@moabualruz/rice-flow-store": "0.1.0",

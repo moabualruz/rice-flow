@@ -1,7 +1,22 @@
 // Temporal implementations of the ports, with the official TypeScript SDK client (`@temporalio/client` 1.24.0), and the
-// activity bodies to register on a worker. Wire names are plan contract C8.
-
+// activity bodies to register on the worker that runs the process instance workflow. Wire names, Schedule ids and the
+// timer start Schedule itself come from rice-flow-bpmn-temporal (plan contract C8).
 import type { Json } from '@moabualruz/rice-flow-bpmn-runtime';
+import {
+  type AllocateInstanceInput,
+  type BroadcastInput,
+  broadcastSignal,
+  deleteTimerStartSchedule,
+  deliverMessage,
+  type LoadDefinitionInput,
+  PROCESS_INSTANCE_WORKFLOW,
+  type PrepareChildInput,
+  processInstanceWorkflowId,
+  TIMER_START_WORKFLOW,
+  timerStartScheduleId,
+  upsertTimerStartSchedule,
+} from '@moabualruz/rice-flow-bpmn-temporal';
+import type { KeyBlock } from '@moabualruz/rice-flow-store';
 import { CompleteAsyncError, Context } from '@temporalio/activity';
 import {
   ActivityNotFoundError,
@@ -11,34 +26,24 @@ import {
   WorkflowExecutionAlreadyStartedError,
   WorkflowUpdateFailedError,
 } from '@temporalio/client';
+import type { AllocatedInstanceResult, PreparedChildResult } from './activities.js';
 import type { DecisionActivityInput, DecisionActivityResult } from './decision.js';
 import type { DeploymentService } from './deployment.js';
 import type { JobActivityInput, JobBroker } from './jobs.js';
-import {
-  type AsyncCompletion,
-  BROADCAST_SIGNAL,
-  DELIVER_MESSAGE_UPDATE,
-  type MessageDelivery,
-  PROCESS_INSTANCE_WORKFLOW,
-  type ProcessInstanceGateway,
-  processInstanceWorkflowId,
-  type StartInstance,
-  type TimerSchedules,
-  type TimerStartSchedule,
-} from './ports.js';
+import type { AsyncCompletion, MessageDelivery, ProcessInstanceGateway, StartInstance, TimerSchedules } from './ports.js';
 import type { ProjectionBatch, ProjectionResult } from './projection.js';
 
 export interface TemporalOptions {
   readonly client: Client;
-  /** Task queue of the process instance workflows. */
+  /** Task queue of the process instance and timer start workflows. */
   readonly taskQueue: string;
 }
 
-/** The workflow input of a started instance (C8 `bpmnProcessInstance`). */
+/** The workflow input of a started instance (C8 `bpmnProcessInstance`): the instance key is the key block's first key. */
 export function processInstanceInput(start: StartInstance) {
   return {
-    processInstanceKey: start.processInstanceKey,
     definitionKey: start.definitionKey,
+    processDefinitionVersion: start.processDefinitionVersion,
     irSha256: start.irSha256,
     variables: start.variables,
     ...(start.startEvent !== undefined ? { startEvent: start.startEvent } : {}),
@@ -47,46 +52,41 @@ export function processInstanceInput(start: StartInstance) {
   };
 }
 
-function isRejection(error: unknown): boolean {
-  // The update validator refuses a closed subscription; the workflow reports it as an update failure.
-  return error instanceof WorkflowUpdateFailedError;
-}
-
 export function createTemporalGateway(options: TemporalOptions): ProcessInstanceGateway {
   const { client, taskQueue } = options;
   const startOptions = (start: StartInstance) => ({
-    workflowId: processInstanceWorkflowId(start.processInstanceKey),
+    workflowId: processInstanceWorkflowId(start.keyBlock.start),
     taskQueue,
-    args: [processInstanceInput(start)] as [ReturnType<typeof processInstanceInput>],
+    args: [processInstanceInput(start)] as const,
+    searchAttributes: { RfProcessDefinitionKey: [start.definitionKey], RfBpmnProcessId: [start.bpmnProcessId], RfTenantId: [start.tenantId] },
   });
-  const updateArgs = (m: MessageDelivery): [{ inputId: string; subscriptionId: string; messageKey: string; variables: Json }] => [
-    { inputId: m.inputId, subscriptionId: m.subscriptionId, messageKey: m.messageKey, variables: m.variables },
-  ];
+  const updateInput = (m: MessageDelivery) => ({ inputId: m.inputId, subscriptionId: m.subscriptionId, messageKey: m.messageKey, variables: m.variables });
 
   return {
     async deliverMessage(processInstanceKey, delivery) {
       try {
-        await client.workflow.getHandle(processInstanceWorkflowId(processInstanceKey)).executeUpdate(DELIVER_MESSAGE_UPDATE, { args: updateArgs(delivery) });
+        await client.workflow.getHandle(processInstanceWorkflowId(processInstanceKey)).executeUpdate(deliverMessage, { args: [updateInput(delivery)] });
         return 'accepted';
       } catch (error) {
-        if (isRejection(error)) return 'rejected';
+        // The update validator refuses a closed subscription.
+        if (error instanceof WorkflowUpdateFailedError) return 'rejected';
         throw error;
       }
     },
     async startInstance(start, message) {
       if (!message) {
         try {
-          await client.workflow.start(PROCESS_INSTANCE_WORKFLOW, startOptions(start));
+          await client.workflow.start(PROCESS_INSTANCE_WORKFLOW, startOptions(start) as never);
         } catch (error) {
           if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;
         }
         return;
       }
-      const startOperation = new WithStartWorkflowOperation(PROCESS_INSTANCE_WORKFLOW, { ...startOptions(start), workflowIdConflictPolicy: 'USE_EXISTING' });
-      await client.workflow.executeUpdateWithStart(DELIVER_MESSAGE_UPDATE, { args: updateArgs(message), startWorkflowOperation: startOperation });
+      const startOperation = new WithStartWorkflowOperation(PROCESS_INSTANCE_WORKFLOW, { ...startOptions(start), workflowIdConflictPolicy: 'USE_EXISTING' } as never);
+      await client.workflow.executeUpdateWithStart(deliverMessage, { args: [updateInput(message)], startWorkflowOperation: startOperation });
     },
     async signal(processInstanceKey, input) {
-      await client.workflow.getHandle(processInstanceWorkflowId(processInstanceKey)).signal(BROADCAST_SIGNAL, input);
+      await client.workflow.getHandle(processInstanceWorkflowId(processInstanceKey)).signal(broadcastSignal, { inputId: input.inputId, name: input.name, variables: input.variables });
     },
   };
 }
@@ -105,89 +105,56 @@ export function createTemporalCompletion(client: Client): AsyncCompletion {
   };
 }
 
-export const TIMER_START_WORKFLOW = 'bpmnTimerStart';
-
-/** Schedule id of a timer start event: stable per tenant, process and start event, so a redeploy updates in place. */
-export function timerStartScheduleId(ref: { readonly tenantId: string; readonly bpmnProcessId: string; readonly startEvent: string }): string {
-  return ['ts', ref.tenantId, ref.bpmnProcessId, ref.startEvent].join(':');
-}
-
-/**
- * Temporal Schedules for timer start events. `spec` turns a timer definition into a Schedule spec (the process instance
- * package's `timerStartSpec`, U11); it is injected so the cycle grammar lives in one place.
- */
-export function createTemporalSchedules(
-  options: TemporalOptions & {
-    readonly spec: (timer: TimerStartSchedule['timer']) => { readonly spec: Record<string, unknown>; readonly remainingActions?: number; readonly triggerImmediately?: boolean };
-  },
-): TimerSchedules {
+/** Timer start Schedules through rice-flow-bpmn-temporal's own upsert and delete; ids are `timerStartScheduleId`. */
+export function createTemporalSchedules(options: TemporalOptions): TimerSchedules {
   const { client, taskQueue } = options;
-  const prefix = (ref: { tenantId: string; bpmnProcessId: string }) => `ts:${ref.tenantId}:${ref.bpmnProcessId}:`;
+  const prefix = (ref: { tenantId: string; bpmnProcessId: string }) => timerStartScheduleId({ tenantId: ref.tenantId, bpmnProcessId: ref.bpmnProcessId, startEvent: '' });
   return {
     async upsert(schedule) {
-      const scheduleId = timerStartScheduleId(schedule);
-      const { spec, remainingActions, triggerImmediately } = options.spec(schedule.timer);
-      const action = {
-        type: 'startWorkflow' as const,
-        workflowType: TIMER_START_WORKFLOW,
+      await upsertTimerStartSchedule(client, {
         taskQueue,
-        args: [
-          {
-            tenantId: schedule.tenantId,
-            bpmnProcessId: schedule.bpmnProcessId,
-            startEvent: schedule.startEvent,
-            definitionKey: schedule.definitionKey,
-            irSha256: schedule.irSha256,
-          },
-        ],
-      };
-      const handle = client.schedule.getHandle(scheduleId);
-      try {
-        await handle.update((previous) => ({
-          ...previous,
-          spec: spec as never,
-          action: action as never,
-          state: { ...previous.state, ...(remainingActions !== undefined ? { remainingActions } : {}) },
-        }));
-        if (triggerImmediately) await handle.trigger();
-      } catch (error) {
-        if (!(error instanceof ScheduleNotFoundError)) throw error;
-        await client.schedule.create({
-          scheduleId,
-          spec: spec as never,
-          action: action as never,
-          ...(remainingActions !== undefined
-            ? { state: { remainingActions, triggerImmediately: triggerImmediately === true } }
-            : triggerImmediately
-              ? { state: { triggerImmediately: true } }
-              : {}),
-        });
-      }
+        timer: schedule.timer,
+        tenantId: schedule.tenantId,
+        bpmnProcessId: schedule.bpmnProcessId,
+        startEvent: schedule.startEvent,
+        definitionKey: schedule.definitionKey,
+        irSha256: schedule.irSha256,
+        processDefinitionVersion: schedule.processDefinitionVersion,
+      } as Parameters<typeof upsertTimerStartSchedule>[1]);
     },
     async remove(ref) {
       try {
-        await client.schedule.getHandle(timerStartScheduleId(ref)).delete();
+        await deleteTimerStartSchedule(client, timerStartScheduleId(ref));
       } catch (error) {
         if (!(error instanceof ScheduleNotFoundError)) throw error;
       }
     },
     async list(ref) {
-      const out: string[] = [];
       const p = prefix(ref);
+      const out: string[] = [];
       for await (const s of client.schedule.list()) if (s.scheduleId.startsWith(p)) out.push(s.scheduleId.slice(p.length));
       return out;
     },
   };
 }
 
+export { TIMER_START_WORKFLOW };
+
 export interface RuntimeActivityDeps {
   readonly jobs: JobBroker;
   readonly deployments: DeploymentService;
   readonly project: (batch: ProjectionBatch) => Promise<ProjectionResult>;
   readonly decide?: (input: DecisionActivityInput) => Promise<DecisionActivityResult>;
+  readonly instances: {
+    allocateInstance(input: AllocateInstanceInput): Promise<AllocatedInstanceResult>;
+    allocateKeys(input: { readonly count?: number }): Promise<KeyBlock>;
+    prepareChild(input: PrepareChildInput): Promise<PreparedChildResult>;
+    broadcastSignal(input: BroadcastInput): Promise<void>;
+    publishMessage(input: BroadcastInput): Promise<void>;
+  };
 }
 
-/** The activities to register on the worker that runs `bpmnProcessInstance`. */
+/** Every activity the process instance and timer start workflows call, by registered name. */
 export function createRuntimeActivities(deps: RuntimeActivityDeps) {
   return {
     async 'rf.job'(input: JobActivityInput): Promise<never> {
@@ -195,7 +162,7 @@ export function createRuntimeActivities(deps: RuntimeActivityDeps) {
       await deps.jobs.register(input, Buffer.from(info.taskToken).toString('base64'));
       throw new CompleteAsyncError();
     },
-    async 'rf.loadDefinition'(input: { readonly definitionKey: string; readonly irSha256: string }): Promise<Json> {
+    async 'rf.loadDefinition'(input: LoadDefinitionInput): Promise<Json> {
       return (await deps.deployments.loadDefinition(input.definitionKey, input.irSha256)) as unknown as Json;
     },
     'rf.project': deps.project,
@@ -203,5 +170,10 @@ export function createRuntimeActivities(deps: RuntimeActivityDeps) {
       if (!deps.decide) throw new Error('no decision activity is configured');
       return deps.decide(input);
     },
+    'rf.prepareChild': deps.instances.prepareChild,
+    'rf.allocateInstance': deps.instances.allocateInstance,
+    'rf.allocateKeys': deps.instances.allocateKeys,
+    'rf.broadcastSignal': deps.instances.broadcastSignal,
+    'rf.publishMessage': deps.instances.publishMessage,
   };
 }

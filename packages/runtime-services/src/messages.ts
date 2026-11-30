@@ -43,6 +43,7 @@ export interface SignalResponse {
   readonly signalKey: string;
 }
 
+/** Camunda's default tenant id. Kept here until rice-flow-bpmn-temporal exports it; then this re-exports that one. */
 export const DEFAULT_TENANT = '<default>';
 
 /** Raised by `publish` for a message id already buffered (Camunda answers 409 ALREADY_EXISTS). */
@@ -65,7 +66,9 @@ export class NotCorrelatedError extends Error {
 
 /** Definition metadata a message or signal start needs (the deployment service provides it). */
 export interface StartResolver {
-  definition(processDefinitionKey: string): Promise<{ readonly irSha256: string; readonly bpmnProcessId: string } | undefined>;
+  definition(
+    processDefinitionKey: string,
+  ): Promise<{ readonly irSha256: string; readonly bpmnProcessId: string; readonly processDefinitionVersion: number } | undefined>;
 }
 
 export interface MessageRouterOptions {
@@ -100,7 +103,7 @@ export function createMessageRouter(options: MessageRouterOptions): MessageRoute
     if (!definition) return 'rejected';
     await gateway.startInstance(
       {
-        processInstanceKey: delivery.target.keys.start,
+        processDefinitionVersion: definition.processDefinitionVersion,
         definitionKey: start.processDefinitionKey,
         irSha256: definition.irSha256,
         bpmnProcessId: start.bpmnProcessId,
@@ -174,7 +177,7 @@ export function createMessageRouter(options: MessageRouterOptions): MessageRoute
         if (!definition) return;
         const keyBlock = await store.projections.allocateKeys(1000);
         await gateway.startInstance({
-          processInstanceKey: keyBlock.start,
+          processDefinitionVersion: definition.processDefinitionVersion,
           definitionKey: start.processDefinitionKey,
           irSha256: definition.irSha256,
           bpmnProcessId: start.bpmnProcessId,

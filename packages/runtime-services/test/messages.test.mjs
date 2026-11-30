@@ -121,12 +121,13 @@ test('message start: one instance per correlation key while it is active; a buff
   assert.equal(started.start.bpmnProcessId, 'order');
   assert.equal(started.start.startEvent, 'onPaid');
   assert.equal(started.message.messageKey, first.messageKey);
-  assert.equal(started.start.processInstanceKey, started.start.keyBlock.start);
+  assert.equal(started.start.processDefinitionVersion, 1);
+  assert.ok(!('processInstanceKey' in started.start), 'the instance key is the key block's first key');
   const second = await h.router.publish({ name: 'paid', correlationKey: 'o-1', timeToLive: 60_000, variables: { n: 2 } });
   assert.equal(h.calls.starts.length, 1, 'no second instance while the first is active');
   await h.router.publish({ name: 'paid', correlationKey: 'o-2', timeToLive: 60_000 });
   assert.equal(h.calls.starts.length, 2, 'another correlation key starts its own instance');
-  const pik = started.start.processInstanceKey;
+  const pik = started.start.keyBlock.start;
   await h.project({
     records: [
       { processInstanceKey: pik, sequence: 1, valueType: 'processInstance', intent: 'activated', key: pik, value: { bpmnProcessId: 'order' } },
@@ -146,7 +147,7 @@ test('correlate answers the new instance first and never buffers', async () => {
   await open(h, sub('2060', '5060'));
   await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] });
   const result = await h.router.correlate({ name: 'paid', correlationKey: 'o-1' });
-  assert.equal(result.processInstanceKey, h.calls.starts[0].start.processInstanceKey);
+  assert.equal(result.processInstanceKey, h.calls.starts[0].start.keyBlock.start);
   assert.equal(h.calls.deliveries[0].processInstanceKey, '5060');
 });
 

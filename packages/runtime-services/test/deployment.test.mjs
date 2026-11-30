@@ -55,12 +55,14 @@ test('timer start Schedules and message start subscriptions are replaced on rede
   const v1 = (await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] })).deployments[0].processDefinition;
   assert.deepEqual(
     [...h.calls.schedules.values()].map((s) => [s.startEvent, s.definitionKey, s.timer]),
-    [['nightly', v1.processDefinitionKey, { timeCycle: 'R/2026-01-01T00:00:00Z/P1D' }]],
+    [['nightly', v1.processDefinitionKey, { timeCycle: 'R/2026-01-01T00:00:00Z/P1D' }]]);
+  assert.equal([...h.calls.schedules.values()][0].processDefinitionVersion, 1,
   );
   const v2 = (await h.deployments.deploy({ resources: [fixture('order-v2.bpmn')] })).deployments[0].processDefinition;
   assert.deepEqual(
     [...h.calls.schedules.values()].map((s) => [s.startEvent, s.definitionKey, s.timer]),
-    [['hourly', v2.processDefinitionKey, { timeCycle: 'R/2026-01-01T00:00:00Z/PT1H' }]],
+    [['hourly', v2.processDefinitionKey, { timeCycle: 'R/2026-01-01T00:00:00Z/PT1H' }]]);
+  assert.equal([...h.calls.schedules.values()][0].processDefinitionVersion, 2,
   );
   assert.deepEqual(h.calls.scheduleOps.slice(1), [
     ['remove', 'order', 'nightly'],

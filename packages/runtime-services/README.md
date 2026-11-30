@@ -19,10 +19,14 @@ API servers and activity workers, never in the workflow sandbox.
 - `createDeploymentService`: compiles BPMN (plain and Camunda 8), DMN and forms, versions them as Camunda does (unchanged
   content keeps its version and key), stores them all or nothing, and replaces start subscriptions and timer start
   Schedules of each changed process. `loadDefinition` serves `rf.loadDefinition` and refuses a hash mismatch.
+- `createInstanceActivities`: `rf.allocateInstance` and `rf.allocateKeys` (half-open key blocks; the instance key is
+  the block's first key), `rf.prepareChild` (latest, version, versionTag and deployment bindings) and `rf.broadcastSignal`
+  and `rf.publishMessage` for an instance's own throws (a retried publish of the same message id is idempotent).
 - `createDecisionActivity` (`rf.decision`): evaluates through the injected DMN evaluator (C2) and writes decision
   instance rows.
 - `createRuntimeServices` wires all of them; `./temporal` holds the Temporal ports (`createTemporalGateway`,
-  `createTemporalCompletion`, `createTemporalSchedules`) and `createRuntimeActivities` for the worker.
+  `createTemporalCompletion`, `createTemporalSchedules`) and `createRuntimeActivities` for the worker. Wire names, Schedule ids and the timer start Schedule upsert come from
+  rice-flow-bpmn-temporal.
 
 ## Tests
 

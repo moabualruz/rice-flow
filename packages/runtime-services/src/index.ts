@@ -1,3 +1,4 @@
+export * from './activities.js';
 export * from './compiler.js';
 export * from './decision.js';
 export * from './deployment.js';
