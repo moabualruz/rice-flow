@@ -1,0 +1,32 @@
+{
+  "id": "13.5.5/compensation-specific-activity",
+  "clause": "13.5.5",
+  "title": "A compensation throw event that references an activity compensates only that activity",
+  "bpmn": "compensation-specific-activity.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "jobCompleted", "element": "a" }, { "type": "jobCompleted", "element": "b" }, { "type": "jobCompleted", "element": "undoA" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "a", "transition": "activated", "instance": 1 },
+    { "command": "scheduleJob", "match": { "element": "a" } },
+    { "element": "a", "transition": "completed", "instance": 1 },
+    { "element": "b", "transition": "activated", "instance": 1 },
+    { "command": "scheduleJob", "match": { "element": "b" } },
+    { "element": "b", "transition": "completed", "instance": 1 },
+    { "element": "throwA", "transition": "activated", "instance": 1 },
+    { "element": "cbA", "transition": "activated", "instance": 1 },
+    { "element": "cbA", "transition": "completed", "instance": 1 },
+    { "element": "undoA", "transition": "activated", "instance": 1 },
+    { "command": "scheduleJob", "match": { "element": "undoA" } },
+    { "element": "undoA", "transition": "completed", "instance": 1 },
+    { "element": "a", "transition": "compensated", "instance": 1 },
+    { "element": "throwA", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

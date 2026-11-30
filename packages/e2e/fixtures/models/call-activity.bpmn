@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="https://rice-flow.invalid/e2e">
+  <bpmn:process id="e2e-call-parent" name="e2e call parent" isExecutable="true">
+    <bpmn:startEvent id="start"><bpmn:outgoing>f1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:callActivity id="call" name="call child">
+      <bpmn:extensionElements><zeebe:calledElement processId="e2e-call-child" propagateAllChildVariables="true" /></bpmn:extensionElements>
+      <bpmn:incoming>f1</bpmn:incoming><bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:callActivity>
+    <bpmn:endEvent id="end"><bpmn:incoming>f2</bpmn:incoming></bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="call" />
+    <bpmn:sequenceFlow id="f2" sourceRef="call" targetRef="end" />
+  </bpmn:process>
+  <bpmn:process id="e2e-call-child" name="e2e call child" isExecutable="true">
+    <bpmn:startEvent id="child-start"><bpmn:outgoing>c1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:task id="child-work" name="child work">
+      <bpmn:extensionElements><zeebe:ioMapping><zeebe:output source="=&quot;from-child&quot;" target="childResult" /></zeebe:ioMapping></bpmn:extensionElements>
+      <bpmn:incoming>c1</bpmn:incoming><bpmn:outgoing>c2</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:endEvent id="child-end"><bpmn:incoming>c2</bpmn:incoming></bpmn:endEvent>
+    <bpmn:sequenceFlow id="c1" sourceRef="child-start" targetRef="child-work" />
+    <bpmn:sequenceFlow id="c2" sourceRef="child-work" targetRef="child-end" />
+  </bpmn:process>
+</bpmn:definitions>

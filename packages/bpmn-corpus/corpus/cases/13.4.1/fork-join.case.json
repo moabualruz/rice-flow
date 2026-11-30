@@ -1,0 +1,30 @@
+{
+  "id": "13.4.1/fork-join",
+  "clause": "13.4.1",
+  "title": "A parallel fork produces one token per outgoing flow; the join fires once, only when every incoming flow has a token",
+  "bpmn": "fork-join.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "jobCompleted", "element": "a", "variables": { "a": 1 } }, { "type": "jobCompleted", "element": "b", "variables": { "b": 2 } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "fork", "transition": "activated", "instance": 1 },
+    { "element": "fork", "transition": "completed", "instance": 1 },
+    {
+      "unordered": [
+        [{ "element": "a", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "a" } }],
+        [{ "element": "b", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "b" } }]
+      ]
+    },
+    { "element": "a", "transition": "completed", "instance": 1 },
+    { "element": "b", "transition": "completed", "instance": 1 },
+    { "element": "join", "transition": "activated", "instance": 1 },
+    { "element": "join", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "a": 1, "b": 2 } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

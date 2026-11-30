@@ -684,6 +684,17 @@
             },
             "extensions": {
               "type": "object"
+            },
+            "startQuantity": {
+              "type": "integer",
+              "minimum": 2
+            },
+            "completionQuantity": {
+              "type": "integer",
+              "minimum": 2
+            },
+            "instantiate": {
+              "const": true
             }
           }
         },
@@ -798,6 +809,14 @@
             },
             "extensions": {
               "type": "object"
+            },
+            "startQuantity": {
+              "type": "integer",
+              "minimum": 2
+            },
+            "completionQuantity": {
+              "type": "integer",
+              "minimum": 2
             }
           }
         },
@@ -847,6 +866,14 @@
             },
             "extensions": {
               "type": "object"
+            },
+            "startQuantity": {
+              "type": "integer",
+              "minimum": 2
+            },
+            "completionQuantity": {
+              "type": "integer",
+              "minimum": 2
             }
           }
         }

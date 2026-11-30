@@ -1,0 +1,21 @@
+{
+  "id": "13.5.1/alternative-start-events",
+  "clause": "13.5.1",
+  "title": "Start events are alternatives: an instance created by the message start event follows only that event's flow",
+  "bpmn": "alternative-start-events.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "startEvent": "msgStart", "variables": { "orderId": "o-1" } }, { "type": "jobCompleted", "element": "t" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "msgStart", "transition": "activated", "instance": 1 },
+    { "element": "msgStart", "transition": "completed", "instance": 1 },
+    { "element": "t", "transition": "activated", "instance": 1 },
+    { "command": "scheduleJob", "match": { "element": "t" } },
+    { "element": "t", "transition": "completed", "instance": 1 },
+    { "element": "endMsg", "transition": "activated", "instance": 1 },
+    { "element": "endMsg", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "orderId": "o-1" } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

@@ -1,0 +1,21 @@
+{
+  "id": "10.4.2/data-associations",
+  "clause": "10.4.2",
+  "title": "Input data associations fill an activity's data inputs from its scope on activation; output associations push its data outputs back on completion",
+  "bpmn": "data-associations.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "variables": { "price": 10, "qty": 2 } }, { "type": "jobCompleted", "element": "charge", "variables": { "charged": 19 } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "charge", "transition": "activated", "instance": 1 },
+    { "command": "scheduleJob", "match": { "element": "charge", "variables": { "amount": 20 } } },
+    { "element": "charge", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "price": 10, "qty": 2, "total": 19 } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

@@ -1,0 +1,30 @@
+// The engine's view of FEEL: JSON variables in, a JSON value or a failure out. Engine state is JSON, so the engine never
+// holds FEEL values; `fromFeelEvaluator` adapts a contract C1 evaluator with a codec between JSON and FEEL values.
+import type { FeelContext, FeelDateTime, FeelEvaluator, FeelLimits, FeelValue } from '@moabualruz/rice-flow-feel';
+import type { FeelProgram } from './ir.js';
+import type { Json, JsonObject } from './types.js';
+
+export type ExpressionResult = { readonly ok: true; readonly value: Json } | { readonly ok: false; readonly message: string };
+
+export interface ExpressionEvaluator {
+  evaluate(program: FeelProgram, context: { readonly variables: JsonObject; readonly now: string }): ExpressionResult;
+}
+
+// JSON to FEEL and back (contract C1 `toJson` and `fromJson`), plus the two shapes the environment needs.
+export interface FeelCodec {
+  toJson(value: FeelValue): Json;
+  context(variables: JsonObject): FeelContext;
+  dateTime(iso: string): FeelDateTime;
+}
+
+export const DEFAULT_LIMITS: FeelLimits = Object.freeze({ maxSteps: 100_000, maxListLength: 100_000, maxDepth: 64 });
+
+export function fromFeelEvaluator(feel: Pick<FeelEvaluator, 'evaluate'>, codec: FeelCodec, limits: FeelLimits = DEFAULT_LIMITS): ExpressionEvaluator {
+  return {
+    evaluate(program, { variables, now }) {
+      const result = feel.evaluate(program, { variables: codec.context(variables), now: codec.dateTime(now), limits });
+      if (result.failure) return { ok: false, message: `${result.failure.code}: ${result.failure.message}` };
+      return { ok: true, value: codec.toJson(result.value) };
+    },
+  };
+}

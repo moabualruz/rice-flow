@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <signal id="s_ready" name="ready" />
+  <process id="p" isExecutable="true">
+    <startEvent id="start" />
+    <sequenceFlow id="f1" sourceRef="start" targetRef="announce" />
+    <intermediateThrowEvent id="announce">
+      <signalEventDefinition id="sed" signalRef="s_ready" />
+    </intermediateThrowEvent>
+    <sequenceFlow id="f2" sourceRef="announce" targetRef="end" />
+    <endEvent id="end" />
+  </process>
+</definitions>

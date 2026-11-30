@@ -1,0 +1,22 @@
+{
+  "id": "13.3.3/receive-task-message",
+  "clause": "13.3.3",
+  "title": "A receive task waits for its message from activation; the message variables merge and the task completes",
+  "bpmn": "receive-task-message.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "message", "name": "other", "expectDelivery": false }, { "type": "message", "name": "paid", "variables": { "amount": 10 } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "receive", "transition": "activated", "instance": 1 },
+    { "command": "openSubscription", "match": { "element": "receive", "kind": "message", "name": "paid" } },
+    { "command": "closeSubscription", "match": { "element": "receive", "kind": "message", "name": "paid" } },
+    { "element": "receive", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "amount": 10 } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}
