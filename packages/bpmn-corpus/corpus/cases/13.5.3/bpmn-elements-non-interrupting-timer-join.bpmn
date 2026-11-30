@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <process id="Process_1" isExecutable="true">
+    <startEvent id="StartEvent_1" />
+    <userTask id="userTask" name="Wait for user input" />
+    <sequenceFlow id="SequenceFlow_0pw2ggp" sourceRef="StartEvent_1" targetRef="userTask" />
+    <endEvent id="EndEvent_04z4jtj" />
+    <sequenceFlow id="SequenceFlow_0ipd9l9" sourceRef="userTask" targetRef="join" />
+    <boundaryEvent id="boundaryEvent" name="Start after a while" cancelActivity="false" attachedToRef="userTask">
+      <timerEventDefinition id="ted">
+        <timeDuration xsi:type="tFormalExpression">PT0.01S</timeDuration>
+      </timerEventDefinition>
+    </boundaryEvent>
+    <sequenceFlow id="SequenceFlow_1muatwf" sourceRef="boundaryEvent" targetRef="join" />
+    <sequenceFlow id="SequenceFlow_1t341i2" sourceRef="join" targetRef="EndEvent_04z4jtj" />
+    <parallelGateway id="join" />
+  </process>
+</definitions>

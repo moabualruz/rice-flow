@@ -1,0 +1,48 @@
+{
+  "id": "10.5.6/operaton-error-passes-inner-boundary",
+  "clause": "10.5.6",
+  "title": "An error propagates outward past a boundary error event with another code to the first enclosing match, interrupting every scope on the way (adapted from the Operaton engine tests)",
+  "bpmn": "operaton-error-passes-inner-boundary.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "userTaskCompleted", "element": "innerTask2" }, { "type": "userTaskCompleted", "element": "taskAfterErrorCatch" }],
+  "expected": [
+    { "element": "boundaryErrorTest", "transition": "activated", "instance": 1 },
+    { "element": "theStart", "transition": "activated", "instance": 1 },
+    { "element": "theStart", "transition": "completed", "instance": 1 },
+    { "element": "subprocess", "transition": "activated", "instance": 1 },
+    { "element": "subprocessStart", "transition": "activated", "instance": 1 },
+    { "element": "subprocessStart", "transition": "completed", "instance": 1 },
+    { "element": "innerSubprocess", "transition": "activated", "instance": 1 },
+    { "element": "innerSubprocessStart", "transition": "activated", "instance": 1 },
+    { "element": "innerSubprocessStart", "transition": "completed", "instance": 1 },
+    { "element": "innerFork", "transition": "activated", "instance": 1 },
+    { "element": "innerFork", "transition": "completed", "instance": 1 },
+    {
+      "unordered": [
+        [{ "element": "innerTask1", "transition": "activated", "instance": 1 }, { "command": "createUserTask", "match": { "element": "innerTask1" } }],
+        [{ "element": "innerTask2", "transition": "activated", "instance": 1 }, { "command": "createUserTask", "match": { "element": "innerTask2" } }]
+      ]
+    },
+    { "element": "innerTask2", "transition": "completed", "instance": 1 },
+    { "element": "innerErrorEnd", "transition": "activated", "instance": 1 },
+    { "element": "innerErrorEnd", "transition": "errorThrown", "instance": 1 },
+    { "element": "innerErrorEnd", "transition": "completed", "instance": 1 },
+    { "command": "cancelUserTask", "match": { "element": "innerTask1" } },
+    { "element": "innerTask1", "transition": "terminated", "instance": 1 },
+    { "element": "innerSubprocess", "transition": "terminated", "instance": 1 },
+    { "element": "subprocess", "transition": "terminated", "instance": 1 },
+    { "element": "catchErrorOnOuterSubprocess", "transition": "activated", "instance": 1 },
+    { "element": "catchErrorOnOuterSubprocess", "transition": "completed", "instance": 1 },
+    { "element": "taskAfterErrorCatch", "transition": "activated", "instance": 1 },
+    { "command": "createUserTask", "match": { "element": "taskAfterErrorCatch" } },
+    { "element": "taskAfterErrorCatch", "transition": "completed", "instance": 1 },
+    { "element": "boundaryErrorTest", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": {
+    "origin": "operaton",
+    "license": "Apache-2.0",
+    "path": "engine/src/test/resources/org/operaton/bpm/engine/test/bpmn/event/error/BoundaryErrorEventTest.testCatchErrorOfInnerSubprocessOnOuterSubprocess.bpmn20.xml",
+    "modified": "ids added to error event definitions; vendor namespace removed; FEEL expression language declared"
+  }
+}

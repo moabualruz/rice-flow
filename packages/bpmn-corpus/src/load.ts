@@ -15,6 +15,7 @@ export interface ProvenanceSource {
   readonly commit: string;
   readonly license: string;
   readonly licenseFile: string;
+  readonly notice?: string;
   readonly files: Readonly<Record<string, { readonly sha256: string }>>;
 }
 export interface Provenance {
@@ -170,6 +171,8 @@ function checkProvenance(provenance: unknown, root: string): string[] {
     if (typeof source.commit !== 'string' || !/^[0-9a-f]{40}$/.test(source.commit)) problems.push(`PROVENANCE.json: ${key} commit must be a full sha`);
     if (typeof source.licenseFile !== 'string' || !existsSync(join(root, source.licenseFile)))
       problems.push(`PROVENANCE.json: ${key} license text ${String(source.licenseFile)} is missing`);
+    if (source.notice !== undefined && (typeof source.notice !== 'string' || !existsSync(join(root, source.notice))))
+      problems.push(`PROVENANCE.json: ${key} NOTICE ${String(source.notice)} is missing`);
     if (!isObject(source.files) || Object.keys(source.files).length === 0) problems.push(`PROVENANCE.json: ${key} lists no files`);
     else {
       for (const [path, file] of Object.entries(source.files)) {

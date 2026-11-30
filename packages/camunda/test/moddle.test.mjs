@@ -26,7 +26,7 @@ test('the moddle stack reads zeebe extension elements and detects Camunda 8 from
 });
 
 test('the moddle stack reads camunda attributes and detects Camunda 7 from the namespace', async () => {
-  const { definitions, elementsById } = await parseBpmn(c7);
+  const { elementsById } = await parseBpmn(c7);
   assert.equal(detectDialect(c7), 'camunda7');
   assert.equal(elementsById.t.get('camunda:topic'), 'charge');
 });
