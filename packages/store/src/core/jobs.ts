@@ -1,7 +1,7 @@
 // Job row construction and transitions shared by every primary store. Pure: the caller loads the row under its lock,
 // applies the transition and writes the result.
 import { StoreError } from '../errors.js';
-import { isReportedOutcome, type JobInsert, type JobOutcome, type JobRow, type JobState, TERMINAL_JOB_STATES } from '../jobs.js';
+import { isReportedOutcome, type JobInsert, type JobOutcome, type JobRow, type JobState, MAX_PRIORITY, MIN_PRIORITY, TERMINAL_JOB_STATES } from '../jobs.js';
 import { assertKey } from '../keys.js';
 import { validateRow } from '../rows.js';
 
@@ -14,6 +14,7 @@ export function newJobRow(input: JobInsert, now: number): JobRow {
   assertKey(input.jobKey, 'jobKey');
   if (typeof input.type !== 'string' || input.type.length === 0) throw new StoreError('invalid-record', 'job type is required');
   if (!Number.isSafeInteger(input.retries) || input.retries < 1) throw new StoreError('invalid-record', 'job retries must be a positive integer');
+  if (input.priority !== undefined && !isPriority(input.priority)) throw new StoreError('invalid-record', 'job priority must be a signed 32-bit integer');
   const row = {
     customHeaders: input.customHeaders ?? {},
     deadline: null,
@@ -40,11 +41,13 @@ export function newJobRow(input: JobInsert, now: number): JobRow {
     worker: '',
     creationTime: iso(now),
     lastUpdateTime: iso(now),
-    priority: input.priority ?? 50,
+    priority: input.priority ?? 0,
     processDefinitionVersion: input.processDefinitionVersion ?? null,
     variables: input.variables ?? {},
     taskToken: input.taskToken ?? null,
     retryAt: null,
+    leaseToken: null,
+    leased: false,
   };
   return validateRow('job', row);
 }
@@ -62,15 +65,22 @@ export function isTerminal(row: JobRow): boolean {
   return TERMINAL_JOB_STATES.includes(row.state as JobState);
 }
 
-export function isClaimable(row: JobRow, now: number): boolean {
+export function isPriority(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= MIN_PRIORITY && (value as number) <= MAX_PRIORITY;
+}
+
+/** Claimable now; a job activated with a lease is served only to leasing claims. */
+export function isClaimable(row: JobRow, now: number, withLease = false): boolean {
   if (isTerminal(row) || row.retries <= 0) return false;
+  if (row.leased && !withLease) return false;
   if (row.deadline !== null && Date.parse(row.deadline) > now) return false;
   if (row.retryAt && Date.parse(row.retryAt) > now) return false;
   return true;
 }
 
-export function claimJob(row: JobRow, worker: string, leaseMs: number, now: number): JobRow {
-  return { ...row, worker, deadline: iso(now + leaseMs), retryAt: null, lastUpdateTime: iso(now) };
+/** Activate a job; `leaseToken` is a fresh opaque token for a leasing claim, null otherwise. */
+export function claimJob(row: JobRow, worker: string, leaseMs: number, now: number, leaseToken: string | null = null): JobRow {
+  return { ...row, worker, deadline: iso(now + leaseMs), retryAt: null, lastUpdateTime: iso(now), leaseToken, leased: row.leased === true || leaseToken !== null };
 }
 
 export function checkClaimArgs(type: string, worker: string, max: number, leaseMs: number, waitMs: number): void {
@@ -91,16 +101,18 @@ export function transitionJob(row: JobRow | undefined, outcome: JobOutcome, now:
   if (!row || isTerminal(row)) throw new StoreError('not-found', 'job not found or no longer open');
   const t = iso(now);
   const leased = row.deadline !== null && Date.parse(row.deadline) > now;
-  const needOpen = () => {
+  const needOpen = (token: string | null | undefined) => {
     if (row.retries <= 0) throw new StoreError('invalid-state', `job ${row.jobKey} is in an incident (no retries left)`);
+    if (token !== undefined && token !== null && token !== row.leaseToken) throw new StoreError('invalid-state', `job ${row.jobKey} was activated again; the lease token is stale`);
   };
+  const ended = { deadline: null, retryAt: null, leaseToken: null };
   const base = { ...row, lastUpdateTime: t };
   switch (outcome?.kind) {
     case 'complete':
-      needOpen();
-      return { row: { ...base, state: 'COMPLETED', endTime: t, deadline: null, retryAt: null, hasFailedWithRetriesLeft: false }, report: true };
+      needOpen(outcome.leaseToken);
+      return { row: { ...base, ...ended, state: 'COMPLETED', endTime: t, hasFailedWithRetriesLeft: false }, report: true };
     case 'error':
-      needOpen();
+      needOpen(outcome.leaseToken);
       if (typeof outcome.errorCode !== 'string' || outcome.errorCode.length === 0) throw new StoreError('invalid-argument', 'errorCode is required');
       return {
         row: {
@@ -109,14 +121,15 @@ export function transitionJob(row: JobRow | undefined, outcome: JobOutcome, now:
           errorCode: outcome.errorCode,
           errorMessage: outcome.errorMessage ?? null,
           endTime: t,
-          deadline: null,
-          retryAt: null,
+          ...ended,
           hasFailedWithRetriesLeft: false,
         },
         report: true,
       };
     case 'fail': {
-      needOpen();
+      needOpen(outcome.leaseToken);
+      if (outcome.variables !== undefined && (outcome.variables === null || typeof outcome.variables !== 'object' || Array.isArray(outcome.variables)))
+        throw new StoreError('invalid-argument', 'variables must be an object');
       if (!Number.isSafeInteger(outcome.retries) || outcome.retries < 0) throw new StoreError('invalid-argument', 'retries must be a non-negative integer');
       const backOff = outcome.retryBackOffMs ?? 0;
       if (!Number.isSafeInteger(backOff) || backOff < 0) throw new StoreError('invalid-argument', 'retryBackOffMs must be a non-negative integer');
@@ -128,6 +141,8 @@ export function transitionJob(row: JobRow | undefined, outcome: JobOutcome, now:
           errorMessage: outcome.errorMessage ?? null,
           worker: '',
           deadline: null,
+          leaseToken: null,
+          variables: { ...(row.variables as object), ...(outcome.variables ?? {}) },
           retryAt: outcome.retries > 0 && backOff > 0 ? iso(now + backOff) : null,
           hasFailedWithRetriesLeft: outcome.retries > 0,
         },
@@ -135,7 +150,7 @@ export function transitionJob(row: JobRow | undefined, outcome: JobOutcome, now:
       };
     }
     case 'cancel':
-      return { row: { ...base, state: 'CANCELED', endTime: t, deadline: null, retryAt: null, hasFailedWithRetriesLeft: false }, report: false };
+      return { row: { ...base, ...ended, state: 'CANCELED', endTime: t, hasFailedWithRetriesLeft: false }, report: false };
     case 'updateRetries':
       if (!Number.isSafeInteger(outcome.retries) || outcome.retries < 1) throw new StoreError('invalid-argument', 'retries must be a positive integer');
       return { row: { ...base, state: 'RETRIES_UPDATED', retries: outcome.retries, hasFailedWithRetriesLeft: row.state === 'FAILED' && outcome.retries > 0 }, report: false };
@@ -144,8 +159,7 @@ export function transitionJob(row: JobRow | undefined, outcome: JobOutcome, now:
       if (!leased) throw new StoreError('invalid-state', `job ${row.jobKey} is not activated`);
       return { row: { ...base, state: 'TIMEOUT_UPDATED', deadline: iso(now + outcome.timeoutMs) }, report: false };
     case 'updatePriority':
-      if (!Number.isSafeInteger(outcome.priority) || outcome.priority < 0 || outcome.priority > 100)
-        throw new StoreError('invalid-argument', 'priority must be an integer from 0 to 100');
+      if (!isPriority(outcome.priority)) throw new StoreError('invalid-argument', 'priority must be a signed 32-bit integer');
       return { row: { ...base, state: 'PRIORITY_UPDATED', priority: outcome.priority }, report: false };
     default:
       throw new StoreError('invalid-argument', 'unknown job outcome');

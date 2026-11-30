@@ -1,34 +1,33 @@
-// Projection records: what the process instance workflow emits (from a local activity at the end of each workflow task)
-// and `ProjectionStore.apply` writes. The token engine's `ProjectionRecord` (bpmn-runtime, U07) must stay assignable to
-// this type; the store owns the persisted shape.
+// What the store accepts.
 //
-// Idempotence: records of one process instance carry a strictly increasing `sequence`. The store keeps a high-water mark
-// per instance; a record at or below it is skipped, so a retried or replayed batch neither duplicates nor reorders. A
-// batch is atomic. Records with `processInstanceKey: null` (definitions, deployments, forms) are idempotent by key and
-// ignore `sequence`.
+// - Engine projection records: bpmn-runtime's `ProjectionRecord` (U07 owns the shape), emitted by the process instance
+//   workflow from a local activity at the end of each workflow task together with an `ApplyContext`. One batch holds one
+//   process instance's records with strictly increasing `sequence`. The store keeps a high-water mark per instance; a
+//   record at or below it is skipped, so a retried or replayed batch neither duplicates nor reorders. A batch is atomic.
+//   `core/project.ts` maps records to Camunda search rows.
+// - Row writes for entities no workflow projects: definitions, decision requirements, forms, deployments (the deployment
+//   service) and decision instances (the decision activity). Idempotent by key.
 //
-// Jobs and message subscriptions are owned by the job and correlation tables; `apply` refuses records for them.
-import type { Entity, EntityRow } from './entities.js';
-import type { Key } from './keys.js';
+// Jobs and message subscriptions are written by the job and correlation tables only.
+import type { EntityRow } from './entities.js';
 
-export type ProjectedEntity = Exclude<Entity, 'job' | 'messageSubscription'>;
+export type { ProjectionRecord } from '@moabualruz/rice-flow-bpmn-runtime';
+export type { ApplyContext } from './core/project.js';
 
-export const TABLE_OWNED_ENTITIES: readonly Entity[] = ['job', 'messageSubscription'];
+export const WRITABLE_ENTITIES = ['processDefinition', 'decisionDefinition', 'decisionRequirements', 'form', 'deployment', 'decisionInstance'] as const;
+export type WritableEntity = (typeof WRITABLE_ENTITIES)[number];
 
-interface RecordBase {
-  readonly processInstanceKey: Key | null;
-  readonly sequence: number;
-}
-
-export type ProjectionRecord = {
-  [E in ProjectedEntity]:
-    | (RecordBase & { readonly op: 'upsert'; readonly entity: E; readonly row: EntityRow<E> })
-    | (RecordBase & { readonly op: 'delete'; readonly entity: E; readonly key: string });
-}[ProjectedEntity];
+export type RowWrite = {
+  [E in WritableEntity]: { readonly entity: E; readonly row: EntityRow<E> } | { readonly entity: E; readonly key: string; readonly delete: true };
+}[WritableEntity];
 
 export interface ApplyResult {
-  /** Records written. */
+  /** Records at or above the mark, applied. */
   readonly applied: number;
   /** Records at or below their instance's high-water mark, skipped. */
   readonly skipped: number;
+  /** Applied records whose entity another table owns (jobs, subscriptions, timers). */
+  readonly ignored: number;
+  /** Applied records with a (valueType, intent) pair this store does not know. */
+  readonly unknown: number;
 }

@@ -8,8 +8,13 @@
 // while an instance started with that key is active (`releaseStart` ends that). A message published with a `messageId`
 // that is still buffered under the same tenant, name and correlation key is a duplicate.
 //
-// Correlate (`/v2/messages/correlation`): exactly one target, the oldest open subscription or else a start; never
-// buffered.
+// Correlate (`/v2/messages/correlation`): the same targets as publish, never buffered; the result names one primary
+// delivery for the response, a new instance first (Camunda prioritizes instance creation), else the oldest subscription.
+//
+// A subscription takes one delivery at a time: a delivered subscription is reserved until acknowledged or rejected, and
+// later messages go to another open subscription of the process or stay buffered. An interrupting subscription (the
+// default) is consumed by its first acknowledged or drained message; a non-interrupting one reopens on acknowledge and
+// takes the next buffered message not yet correlated to its process.
 //
 // Deliveries are acknowledged: the router calls the workflow's `deliverMessage` Update (or update-with-start), then
 // `acknowledge` on success or `reject` when the workflow refused because the subscription closed. `reject` closes that
@@ -18,20 +23,15 @@
 // message key. A buffered message reaches a subscription opened later through `subscribe`, which drains the oldest
 // matching unexpired message not yet correlated to that process, in the same transaction.
 
+import type { Subscription as EngineSubscription } from '@moabualruz/rice-flow-bpmn-runtime';
 import type { JsonObject } from './jobs.js';
 import type { Key, KeyBlock } from './keys.js';
 
-export interface Subscription {
-  /** The subscription key (`messageSubscriptionKey` for messages). */
-  readonly id: Key;
-  readonly kind: 'message' | 'signal';
-  readonly name: string;
-  /** Message subscriptions only; empty string for none. */
-  readonly correlationKey?: string;
+/** The engine's subscription (bpmn-runtime) plus the instance context the adapter adds. `id` is the subscription key
+ * (`messageSubscriptionKey` for messages); `correlationKey` is empty for none; `interrupting: false` marks a
+ * non-interrupting boundary or event subprocess start, which correlates repeatedly. */
+export interface Subscription extends EngineSubscription {
   readonly tenantId: string;
-  readonly processInstanceKey: Key;
-  readonly elementInstanceKey: Key;
-  readonly elementId: string;
   readonly processDefinitionKey: Key;
   readonly bpmnProcessId: string;
   readonly processDefinitionName?: string | null;
@@ -89,6 +89,13 @@ export interface PublishResult {
   readonly buffered: boolean;
 }
 
+export interface CorrelateResult {
+  readonly messageKey: Key;
+  readonly deliveries: readonly Delivery[];
+  /** The delivery whose process instance key the correlate response reports. */
+  readonly primary: Delivery;
+}
+
 export interface SignalTargets {
   readonly subscriptions: readonly Subscription[];
   readonly starts: readonly StartSubscription[];
@@ -102,12 +109,14 @@ export interface SweepResult {
 
 export interface CorrelationTable {
   publish(message: MessageInput): Promise<PublishResult>;
-  correlate(message: Omit<MessageInput, 'timeToLiveMs' | 'messageId'>): Promise<Delivery | undefined>;
+  /** Undefined when nothing correlates (the API answers not found). */
+  correlate(message: Omit<MessageInput, 'timeToLiveMs' | 'messageId'>): Promise<CorrelateResult | undefined>;
   /** Open a subscription (idempotent on id); returns a drained buffered message to feed straight to the engine. */
   subscribe(subscription: Subscription): Promise<MessageRow | undefined>;
   /** Close a subscription (idempotent). */
   unsubscribe(id: Key): Promise<void>;
-  acknowledge(deliveryId: Key): Promise<void>;
+  /** Returns the next delivery for a reopened non-interrupting subscription, if a buffered message waits. */
+  acknowledge(deliveryId: Key): Promise<Delivery | undefined>;
   /** The workflow refused the delivery: close its subscription, then re-route or re-buffer. */
   reject(deliveryId: Key): Promise<Delivery | undefined>;
   /** Replace a process's start subscriptions on deployment of a new latest version. */
