@@ -11,11 +11,16 @@
 import type { IrXPathProgram, XPathCompiler } from '@moabualruz/rice-flow-bpmn';
 import type { EvaluatorIdentity, FeelDiagnostics, Json } from '@moabualruz/rice-flow-feel';
 import { sha256Hex } from '@moabualruz/rice-flow-model';
-import { evaluateXPath as fxEvaluate, evaluateXPathToBoolean as fxEvaluateToBoolean, parseScript, registerCustomXPathFunction } from 'fontoxpath';
+import * as fontoxpathModule from 'fontoxpath';
 import { Document, type Element, type Node } from 'slimdom';
 
 export const BPMN_MODEL_NAMESPACE = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
 export const XPATH_1_LANGUAGE = 'http://www.w3.org/1999/XPath';
+
+// fontoxpath 3.34.0 has no "exports" map: Node loads its UMD `main` (named exports reach only `default`), bundlers its ESM
+// `module` (both forms). Reading through `default` when present works for both.
+const fontoxpath: typeof fontoxpathModule = (fontoxpathModule as unknown as { default?: typeof fontoxpathModule }).default ?? fontoxpathModule;
+const { evaluateXPath: fxEvaluate, evaluateXPathToBoolean: fxEvaluateToBoolean, parseScript, registerCustomXPathFunction } = fontoxpath;
 
 const IMPLEMENTATION = 'rice-flow-xpath/0.1.0;fontoxpath/3.34.0;slimdom/4.3.5;binding/1;clock/1';
 

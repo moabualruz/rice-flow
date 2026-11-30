@@ -6,17 +6,17 @@ export { BPMN_COMPILE_CODES, type BpmnCompileCode, type BpmnCompileCodeClass, co
 export {
   type CompileOptions,
   compileBpmn,
+  FEEL_LANGUAGE,
   isDmnModelLanguage,
+  isFeelLanguage,
   isJuelLanguage,
   isXPathLanguage,
   type JuelCompiler,
-  unwrapDmnLiteralExpression,
-  type XPathCompiler,
-  FEEL_LANGUAGE,
-  isFeelLanguage,
   type ModdleNode,
   type ProcessCompileResult,
+  unwrapDmnLiteralExpression,
   XPATH_LANGUAGE,
+  type XPathCompiler,
 } from './compiler/compile.js';
 export type { EvaluatorIdentity, FeelCompiler, FeelDiagnostic, FeelDiagnostics, FeelProgram, Json } from './feel-contract.js';
 export { computeIrHash, sealIr, type UnsealedBpmnIr } from './hash.js';
