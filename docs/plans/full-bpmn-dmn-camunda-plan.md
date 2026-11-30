@@ -147,7 +147,8 @@ Refinements: every task binding carries a `kind` discriminant (`job`, `userTask`
 narrows; `callActivity.binding` is a `ResourceBinding`; a multi-instance `LoopSpec` adds `body` (the id of its
 `multiInstanceBody` scope) and `behavior` (`all` for Camunda models); elements carry an optional `name`; events may carry
 `io` and a `JobBinding`; activities add `isForCompensation` (present only when true); subprocesses add `adHoc`, `io` and
-`async`; receive tasks add `message`; gateways add `eventGatewayType`; flows carry their `scope`; timers are
+`async`; activities add `startQuantity` and `completionQuantity` (omitted when 1); receive tasks add `message` and
+`instantiate`; gateways add `eventGatewayType`; flows carry their `scope`; timers are
 `{ kind, value: IrExpression }`; the IR adds `dataObjects`, `dataStores`, `name` and `versionTag`. Canonical form: every
 table and id list sorted by id, optional fields omitted, scope ids are the process id, the subprocess id or
 `<activityId>#body`. Producers seal with `sealIr` and check with `validateIr` (schema in
@@ -164,9 +165,9 @@ export type EngineEvent =
   | { type: 'timerFired'; timerId: string } | { type: 'message'; subscriptionId: string; messageKey: string; variables: Json }
   | { type: 'signal'; name: string; variables: Json } | { type: 'childCompleted' | 'childFailed'; childKey: string; payload: Json }
   | { type: 'decisionEvaluated'; requestId: string; result: Json } | { type: 'userTaskCompleted'; userTaskKey: string; variables: Json }
-  | { type: 'setVariables'; scopeKey: string; variables: Json } | { type: 'cancel' }
+  | { type: 'setVariables'; scopeKey: string; variables: Json; local?: boolean } | { type: 'cancel' }
   | { type: 'modify'; plan: ModificationPlan } | { type: 'migrate'; plan: MigrationPlan; target: BpmnIr }
-  | { type: 'resolveIncident'; incidentKey: string };
+  | { type: 'resolveIncident'; incidentKey: string } | { type: 'keys'; key: KeyBlock }; // every event may carry inputId?: string
 export type EngineCommand =
   | { type: 'scheduleJob'; job: JobRequest } | { type: 'cancelJob'; jobKey: string }
   | { type: 'startTimer'; timerId: string; at: string } | { type: 'cancelTimer'; timerId: string }
@@ -174,10 +175,15 @@ export type EngineCommand =
   | { type: 'startChild' | 'cancelChild'; child: ChildRequest } | { type: 'evaluateDecision'; request: DecisionRequest }
   | { type: 'createUserTask' | 'cancelUserTask'; task: UserTaskRequest } | { type: 'throwSignal' | 'publishMessage'; payload: Json }
   | { type: 'project'; records: readonly ProjectionRecord[] } | { type: 'raiseIncident'; incident: Incident }
-  | { type: 'complete'; variables: Json } | { type: 'terminate' };
-export function step(ir: BpmnIr, state: EngineState, event: EngineEvent, env: { now: string; feel: FeelEvaluator }):
+  | { type: 'complete'; variables: Json } | { type: 'terminate' } | { type: 'requestKeys'; count: number };
+export function step(ir: BpmnIr, state: EngineState, event: EngineEvent, env: { now: string; feel: ExpressionEvaluator }):
   { state: EngineState; commands: readonly EngineCommand[] };
 ```
+
+As built (U07): `env.feel` is an `ExpressionEvaluator` (JSON variables in, JSON value or failure out) that
+`fromFeelEvaluator(evaluator, codec)` builds from a C1 `FeelEvaluator`, so engine state never holds FEEL values. A seen
+`inputId` makes a step a no-op. The engine asks for keys with `requestKeys` and receives them as a `keys` event. Payload
+shapes and the full type definitions are in `packages/bpmn-runtime/src/types.ts` and its README.
 
 ### C5 Execution trace (conformance corpus)
 

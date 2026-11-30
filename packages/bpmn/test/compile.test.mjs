@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { BpmnModdle } from 'bpmn-moddle';
+import { BPMN_COMPILE_CODES, compileBpmn, compileCodeClass, FEEL_LANGUAGE, validateIr } from '../src/index.ts';
+import { standInFeel } from './support/feelin-compiler.mjs';
+
+const options = { feel: standInFeel, resourceSha256: 'b'.repeat(64) };
+const parse = async (xml) => {
+  const { rootElement, warnings } = await new BpmnModdle().fromXML(xml);
+  assert.deepEqual(
+    warnings.map((warning) => warning.message),
+    [],
+  );
+  return rootElement;
+};
+const allElements = readFileSync(new URL('./fixtures/all-elements.bpmn', import.meta.url), 'utf8');
+
+/** A one-process model; `body` goes inside the process, `defs` sets definitions attributes. */
+const model = (body, defs = '') => `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  id="d" targetNamespace="https://rice-flow.invalid/t" ${defs}><process id="p" isExecutable="true">${body}</process></definitions>`;
+const FEEL_DEFS = `expressionLanguage="${FEEL_LANGUAGE}"`;
+const codesOf = (result) => result.diagnostics.map((entry) => `${entry.code}@${entry.element ?? ''}`).sort();
+
+test('the all-elements model compiles to a valid IR covering every element kind and event definition', async () => {
+  const [result] = compileBpmn(await parse(allElements), options);
+  assert.deepEqual(result.diagnostics, []);
+  assert.equal(result.bpmnProcessId, 'order');
+  assert.equal(result.isExecutable, true);
+  const ir = result.ir;
+  assert.deepEqual(validateIr(ir), []);
+  const element = (id) => ir.elements.find((entry) => entry.id === id);
+
+  assert.deepEqual(
+    new Set(ir.elements.map((entry) => entry.kind)),
+    new Set(['startEvent', 'endEvent', 'intermediateCatch', 'intermediateThrow', 'boundaryEvent', 'task', 'gateway', 'subProcess', 'callActivity']),
+  );
+  assert.deepEqual(
+    new Set(ir.elements.filter((entry) => entry.kind === 'gateway').map((entry) => entry.gatewayType)),
+    new Set(['exclusive', 'parallel', 'inclusive', 'complex', 'eventBased']),
+  );
+  assert.deepEqual(
+    new Set(ir.elements.filter((entry) => entry.kind === 'task').map((entry) => entry.taskType)),
+    new Set(['service', 'send', 'receive', 'user', 'manual', 'script', 'businessRule', 'none']),
+  );
+
+  assert.equal(element('start').event.type, 'multiple');
+  assert.deepEqual(
+    element('start').event.definitions.map((definition) => definition.type),
+    ['message', 'signal'],
+  );
+  assert.deepEqual(element('chargeTimeout').event, { type: 'timer', timer: { kind: 'duration', value: 'PT5M' } });
+  assert.equal(element('chargeTimeout').interrupting, false);
+  assert.equal(element('chargeFailed').interrupting, true);
+  assert.equal(element('wait').event.timer.value.kind, 'expression');
+  assert.equal(element('whenReady').event.type, 'conditional');
+  assert.deepEqual(element('jump').event, { type: 'link', name: 'next', target: 'land' });
+  assert.deepEqual(element('onCancelEnd').event, { type: 'compensation', activity: 'charge', waitForCompletion: true });
+  assert.equal(element('onCancelStart').interrupting, false);
+  assert.deepEqual(element('bookingCancel').event, { type: 'cancel' });
+  assert.deepEqual(element('done').event, { type: 'terminate' });
+  assert.deepEqual(element('fulfilEnd').event, { type: 'escalation', escalation: 'escLate' });
+
+  const charge = element('charge');
+  assert.equal(charge.compensation, 'refund');
+  assert.equal(element('refund').isForCompensation, true);
+  assert.equal(charge.loop.kind, 'multiInstance');
+  assert.equal(charge.loop.sequential, true);
+  assert.equal(charge.loop.body, 'charge#body');
+  assert.equal(charge.loop.inputElement, 'item');
+  assert.equal(charge.loop.inputCollection.source, 'items');
+  assert.equal(charge.io.inputs[0].target, 'lineItems');
+  assert.equal(charge.io.inputs[0].source.source, 'items');
+  assert.deepEqual(element('retry').loop.testBefore, true);
+  assert.equal(element('retry').loop.maximum, 3);
+  assert.deepEqual(element('notify').binding, { kind: 'job', mode: 'job', type: 'script:javascript', retries: 3, headers: { script: 'console.log(1)' } });
+  assert.equal(element('awaitAck').message, 'msgCancel');
+  assert.deepEqual(element('ship').binding, { mode: 'latest' });
+  assert.equal(element('choice').default, 'toManual');
+  assert.equal(ir.flows.find((flow) => flow.id === 'toManual').isDefault, true);
+  assert.equal(ir.flows.find((flow) => flow.id === 'f03').condition.source, 'total > 100');
+  assert.equal(element('complexJoin').activation.source, '_activeTokens = 1');
+  assert.deepEqual(element('extras').adHoc.ordering, 'sequential');
+  assert.equal(element('extras').adHoc.cancelRemainingInstances, false);
+
+  const scope = (id) => ir.scopes.find((entry) => entry.id === id);
+  assert.equal(scope('order').kind, 'process');
+  assert.equal(scope('fulfil').kind, 'subProcess');
+  assert.equal(scope('booking').kind, 'transaction');
+  assert.equal(scope('onCancel').kind, 'eventSubProcess');
+  assert.equal(scope('extras').kind, 'adHocSubProcess');
+  assert.deepEqual(scope('charge#body'), { id: 'charge#body', kind: 'multiInstanceBody', parent: 'order', owner: 'charge', elements: [], startEvents: [] });
+
+  assert.deepEqual(
+    ir.messages.map((message) => [message.id, message.name]),
+    [
+      ['msgCancel', 'order cancelled'],
+      ['msgPaid', 'order paid'],
+    ],
+  );
+  assert.deepEqual(ir.errors, [{ id: 'errCharge', code: 'CHARGE_FAILED', name: 'Charge failed' }]);
+  assert.deepEqual(ir.escalations, [{ id: 'escLate', code: 'LATE', name: 'Late' }]);
+  assert.deepEqual(ir.signals, [{ id: 'sigHalt', name: 'halt' }]);
+  assert.deepEqual(ir.dataObjects, [{ id: 'itemsObject', scope: 'order', variable: 'items', isCollection: true }]);
+  assert.deepEqual(ir.dataStores, [{ id: 'store', name: 'Ledger', capacity: 10, isUnlimited: false }]);
+  assert.deepEqual(ir.collaboration.messageFlows, [{ id: 'mfPaid', source: 'partCustomer', target: 'receivePayment', message: 'msgPaid' }]);
+  assert.equal(ir.source.resourceSha256, 'b'.repeat(64));
+});
+
+test('the IR hash is stable across separate parses and compiles', async () => {
+  const [first] = compileBpmn(await parse(allElements), options);
+  const [second] = compileBpmn(await parse(allElements), options);
+  assert.equal(first.ir.sha256, second.ir.sha256);
+  assert.deepEqual(first.ir, second.ir);
+});
+
+test('an undeclared expression language defaults to XPath per BPMN 2.0.2 and is refused, unless the producer sets FEEL', async () => {
+  const xml = model(
+    `<startEvent id="s"/><endEvent id="e"/><sequenceFlow id="f" sourceRef="s" targetRef="e"><conditionExpression xsi:type="tFormalExpression">ok</conditionExpression></sequenceFlow>`,
+  );
+  const [refused] = compileBpmn(await parse(xml), options);
+  assert.deepEqual(codesOf(refused), ['bpmn.expression.language@f']);
+  assert.equal(refused.ir, undefined);
+  const [accepted] = compileBpmn(await parse(xml), { ...options, defaultExpressionLanguage: FEEL_LANGUAGE });
+  assert.deepEqual(accepted.diagnostics, []);
+  assert.equal(accepted.ir.flows[0].condition.source, 'ok');
+});
+
+const failing = [
+  [
+    'a non-FEEL language on the expression',
+    `<startEvent id="s"/><endEvent id="e"/><sequenceFlow id="f" sourceRef="s" targetRef="e"><conditionExpression xsi:type="tFormalExpression" language="http://www.w3.org/1999/XPath">bpmn:getDataObject('a')</conditionExpression></sequenceFlow>`,
+    ['bpmn.expression.language@f'],
+  ],
+  [
+    'a FEEL syntax error',
+    `<startEvent id="s"/><endEvent id="e"/><sequenceFlow id="f" sourceRef="s" targetRef="e"><conditionExpression xsi:type="tFormalExpression">a &gt;</conditionExpression></sequenceFlow>`,
+    ['bpmn.expression.syntax@f'],
+  ],
+  [
+    'an empty condition',
+    `<startEvent id="s"/><endEvent id="e"/><sequenceFlow id="f" sourceRef="s" targetRef="e"><conditionExpression xsi:type="tFormalExpression"/></sequenceFlow>`,
+    ['bpmn.expression.empty@f'],
+  ],
+  ['an empty timer', `<startEvent id="s"><timerEventDefinition><timeDate/></timerEventDefinition></startEvent>`, ['bpmn.expression.empty@s']],
+  ['a timer with no value element', `<startEvent id="s"><timerEventDefinition/></startEvent>`, ['bpmn.timer.missing@s']],
+  [
+    'a non-ISO literal timer',
+    `<startEvent id="s"><timerEventDefinition><timeDuration xsi:type="tFormalExpression" language="http://www.w3.org/1999/XPath">five minutes</timeDuration></timerEventDefinition></startEvent>`,
+    ['bpmn.timer.value@s'],
+  ],
+  ['a conditional event with no condition', `<intermediateCatchEvent id="c"><conditionalEventDefinition/></intermediateCatchEvent>`, ['bpmn.condition.missing@c']],
+  ['a call activity with no called element', `<callActivity id="c"/>`, ['bpmn.call.called-element-missing@c']],
+  ['a script with no format', `<scriptTask id="t"><script>x</script></scriptTask>`, ['bpmn.script.format-missing@t']],
+  ['an unresolved link', `<intermediateThrowEvent id="l"><linkEventDefinition name="nowhere"/></intermediateThrowEvent>`, ['bpmn.link.unresolved@l']],
+  [
+    'a sequence flow crossing into a subprocess',
+    `<startEvent id="s"/><subProcess id="sp"><task id="inner"/></subProcess><sequenceFlow id="f" sourceRef="s" targetRef="inner"/>`,
+    ['bpmn.flow.cross-scope@f'],
+  ],
+  ['a choreography task inside a process', `<choreographyTask id="ct" initiatingParticipantRef="x"/>`, ['bpmn.element.unsupported@ct']],
+];
+
+for (const [label, body, expected] of failing) {
+  test(`fails with a stable code: ${label}`, async () => {
+    const [result] = compileBpmn(await parseLenient(model(body, FEEL_DEFS)), options);
+    assert.deepEqual(codesOf(result), expected);
+    assert.equal(result.ir, undefined);
+    for (const entry of result.diagnostics) assert.ok(compileCodeClass(entry.code), `${entry.code} is a documented code`);
+  });
+}
+
+async function parseLenient(xml) {
+  return (await new BpmnModdle().fromXML(xml)).rootElement;
+}
+
+test('every code is documented with a class, and codes are unique', () => {
+  const codes = Object.values(BPMN_COMPILE_CODES).map((entry) => entry.code);
+  assert.equal(new Set(codes).size, codes.length);
+  for (const entry of Object.values(BPMN_COMPILE_CODES)) assert.match(entry.class, /^(expression|value|structure)$/);
+});
+
+test('a non-executable process still compiles and reports isExecutable', async () => {
+  const xml = model('<startEvent id="s"/>', FEEL_DEFS).replace('isExecutable="true"', 'isExecutable="false"');
+  const [result] = compileBpmn(await parse(xml), options);
+  assert.equal(result.isExecutable, false);
+  assert.ok(result.ir);
+});
+
+test('a definitions tree of the wrong type is refused', () => {
+  const [result] = compileBpmn({ $type: 'dmn:Definitions' }, options);
+  assert.deepEqual(codesOf(result), ['bpmn.element.unsupported@']);
+});
+
+test('token quantities and instantiating receive tasks are carried into the IR', async () => {
+  const xml = model('<task id="t" startQuantity="2" completionQuantity="3"/><receiveTask id="r" instantiate="true"/><task id="plain" startQuantity="1"/>', FEEL_DEFS);
+  const [result] = compileBpmn(await parse(xml), options);
+  assert.deepEqual(result.diagnostics, []);
+  const element = (id) => result.ir.elements.find((entry) => entry.id === id);
+  assert.equal(element('t').startQuantity, 2);
+  assert.equal(element('t').completionQuantity, 3);
+  assert.equal(element('r').instantiate, true);
+  assert.equal('startQuantity' in element('plain'), false);
+});
+
+test('multi-instance behavior event definitions are refused with a stable code', async () => {
+  const xml = model(
+    '<task id="t"><multiInstanceLoopCharacteristics behavior="Complex"><complexBehaviorDefinition id="cb"><condition xsi:type="tFormalExpression">true</condition></complexBehaviorDefinition></multiInstanceLoopCharacteristics></task>',
+    FEEL_DEFS,
+  );
+  const [result] = compileBpmn(await parseLenient(xml), options);
+  assert.deepEqual(codesOf(result), ['bpmn.attribute.unsupported@t']);
+});
