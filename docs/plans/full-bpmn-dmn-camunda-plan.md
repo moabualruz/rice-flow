@@ -165,9 +165,9 @@ export type EngineEvent =
   | { type: 'timerFired'; timerId: string } | { type: 'message'; subscriptionId: string; messageKey: string; variables: Json }
   | { type: 'signal'; name: string; variables: Json } | { type: 'childCompleted' | 'childFailed'; childKey: string; payload: Json }
   | { type: 'decisionEvaluated'; requestId: string; result: Json } | { type: 'userTaskCompleted'; userTaskKey: string; variables: Json }
-  | { type: 'setVariables'; scopeKey: string; variables: Json } | { type: 'cancel' }
+  | { type: 'setVariables'; scopeKey: string; variables: Json; local?: boolean } | { type: 'cancel' }
   | { type: 'modify'; plan: ModificationPlan } | { type: 'migrate'; plan: MigrationPlan; target: BpmnIr }
-  | { type: 'resolveIncident'; incidentKey: string };
+  | { type: 'resolveIncident'; incidentKey: string } | { type: 'keys'; key: KeyBlock }; // every event may carry inputId?: string
 export type EngineCommand =
   | { type: 'scheduleJob'; job: JobRequest } | { type: 'cancelJob'; jobKey: string }
   | { type: 'startTimer'; timerId: string; at: string } | { type: 'cancelTimer'; timerId: string }
@@ -175,10 +175,15 @@ export type EngineCommand =
   | { type: 'startChild' | 'cancelChild'; child: ChildRequest } | { type: 'evaluateDecision'; request: DecisionRequest }
   | { type: 'createUserTask' | 'cancelUserTask'; task: UserTaskRequest } | { type: 'throwSignal' | 'publishMessage'; payload: Json }
   | { type: 'project'; records: readonly ProjectionRecord[] } | { type: 'raiseIncident'; incident: Incident }
-  | { type: 'complete'; variables: Json } | { type: 'terminate' };
-export function step(ir: BpmnIr, state: EngineState, event: EngineEvent, env: { now: string; feel: FeelEvaluator }):
+  | { type: 'complete'; variables: Json } | { type: 'terminate' } | { type: 'requestKeys'; count: number };
+export function step(ir: BpmnIr, state: EngineState, event: EngineEvent, env: { now: string; feel: ExpressionEvaluator }):
   { state: EngineState; commands: readonly EngineCommand[] };
 ```
+
+As built (U07): `env.feel` is an `ExpressionEvaluator` (JSON variables in, JSON value or failure out) that
+`fromFeelEvaluator(evaluator, codec)` builds from a C1 `FeelEvaluator`, so engine state never holds FEEL values. A seen
+`inputId` makes a step a no-op. The engine asks for keys with `requestKeys` and receives them as a `keys` event. Payload
+shapes and the full type definitions are in `packages/bpmn-runtime/src/types.ts` and its README.
 
 ### C5 Execution trace (conformance corpus)
 
