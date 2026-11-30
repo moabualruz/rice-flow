@@ -1,6 +1,6 @@
 // Correlation rules shared by every primary store: input validation, target selection and the message subscription
 // search rows. Selection is pure over the candidate sets the caller loaded under the partition lock.
-import type { MessageInput, MessageRow, StartSubscription, Subscription } from '../correlation.js';
+import type { Delivery, MessageInput, MessageRow, StartSubscription, Subscription } from '../correlation.js';
 import type { EntityRow } from '../entities.js';
 import { StoreError } from '../errors.js';
 import { assertKey, compareKeys } from '../keys.js';
@@ -140,4 +140,13 @@ export function startSearchRow(start: StartSubscription, state: string, now: num
     inboundConnectorType: null,
     tenantId: start.tenantId,
   };
+}
+
+export function isInterrupting(sub: Subscription): boolean {
+  return sub.interrupting !== false;
+}
+
+/** The correlate response target: a new instance first, else the oldest subscription. */
+export function primaryDelivery(deliveries: readonly Delivery[]): Delivery {
+  return deliveries.find((d) => d.target.kind === 'start') ?? deliveries[0];
 }
