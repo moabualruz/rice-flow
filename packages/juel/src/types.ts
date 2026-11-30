@@ -28,7 +28,8 @@ export type JuelNode =
   | { readonly k: 'literal'; readonly type: 'string' | 'boolean' | 'null' | 'long' | 'double'; readonly value: string }
   | { readonly k: 'ident'; readonly name: string }
   | { readonly k: 'member'; readonly base: JuelNode; readonly property: JuelNode; readonly dot: boolean }
-  | { readonly k: 'call'; readonly base: JuelNode; readonly method: string; readonly args: readonly JuelNode[] }
+  /** A method call `a.m(...)` (dot, `method` a string literal) or `a[expr](...)` (EL 2.2 section 1.19). */
+  | { readonly k: 'call'; readonly base: JuelNode; readonly method: JuelNode; readonly dot: boolean; readonly args: readonly JuelNode[] }
   | { readonly k: 'function'; readonly prefix: string; readonly name: string; readonly args: readonly JuelNode[] }
   | { readonly k: 'unary'; readonly op: '-' | '!' | 'empty'; readonly arg: JuelNode }
   | {
@@ -117,6 +118,11 @@ export interface JuelHostObject {
 
 /** Resolves top level identifiers that are not variables: engine context objects and beans. */
 export interface JuelResolver {
+  /**
+   * Names this resolver answers before process variables are consulted (Camunda 7 resolves `execution`, `task`,
+   * `externalTask` and `authenticatedUserId` ahead of variables). Every other name is looked up in the variables first.
+   */
+  readonly contextNames?: readonly string[];
   /** Undefined when the name is unknown; the evaluator then fails with `juel.unknown-identifier`. */
   resolve(name: string): JuelValue | undefined;
 }
@@ -131,7 +137,7 @@ export interface JuelLimits {
 }
 
 export interface JuelEnvironment {
-  /** Process variables, looked up before the resolver. */
+  /** Process variables, looked up before the resolver (except the resolver's `contextNames`). */
   readonly variables: { readonly [name: string]: Json };
   readonly resolver?: JuelResolver;
   readonly functions?: JuelFunctionRegistry;
@@ -146,6 +152,8 @@ export type JuelFailureCode =
   | 'juel.coercion'
   | 'juel.arithmetic'
   | 'juel.host'
+  /** A fixed-table Java method failed (index out of bounds, invalid pattern). */
+  | 'juel.invocation'
   | 'juel.limit';
 
 export interface JuelFailure {
@@ -153,6 +161,10 @@ export interface JuelFailure {
   readonly message: string;
 }
 
+/**
+ * The value coerced to the program's expected type, as JSON. A host object cannot cross the boundary as a value: with
+ * expected type `object` it fails with `juel.coercion` (a string expected type uses its `toString`).
+ */
 export type JuelResult =
   | { readonly ok: true; readonly value: Json; readonly effects: readonly JuelEffect[] }
   | { readonly ok: false; readonly failure: JuelFailure };
