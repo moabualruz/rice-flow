@@ -16,7 +16,8 @@
       "!packages/model/test/fixtures",
       "!packages/decision-engine/test/tck/corpus",
       "!packages/api/generated",
-      "!packages/api/src/generated"
+      "!packages/api/src/generated",
+      "!packages/dmn-tck/corpus"
     ]
   },
   "formatter": {

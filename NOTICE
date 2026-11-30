@@ -16,3 +16,11 @@ corpus is a test fixture and is not part of any published package.
 The @floken-io/dmn and @floken-io/feel packages are development dependencies
 used only as a differential test oracle; they are not part of any published
 package or runtime closure.
+
+packages/dmn-tck/corpus holds a selection of the Decision Model and Notation
+Technology Compatibility Kit (DMN TCK, https://github.com/dmn-tck/tck, commit
+22f109c37cb55d5ac9bc84feaa1bb51b156f76ba): test models, test cases, published
+vendor results, the published scoreboard and schemas, licensed under the Apache
+License 2.0 (corpus/LICENSE-ASL-2.0.txt). Copyright the DMN TCK contributors.
+Its README and PROVENANCE.json record the source, selection and per-file
+digests. The corpus is a test fixture and is not part of any published package.
