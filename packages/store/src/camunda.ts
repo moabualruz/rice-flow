@@ -91,10 +91,10 @@ export function compileCondition(entity: Entity, name: string, field: FieldSpec,
       out[target] = operand.map((v) => checkScalar(entity, name, scalarField, v, op));
     } else if (target === 'like') {
       if (typeof operand !== 'string') invalid(`${entity} filter ${name} $like expects a string`);
-      if (field.type !== 'string' && field.type !== 'list' && field.type !== 'key') invalid(`${entity} filter ${name} does not support $like`);
+      if (field.type !== 'string' && field.type !== 'value' && field.type !== 'list' && field.type !== 'key') invalid(`${entity} filter ${name} does not support $like`);
       out.like = operand;
     } else {
-      if ((target === 'gt' || target === 'gte' || target === 'lt' || target === 'lte') && !['int', 'date', 'key'].includes(field.type)) {
+      if ((target === 'gt' || target === 'gte' || target === 'lt' || target === 'lte') && !['int', 'date', 'key', 'value'].includes(field.type)) {
         invalid(`${entity} filter ${name} does not support ${op}`);
       }
       out[target] = checkScalar(entity, name, scalarField, operand, op);
@@ -277,6 +277,8 @@ export function decodeCursor(entity: Entity, sort: readonly SortSpec[], cursor: 
   };
   if (typeof cursor !== 'string' || cursor.length === 0 || !BASE64.test(cursor)) bad();
   const text = Buffer.from(cursor as string, 'base64').toString('utf8');
+  // Cursors this module writes hold only scalars; an object or a float is never valid.
+  if (/[{}]/.test(text.replace(/"(?:[^"\\]|\\.)*"/g, '""'))) bad();
   // Protect 64-bit integers from JSON number rounding: quote every bare integer literal before parsing.
   const quoted = text.replace(/("(?:[^"\\]|\\.)*")|(-?\d+)(?=[,\]])/g, (_m, str, num) => (str ? str : `{"n":"${num}"}`));
   let raw: unknown;
@@ -288,12 +290,13 @@ export function decodeCursor(entity: Entity, sort: readonly SortSpec[], cursor: 
   if (!Array.isArray(raw) || raw.length !== sort.length) bad();
   const spec = entitySpec(entity);
   return (raw as unknown[]).map((value, i) => {
-    if (value === null) return null;
-    const type = spec.fields[sort[i].field].type;
+    const field = spec.fields[sort[i].field];
+    if (value === null) return field.nullable || field.internal ? null : bad();
+    const type = field.type;
     const num = typeof value === 'object' && typeof (value as { n?: unknown }).n === 'string' ? (value as { n: string }).n : undefined;
     if (type === 'key') return num !== undefined && isKey(num) ? num : bad();
     if (type === 'int') return num !== undefined && Number.isSafeInteger(Number(num)) ? Number(num) : bad();
-    if (type === 'date') return num !== undefined ? new Date(Number(num)).toISOString() : bad();
+    if (type === 'date') return num !== undefined && Number.isSafeInteger(Number(num)) && Math.abs(Number(num)) <= 8.64e15 ? new Date(Number(num)).toISOString() : bad();
     if (type === 'bool') return num === '1' ? true : num === '0' ? false : bad();
     if (typeof value === 'string') return value;
     return bad();
