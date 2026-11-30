@@ -583,17 +583,16 @@ class ProcessCompiler {
       this.error(C.expressionEmpty, `timer ${key} is empty`, at);
       return undefined;
     }
-    // An ISO 8601 literal of the timer's kind is a static value whatever the declared language: modelers, the MIWG models
-    // and Camunda all write `PT5M` that way, and read as FEEL it would be a reference to a variable named PT5M.
-    const literal = kind === 'date' ? ISO_DATE_TIME : kind === 'duration' ? ISO_DURATION : ISO_CYCLE;
-    if (literal.test(body)) return { kind, value: body };
     const language = text(expression, 'language') ?? this.definitionsLanguage;
-    if (!isFeelLanguage(language)) {
-      this.error(C.timerValue, `timer ${key} ${JSON.stringify(body)} is neither FEEL nor an ISO 8601 literal`, at);
-      return undefined;
+    const literal = kind === 'date' ? ISO_DATE_TIME : kind === 'duration' ? ISO_DURATION : ISO_CYCLE;
+    // An ISO 8601 literal is a static value in every expression language, as Camunda 7 and 8 read timer definitions.
+    if (literal.test(body)) return { kind, value: body };
+    if (isFeelLanguage(language)) {
+      const value = this.compileFeel(body, at, []);
+      return value === undefined ? undefined : { kind, value };
     }
-    const value = this.compileFeel(body, at, []);
-    return value === undefined ? undefined : { kind, value };
+    this.error(C.timerValue, `timer ${key} ${JSON.stringify(body)} is neither FEEL nor an ISO 8601 literal`, at);
+    return undefined;
   }
 
   // ---- Root definitions -----------------------------------------------------------------------------

@@ -1,1 +1,54 @@
-{ "sources": {} }
+{
+  "sources": {
+    "bpmn-elements": {
+      "repository": "https://github.com/paed01/bpmn-elements",
+      "commit": "b4cfa1eaaeb055d8cdd94f636dbabd0ab759c784",
+      "license": "MIT",
+      "licenseFile": "licenses/bpmn-elements-LICENSE.txt",
+      "files": {
+        "test/resources/boundary-non-interupting-timer.bpmn": {
+          "sha256": "f830edaff964a8fa8fab158fa80987b1fe6f2e78f3246e33e0f06fb659d1b35f"
+        },
+        "test/resources/escalation.bpmn": {
+          "sha256": "194a2d6973a811c2f21790c28e2b7586fa3a2b0ed53a759b3851747ec67ca4d7"
+        },
+        "test/resources/inclusive-gateway-icicle.bpmn": {
+          "sha256": "d028d969948eb2952ea560b1dc2bca87eeb1bee5f948a62a08137ea35209bdc9"
+        },
+        "test/resources/link-event.bpmn": {
+          "sha256": "dc90681ba6010fec07c5f06c37da626670d2457e6ecbfe9f98d819c20c28226b"
+        }
+      }
+    },
+    "operaton": {
+      "repository": "https://github.com/operaton/operaton",
+      "commit": "5785c1d6b527060a8ef65ec52180b628461f6f62",
+      "license": "Apache-2.0",
+      "licenseFile": "licenses/operaton-LICENSE.txt",
+      "notice": "licenses/operaton-NOTICE.txt",
+      "files": {
+        "engine/src/test/resources/org/operaton/bpm/engine/test/bpmn/event/compensate/CompensateEventTest.activityWithCompensationEndEvent.bpmn20.xml": {
+          "sha256": "eb3841fc2cdd8efa2eb254f779069a696b9fad83818fa33e4cd63560adb39678"
+        },
+        "engine/src/test/resources/org/operaton/bpm/engine/test/bpmn/event/error/BoundaryErrorEventTest.testCatchErrorOfInnerSubprocessOnOuterSubprocess.bpmn20.xml": {
+          "sha256": "fe58ccb64536632cdfbb6223e555c950661be6e1859eb5f34f94a2289dbe3f2e"
+        },
+        "engine/src/test/resources/org/operaton/bpm/engine/test/bpmn/gateway/EventBasedGatewayTest.testCatchSignalAndMessageAndTimer.bpmn20.xml": {
+          "sha256": "62539f0fd2933fd64594e4338d8def9ffe4ae5a96cadd706dad8908aac810e52"
+        },
+        "engine/src/test/resources/org/operaton/bpm/engine/test/bpmn/gateway/ExclusiveGatewayTest.testMultipleValidConditions.bpmn20.xml": {
+          "sha256": "882025d858a8ee722f63329af93e56a90aca21eb9af08ab7f5206516185120b1"
+        },
+        "engine/src/test/resources/org/operaton/bpm/engine/test/bpmn/gateway/ParallelGatewayTest.testNestedForkJoin.bpmn20.xml": {
+          "sha256": "e5139a179f19bc530b323c1529f142c46d7a42abcebc9dcae75bf4daa7dfcce1"
+        },
+        "engine/src/test/resources/org/operaton/bpm/engine/test/bpmn/multiinstance/MultiInstanceTest.sequentialUserTasks.bpmn20.xml": {
+          "sha256": "e494a28dd99acc94cd218dc6704cd1eb3cb59c4c94ff6b2d0cfe07f39a479be9"
+        },
+        "engine/src/test/resources/org/operaton/bpm/engine/test/bpmn/subprocess/SubProcessTest.testSimpleSubProcessWithTimer.bpmn20.xml": {
+          "sha256": "6f73cf41904edf005797003d5f8fcd06408d099c336530a21894695b78890727"
+        }
+      }
+    }
+  }
+}

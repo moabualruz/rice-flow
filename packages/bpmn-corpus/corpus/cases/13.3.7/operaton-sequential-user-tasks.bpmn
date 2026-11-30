@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <process id="miSequentialUserTasks" isExecutable="true">
+    <startEvent id="theStart" />
+    <sequenceFlow id="flow1" sourceRef="theStart" targetRef="miTasks" />
+    <userTask id="miTasks" name="My Task">
+      <multiInstanceLoopCharacteristics isSequential="true">
+        <loopCardinality xsi:type="tFormalExpression">nrOfLoops</loopCardinality>
+        <completionCondition xsi:type="tFormalExpression">numberOfCompletedInstances = 5</completionCondition>
+      </multiInstanceLoopCharacteristics>
+    </userTask>
+    <boundaryEvent id="timer" attachedToRef="miTasks">
+      <timerEventDefinition id="ted">
+        <timeDuration xsi:type="tFormalExpression">PT2H</timeDuration>
+      </timerEventDefinition>
+    </boundaryEvent>
+    <sequenceFlow id="flow3" sourceRef="timer" targetRef="taskAfterTimer" />
+    <userTask id="taskAfterTimer" />
+    <sequenceFlow id="flow4" sourceRef="miTasks" targetRef="theEnd" />
+    <endEvent id="theEnd" />
+  </process>
+</definitions>
