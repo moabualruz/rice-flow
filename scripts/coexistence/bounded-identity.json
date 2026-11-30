@@ -1,0 +1,209 @@
+{
+  "profile": {
+    "id": "rice-flow-bounded-v1",
+    "format": "rice-flow-model-profile",
+    "formatVersion": 1,
+    "configurationVersion": 1
+  },
+  "schemas": {
+    "packages/model/schema/model/common.schema.json": "https://rice-flow.invalid/schema/model/common.schema.json",
+    "packages/model/schema/model/decision-model.schema.json": "https://rice-flow.invalid/schema/model/decision-model.schema.json",
+    "packages/model/schema/model/workflow-model.schema.json": "https://rice-flow.invalid/schema/model/workflow-model.schema.json"
+  },
+  "identityStrings": [
+    "rice-flow-bounded-release/1",
+    "rice-flow-cancelled-final-drain-v1",
+    "rice-flow-durable-inbox-archive-v1",
+    "rice-flow-early-message-handlers-v1",
+    "rice-flow-full-inbox-wake-v1",
+    "rice-flow-model-profile",
+    "rice-flow-nested-continuation-frames-v1",
+    "rice-flow-temporal-interpreter-v1",
+    "rice-flow-workflow-archive-v1",
+    "rice-flow-workflow-checkpoint-v1",
+    "rice-flow-workflow-continuation-frames-v1",
+    "rice-flow-workflow-node-v1",
+    "rice-flow.decision-model/1",
+    "rice-flow.workflow-model/1",
+    "rice-flow.workflow.inbox-receipt-v1",
+    "rice-flow.workflow.receipt-status-v1",
+    "rice-flow.workflow.state-v1"
+  ],
+  "temporal": {
+    "patchIds": [
+      "rice-flow-cancelled-final-drain-v1",
+      "rice-flow-durable-inbox-archive-v1",
+      "rice-flow-early-message-handlers-v1",
+      "rice-flow-full-inbox-wake-v1",
+      "rice-flow-nested-continuation-frames-v1"
+    ],
+    "signals": ["rice-flow.workflow.inbox-receipt-v1"],
+    "queries": ["rice-flow.workflow.state-v1"],
+    "updates": ["rice-flow.workflow.receipt-status-v1"],
+    "workflowTypes": ["acceptedOperationWorkflow", "boundedRecoveryWorkflow", "payoutContinuationWorkflow", "scaffoldProbeWorkflow"]
+  },
+  "releaseFormats": ["rice-flow-bounded-release/1"],
+  "manifests": {
+    "model": {
+      "name": "@moabualruz/rice-flow-model",
+      "type": "module",
+      "dependencies": {},
+      "peerDependencies": {},
+      "exports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "import": "./dist/index.js",
+          "default": "./dist/index.js"
+        },
+        "./model": {
+          "types": "./dist/model/index.d.ts",
+          "import": "./dist/model/index.js",
+          "default": "./dist/model/index.js"
+        },
+        "./profile": {
+          "types": "./dist/profile.d.ts",
+          "import": "./dist/profile.js",
+          "default": "./dist/profile.js"
+        },
+        "./profile-format": {
+          "types": "./dist/profile-format.d.ts",
+          "import": "./dist/profile-format.js",
+          "default": "./dist/profile-format.js"
+        },
+        "./profile/rice-flow-standard-v1.json": "./profile/rice-flow-standard-v1.json"
+      }
+    },
+    "decision-engine": {
+      "name": "@moabualruz/rice-flow-decision-engine",
+      "type": "module",
+      "dependencies": {
+        "@moabualruz/rice-flow-model": "0.2.0",
+        "fast-xml-parser": "5.11.2"
+      },
+      "peerDependencies": {},
+      "exports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "import": "./dist/index.js",
+          "default": "./dist/index.js"
+        },
+        "./editor": {
+          "types": "./dist/editor.d.ts",
+          "import": "./dist/editor.js",
+          "default": "./dist/editor.js"
+        }
+      }
+    },
+    "workflow-engine": {
+      "name": "@moabualruz/rice-flow-workflow-engine",
+      "type": "module",
+      "dependencies": {
+        "@moabualruz/rice-flow-model": "0.2.0",
+        "@moabualruz/rice-flow-decision-engine": "0.1.0",
+        "@temporalio/workflow": "1.24.0"
+      },
+      "peerDependencies": {},
+      "exports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "import": "./dist/index.js",
+          "default": "./dist/index.js"
+        },
+        "./workflows": {
+          "types": "./dist/workflows.d.ts",
+          "import": "./dist/workflows.js",
+          "default": "./dist/workflows.js"
+        },
+        "./bounded-workflows": {
+          "types": "./dist/bounded-workflows.d.ts",
+          "import": "./dist/bounded-workflows.js",
+          "default": "./dist/bounded-workflows.js"
+        },
+        "./interpreter": {
+          "types": "./dist/interpreter/index.d.ts",
+          "import": "./dist/interpreter/index.js",
+          "default": "./dist/interpreter/index.js"
+        },
+        "./model": {
+          "types": "./dist/model/index.d.ts",
+          "import": "./dist/model/index.js",
+          "default": "./dist/model/index.js"
+        },
+        "./history": {
+          "types": "./dist/history/index.d.ts",
+          "import": "./dist/history/index.js",
+          "default": "./dist/history/index.js"
+        },
+        "./messaging": {
+          "types": "./dist/messaging/index.d.ts",
+          "import": "./dist/messaging/index.js",
+          "default": "./dist/messaging/index.js"
+        }
+      }
+    }
+  },
+  "evaluator": {
+    "id": "@moabualruz/rice-flow-decision-engine",
+    "kind": "bounded-table",
+    "version": "1.0.0",
+    "implementationDigest": "ff2bee65c7da0f2d5083891f29115d42942ed569b57289c9ab82794001e706a0"
+  },
+  "files": {
+    "packages/model/src/authoring.ts": "4f07415e4b6f9c4f75c869ccab240924d5108f14c6fd9871fcf20be1901a1f3c",
+    "packages/model/src/index.ts": "4b8e5b89b3718d037f93defdb0bb74c2a205db72d768e6be0dc6392261649be4",
+    "packages/model/src/model/index.ts": "ccc2fcce02238acaefefcbd64eff96e7cbe80c82fb124562bee89f79156d330c",
+    "packages/model/src/profile-format.ts": "a262899b51c160a52027c952c127fb79ac7636d074e250f8645f1bec2cda6bba",
+    "packages/model/src/profile.ts": "19d14de1360b22d44b132273fdb027c38c1171039e4f4d883d25ae8a2773c176",
+    "packages/model/src/shared/canonical.ts": "b929603d2493797ca1bcf166456d9d6cd1df8d02dd4366312662c30db56808c5",
+    "packages/model/src/shared/money.ts": "90c1c1f58f6ae972886e9e2d149881f1343a205f666f8ffb1a2e7202ab3c4662",
+    "packages/model/src/shared/sha256.ts": "1d9dbe9096168b61f8a9180ed2f77412f3d4e90dcea60ce9b1208a1524b54673",
+    "packages/model/src/shared/time.ts": "f851e00dddee0bab6dfb304448766761c614c5852040b0d3304cf1d555305fcc",
+    "packages/model/schema/model/common.schema.json": "3df552023deb86ebd8f138d8494441444921461211ae095bb635c46975604f4e",
+    "packages/model/schema/model/decision-model.schema.json": "664359a329f4f14c30e5b1cb517f29a4c86fda72ddbfdb0c6cf26c50112ea839",
+    "packages/model/schema/model/workflow-model.schema.json": "fd1fb3c71aadd3c0f4842fa654214807be9f4e11269c5d92a66e4f832b23c42e",
+    "packages/model/generated/decision-model.d.ts": "0c8f4219cf48728b15c2bf5b6e25b405cb2e76704c4599396c108a57db92a21f",
+    "packages/model/generated/model-validators.d.ts": "ac40f557f880b049357bc75335df09b986ef99cd89378800912846b36c2d64b5",
+    "packages/model/generated/model-validators.js": "9e3d247a1d0c5638fde7b52929ca708f4642cdf9962942de135a0c38f2309bc1",
+    "packages/model/generated/profile-bounds.d.ts": "8864e980174bdce64edffc42c9451f6ae552ccf8f046e702cf0a9037b0a222fc",
+    "packages/model/generated/profile-bounds.js": "5f378fbca5baa59c9fa80a05b5085aa1091e7fdc5e219fc01c68300a2e4bf0d8",
+    "packages/model/generated/profile-document.d.ts": "e02292b422c5219fe5407c35c31d3a736e529ab830f00c18a454335b6331ebc2",
+    "packages/model/generated/profile-document.js": "d0f7ff73376b365a7a9275f82131c4d97fab3cb048be4fa1b572cf4291b8788e",
+    "packages/model/generated/resolved-model-schemas.json": "59012e059975d4bd004c69cac5df6daccfd507d0d3837ab789e7cdf57370615a",
+    "packages/model/generated/workflow-model.d.ts": "bfe24251da56fc9574a586d6a718262cac420d74c1144c585a1a7481c9954801",
+    "packages/model/tools/generate.mjs": "85fe3dfe736f2bf9f667ea64f3a6a25732c96b09893edf52276db5d6b0db2a17",
+    "packages/decision-engine/src/boundary/pool.ts": "8709c8ee5516052503573bfc11389f93f4d29fe9d98bb1a7dab7e4a68774153b",
+    "packages/decision-engine/src/boundary/protocol.ts": "29fa6f5469d52b4aae5df39584efa3e10ce79499fbddce2ebca94656df9e440d",
+    "packages/decision-engine/src/boundary/worker.ts": "2d3608f9af0ef7e709825be045332fd5543c79af2dcb39a499cdd40c3c29d7e4",
+    "packages/decision-engine/src/canonical.ts": "c408df2c505464b73c4cae8f82e28fd97cdf0004f2a82f6e1ba2ddf6e928d2b3",
+    "packages/decision-engine/src/dmn-export.ts": "d1ff5a7c16ab5b351e136db244750b2010b7002f81a839c10018215eed87f304",
+    "packages/decision-engine/src/dmn-import.ts": "dda50ab212ce0ec6d63bf3c839f83f6e93f2930a5cd1b3e61d71c1d0c68f31a0",
+    "packages/decision-engine/src/editor.ts": "1d92f611825946c79adf33097e8aa0228939d52aedae6684bec0ff38972496fd",
+    "packages/decision-engine/src/engines/floken.ts": "c0aaca7c82e88bb9e4407f01d79173750187d4d1670b8e38c1fe802812212ee8",
+    "packages/decision-engine/src/evaluate.ts": "c9b728da72f4fe6174b92a24de465c33398316d5100514d70c3bcdc75b63b38a",
+    "packages/decision-engine/src/evaluator.ts": "3a221c49d645bcaad43243dfeeb35fde0d8b5d8ffe2d8400dbeca586fc0b4431",
+    "packages/decision-engine/src/facts.ts": "dd6e0cdbaf4b9e8d64c0953afd538d89a883563bd7eeb4c6b35ddde13f5076e5",
+    "packages/decision-engine/src/feel.ts": "cc5244ac96408a4eb0c801657249e603522f3136c8d392c584c84628b18fd651",
+    "packages/decision-engine/src/index.ts": "e73778275c50f9c00f1b0feaa43789286ecf222cdd2bdd4fe22d8acf48542e56",
+    "packages/decision-engine/src/profile.ts": "8b76b2e7efed51b559e00f0cec2f6a4f3024c2686cf81096df7c4d78b731bb6d",
+    "packages/decision-engine/src/release.ts": "7b1fb193b53567d438bdb47979311eee0359f325a3411057506e3fd76b034e13",
+    "packages/decision-engine/src/types.ts": "05aa3fb0f25dcbc5b76c5c06f9971abfc28cc4d06c3a6e6d975f13d81ab5634d",
+    "packages/decision-engine/src/values.ts": "96c4557db8ceb7de9ab05991f914225272f3c8119f69dfa78265eafaaaea8ab9",
+    "packages/decision-engine/src/zones.ts": "315d5578e9997b1cb3ddfd2c130f1c3d5685efc03493db3f21d0f917b1a58d32",
+    "packages/workflow-engine/src/bounded-workflows.ts": "cf48ca7ae74296b736602d0e42733e5c118fc6ed840731e603d2516b662aee12",
+    "packages/workflow-engine/src/history/archive.ts": "4c3921f99ad2afa8ee9fdcc6975a4c66058db9b7e8902070014adb7f7d7d3c3d",
+    "packages/workflow-engine/src/history/compatibility.ts": "779becb22a6ae8a6216c9c47040f76fd92d66d0ec818b1d9a3e7db3decaeda0d",
+    "packages/workflow-engine/src/history/index.ts": "0777810acc428c684fc73b60e42b3a91084cda4de041df6a7cf1d0793baabe01",
+    "packages/workflow-engine/src/history/load.ts": "dff445e9666cccdb0549a0b396700a4eb0264c782250c29d005fd7a5c16fa315",
+    "packages/workflow-engine/src/index.ts": "826185d73d9809097d66d30b2d04430ba885b02cbca0de98a8ee2305e8659263",
+    "packages/workflow-engine/src/interpreter/contracts.ts": "964ece822617cdf9f8f08cc633d961a001affd26793808fe6e2965c64f5e0949",
+    "packages/workflow-engine/src/interpreter/engine.ts": "3885d921019eb0c3328e296142d732695b8fd440295da7980d4d30d0a75a058d",
+    "packages/workflow-engine/src/interpreter/index.ts": "995eb5a2b2b1aeb1a0d5293f57a035828071dd09490dadf044878bfedbc0b131",
+    "packages/workflow-engine/src/messaging/handlers.ts": "d26575c24d762a59ee8ef278e2c0ce949b2e24c1ba8e26c80414e69295bfff51",
+    "packages/workflow-engine/src/messaging/index.ts": "840cb3ff801327b8e556054961dc8564c0bf6bb097668bee3ce544fbb6bb31ea",
+    "packages/workflow-engine/src/model/index.ts": "066d802d6b05cb414a920c3c1fb9e785fe135e283dbaa90977ca07d83ab882a4",
+    "packages/workflow-engine/src/model/plan.ts": "98bd7127e2aa921c3f290035bd6a52b9018512b8833f738ac633636b0b4b3686",
+    "packages/workflow-engine/src/model/values.ts": "a422e7b3a70fc112b8efdafa37296bc163972038b60a4ad793ce977b3b728f64",
+    "packages/workflow-engine/src/workflows.ts": "37e7be9f3c8b5af77dfed618f00874a787c563fa299440c58801d97dda5a026b",
+    "packages/model/profile/rice-flow-bounded-v1.json": "22c8d0379fa8f08f48b4c2d91276e45aacf9b1a71e5f316462c070d7d44c6367"
+  }
+}
