@@ -5,8 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { validateIr } from '@moabualruz/rice-flow-bpmn';
-import { compileIngest, exportCamunda8, ingestCamunda8, readCamunda8Bundle } from '../dist/index.js';
-import { fakeCompile } from './fake-compiler.mjs';
+import { compileCamunda, compileIngest, exportCamunda8, ingestCamunda8, readCamunda8Bundle } from '../dist/index.js';
 import { feel, strip } from './feel-compiler.mjs';
 
 const root = new URL('./fixtures/', import.meta.url);
@@ -46,7 +45,7 @@ for (const entry of corpus) {
     const [codes, reason] = Object.entries(EXPECTED).find(([suffix]) => entry.file.endsWith(suffix))?.[1] ?? [[], ''];
     const seen = [...new Set(ingest.diagnostics.filter((d) => d.severity !== 'info').map((d) => d.code))].sort();
     assert.deepEqual(seen, [...codes].sort(), reason);
-    const converted = compileIngest(xml, ingest, feel, fakeCompile);
+    const converted = await compileIngest(xml, ingest, feel, compileCamunda);
     if (ingest.diagnostics.some((d) => d.severity === 'error')) assert.deepEqual(converted.irs, []);
     else {
       assert.ok(converted.irs.length >= 1);
