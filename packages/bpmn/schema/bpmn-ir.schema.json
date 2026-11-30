@@ -25,6 +25,18 @@
     "feel": {
       "$ref": "#/definitions/EvaluatorIdentity"
     },
+    "evaluators": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "xpath": {
+          "$ref": "#/definitions/EvaluatorIdentity"
+        },
+        "juel": {
+          "$ref": "#/definitions/EvaluatorIdentity"
+        }
+      }
+    },
     "elements": {
       "type": "array",
       "items": {
@@ -156,7 +168,7 @@
           "type": "string"
         },
         {
-          "$ref": "#/definitions/FeelProgram"
+          "$ref": "#/definitions/Program"
         }
       ]
     },
@@ -216,7 +228,7 @@
               "const": "standard"
             },
             "condition": {
-              "$ref": "#/definitions/FeelProgram"
+              "$ref": "#/definitions/Program"
             },
             "testBefore": {
               "type": "boolean"
@@ -242,10 +254,10 @@
               "$ref": "#/definitions/Id"
             },
             "cardinality": {
-              "$ref": "#/definitions/FeelProgram"
+              "$ref": "#/definitions/Program"
             },
             "inputCollection": {
-              "$ref": "#/definitions/FeelProgram"
+              "$ref": "#/definitions/Program"
             },
             "inputElement": {
               "type": "string"
@@ -254,10 +266,10 @@
               "type": "string"
             },
             "outputElement": {
-              "$ref": "#/definitions/FeelProgram"
+              "$ref": "#/definitions/Program"
             },
             "completionCondition": {
-              "$ref": "#/definitions/FeelProgram"
+              "$ref": "#/definitions/Program"
             },
             "behavior": {
               "enum": ["all", "one", "complex", "none"]
@@ -287,7 +299,7 @@
               "minimum": 0
             },
             {
-              "$ref": "#/definitions/FeelProgram"
+              "$ref": "#/definitions/Program"
             }
           ]
         },
@@ -374,7 +386,7 @@
           "const": "feelScript"
         },
         "expression": {
-          "$ref": "#/definitions/FeelProgram"
+          "$ref": "#/definitions/Program"
         },
         "resultVariable": {
           "type": "string"
@@ -384,7 +396,7 @@
     "Timer": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "value"],
+      "required": [],
       "properties": {
         "kind": {
           "enum": ["date", "duration", "cycle"]
@@ -490,13 +502,13 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["type", "condition"],
+          "required": ["type"],
           "properties": {
             "type": {
               "const": "conditional"
             },
             "condition": {
-              "$ref": "#/definitions/FeelProgram"
+              "$ref": "#/definitions/Program"
             },
             "variableNames": {
               "type": "array",
@@ -719,7 +731,7 @@
               "enum": ["exclusive", "parallel", "inclusive", "complex", "eventBased"]
             },
             "activation": {
-              "$ref": "#/definitions/FeelProgram"
+              "$ref": "#/definitions/Program"
             },
             "instantiate": {
               "type": "boolean"
@@ -776,13 +788,13 @@
                   "enum": ["parallel", "sequential"]
                 },
                 "completionCondition": {
-                  "$ref": "#/definitions/FeelProgram"
+                  "$ref": "#/definitions/Program"
                 },
                 "cancelRemainingInstances": {
                   "type": "boolean"
                 },
                 "activeElements": {
-                  "$ref": "#/definitions/FeelProgram"
+                  "$ref": "#/definitions/Program"
                 }
               }
             },
@@ -897,7 +909,7 @@
           "$ref": "#/definitions/Id"
         },
         "condition": {
-          "$ref": "#/definitions/FeelProgram"
+          "$ref": "#/definitions/Program"
         },
         "isDefault": {
           "type": "boolean"
@@ -944,7 +956,7 @@
           "$ref": "#/definitions/Expression"
         },
         "correlationKey": {
-          "$ref": "#/definitions/FeelProgram"
+          "$ref": "#/definitions/Program"
         },
         "timeToLive": {
           "type": "string"
@@ -1137,6 +1149,81 @@
           "$ref": "#/definitions/JobBinding"
         }
       }
+    },
+    "XPathProgram": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "source", "namespaces", "result", "ast", "evaluator"],
+      "properties": {
+        "kind": {
+          "const": "xpath"
+        },
+        "source": {
+          "type": "string"
+        },
+        "namespaces": {
+          "$ref": "#/definitions/StringMap"
+        },
+        "result": {
+          "enum": ["boolean", "value"]
+        },
+        "ast": true,
+        "evaluator": {
+          "$ref": "#/definitions/EvaluatorIdentity"
+        }
+      }
+    },
+    "JuelProgram": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "source", "ast", "evaluator"],
+      "properties": {
+        "kind": {
+          "const": "juel"
+        },
+        "source": {
+          "type": "string"
+        },
+        "ast": true,
+        "evaluator": {
+          "$ref": "#/definitions/EvaluatorIdentity"
+        }
+      }
+    },
+    "UnevaluableProgram": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "source", "language", "reason"],
+      "properties": {
+        "kind": {
+          "const": "unevaluable"
+        },
+        "source": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "Program": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/FeelProgram"
+        },
+        {
+          "$ref": "#/definitions/XPathProgram"
+        },
+        {
+          "$ref": "#/definitions/JuelProgram"
+        },
+        {
+          "$ref": "#/definitions/UnevaluableProgram"
+        }
+      ]
     }
   }
 }

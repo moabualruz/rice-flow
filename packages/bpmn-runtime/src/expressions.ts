@@ -1,13 +1,14 @@
-// The engine's view of FEEL: JSON variables in, a JSON value or a failure out. Engine state is JSON, so the engine never
-// holds FEEL values; `fromFeelEvaluator` adapts a contract C1 evaluator with a codec between JSON and FEEL values.
+// The engine's view of expressions: JSON variables in, a JSON value or a failure out. Engine state is JSON, so the engine
+// never holds FEEL values; `fromFeelEvaluator` adapts a contract C1 evaluator with a codec between JSON and FEEL values, and
+// `byLanguage` dispatches FEEL, XPath and JUEL programs (ADR 0001 ruling 2026-12-01) so the engine never switches on kind.
 import type { FeelContext, FeelDateTime, FeelEvaluator, FeelLimits, FeelValue } from '@moabualruz/rice-flow-feel';
-import type { FeelProgram } from './ir.js';
+import type { FeelProgram, IrJuelProgram, IrProgram, IrXPathProgram } from './ir.js';
 import type { Json, JsonObject } from './types.js';
 
 export type ExpressionResult = { readonly ok: true; readonly value: Json } | { readonly ok: false; readonly message: string };
 
 export interface ExpressionEvaluator {
-  evaluate(program: FeelProgram, context: { readonly variables: JsonObject; readonly now: string }): ExpressionResult;
+  evaluate(program: IrProgram, context: { readonly variables: JsonObject; readonly now: string }): ExpressionResult;
 }
 
 // JSON to FEEL and back (contract C1 `toJson` and `fromJson`), plus the two shapes the environment needs.
@@ -22,9 +23,40 @@ export const DEFAULT_LIMITS: FeelLimits = Object.freeze({ maxSteps: 100_000, max
 export function fromFeelEvaluator(feel: Pick<FeelEvaluator, 'evaluate'>, codec: FeelCodec, limits: FeelLimits = DEFAULT_LIMITS): ExpressionEvaluator {
   return {
     evaluate(program, { variables, now }) {
+      if (program.kind !== 'expression' && program.kind !== 'unaryTests') return { ok: false, message: `${program.kind} program given to the FEEL evaluator` };
       const result = feel.evaluate(program, { variables: codec.context(variables), now: codec.dateTime(now), limits });
       if (result.failure) return { ok: false, message: `${result.failure.code}: ${result.failure.message}` };
       return { ok: true, value: codec.toJson(result.value) };
+    },
+  };
+}
+
+/** Evaluates one language's programs; rice-flow-xpath and rice-flow-juel provide them. */
+export interface LanguageEvaluator<P> {
+  evaluate(program: P, context: { readonly variables: JsonObject; readonly now: string }): ExpressionResult;
+}
+
+/**
+ * One evaluator for every IR program kind. A program whose language has no evaluator, and an unevaluable program (valid in
+ * no supported language), fails, which the engine raises as an incident.
+ */
+export function byLanguage(languages: {
+  readonly feel: ExpressionEvaluator;
+  readonly xpath?: LanguageEvaluator<IrXPathProgram>;
+  readonly juel?: LanguageEvaluator<IrJuelProgram>;
+}): ExpressionEvaluator {
+  return {
+    evaluate(program, context) {
+      switch (program.kind) {
+        case 'xpath':
+          return languages.xpath ? languages.xpath.evaluate(program, context) : { ok: false, message: 'no XPath evaluator is configured' };
+        case 'juel':
+          return languages.juel ? languages.juel.evaluate(program, context) : { ok: false, message: 'no JUEL evaluator is configured' };
+        case 'unevaluable':
+          return { ok: false, message: `expression ${JSON.stringify(program.source)} compiles in no supported language (${program.reason})` };
+        default:
+          return languages.feel.evaluate(program as FeelProgram, context);
+      }
     },
   };
 }

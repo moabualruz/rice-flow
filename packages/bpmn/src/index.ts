@@ -6,6 +6,12 @@ export { BPMN_COMPILE_CODES, type BpmnCompileCode, type BpmnCompileCodeClass, co
 export {
   type CompileOptions,
   compileBpmn,
+  isDmnModelLanguage,
+  isJuelLanguage,
+  isXPathLanguage,
+  type JuelCompiler,
+  unwrapDmnLiteralExpression,
+  type XPathCompiler,
   FEEL_LANGUAGE,
   isFeelLanguage,
   type ModdleNode,
