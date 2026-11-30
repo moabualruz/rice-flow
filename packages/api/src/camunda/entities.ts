@@ -25,7 +25,7 @@ export interface ResourceSpec {
   readonly sortable: readonly string[];
   /** Filter properties beyond the item fields. */
   readonly filterExtras?: readonly string[];
-  /** Item fields that are not filter properties. */
+  /** Item fields Camunda refuses as filter properties (recorded: search-filter-fields). */
   readonly filterExcluded?: readonly string[];
   /** Filter properties whose values are enums, with the values in Camunda's order. */
   readonly filterEnums?: Readonly<Record<string, readonly string[]>>;
@@ -37,6 +37,7 @@ export const RESOURCES: readonly ResourceSpec[] = [
   {
     segment: 'process-instances',
     entity: 'processInstance',
+    filterExcluded: ['rootProcessInstanceKey', 'tags'],
     keyParam: 'processInstanceKey',
     keyKind: 'key',
     label: 'Process Instance',
@@ -92,6 +93,7 @@ export const RESOURCES: readonly ResourceSpec[] = [
   {
     segment: 'element-instances',
     entity: 'elementInstance',
+    filterExcluded: ['rootProcessInstanceKey'],
     keyParam: 'elementInstanceKey',
     keyKind: 'key',
     label: 'Element Instance',
@@ -130,6 +132,17 @@ export const RESOURCES: readonly ResourceSpec[] = [
   {
     segment: 'user-tasks',
     entity: 'userTask',
+    filterExcluded: [
+      'candidateGroups',
+      'candidateUsers',
+      'externalFormReference',
+      'processDefinitionVersion',
+      'customHeaders',
+      'processName',
+      'rootProcessInstanceKey',
+      'formKey',
+      'tags',
+    ],
     keyParam: 'userTaskKey',
     keyKind: 'key',
     label: 'User Task',
@@ -166,6 +179,7 @@ export const RESOURCES: readonly ResourceSpec[] = [
   {
     segment: 'variables',
     entity: 'variable',
+    filterExcluded: ['rootProcessInstanceKey'],
     keyParam: 'variableKey',
     keyKind: 'key',
     label: 'Variable',
@@ -177,6 +191,7 @@ export const RESOURCES: readonly ResourceSpec[] = [
   {
     segment: 'incidents',
     entity: 'incident',
+    filterExcluded: ['rootProcessInstanceKey'],
     keyParam: 'incidentKey',
     keyKind: 'key',
     label: 'Incident',
@@ -213,6 +228,7 @@ export const RESOURCES: readonly ResourceSpec[] = [
   {
     segment: 'jobs',
     entity: 'job',
+    filterExcluded: ['customHeaders', 'rootProcessInstanceKey', 'businessId'],
     keyParam: 'jobKey',
     get: false,
     keyKind: 'key',
@@ -304,6 +320,7 @@ export const RESOURCES: readonly ResourceSpec[] = [
   {
     segment: 'decision-instances',
     entity: 'decisionInstance',
+    filterExcluded: ['result', 'rootProcessInstanceKey'],
     keyParam: 'decisionEvaluationInstanceKey',
     keyKind: 'evaluation-instance',
     label: 'Decision Instance',
@@ -391,6 +408,7 @@ export const RESOURCES: readonly ResourceSpec[] = [
   {
     segment: 'message-subscriptions',
     entity: 'messageSubscription',
+    filterExcluded: ['rootProcessInstanceKey', 'toolProperties'],
     keyParam: 'messageSubscriptionKey',
     get: false,
     keyKind: 'key',

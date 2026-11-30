@@ -25,6 +25,7 @@ export const reasons = {
   processInstanceNotFound: (key: string) => `Expected to cancel a process instance with key '${key}', but no such process was found`,
   jobNotFound: (action: 'complete' | 'fail' | 'update', key: string) => `Expected to ${action} job with key '${key}', but no such job was found`,
   jobErrorNotFound: (key: string) => `Expected to throw an error for job with key '${key}', but no such job was found`,
+  incidentNotFound: (key: string) => `Expected to resolve incident with key '${key}', but no such incident was found`,
   userTaskNotFound: (action: 'complete' | 'assign' | 'update' | 'claim', key: string) => `Expected to ${action} user task with key '${key}', but no such user task was found`,
   subscriptionNotFound: (name: string, correlationKey: string) =>
     `Expected to find subscription for message with name '${name}' and correlation key '${correlationKey}', but none was found.`,

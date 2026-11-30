@@ -1,5 +1,7 @@
 // The `/v2` conformance scenarios. Each is self-contained: it creates what it reads, uses process ids of its own and
 // filters searches to them, so recording order and shared state never matter. Empty-store scenarios come first.
+import { entitySpec } from '@moabualruz/rice-flow-store';
+import { RESOURCES, type ResourceSpec } from '../entities.js';
 import type { Scenario, ScenarioStep } from './scenario.js';
 
 const BPMN_NS = 'xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"';
@@ -73,6 +75,23 @@ export function decisionTable(id: string): string {
   </decision>
 </definitions>
 `;
+}
+
+/** A filter value of the field's type that matches nothing. */
+function probeValue(resource: ResourceSpec, field: string): unknown {
+  const enumValues = resource.filterEnums?.[field];
+  if (enumValues) return enumValues[0];
+  if (resource.keyFields.includes(field)) return '1';
+  switch (entitySpec(resource.entity).fields[field]?.type) {
+    case 'int':
+      return 987654;
+    case 'bool':
+      return false;
+    case 'date':
+      return '2000-01-01T00:00:00.000Z';
+    default:
+      return 'rf-probe-none';
+  }
 }
 
 const deploy = (name: string, filename: string, content: string, capture: Record<string, string>): ScenarioStep => ({
@@ -303,6 +322,109 @@ export const SCENARIOS: readonly Scenario[] = [
       { name: 'lower case sort order', method: 'POST', path: '/v2/process-instances/search', body: { sort: [{ field: 'state', order: 'asc' }] } },
       { name: 'sort not a list', method: 'POST', path: '/v2/process-instances/search', body: { sort: { field: 'state' } } },
       { name: 'create with text version', method: 'POST', path: '/v2/process-instances', body: { processDefinitionId: 'a', processDefinitionVersion: 'x' } },
+    ],
+  },
+  {
+    id: 'request-fields',
+    description:
+      'Every optional request property the gateway binds, each sent alone beside a missing required one, so the recording shows Camunda binds it (validation error) rather than refusing it (cannot be parsed).',
+    requires: ['http'],
+    steps: [
+      ...(
+        [
+          ['operationReference', 1],
+          ['startInstructions', [{ elementId: 'x' }]],
+          ['runtimeInstructions', []],
+          ['awaitCompletion', false],
+          ['fetchVariables', []],
+          ['requestTimeout', 1],
+          ['tags', []],
+          ['businessId', 'b'],
+          ['processDefinitionVersion', 1],
+          ['tenantId', '<default>'],
+          ['variables', {}],
+        ] as const
+      ).map(([field, value]) => ({ name: `create ${field}`, method: 'POST' as const, path: '/v2/process-instances', body: { [field]: value } })),
+      ...(
+        [
+          ['worker', 'w'],
+          ['fetchVariable', []],
+          ['requestTimeout', 1],
+          ['tenantIds', ['<default>']],
+          ['tenantFilter', 'PROVIDED'],
+          ['timeout', 1000],
+          ['maxJobsToActivate', 1],
+        ] as const
+      ).map(([field, value]) => ({ name: `activate ${field}`, method: 'POST' as const, path: '/v2/jobs/activation', body: { [field]: value } })),
+      ...(
+        [
+          ['correlationKey', 'k'],
+          ['timeToLive', 1],
+          ['messageId', 'm'],
+          ['variables', {}],
+          ['tenantId', '<default>'],
+        ] as const
+      ).map(([field, value]) => ({ name: `publish ${field}`, method: 'POST' as const, path: '/v2/messages/publication', body: { [field]: value } })),
+      ...(
+        [
+          ['correlationKey', 'k'],
+          ['variables', {}],
+          ['tenantId', '<default>'],
+        ] as const
+      ).map(([field, value]) => ({ name: `correlate ${field}`, method: 'POST' as const, path: '/v2/messages/correlation', body: { [field]: value } })),
+      ...(
+        [
+          ['variables', {}],
+          ['tenantId', '<default>'],
+        ] as const
+      ).map(([field, value]) => ({ name: `broadcast ${field}`, method: 'POST' as const, path: '/v2/signals/broadcast', body: { [field]: value } })),
+      ...(
+        [
+          ['allowOverride', true],
+          ['action', 'assign'],
+        ] as const
+      ).map(([field, value]) => ({ name: `assign ${field}`, method: 'POST' as const, path: '/v2/user-tasks/1/assignment', body: { [field]: value } })),
+      ...(
+        [
+          ['variables', {}],
+          ['tenantId', '<default>'],
+        ] as const
+      ).map(([field, value]) => ({ name: `evaluate ${field}`, method: 'POST' as const, path: '/v2/decision-definitions/evaluation', body: { [field]: value } })),
+      ...(
+        [
+          ['errorMessage', 'e'],
+          ['variables', {}],
+        ] as const
+      ).map(([field, value]) => ({ name: `throw error ${field}`, method: 'POST' as const, path: '/v2/jobs/1/error', body: { [field]: value } })),
+    ],
+  },
+  {
+    id: 'search-filter-fields',
+    description: 'Every item field and filter extra as a filter property, per search endpoint, with a value of its type: the recording shows which Camunda accepts.',
+    requires: ['http', 'store'],
+    steps: RESOURCES.flatMap((resource) =>
+      [...resource.fields, ...(resource.filterExtras ?? [])].map((field) => ({
+        name: `${resource.segment} filter ${field}`,
+        method: 'POST' as const,
+        path: `/v2/${resource.segment}/search`,
+        body: { filter: { [field]: probeValue(resource, field) } },
+      })),
+    ),
+  },
+  {
+    id: 'request-fields-engine',
+    description: 'Optional properties of key-addressed commands, on keys that do not exist: a NOT_FOUND rejection proves Camunda bound the body.',
+    requires: ['engine'],
+    steps: [
+      { name: 'complete job variables', method: 'POST', path: '/v2/jobs/1/completion', body: { variables: {} } },
+      { name: 'complete job result', method: 'POST', path: '/v2/jobs/1/completion', body: { result: {} } },
+      { name: 'fail job fields', method: 'POST', path: '/v2/jobs/1/failure', body: { retries: 0, errorMessage: 'e', retryBackOff: 0, variables: {} } },
+      { name: 'update job changeset', method: 'PATCH', path: '/v2/jobs/1', body: { changeset: { retries: 1, timeout: 1000, priority: 1 } } },
+      { name: 'update job operation reference', method: 'PATCH', path: '/v2/jobs/1', body: { changeset: {}, operationReference: 1 } },
+      { name: 'complete user task fields', method: 'POST', path: '/v2/user-tasks/1/completion', body: { variables: {}, action: 'complete' } },
+      { name: 'update user task fields', method: 'PATCH', path: '/v2/user-tasks/1', body: { changeset: {}, action: 'update' } },
+      { name: 'cancel operation reference', method: 'POST', path: '/v2/process-instances/1/cancellation', body: { operationReference: 1 } },
+      { name: 'resolve operation reference', method: 'POST', path: '/v2/incidents/1/resolution', body: { operationReference: 1 } },
     ],
   },
   {

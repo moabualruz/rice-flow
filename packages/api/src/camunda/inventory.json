@@ -36,6 +36,13 @@
   },
   {
     "group": "Agent instance",
+    "operation": "Update agent instance",
+    "method": "PATCH",
+    "path": "/v2/agent-instances/{agentInstanceKey}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-agent-instance/"
+  },
+  {
+    "group": "Agent instance",
     "operation": "Search agent instance history",
     "method": "POST",
     "path": "/v2/agent-instances/{agentInstanceKey}/history/search",
@@ -47,13 +54,6 @@
     "method": "POST",
     "path": "/v2/agent-instances/search",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-agent-instances/"
-  },
-  {
-    "group": "Agent instance",
-    "operation": "Update agent instance",
-    "method": "PATCH",
-    "path": "/v2/agent-instances/{agentInstanceKey}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-agent-instance/"
   },
   {
     "group": "Audit Log",
@@ -106,122 +106,17 @@
   },
   {
     "group": "Authorization",
-    "operation": "Search authorizations",
-    "method": "POST",
-    "path": "/v2/authorizations/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-authorizations/"
-  },
-  {
-    "group": "Authorization",
     "operation": "Update authorization",
     "method": "PUT",
     "path": "/v2/authorizations/{authorizationKey}",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-authorization/"
   },
   {
-    "group": "Backup",
-    "operation": "Delete a history backup across physical tenants",
-    "method": "DELETE",
-    "path": "/cluster/v2/backups/history/{backupId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-history-backup-as-cluster-admin/"
-  },
-  {
-    "group": "Backup",
-    "operation": "Delete a runtime backup across physical tenants",
-    "method": "DELETE",
-    "path": "/cluster/v2/backups/runtime/{backupId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-runtime-backup-as-cluster-admin/"
-  },
-  {
-    "group": "Backup",
-    "operation": "Delete history backup",
-    "method": "DELETE",
-    "path": "/v2/backups/history/{backupId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-history-backup/"
-  },
-  {
-    "group": "Backup",
-    "operation": "Delete runtime backup",
-    "method": "DELETE",
-    "path": "/v2/backups/runtime/{backupId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-runtime-backup/"
-  },
-  {
-    "group": "Backup",
-    "operation": "Delete runtime backup state",
-    "method": "DELETE",
-    "path": "/v2/backups/runtime/state",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-runtime-backup-state/"
-  },
-  {
-    "group": "Backup",
-    "operation": "Delete runtime backup state across physical tenants",
-    "method": "DELETE",
-    "path": "/cluster/v2/backups/runtime/state",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-runtime-backup-state-as-cluster-admin/"
-  },
-  {
-    "group": "Backup",
-    "operation": "Force-write runtime backup state",
+    "group": "Authorization",
+    "operation": "Search authorizations",
     "method": "POST",
-    "path": "/v2/backups/runtime/state/sync",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/sync-runtime-backup-state/"
-  },
-  {
-    "group": "Backup",
-    "operation": "Force-write runtime backup state across physical tenants",
-    "method": "POST",
-    "path": "/cluster/v2/backups/runtime/state/sync",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/sync-runtime-backup-state-as-cluster-admin/"
-  },
-  {
-    "group": "Backup",
-    "operation": "Get a history backup across physical tenants",
-    "method": "GET",
-    "path": "/cluster/v2/backups/history/{backupId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-history-backup-as-cluster-admin/"
-  },
-  {
-    "group": "Backup",
-    "operation": "Get a runtime backup across physical tenants",
-    "method": "GET",
-    "path": "/cluster/v2/backups/runtime/{backupId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-runtime-backup-as-cluster-admin/"
-  },
-  {
-    "group": "Backup",
-    "operation": "Get history backup",
-    "method": "GET",
-    "path": "/v2/backups/history/{backupId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-history-backup/"
-  },
-  {
-    "group": "Backup",
-    "operation": "Get runtime backup",
-    "method": "GET",
-    "path": "/v2/backups/runtime/{backupId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-runtime-backup/"
-  },
-  {
-    "group": "Backup",
-    "operation": "Get runtime backup state",
-    "method": "GET",
-    "path": "/v2/backups/runtime/state",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-runtime-backup-state/"
-  },
-  {
-    "group": "Backup",
-    "operation": "Get runtime backup state across physical tenants",
-    "method": "GET",
-    "path": "/cluster/v2/backups/runtime/state",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-runtime-backup-state-as-cluster-admin/"
-  },
-  {
-    "group": "Backup",
-    "operation": "List history backups",
-    "method": "GET",
-    "path": "/v2/backups/history",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/list-history-backups/"
+    "path": "/v2/authorizations/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-authorizations/"
   },
   {
     "group": "Backup",
@@ -232,10 +127,24 @@
   },
   {
     "group": "Backup",
-    "operation": "List runtime backups",
+    "operation": "Take a history backup on one or every physical tenant",
+    "method": "POST",
+    "path": "/cluster/v2/backups/history",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/take-history-backup-as-cluster-admin/"
+  },
+  {
+    "group": "Backup",
+    "operation": "Delete a history backup across physical tenants",
+    "method": "DELETE",
+    "path": "/cluster/v2/backups/history/{backupId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-history-backup-as-cluster-admin/"
+  },
+  {
+    "group": "Backup",
+    "operation": "Get a history backup across physical tenants",
     "method": "GET",
-    "path": "/v2/backups/runtime",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/list-runtime-backups/"
+    "path": "/cluster/v2/backups/history/{backupId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-history-backup-as-cluster-admin/"
   },
   {
     "group": "Backup",
@@ -246,6 +155,55 @@
   },
   {
     "group": "Backup",
+    "operation": "Take a runtime backup on one or every physical tenant",
+    "method": "POST",
+    "path": "/cluster/v2/backups/runtime",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/take-runtime-backup-as-cluster-admin/"
+  },
+  {
+    "group": "Backup",
+    "operation": "Delete a runtime backup across physical tenants",
+    "method": "DELETE",
+    "path": "/cluster/v2/backups/runtime/{backupId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-runtime-backup-as-cluster-admin/"
+  },
+  {
+    "group": "Backup",
+    "operation": "Get a runtime backup across physical tenants",
+    "method": "GET",
+    "path": "/cluster/v2/backups/runtime/{backupId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-runtime-backup-as-cluster-admin/"
+  },
+  {
+    "group": "Backup",
+    "operation": "Delete runtime backup state across physical tenants",
+    "method": "DELETE",
+    "path": "/cluster/v2/backups/runtime/state",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-runtime-backup-state-as-cluster-admin/"
+  },
+  {
+    "group": "Backup",
+    "operation": "Get runtime backup state across physical tenants",
+    "method": "GET",
+    "path": "/cluster/v2/backups/runtime/state",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-runtime-backup-state-as-cluster-admin/"
+  },
+  {
+    "group": "Backup",
+    "operation": "Force-write runtime backup state across physical tenants",
+    "method": "POST",
+    "path": "/cluster/v2/backups/runtime/state/sync",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/sync-runtime-backup-state-as-cluster-admin/"
+  },
+  {
+    "group": "Backup",
+    "operation": "List history backups",
+    "method": "GET",
+    "path": "/v2/backups/history",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/list-history-backups/"
+  },
+  {
+    "group": "Backup",
     "operation": "Take a history backup",
     "method": "POST",
     "path": "/v2/backups/history",
@@ -253,10 +211,24 @@
   },
   {
     "group": "Backup",
-    "operation": "Take a history backup on one or every physical tenant",
-    "method": "POST",
-    "path": "/cluster/v2/backups/history",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/take-history-backup-as-cluster-admin/"
+    "operation": "Delete history backup",
+    "method": "DELETE",
+    "path": "/v2/backups/history/{backupId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-history-backup/"
+  },
+  {
+    "group": "Backup",
+    "operation": "Get history backup",
+    "method": "GET",
+    "path": "/v2/backups/history/{backupId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-history-backup/"
+  },
+  {
+    "group": "Backup",
+    "operation": "List runtime backups",
+    "method": "GET",
+    "path": "/v2/backups/runtime",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/list-runtime-backups/"
   },
   {
     "group": "Backup",
@@ -267,31 +239,38 @@
   },
   {
     "group": "Backup",
-    "operation": "Take a runtime backup on one or every physical tenant",
-    "method": "POST",
-    "path": "/cluster/v2/backups/runtime",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/take-runtime-backup-as-cluster-admin/"
+    "operation": "Delete runtime backup",
+    "method": "DELETE",
+    "path": "/v2/backups/runtime/{backupId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-runtime-backup/"
   },
   {
-    "group": "Batch operation",
-    "operation": "Cancel Batch operation",
-    "method": "POST",
-    "path": "/v2/batch-operations/{batchOperationKey}/cancellation",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/cancel-batch-operation/"
-  },
-  {
-    "group": "Batch operation",
-    "operation": "Get batch operation",
+    "group": "Backup",
+    "operation": "Get runtime backup",
     "method": "GET",
-    "path": "/v2/batch-operations/{batchOperationKey}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-batch-operation/"
+    "path": "/v2/backups/runtime/{backupId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-runtime-backup/"
   },
   {
-    "group": "Batch operation",
-    "operation": "Resume Batch operation",
+    "group": "Backup",
+    "operation": "Delete runtime backup state",
+    "method": "DELETE",
+    "path": "/v2/backups/runtime/state",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-runtime-backup-state/"
+  },
+  {
+    "group": "Backup",
+    "operation": "Get runtime backup state",
+    "method": "GET",
+    "path": "/v2/backups/runtime/state",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-runtime-backup-state/"
+  },
+  {
+    "group": "Backup",
+    "operation": "Force-write runtime backup state",
     "method": "POST",
-    "path": "/v2/batch-operations/{batchOperationKey}/resumption",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/resume-batch-operation/"
+    "path": "/v2/backups/runtime/state/sync",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/sync-runtime-backup-state/"
   },
   {
     "group": "Batch operation",
@@ -302,10 +281,24 @@
   },
   {
     "group": "Batch operation",
-    "operation": "Search batch operations",
+    "operation": "Get batch operation",
+    "method": "GET",
+    "path": "/v2/batch-operations/{batchOperationKey}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-batch-operation/"
+  },
+  {
+    "group": "Batch operation",
+    "operation": "Cancel Batch operation",
     "method": "POST",
-    "path": "/v2/batch-operations/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-batch-operations/"
+    "path": "/v2/batch-operations/{batchOperationKey}/cancellation",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/cancel-batch-operation/"
+  },
+  {
+    "group": "Batch operation",
+    "operation": "Resume Batch operation",
+    "method": "POST",
+    "path": "/v2/batch-operations/{batchOperationKey}/resumption",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/resume-batch-operation/"
   },
   {
     "group": "Batch operation",
@@ -313,6 +306,13 @@
     "method": "POST",
     "path": "/v2/batch-operations/{batchOperationKey}/suspension",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/suspend-batch-operation/"
+  },
+  {
+    "group": "Batch operation",
+    "operation": "Search batch operations",
+    "method": "POST",
+    "path": "/v2/batch-operations/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-batch-operations/"
   },
   {
     "group": "Clock",
@@ -329,102 +329,11 @@
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/reset-clock/"
   },
   {
-    "group": "Cluster Variable",
-    "operation": "Create a global-scoped cluster variable",
-    "method": "POST",
-    "path": "/v2/cluster-variables/global",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/create-global-cluster-variable/"
-  },
-  {
-    "group": "Cluster Variable",
-    "operation": "Create a tenant-scoped cluster variable",
-    "method": "POST",
-    "path": "/v2/cluster-variables/tenants/{tenantId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/create-tenant-cluster-variable/"
-  },
-  {
-    "group": "Cluster Variable",
-    "operation": "Delete a global-scoped cluster variable",
+    "group": "Cluster",
+    "operation": "Stop the running rebalance",
     "method": "DELETE",
-    "path": "/v2/cluster-variables/global/{name}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-global-cluster-variable/"
-  },
-  {
-    "group": "Cluster Variable",
-    "operation": "Delete a tenant-scoped cluster variable",
-    "method": "DELETE",
-    "path": "/v2/cluster-variables/tenants/{tenantId}/{name}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-tenant-cluster-variable/"
-  },
-  {
-    "group": "Cluster Variable",
-    "operation": "Get a global-scoped cluster variable",
-    "method": "GET",
-    "path": "/v2/cluster-variables/global/{name}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-global-cluster-variable/"
-  },
-  {
-    "group": "Cluster Variable",
-    "operation": "Get a tenant-scoped cluster variable",
-    "method": "GET",
-    "path": "/v2/cluster-variables/tenants/{tenantId}/{name}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-tenant-cluster-variable/"
-  },
-  {
-    "group": "Cluster Variable",
-    "operation": "searchClusterVariables",
-    "method": "POST",
-    "path": "/v2/cluster-variables/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-cluster-variables/"
-  },
-  {
-    "group": "Cluster Variable",
-    "operation": "Update a global-scoped cluster variable",
-    "method": "PUT",
-    "path": "/v2/cluster-variables/global/{name}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-global-cluster-variable/"
-  },
-  {
-    "group": "Cluster Variable",
-    "operation": "Update a tenant-scoped cluster variable",
-    "method": "PUT",
-    "path": "/v2/cluster-variables/tenants/{tenantId}/{name}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-tenant-cluster-variable/"
-  },
-  {
-    "group": "Cluster",
-    "operation": "Get cluster topology",
-    "method": "GET",
-    "path": "/v2/topology",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-topology/"
-  },
-  {
-    "group": "Cluster",
-    "operation": "Get physical tenant status",
-    "method": "GET",
-    "path": "/v2/status",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-status/"
-  },
-  {
-    "group": "Cluster",
-    "operation": "Get the status of the whole cluster",
-    "method": "GET",
-    "path": "/cluster/v2/status",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-cluster-status/"
-  },
-  {
-    "group": "Cluster",
-    "operation": "Get the topology of the whole cluster",
-    "method": "GET",
-    "path": "/cluster/v2/topology",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-cluster-topology/"
-  },
-  {
-    "group": "Cluster",
-    "operation": "Get the upgrade-readiness status of the whole cluster",
-    "method": "GET",
-    "path": "/cluster/v2/status/upgrade",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-cluster-upgrade-status/"
+    "path": "/cluster/v2/rebalance",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/cancel-cluster-rebalance/"
   },
   {
     "group": "Cluster",
@@ -435,17 +344,108 @@
   },
   {
     "group": "Cluster",
-    "operation": "Stop the running rebalance",
-    "method": "DELETE",
-    "path": "/cluster/v2/rebalance",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/cancel-cluster-rebalance/"
-  },
-  {
-    "group": "Cluster",
     "operation": "Trigger a cluster-wide leadership rebalance",
     "method": "POST",
     "path": "/cluster/v2/rebalance",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/trigger-cluster-rebalance/"
+  },
+  {
+    "group": "Cluster",
+    "operation": "Get the status of the whole cluster",
+    "method": "GET",
+    "path": "/cluster/v2/status",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-cluster-status/"
+  },
+  {
+    "group": "Cluster",
+    "operation": "Get the upgrade-readiness status of the whole cluster",
+    "method": "GET",
+    "path": "/cluster/v2/status/upgrade",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-cluster-upgrade-status/"
+  },
+  {
+    "group": "Cluster",
+    "operation": "Get the topology of the whole cluster",
+    "method": "GET",
+    "path": "/cluster/v2/topology",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-cluster-topology/"
+  },
+  {
+    "group": "Cluster",
+    "operation": "Get physical tenant status",
+    "method": "GET",
+    "path": "/v2/status",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-status/"
+  },
+  {
+    "group": "Cluster",
+    "operation": "Get cluster topology",
+    "method": "GET",
+    "path": "/v2/topology",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-topology/"
+  },
+  {
+    "group": "Cluster Variable",
+    "operation": "Create a global-scoped cluster variable",
+    "method": "POST",
+    "path": "/v2/cluster-variables/global",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/create-global-cluster-variable/"
+  },
+  {
+    "group": "Cluster Variable",
+    "operation": "Delete a global-scoped cluster variable",
+    "method": "DELETE",
+    "path": "/v2/cluster-variables/global/{name}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-global-cluster-variable/"
+  },
+  {
+    "group": "Cluster Variable",
+    "operation": "Get a global-scoped cluster variable",
+    "method": "GET",
+    "path": "/v2/cluster-variables/global/{name}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-global-cluster-variable/"
+  },
+  {
+    "group": "Cluster Variable",
+    "operation": "Update a global-scoped cluster variable",
+    "method": "PUT",
+    "path": "/v2/cluster-variables/global/{name}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-global-cluster-variable/"
+  },
+  {
+    "group": "Cluster Variable",
+    "operation": "searchClusterVariables",
+    "method": "POST",
+    "path": "/v2/cluster-variables/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-cluster-variables/"
+  },
+  {
+    "group": "Cluster Variable",
+    "operation": "Create a tenant-scoped cluster variable",
+    "method": "POST",
+    "path": "/v2/cluster-variables/tenants/{tenantId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/create-tenant-cluster-variable/"
+  },
+  {
+    "group": "Cluster Variable",
+    "operation": "Delete a tenant-scoped cluster variable",
+    "method": "DELETE",
+    "path": "/v2/cluster-variables/tenants/{tenantId}/{name}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-tenant-cluster-variable/"
+  },
+  {
+    "group": "Cluster Variable",
+    "operation": "Get a tenant-scoped cluster variable",
+    "method": "GET",
+    "path": "/v2/cluster-variables/tenants/{tenantId}/{name}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-tenant-cluster-variable/"
+  },
+  {
+    "group": "Cluster Variable",
+    "operation": "Update a tenant-scoped cluster variable",
+    "method": "PUT",
+    "path": "/v2/cluster-variables/tenants/{tenantId}/{name}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-tenant-cluster-variable/"
   },
   {
     "group": "Conditional",
@@ -453,13 +453,6 @@
     "method": "POST",
     "path": "/v2/conditionals/evaluation",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/evaluate-conditionals/"
-  },
-  {
-    "group": "Decision definition",
-    "operation": "Evaluate decision",
-    "method": "POST",
-    "path": "/v2/decision-definitions/evaluation",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/evaluate-decision/"
   },
   {
     "group": "Decision definition",
@@ -477,10 +470,24 @@
   },
   {
     "group": "Decision definition",
+    "operation": "Evaluate decision",
+    "method": "POST",
+    "path": "/v2/decision-definitions/evaluation",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/evaluate-decision/"
+  },
+  {
+    "group": "Decision definition",
     "operation": "Search decision definitions",
     "method": "POST",
     "path": "/v2/decision-definitions/search",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-decision-definitions/"
+  },
+  {
+    "group": "Decision instance",
+    "operation": "Get decision instance",
+    "method": "GET",
+    "path": "/v2/decision-instances/{decisionEvaluationInstanceKey}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-decision-instance/"
   },
   {
     "group": "Decision instance",
@@ -495,13 +502,6 @@
     "method": "POST",
     "path": "/v2/decision-instances/deletion",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-decision-instances-batch-operation/"
-  },
-  {
-    "group": "Decision instance",
-    "operation": "Get decision instance",
-    "method": "GET",
-    "path": "/v2/decision-instances/{decisionEvaluationInstanceKey}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-decision-instance/"
   },
   {
     "group": "Decision instance",
@@ -533,10 +533,10 @@
   },
   {
     "group": "Document",
-    "operation": "Create document link",
+    "operation": "Upload document",
     "method": "POST",
-    "path": "/v2/documents/{documentId}/links",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/create-document-link/"
+    "path": "/v2/documents",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/create-document/"
   },
   {
     "group": "Document",
@@ -554,10 +554,10 @@
   },
   {
     "group": "Document",
-    "operation": "Upload document",
+    "operation": "Create document link",
     "method": "POST",
-    "path": "/v2/documents",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/create-document/"
+    "path": "/v2/documents/{documentId}/links",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/create-document-link/"
   },
   {
     "group": "Document",
@@ -575,20 +575,6 @@
   },
   {
     "group": "Element instance",
-    "operation": "Search element instance wait states",
-    "method": "POST",
-    "path": "/v2/element-instances/wait-states/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-element-instance-wait-states/"
-  },
-  {
-    "group": "Element instance",
-    "operation": "Search element instances",
-    "method": "POST",
-    "path": "/v2/element-instances/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-element-instances/"
-  },
-  {
-    "group": "Element instance",
     "operation": "Search for incidents of a specific element instance",
     "method": "POST",
     "path": "/v2/element-instances/{elementInstanceKey}/incidents/search",
@@ -602,11 +588,18 @@
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/create-element-instance-variables/"
   },
   {
-    "group": "Exporting",
-    "operation": "Get exporting status",
-    "method": "GET",
-    "path": "/v2/exporting",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-exporting-status/"
+    "group": "Element instance",
+    "operation": "Search element instances",
+    "method": "POST",
+    "path": "/v2/element-instances/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-element-instances/"
+  },
+  {
+    "group": "Element instance",
+    "operation": "Search element instance wait states",
+    "method": "POST",
+    "path": "/v2/element-instances/wait-states/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-element-instance-wait-states/"
   },
   {
     "group": "Exporting",
@@ -617,13 +610,6 @@
   },
   {
     "group": "Exporting",
-    "operation": "Pause exporting",
-    "method": "POST",
-    "path": "/v2/exporting/pause",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/pause-exporting/"
-  },
-  {
-    "group": "Exporting",
     "operation": "Pause exporting across the whole cluster",
     "method": "POST",
     "path": "/cluster/v2/exporting/pause",
@@ -631,17 +617,31 @@
   },
   {
     "group": "Exporting",
-    "operation": "Resume exporting",
-    "method": "POST",
-    "path": "/v2/exporting/resume",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/resume-exporting/"
-  },
-  {
-    "group": "Exporting",
     "operation": "Resume exporting across the whole cluster",
     "method": "POST",
     "path": "/cluster/v2/exporting/resume",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/resume-cluster-exporting/"
+  },
+  {
+    "group": "Exporting",
+    "operation": "Get exporting status",
+    "method": "GET",
+    "path": "/v2/exporting",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-exporting-status/"
+  },
+  {
+    "group": "Exporting",
+    "operation": "Pause exporting",
+    "method": "POST",
+    "path": "/v2/exporting/pause",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/pause-exporting/"
+  },
+  {
+    "group": "Exporting",
+    "operation": "Resume exporting",
+    "method": "POST",
+    "path": "/v2/exporting/resume",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/resume-exporting/"
   },
   {
     "group": "Expression",
@@ -680,38 +680,17 @@
   },
   {
     "group": "Global listener",
-    "operation": "Search global user task listeners",
-    "method": "POST",
-    "path": "/v2/global-task-listeners/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-global-task-listeners/"
-  },
-  {
-    "group": "Global listener",
     "operation": "Update global user task listener",
     "method": "PUT",
     "path": "/v2/global-task-listeners/{id}",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-global-task-listener/"
   },
   {
-    "group": "Group",
-    "operation": "Assign a client to a group",
-    "method": "PUT",
-    "path": "/v2/groups/{groupId}/clients/{clientId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-client-to-group/"
-  },
-  {
-    "group": "Group",
-    "operation": "Assign a mapping rule to a group",
-    "method": "PUT",
-    "path": "/v2/groups/{groupId}/mapping-rules/{mappingRuleId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-mapping-rule-to-group/"
-  },
-  {
-    "group": "Group",
-    "operation": "Assign a user to a group",
-    "method": "PUT",
-    "path": "/v2/groups/{groupId}/users/{username}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-user-to-group/"
+    "group": "Global listener",
+    "operation": "Search global user task listeners",
+    "method": "POST",
+    "path": "/v2/global-task-listeners/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-global-task-listeners/"
   },
   {
     "group": "Group",
@@ -736,10 +715,45 @@
   },
   {
     "group": "Group",
+    "operation": "Update group",
+    "method": "PUT",
+    "path": "/v2/groups/{groupId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-group/"
+  },
+  {
+    "group": "Group",
+    "operation": "Unassign a client from a group",
+    "method": "DELETE",
+    "path": "/v2/groups/{groupId}/clients/{clientId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-client-from-group/"
+  },
+  {
+    "group": "Group",
+    "operation": "Assign a client to a group",
+    "method": "PUT",
+    "path": "/v2/groups/{groupId}/clients/{clientId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-client-to-group/"
+  },
+  {
+    "group": "Group",
     "operation": "Search group clients",
     "method": "POST",
     "path": "/v2/groups/{groupId}/clients/search",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-clients-for-group/"
+  },
+  {
+    "group": "Group",
+    "operation": "Unassign a mapping rule from a group",
+    "method": "DELETE",
+    "path": "/v2/groups/{groupId}/mapping-rules/{mappingRuleId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-mapping-rule-from-group/"
+  },
+  {
+    "group": "Group",
+    "operation": "Assign a mapping rule to a group",
+    "method": "PUT",
+    "path": "/v2/groups/{groupId}/mapping-rules/{mappingRuleId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-mapping-rule-to-group/"
   },
   {
     "group": "Group",
@@ -757,6 +771,20 @@
   },
   {
     "group": "Group",
+    "operation": "Unassign a user from a group",
+    "method": "DELETE",
+    "path": "/v2/groups/{groupId}/users/{username}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-user-from-group/"
+  },
+  {
+    "group": "Group",
+    "operation": "Assign a user to a group",
+    "method": "PUT",
+    "path": "/v2/groups/{groupId}/users/{username}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-user-to-group/"
+  },
+  {
+    "group": "Group",
     "operation": "Search group users",
     "method": "POST",
     "path": "/v2/groups/{groupId}/users/search",
@@ -770,53 +798,11 @@
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-groups/"
   },
   {
-    "group": "Group",
-    "operation": "Unassign a client from a group",
-    "method": "DELETE",
-    "path": "/v2/groups/{groupId}/clients/{clientId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-client-from-group/"
-  },
-  {
-    "group": "Group",
-    "operation": "Unassign a mapping rule from a group",
-    "method": "DELETE",
-    "path": "/v2/groups/{groupId}/mapping-rules/{mappingRuleId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-mapping-rule-from-group/"
-  },
-  {
-    "group": "Group",
-    "operation": "Unassign a user from a group",
-    "method": "DELETE",
-    "path": "/v2/groups/{groupId}/users/{username}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-user-from-group/"
-  },
-  {
-    "group": "Group",
-    "operation": "Update group",
-    "method": "PUT",
-    "path": "/v2/groups/{groupId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-group/"
-  },
-  {
     "group": "Incident",
     "operation": "Get incident",
     "method": "GET",
     "path": "/v2/incidents/{incidentKey}",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-incident/"
-  },
-  {
-    "group": "Incident",
-    "operation": "Get process instance statistics by definition",
-    "method": "POST",
-    "path": "/v2/incidents/statistics/process-instances-by-definition",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-process-instance-statistics-by-definition/"
-  },
-  {
-    "group": "Incident",
-    "operation": "Get process instance statistics by error",
-    "method": "POST",
-    "path": "/v2/incidents/statistics/process-instances-by-error",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-process-instance-statistics-by-error/"
   },
   {
     "group": "Incident",
@@ -833,11 +819,25 @@
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-incidents/"
   },
   {
-    "group": "Job",
-    "operation": "Activate jobs",
+    "group": "Incident",
+    "operation": "Get process instance statistics by definition",
     "method": "POST",
-    "path": "/v2/jobs/activation",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/activate-jobs/"
+    "path": "/v2/incidents/statistics/process-instances-by-definition",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-process-instance-statistics-by-definition/"
+  },
+  {
+    "group": "Incident",
+    "operation": "Get process instance statistics by error",
+    "method": "POST",
+    "path": "/v2/incidents/statistics/process-instances-by-error",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-process-instance-statistics-by-error/"
+  },
+  {
+    "group": "Job",
+    "operation": "Update job",
+    "method": "PATCH",
+    "path": "/v2/jobs/{jobKey}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-job/"
   },
   {
     "group": "Job",
@@ -848,6 +848,13 @@
   },
   {
     "group": "Job",
+    "operation": "Throw error for job",
+    "method": "POST",
+    "path": "/v2/jobs/{jobKey}/error",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/throw-job-error/"
+  },
+  {
+    "group": "Job",
     "operation": "Fail job",
     "method": "POST",
     "path": "/v2/jobs/{jobKey}/failure",
@@ -855,10 +862,24 @@
   },
   {
     "group": "Job",
-    "operation": "Get error metrics for a job type",
+    "operation": "Activate jobs",
     "method": "POST",
-    "path": "/v2/jobs/statistics/errors",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-job-error-statistics/"
+    "path": "/v2/jobs/activation",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/activate-jobs/"
+  },
+  {
+    "group": "Job",
+    "operation": "Update jobs (batch)",
+    "method": "POST",
+    "path": "/v2/jobs/batch-update",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-jobs-batch-operation/"
+  },
+  {
+    "group": "Job",
+    "operation": "Search jobs",
+    "method": "POST",
+    "path": "/v2/jobs/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-jobs/"
   },
   {
     "group": "Job",
@@ -876,10 +897,10 @@
   },
   {
     "group": "Job",
-    "operation": "Get time-series metrics for a job type",
+    "operation": "Get error metrics for a job type",
     "method": "POST",
-    "path": "/v2/jobs/statistics/time-series",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-job-time-series-statistics/"
+    "path": "/v2/jobs/statistics/errors",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-job-error-statistics/"
   },
   {
     "group": "Job",
@@ -890,31 +911,10 @@
   },
   {
     "group": "Job",
-    "operation": "Search jobs",
+    "operation": "Get time-series metrics for a job type",
     "method": "POST",
-    "path": "/v2/jobs/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-jobs/"
-  },
-  {
-    "group": "Job",
-    "operation": "Throw error for job",
-    "method": "POST",
-    "path": "/v2/jobs/{jobKey}/error",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/throw-job-error/"
-  },
-  {
-    "group": "Job",
-    "operation": "Update job",
-    "method": "PATCH",
-    "path": "/v2/jobs/{jobKey}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-job/"
-  },
-  {
-    "group": "Job",
-    "operation": "Update jobs (batch)",
-    "method": "POST",
-    "path": "/v2/jobs/batch-update",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-jobs-batch-operation/"
+    "path": "/v2/jobs/statistics/time-series",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-job-time-series-statistics/"
   },
   {
     "group": "License",
@@ -946,31 +946,17 @@
   },
   {
     "group": "Mapping rule",
-    "operation": "Search mapping rules",
-    "method": "POST",
-    "path": "/v2/mapping-rules/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-mapping-rule/"
-  },
-  {
-    "group": "Mapping rule",
     "operation": "Update mapping rule",
     "method": "PUT",
     "path": "/v2/mapping-rules/{mappingRuleId}",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-mapping-rule/"
   },
   {
-    "group": "Message subscription",
-    "operation": "Search correlated message subscriptions",
+    "group": "Mapping rule",
+    "operation": "Search mapping rules",
     "method": "POST",
-    "path": "/v2/correlated-message-subscriptions/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-correlated-message-subscriptions/"
-  },
-  {
-    "group": "Message subscription",
-    "operation": "Search message subscriptions",
-    "method": "POST",
-    "path": "/v2/message-subscriptions/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-message-subscriptions/"
+    "path": "/v2/mapping-rules/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-mapping-rule/"
   },
   {
     "group": "Message",
@@ -987,11 +973,18 @@
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/publish-message/"
   },
   {
-    "group": "Process definition",
-    "operation": "Get message subscription statistics",
+    "group": "Message subscription",
+    "operation": "Search correlated message subscriptions",
     "method": "POST",
-    "path": "/v2/process-definitions/statistics/message-subscriptions",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-process-definition-message-subscription-statistics/"
+    "path": "/v2/correlated-message-subscriptions/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-correlated-message-subscriptions/"
+  },
+  {
+    "group": "Message subscription",
+    "operation": "Search message subscriptions",
+    "method": "POST",
+    "path": "/v2/message-subscriptions/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-message-subscriptions/"
   },
   {
     "group": "Process definition",
@@ -1002,6 +995,13 @@
   },
   {
     "group": "Process definition",
+    "operation": "Get process start form",
+    "method": "GET",
+    "path": "/v2/process-definitions/{processDefinitionKey}/form",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-start-process-form/"
+  },
+  {
+    "group": "Process definition",
     "operation": "Get process definition statistics",
     "method": "POST",
     "path": "/v2/process-definitions/{processDefinitionKey}/statistics/element-instances",
@@ -1009,10 +1009,31 @@
   },
   {
     "group": "Process definition",
+    "operation": "Search process definition variable names",
+    "method": "POST",
+    "path": "/v2/process-definitions/{processDefinitionKey}/variable-names/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-process-definition-variable-names/"
+  },
+  {
+    "group": "Process definition",
     "operation": "Get process definition XML",
     "method": "GET",
     "path": "/v2/process-definitions/{processDefinitionKey}/xml",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-process-definition-xml/"
+  },
+  {
+    "group": "Process definition",
+    "operation": "Search process definitions",
+    "method": "POST",
+    "path": "/v2/process-definitions/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-process-definitions/"
+  },
+  {
+    "group": "Process definition",
+    "operation": "Get message subscription statistics",
+    "method": "POST",
+    "path": "/v2/process-definitions/statistics/message-subscriptions",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-process-definition-message-subscription-statistics/"
   },
   {
     "group": "Process definition",
@@ -1029,81 +1050,11 @@
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-process-definition-instance-version-statistics/"
   },
   {
-    "group": "Process definition",
-    "operation": "Get process start form",
-    "method": "GET",
-    "path": "/v2/process-definitions/{processDefinitionKey}/form",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-start-process-form/"
-  },
-  {
-    "group": "Process definition",
-    "operation": "Search process definition variable names",
-    "method": "POST",
-    "path": "/v2/process-definitions/{processDefinitionKey}/variable-names/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-process-definition-variable-names/"
-  },
-  {
-    "group": "Process definition",
-    "operation": "Search process definitions",
-    "method": "POST",
-    "path": "/v2/process-definitions/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-process-definitions/"
-  },
-  {
-    "group": "Process instance",
-    "operation": "Assign business id to process instance",
-    "method": "POST",
-    "path": "/v2/process-instances/{processInstanceKey}/business-id-assignment",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-process-instance-business-id/"
-  },
-  {
-    "group": "Process instance",
-    "operation": "Cancel process instance",
-    "method": "POST",
-    "path": "/v2/process-instances/{processInstanceKey}/cancellation",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/cancel-process-instance/"
-  },
-  {
-    "group": "Process instance",
-    "operation": "Cancel process instances (batch)",
-    "method": "POST",
-    "path": "/v2/process-instances/cancellation",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/cancel-process-instances-batch-operation/"
-  },
-  {
     "group": "Process instance",
     "operation": "Create process instance",
     "method": "POST",
     "path": "/v2/process-instances",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/create-process-instance/"
-  },
-  {
-    "group": "Process instance",
-    "operation": "Delete process instance",
-    "method": "POST",
-    "path": "/v2/process-instances/{processInstanceKey}/deletion",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-process-instance/"
-  },
-  {
-    "group": "Process instance",
-    "operation": "Delete process instances (batch)",
-    "method": "POST",
-    "path": "/v2/process-instances/deletion",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-process-instances-batch-operation/"
-  },
-  {
-    "group": "Process instance",
-    "operation": "Get call hierarchy",
-    "method": "GET",
-    "path": "/v2/process-instances/{processInstanceKey}/call-hierarchy",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-process-instance-call-hierarchy/"
-  },
-  {
-    "group": "Process instance",
-    "operation": "Get element instance statistics",
-    "method": "GET",
-    "path": "/v2/process-instances/{processInstanceKey}/statistics/element-instances",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-process-instance-statistics/"
   },
   {
     "group": "Process instance",
@@ -1114,45 +1065,31 @@
   },
   {
     "group": "Process instance",
-    "operation": "Get sequence flows",
+    "operation": "Assign business id to process instance",
+    "method": "POST",
+    "path": "/v2/process-instances/{processInstanceKey}/business-id-assignment",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-process-instance-business-id/"
+  },
+  {
+    "group": "Process instance",
+    "operation": "Get call hierarchy",
     "method": "GET",
-    "path": "/v2/process-instances/{processInstanceKey}/sequence-flows",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-process-instance-sequence-flows/"
+    "path": "/v2/process-instances/{processInstanceKey}/call-hierarchy",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-process-instance-call-hierarchy/"
   },
   {
     "group": "Process instance",
-    "operation": "Get wait state statistics",
-    "method": "GET",
-    "path": "/v2/process-instances/{processInstanceKey}/statistics/wait-states",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-process-instance-wait-state-statistics/"
-  },
-  {
-    "group": "Process instance",
-    "operation": "Migrate process instance",
+    "operation": "Cancel process instance",
     "method": "POST",
-    "path": "/v2/process-instances/{processInstanceKey}/migration",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/migrate-process-instance/"
+    "path": "/v2/process-instances/{processInstanceKey}/cancellation",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/cancel-process-instance/"
   },
   {
     "group": "Process instance",
-    "operation": "Migrate process instances (batch)",
+    "operation": "Delete process instance",
     "method": "POST",
-    "path": "/v2/process-instances/migration",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/migrate-process-instances-batch-operation/"
-  },
-  {
-    "group": "Process instance",
-    "operation": "Modify process instance",
-    "method": "POST",
-    "path": "/v2/process-instances/{processInstanceKey}/modification",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/modify-process-instance/"
-  },
-  {
-    "group": "Process instance",
-    "operation": "Modify process instances (batch)",
-    "method": "POST",
-    "path": "/v2/process-instances/modification",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/modify-process-instances-batch-operation/"
+    "path": "/v2/process-instances/{processInstanceKey}/deletion",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-process-instance/"
   },
   {
     "group": "Process instance",
@@ -1163,10 +1100,24 @@
   },
   {
     "group": "Process instance",
-    "operation": "Resolve related incidents (batch)",
+    "operation": "Search related incidents",
     "method": "POST",
-    "path": "/v2/process-instances/incident-resolution",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/resolve-incidents-batch-operation/"
+    "path": "/v2/process-instances/{processInstanceKey}/incidents/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-process-instance-incidents/"
+  },
+  {
+    "group": "Process instance",
+    "operation": "Migrate process instance",
+    "method": "POST",
+    "path": "/v2/process-instances/{processInstanceKey}/migration",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/migrate-process-instance/"
+  },
+  {
+    "group": "Process instance",
+    "operation": "Modify process instance",
+    "method": "POST",
+    "path": "/v2/process-instances/{processInstanceKey}/modification",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/modify-process-instance/"
   },
   {
     "group": "Process instance",
@@ -1174,6 +1125,69 @@
     "method": "POST",
     "path": "/v2/process-instances/{processInstanceKey}/resumption",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/resume-process-instance/"
+  },
+  {
+    "group": "Process instance",
+    "operation": "Get sequence flows",
+    "method": "GET",
+    "path": "/v2/process-instances/{processInstanceKey}/sequence-flows",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-process-instance-sequence-flows/"
+  },
+  {
+    "group": "Process instance",
+    "operation": "Get element instance statistics",
+    "method": "GET",
+    "path": "/v2/process-instances/{processInstanceKey}/statistics/element-instances",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-process-instance-statistics/"
+  },
+  {
+    "group": "Process instance",
+    "operation": "Get wait state statistics",
+    "method": "GET",
+    "path": "/v2/process-instances/{processInstanceKey}/statistics/wait-states",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-process-instance-wait-state-statistics/"
+  },
+  {
+    "group": "Process instance",
+    "operation": "Suspend process instance",
+    "method": "POST",
+    "path": "/v2/process-instances/{processInstanceKey}/suspension",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/suspend-process-instance/"
+  },
+  {
+    "group": "Process instance",
+    "operation": "Cancel process instances (batch)",
+    "method": "POST",
+    "path": "/v2/process-instances/cancellation",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/cancel-process-instances-batch-operation/"
+  },
+  {
+    "group": "Process instance",
+    "operation": "Delete process instances (batch)",
+    "method": "POST",
+    "path": "/v2/process-instances/deletion",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-process-instances-batch-operation/"
+  },
+  {
+    "group": "Process instance",
+    "operation": "Resolve related incidents (batch)",
+    "method": "POST",
+    "path": "/v2/process-instances/incident-resolution",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/resolve-incidents-batch-operation/"
+  },
+  {
+    "group": "Process instance",
+    "operation": "Migrate process instances (batch)",
+    "method": "POST",
+    "path": "/v2/process-instances/migration",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/migrate-process-instances-batch-operation/"
+  },
+  {
+    "group": "Process instance",
+    "operation": "Modify process instances (batch)",
+    "method": "POST",
+    "path": "/v2/process-instances/modification",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/modify-process-instances-batch-operation/"
   },
   {
     "group": "Process instance",
@@ -1191,20 +1205,6 @@
   },
   {
     "group": "Process instance",
-    "operation": "Search related incidents",
-    "method": "POST",
-    "path": "/v2/process-instances/{processInstanceKey}/incidents/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-process-instance-incidents/"
-  },
-  {
-    "group": "Process instance",
-    "operation": "Suspend process instance",
-    "method": "POST",
-    "path": "/v2/process-instances/{processInstanceKey}/suspension",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/suspend-process-instance/"
-  },
-  {
-    "group": "Process instance",
     "operation": "Suspend process instances (batch)",
     "method": "POST",
     "path": "/v2/process-instances/suspension",
@@ -1212,17 +1212,24 @@
   },
   {
     "group": "Recovery",
-    "operation": "Change cluster mode",
-    "method": "PATCH",
-    "path": "/v2/mode",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/change-cluster-mode/"
-  },
-  {
-    "group": "Recovery",
     "operation": "Change the cluster mode of one or every physical tenant",
     "method": "PATCH",
     "path": "/cluster/v2/mode",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/change-cluster-mode-as-cluster-admin/"
+  },
+  {
+    "group": "Recovery",
+    "operation": "Restore one or every physical tenant from a backup",
+    "method": "POST",
+    "path": "/cluster/v2/restore",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/restore-as-cluster-admin/"
+  },
+  {
+    "group": "Recovery",
+    "operation": "Change cluster mode",
+    "method": "PATCH",
+    "path": "/v2/mode",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/change-cluster-mode/"
   },
   {
     "group": "Recovery",
@@ -1237,20 +1244,6 @@
     "method": "POST",
     "path": "/v2/restore",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/restore/"
-  },
-  {
-    "group": "Recovery",
-    "operation": "Restore one or every physical tenant from a backup",
-    "method": "POST",
-    "path": "/cluster/v2/restore",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/restore-as-cluster-admin/"
-  },
-  {
-    "group": "Resource",
-    "operation": "Delete resource",
-    "method": "POST",
-    "path": "/v2/resources/{resourceKey}/deletion",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-resource/"
   },
   {
     "group": "Resource",
@@ -1268,13 +1261,6 @@
   },
   {
     "group": "Resource",
-    "operation": "Get resource content as binary",
-    "method": "GET",
-    "path": "/v2/resources/{resourceKey}/content/binary",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-resource-content-binary/"
-  },
-  {
-    "group": "Resource",
     "operation": "Get RPA resource content (deprecated)",
     "method": "GET",
     "path": "/v2/resources/{resourceKey}/content",
@@ -1282,38 +1268,24 @@
   },
   {
     "group": "Resource",
+    "operation": "Get resource content as binary",
+    "method": "GET",
+    "path": "/v2/resources/{resourceKey}/content/binary",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-resource-content-binary/"
+  },
+  {
+    "group": "Resource",
+    "operation": "Delete resource",
+    "method": "POST",
+    "path": "/v2/resources/{resourceKey}/deletion",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/delete-resource/"
+  },
+  {
+    "group": "Resource",
     "operation": "Search resources",
     "method": "POST",
     "path": "/v2/resources/search",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-resources/"
-  },
-  {
-    "group": "Role",
-    "operation": "Assign a role to a client",
-    "method": "PUT",
-    "path": "/v2/roles/{roleId}/clients/{clientId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-role-to-client/"
-  },
-  {
-    "group": "Role",
-    "operation": "Assign a role to a group",
-    "method": "PUT",
-    "path": "/v2/roles/{roleId}/groups/{groupId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-role-to-group/"
-  },
-  {
-    "group": "Role",
-    "operation": "Assign a role to a mapping rule",
-    "method": "PUT",
-    "path": "/v2/roles/{roleId}/mapping-rules/{mappingRuleId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-role-to-mapping-rule/"
-  },
-  {
-    "group": "Role",
-    "operation": "Assign a role to a user",
-    "method": "PUT",
-    "path": "/v2/roles/{roleId}/users/{username}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-role-to-user/"
   },
   {
     "group": "Role",
@@ -1338,10 +1310,45 @@
   },
   {
     "group": "Role",
+    "operation": "Update role",
+    "method": "PUT",
+    "path": "/v2/roles/{roleId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-role/"
+  },
+  {
+    "group": "Role",
+    "operation": "Unassign a role from a client",
+    "method": "DELETE",
+    "path": "/v2/roles/{roleId}/clients/{clientId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-role-from-client/"
+  },
+  {
+    "group": "Role",
+    "operation": "Assign a role to a client",
+    "method": "PUT",
+    "path": "/v2/roles/{roleId}/clients/{clientId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-role-to-client/"
+  },
+  {
+    "group": "Role",
     "operation": "Search role clients",
     "method": "POST",
     "path": "/v2/roles/{roleId}/clients/search",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-clients-for-role/"
+  },
+  {
+    "group": "Role",
+    "operation": "Unassign a role from a group",
+    "method": "DELETE",
+    "path": "/v2/roles/{roleId}/groups/{groupId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-role-from-group/"
+  },
+  {
+    "group": "Role",
+    "operation": "Assign a role to a group",
+    "method": "PUT",
+    "path": "/v2/roles/{roleId}/groups/{groupId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-role-to-group/"
   },
   {
     "group": "Role",
@@ -1352,10 +1359,38 @@
   },
   {
     "group": "Role",
+    "operation": "Unassign a role from a mapping rule",
+    "method": "DELETE",
+    "path": "/v2/roles/{roleId}/mapping-rules/{mappingRuleId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-role-from-mapping-rule/"
+  },
+  {
+    "group": "Role",
+    "operation": "Assign a role to a mapping rule",
+    "method": "PUT",
+    "path": "/v2/roles/{roleId}/mapping-rules/{mappingRuleId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-role-to-mapping-rule/"
+  },
+  {
+    "group": "Role",
     "operation": "Search role mapping rules",
     "method": "POST",
     "path": "/v2/roles/{roleId}/mapping-rules/search",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-mapping-rules-for-role/"
+  },
+  {
+    "group": "Role",
+    "operation": "Unassign a role from a user",
+    "method": "DELETE",
+    "path": "/v2/roles/{roleId}/users/{username}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-role-from-user/"
+  },
+  {
+    "group": "Role",
+    "operation": "Assign a role to a user",
+    "method": "PUT",
+    "path": "/v2/roles/{roleId}/users/{username}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-role-to-user/"
   },
   {
     "group": "Role",
@@ -1370,41 +1405,6 @@
     "method": "POST",
     "path": "/v2/roles/search",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-roles/"
-  },
-  {
-    "group": "Role",
-    "operation": "Unassign a role from a client",
-    "method": "DELETE",
-    "path": "/v2/roles/{roleId}/clients/{clientId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-role-from-client/"
-  },
-  {
-    "group": "Role",
-    "operation": "Unassign a role from a group",
-    "method": "DELETE",
-    "path": "/v2/roles/{roleId}/groups/{groupId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-role-from-group/"
-  },
-  {
-    "group": "Role",
-    "operation": "Unassign a role from a mapping rule",
-    "method": "DELETE",
-    "path": "/v2/roles/{roleId}/mapping-rules/{mappingRuleId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-role-from-mapping-rule/"
-  },
-  {
-    "group": "Role",
-    "operation": "Unassign a role from a user",
-    "method": "DELETE",
-    "path": "/v2/roles/{roleId}/users/{username}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-role-from-user/"
-  },
-  {
-    "group": "Role",
-    "operation": "Update role",
-    "method": "PUT",
-    "path": "/v2/roles/{roleId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-role/"
   },
   {
     "group": "Secret",
@@ -1436,52 +1436,17 @@
   },
   {
     "group": "System",
-    "operation": "Get usage metrics",
-    "method": "GET",
-    "path": "/v2/system/usage-metrics",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-usage-metrics/"
-  },
-  {
-    "group": "System",
     "operation": "System configuration (alpha)",
     "method": "GET",
     "path": "/v2/system/configuration",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-system-configuration/"
   },
   {
-    "group": "Tenant",
-    "operation": "Assign a client to a tenant",
-    "method": "PUT",
-    "path": "/v2/tenants/{tenantId}/clients/{clientId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-client-to-tenant/"
-  },
-  {
-    "group": "Tenant",
-    "operation": "Assign a group to a tenant",
-    "method": "PUT",
-    "path": "/v2/tenants/{tenantId}/groups/{groupId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-group-to-tenant/"
-  },
-  {
-    "group": "Tenant",
-    "operation": "Assign a mapping rule to a tenant",
-    "method": "PUT",
-    "path": "/v2/tenants/{tenantId}/mapping-rules/{mappingRuleId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-mapping-rule-to-tenant/"
-  },
-  {
-    "group": "Tenant",
-    "operation": "Assign a role to a tenant",
-    "method": "PUT",
-    "path": "/v2/tenants/{tenantId}/roles/{roleId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-role-to-tenant/"
-  },
-  {
-    "group": "Tenant",
-    "operation": "Assign a user to a tenant",
-    "method": "PUT",
-    "path": "/v2/tenants/{tenantId}/users/{username}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-user-to-tenant/"
+    "group": "System",
+    "operation": "Get usage metrics",
+    "method": "GET",
+    "path": "/v2/system/usage-metrics",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-usage-metrics/"
   },
   {
     "group": "Tenant",
@@ -1506,45 +1471,10 @@
   },
   {
     "group": "Tenant",
-    "operation": "Search clients for tenant",
-    "method": "POST",
-    "path": "/v2/tenants/{tenantId}/clients/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-clients-for-tenant/"
-  },
-  {
-    "group": "Tenant",
-    "operation": "Search groups for tenant",
-    "method": "POST",
-    "path": "/v2/tenants/{tenantId}/groups/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-group-ids-for-tenant/"
-  },
-  {
-    "group": "Tenant",
-    "operation": "Search mapping rules for tenant",
-    "method": "POST",
-    "path": "/v2/tenants/{tenantId}/mapping-rules/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-mapping-rules-for-tenant/"
-  },
-  {
-    "group": "Tenant",
-    "operation": "Search roles for tenant",
-    "method": "POST",
-    "path": "/v2/tenants/{tenantId}/roles/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-roles-for-tenant/"
-  },
-  {
-    "group": "Tenant",
-    "operation": "Search tenants",
-    "method": "POST",
-    "path": "/v2/tenants/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-tenants/"
-  },
-  {
-    "group": "Tenant",
-    "operation": "Search users for tenant",
-    "method": "POST",
-    "path": "/v2/tenants/{tenantId}/users/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-users-for-tenant/"
+    "operation": "Update tenant",
+    "method": "PUT",
+    "path": "/v2/tenants/{tenantId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-tenant/"
   },
   {
     "group": "Tenant",
@@ -1555,10 +1485,38 @@
   },
   {
     "group": "Tenant",
+    "operation": "Assign a client to a tenant",
+    "method": "PUT",
+    "path": "/v2/tenants/{tenantId}/clients/{clientId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-client-to-tenant/"
+  },
+  {
+    "group": "Tenant",
+    "operation": "Search clients for tenant",
+    "method": "POST",
+    "path": "/v2/tenants/{tenantId}/clients/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-clients-for-tenant/"
+  },
+  {
+    "group": "Tenant",
     "operation": "Unassign a group from a tenant",
     "method": "DELETE",
     "path": "/v2/tenants/{tenantId}/groups/{groupId}",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-group-from-tenant/"
+  },
+  {
+    "group": "Tenant",
+    "operation": "Assign a group to a tenant",
+    "method": "PUT",
+    "path": "/v2/tenants/{tenantId}/groups/{groupId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-group-to-tenant/"
+  },
+  {
+    "group": "Tenant",
+    "operation": "Search groups for tenant",
+    "method": "POST",
+    "path": "/v2/tenants/{tenantId}/groups/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-group-ids-for-tenant/"
   },
   {
     "group": "Tenant",
@@ -1569,10 +1527,38 @@
   },
   {
     "group": "Tenant",
+    "operation": "Assign a mapping rule to a tenant",
+    "method": "PUT",
+    "path": "/v2/tenants/{tenantId}/mapping-rules/{mappingRuleId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-mapping-rule-to-tenant/"
+  },
+  {
+    "group": "Tenant",
+    "operation": "Search mapping rules for tenant",
+    "method": "POST",
+    "path": "/v2/tenants/{tenantId}/mapping-rules/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-mapping-rules-for-tenant/"
+  },
+  {
+    "group": "Tenant",
     "operation": "Unassign a role from a tenant",
     "method": "DELETE",
     "path": "/v2/tenants/{tenantId}/roles/{roleId}",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-role-from-tenant/"
+  },
+  {
+    "group": "Tenant",
+    "operation": "Assign a role to a tenant",
+    "method": "PUT",
+    "path": "/v2/tenants/{tenantId}/roles/{roleId}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-role-to-tenant/"
+  },
+  {
+    "group": "Tenant",
+    "operation": "Search roles for tenant",
+    "method": "POST",
+    "path": "/v2/tenants/{tenantId}/roles/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-roles-for-tenant/"
   },
   {
     "group": "Tenant",
@@ -1583,80 +1569,24 @@
   },
   {
     "group": "Tenant",
-    "operation": "Update tenant",
+    "operation": "Assign a user to a tenant",
     "method": "PUT",
-    "path": "/v2/tenants/{tenantId}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-tenant/"
+    "path": "/v2/tenants/{tenantId}/users/{username}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-user-to-tenant/"
   },
   {
-    "group": "User task",
-    "operation": "Assign user task",
+    "group": "Tenant",
+    "operation": "Search users for tenant",
     "method": "POST",
-    "path": "/v2/user-tasks/{userTaskKey}/assignment",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-user-task/"
+    "path": "/v2/tenants/{tenantId}/users/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-users-for-tenant/"
   },
   {
-    "group": "User task",
-    "operation": "Complete user task",
+    "group": "Tenant",
+    "operation": "Search tenants",
     "method": "POST",
-    "path": "/v2/user-tasks/{userTaskKey}/completion",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/complete-user-task/"
-  },
-  {
-    "group": "User task",
-    "operation": "Get user task",
-    "method": "GET",
-    "path": "/v2/user-tasks/{userTaskKey}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-user-task/"
-  },
-  {
-    "group": "User task",
-    "operation": "Get user task form",
-    "method": "GET",
-    "path": "/v2/user-tasks/{userTaskKey}/form",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-user-task-form/"
-  },
-  {
-    "group": "User task",
-    "operation": "Search user task audit logs",
-    "method": "POST",
-    "path": "/v2/user-tasks/{userTaskKey}/audit-logs/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-user-task-audit-logs/"
-  },
-  {
-    "group": "User task",
-    "operation": "Search user task effective variables",
-    "method": "POST",
-    "path": "/v2/user-tasks/{userTaskKey}/effective-variables/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-user-task-effective-variables/"
-  },
-  {
-    "group": "User task",
-    "operation": "Search user task variables",
-    "method": "POST",
-    "path": "/v2/user-tasks/{userTaskKey}/variables/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-user-task-variables/"
-  },
-  {
-    "group": "User task",
-    "operation": "Search user tasks",
-    "method": "POST",
-    "path": "/v2/user-tasks/search",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-user-tasks/"
-  },
-  {
-    "group": "User task",
-    "operation": "Unassign user task",
-    "method": "DELETE",
-    "path": "/v2/user-tasks/{userTaskKey}/assignee",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-user-task/"
-  },
-  {
-    "group": "User task",
-    "operation": "Update user task",
-    "method": "PATCH",
-    "path": "/v2/user-tasks/{userTaskKey}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-user-task/"
+    "path": "/v2/tenants/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-tenants/"
   },
   {
     "group": "User",
@@ -1681,17 +1611,87 @@
   },
   {
     "group": "User",
+    "operation": "Update user",
+    "method": "PUT",
+    "path": "/v2/users/{username}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-user/"
+  },
+  {
+    "group": "User",
     "operation": "Search users",
     "method": "POST",
     "path": "/v2/users/search",
     "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-users/"
   },
   {
-    "group": "User",
-    "operation": "Update user",
-    "method": "PUT",
-    "path": "/v2/users/{username}",
-    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-user/"
+    "group": "User task",
+    "operation": "Get user task",
+    "method": "GET",
+    "path": "/v2/user-tasks/{userTaskKey}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-user-task/"
+  },
+  {
+    "group": "User task",
+    "operation": "Update user task",
+    "method": "PATCH",
+    "path": "/v2/user-tasks/{userTaskKey}",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/update-user-task/"
+  },
+  {
+    "group": "User task",
+    "operation": "Unassign user task",
+    "method": "DELETE",
+    "path": "/v2/user-tasks/{userTaskKey}/assignee",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/unassign-user-task/"
+  },
+  {
+    "group": "User task",
+    "operation": "Assign user task",
+    "method": "POST",
+    "path": "/v2/user-tasks/{userTaskKey}/assignment",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/assign-user-task/"
+  },
+  {
+    "group": "User task",
+    "operation": "Search user task audit logs",
+    "method": "POST",
+    "path": "/v2/user-tasks/{userTaskKey}/audit-logs/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-user-task-audit-logs/"
+  },
+  {
+    "group": "User task",
+    "operation": "Complete user task",
+    "method": "POST",
+    "path": "/v2/user-tasks/{userTaskKey}/completion",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/complete-user-task/"
+  },
+  {
+    "group": "User task",
+    "operation": "Search user task effective variables",
+    "method": "POST",
+    "path": "/v2/user-tasks/{userTaskKey}/effective-variables/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-user-task-effective-variables/"
+  },
+  {
+    "group": "User task",
+    "operation": "Get user task form",
+    "method": "GET",
+    "path": "/v2/user-tasks/{userTaskKey}/form",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/get-user-task-form/"
+  },
+  {
+    "group": "User task",
+    "operation": "Search user task variables",
+    "method": "POST",
+    "path": "/v2/user-tasks/{userTaskKey}/variables/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-user-task-variables/"
+  },
+  {
+    "group": "User task",
+    "operation": "Search user tasks",
+    "method": "POST",
+    "path": "/v2/user-tasks/search",
+    "docs": "https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/search-user-tasks/"
   },
   {
     "group": "Variable",

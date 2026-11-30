@@ -43,6 +43,12 @@ describe('Camunda 8.10 byte-level conformance', () => {
     });
   }
 
+  test('every optional command property the gateway binds is one Camunda bound in the recording', () => {
+    for (const exchange of fixtureOf('request-fields-engine').exchanges) {
+      assert.doesNotMatch(exchange.response.body, /cannot be parsed/, exchange.name);
+    }
+  });
+
   test('blocked scenarios are listed, not passed', (t) => {
     t.diagnostic(`blocked until the engine and DMN are wired: ${blocked.map((scenario) => scenario.id).join(', ') || 'none'}`);
     assert.equal(runnable.length + blocked.length, SCENARIOS.length);

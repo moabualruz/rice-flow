@@ -451,7 +451,10 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
           obj({ changeset: obj({ retries: int, timeout: int, priority: int }), operationReference: int }),
           await bodyOf(c.req),
         );
-        await runtime().updateJob(jobKey(c), body.changeset ?? {}, tenantsOf(c.principal));
+        const changeset = body.changeset ?? {};
+        if (changeset.retries === undefined && changeset.timeout === undefined && changeset.priority === undefined)
+          throw invalidArgument('At least one of [retries, timeout, priority] is required.');
+        await runtime().updateJob(jobKey(c), changeset, tenantsOf(c.principal));
         return noContent;
       },
       'writer',
