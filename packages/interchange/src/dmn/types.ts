@@ -66,10 +66,7 @@ export interface DmnDefinitions extends DmnNamedElementBase {
   readonly typeLanguage?: string;
   readonly exporter?: string;
   readonly exporterVersion?: string;
-  /**
-   * Every `xmlns` declaration on the root element, prefix ('' for the default namespace) to URI, then any nested declaration
-   * whose prefix the root does not declare. Order is not significant: the writer puts them all on the root and may reorder them.
-   */
+  /** Every `xmlns` declaration on the root element, prefix ('' for the default namespace) to URI, in document order. */
   readonly namespaceDeclarations: readonly { readonly prefix: string; readonly uri: string }[];
   readonly imports: readonly DmnImport[];
   readonly itemDefinitions: readonly DmnItemDefinition[];
@@ -230,7 +227,6 @@ export interface DmnLiteralExpression extends DmnExpressionBase {
 /** tUnaryTests: the source of a unary tests list (decision table input entries, allowed values, type constraints). */
 export interface DmnUnaryTests extends DmnElementBase {
   readonly kind: 'unaryTests';
-  readonly typeRef?: string;
   readonly text: string;
   readonly expressionLanguage?: string;
 }
@@ -453,7 +449,6 @@ export interface DmnStyle {
   /** Spelled `labelHorizontalAlignement` in the DMNDI schema; the reader and writer map it. */
   readonly labelHorizontalAlignment?: DcAlignmentKind;
   readonly labelVerticalAlignment?: DcAlignmentKind;
-  readonly extension?: readonly XmlForeignElement[];
   readonly otherAttributes?: readonly XmlForeignAttribute[];
 }
 

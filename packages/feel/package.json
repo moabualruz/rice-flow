@@ -18,8 +18,8 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "node tools/identity.mjs && tsc -p tsconfig.json",
+    "typecheck": "node tools/identity.mjs --check && tsc -p tsconfig.json --noEmit",
     "test": "node --test test/*.test.mjs",
     "prepublishOnly": "node ../../scripts/publish.mjs guard"
   },
@@ -31,7 +31,15 @@
       "entries": [
         "src/index.ts"
       ],
-      "allowedModules": []
+      "allowedModules": [
+        "decimal.js"
+      ]
     }
+  },
+  "dependencies": {
+    "decimal.js": "10.6.0"
+  },
+  "devDependencies": {
+    "@moabualruz/rice-flow-dmn-tck": "0.1.0"
   }
 }
