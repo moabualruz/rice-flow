@@ -20,9 +20,9 @@
     },
     { "element": "fast", "transition": "completed", "instance": 1 },
     { "element": "kill", "transition": "activated", "instance": 1 },
-    { "element": "kill", "transition": "completed", "instance": 1 },
     { "command": "cancelJob", "match": { "element": "slow" } },
     { "element": "slow", "transition": "terminated", "instance": 1 },
+    { "element": "kill", "transition": "completed", "instance": 1 },
     { "element": "p", "transition": "terminated", "instance": 1 },
     { "command": "terminate", "match": {} }
   ],

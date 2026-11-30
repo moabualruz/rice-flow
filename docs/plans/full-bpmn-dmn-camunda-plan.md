@@ -211,11 +211,11 @@ Corpus models are plain BPMN 2.0 that the IR compiler (U05) and the reducer (U07
 literals (`PT1H`, a date, `R/PT24H`); service, business rule and non-FEEL script tasks without a binding are jobs, a script
 task's job type being `script:<scriptFormat>`, and a send task with a message publishes it; loop and multi-instance
 expressions read `loopCounter` (1 based) and `numberOfInstances`, `numberOfActiveInstances`, `numberOfCompletedInstances`,
-`numberOfTerminatedInstances`; a complex gateway's activation condition reads each incoming flow id as its activation
-count plus `waitingForStart`; process variables are the data context for data objects and data associations. In traces,
+`numberOfTerminatedInstances`; a complex gateway's activation condition reads `activationCount` (tokens on its incoming
+flows) and each incoming flow id as that gate's count, its outgoing conditions `waitingForStart`; process variables are the data context for data objects and data associations. In traces,
 the process is an element, a loop or multi-instance activity reports its outer instance under the same id (activated
 first, completed last), converging gateways report only when they fire, boundary and event sub-process start events only
-when triggered, and link pairs add no entries.
+when triggered, and link throw and catch events report like other flow nodes.
 
 ### C6 Store (`rice-flow-store`)
 

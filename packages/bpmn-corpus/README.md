@@ -113,6 +113,9 @@ one reading where it is not; a reading that turns out wrong is fixed in the corp
   is activated; the gateway completes when one fires, then the winning catch event is activated and completed.
 - A consumed subscription is closed (`closeSubscription`); a fired timer needs no `cancelTimer`; a completed job needs no
   `cancelJob`. Conditional events need no command: the engine re-evaluates them after variable changes.
+- A terminate end event is `activated`, terminates the other active work of its scope (innermost first), then is
+  `completed`; at process level the process is then `terminated` with the `terminate` command, as clause 13.5.6 says
+  ("abnormally terminated"). Camunda 8 instead completes the process instance (owner question below).
 - An interrupted activity reports `terminated` after its children, then the interrupting handler runs. An interrupting
   boundary event: attached activity `terminated`, then the boundary event `activated` and `completed`.
 - A BPMN error reported by a job: the task reports `errorThrown`, then `terminated`. Throw events (error, escalation,
@@ -140,9 +143,10 @@ one reading where it is not; a reading that turns out wrong is fixed in the corp
   `numberOfActiveInstances`, `numberOfCompletedInstances` and `numberOfTerminatedInstances` (tables 10.27 and 10.30).
   `loopCounter` is 1 based: it is 1 during and right after the first iteration or inner instance, so a post-tested
   `loopCounter < 3` runs three iterations.
-- Link throw and catch pairs are compile-time edges (ADR 0001 section 4) and add no trace entries.
-- A complex gateway activation condition reads each incoming sequence flow id as that gate's `activationCount`, plus
-  `waitingForStart` (clause 13.4.5).
+- Link throw and catch events are flow nodes in the trace: the throw event is activated and completed, then the catch
+  event (resolved at compile time, ADR 0001 section 4).
+- A complex gateway activation condition reads `activationCount`, the number of tokens on its incoming flows, and each
+  incoming sequence flow id as that gate's own count; outgoing conditions may read `waitingForStart` (clause 13.4.5).
 - Process variables are the data context: data objects and data inputs and outputs are names in their scope.
 - Plain service, script (non-FEEL) and business rule tasks without a binding are jobs; a script task's job type is
   `script:<scriptFormat>` (ADR 0001 section 11). A send task with a message publishes it.
@@ -169,11 +173,22 @@ JUEL or JavaScript expressions as FEEL, removes vendor extensions and diagram in
 where the note says so. Fixtures that the specification forbids are not adapted: for example the Operaton inclusive
 gateway merge tests put conditions on start event outgoing flows, which BPMN 2.0.2 does not allow.
 
-## Owner question
+## Owner questions
 
 Clause 13.3.5 (ad-hoc sub-process) has status `owner-question`: no unit owns it in the plan, and clause 13.1 lists the
 Ad-Hoc Process as non-operational. Its cases, when written, carry the `adhoc` tag so they do not turn G3 red before the
 owner rules.
+
+Terminate end event outcome: BPMN 2.0.2 clause 13.5.6 says the process is abnormally terminated; Camunda 8 completes the
+process instance after terminating its work, and so does the reducer today. The corpus follows the specification until
+the owner rules (ADR 0001 targets Camunda 8.10 wire compatibility, which reports the instance state).
+
+## Running the reducer
+
+After `npm run build`, `npm run reducer-report -w @moabualruz/rice-flow-bpmn-corpus` runs the whole corpus against the
+pure reducer through the BPMN compiler (`tools/reducer-subject.mjs`, FEEL from feelin until `rice-flow-feel` ships) and
+prints the per-clause report. `-- --tags core` narrows it; `-- --default-bindings` adds the plain-task bindings the
+compiler does not apply yet, to show the engine's behavior beyond them. The report is not part of the gate.
 
 ## Sources
 
