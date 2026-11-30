@@ -24,6 +24,14 @@ The Temporal gRPC services are served on a separate port with the same authentic
   explicit entry or `<prefix><tenantId>`.
 - Every response carries `x-rice-flow-gateway-version`.
 
+## rice-flow native surface
+
+`riceFlowModule(options)` serves `/rice-flow/v1`: `GET gateway`, `POST ir/validation` (validates a `rice-flow.bpmn-ir/1`
+document with rice-flow-bpmn and returns its canonical sha256), `GET process-definitions/{processDefinitionKey}/ir`,
+`POST conversions`, `POST migration-plans/validation` and `GET conformance`. The last four delegate to ports
+(`IrSource`, `ModelConverter`, `MigrationPlanner`, `ConformanceSource`) that the deployment service, the Camunda converter,
+the migration planner and the gate reports implement; an endpoint without its port answers 501 with a problem detail.
+
 ## Temporal surfaces
 
 The Temporal part follows the pinned `temporalio/api` revision `v1.64.3` (`7a01ad04a0220c824dca78b24896336aeb84622a`, MIT),
