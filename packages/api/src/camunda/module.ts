@@ -347,9 +347,13 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
       'activateJobs',
       async (c) => {
         const body = bind<Record<string, unknown>>(activationSchema, await bodyOf(c.req));
-        if (body.type === undefined || body.type === '') throw invalidArgument('No type provided.');
-        if (body.timeout === undefined) throw invalidArgument('No timeout provided.');
-        if (body.maxJobsToActivate === undefined) throw invalidArgument('No maxJobsToActivate provided.');
+        // Camunda reports every missing required property at once, space separated (recorded: request-fields).
+        const missing = [
+          body.type === undefined || body.type === '' ? 'No type provided.' : undefined,
+          body.timeout === undefined ? 'No timeout provided.' : undefined,
+          body.maxJobsToActivate === undefined ? 'No maxJobsToActivate provided.' : undefined,
+        ].filter((text) => text !== undefined);
+        if (missing.length) throw invalidArgument(missing.join(' '));
         const max = body.maxJobsToActivate as number;
         // Camunda 8.10.12 reports this bound with its internal default (1000) as the value, whatever was sent.
         if (max < 1) throw invalidArgument("The value for maxJobsToActivate is '1000' but must be greater than 0.");

@@ -27,7 +27,7 @@ export interface ResourceSpec {
   readonly filterExtras?: readonly string[];
   /** Item fields Camunda refuses as filter properties (recorded: search-filter-fields). */
   readonly filterExcluded?: readonly string[];
-  /** Filter properties whose values are enums, with the values in Camunda's order. */
+  /** Filter properties whose values are enums, with the values in Camunda's order (recorded: search-filter-fields). */
   readonly filterEnums?: Readonly<Record<string, readonly string[]>>;
   /** Fields whose values are keys (validated as numeric in filters). */
   readonly keyFields: readonly string[];
@@ -88,6 +88,9 @@ export const RESOURCES: readonly ResourceSpec[] = [
     label: 'Process Definition',
     fields: ['name', 'resourceName', 'version', 'versionTag', 'processDefinitionId', 'tenantId', 'processDefinitionKey', 'hasStartForm', 'state'],
     sortable: ['processDefinitionKey', 'name', 'resourceName', 'version', 'versionTag', 'processDefinitionId', 'tenantId'],
+    filterEnums: {
+      state: ['ACTIVE', 'DRAINING', 'DELETED'],
+    },
     keyFields: ['processDefinitionKey'],
   },
   {
@@ -127,6 +130,38 @@ export const RESOURCES: readonly ResourceSpec[] = [
       'incidentKey',
       'tenantId',
     ],
+    filterEnums: {
+      type: [
+        'UNSPECIFIED',
+        'PROCESS',
+        'SUB_PROCESS',
+        'EVENT_SUB_PROCESS',
+        'AD_HOC_SUB_PROCESS',
+        'AD_HOC_SUB_PROCESS_INNER_INSTANCE',
+        'START_EVENT',
+        'INTERMEDIATE_CATCH_EVENT',
+        'INTERMEDIATE_THROW_EVENT',
+        'BOUNDARY_EVENT',
+        'END_EVENT',
+        'SERVICE_TASK',
+        'RECEIVE_TASK',
+        'USER_TASK',
+        'MANUAL_TASK',
+        'TASK',
+        'EXCLUSIVE_GATEWAY',
+        'INCLUSIVE_GATEWAY',
+        'PARALLEL_GATEWAY',
+        'EVENT_BASED_GATEWAY',
+        'SEQUENCE_FLOW',
+        'MULTI_INSTANCE_BODY',
+        'CALL_ACTIVITY',
+        'BUSINESS_RULE_TASK',
+        'SCRIPT_TASK',
+        'SEND_TASK',
+        'UNKNOWN',
+      ],
+      state: ['ACTIVE', 'COMPLETED', 'TERMINATED'],
+    },
     keyFields: ['elementInstanceKey', 'processInstanceKey', 'rootProcessInstanceKey', 'processDefinitionKey', 'incidentKey'],
   },
   {
@@ -174,6 +209,9 @@ export const RESOURCES: readonly ResourceSpec[] = [
       'tags',
     ],
     sortable: ['creationDate', 'completionDate', 'followUpDate', 'dueDate', 'priority', 'name', 'businessId'],
+    filterEnums: {
+      state: ['CREATING', 'CREATED', 'ASSIGNING', 'UPDATING', 'COMPLETING', 'COMPLETED', 'CANCELING', 'CANCELED', 'FAILED'],
+    },
     keyFields: ['userTaskKey', 'elementInstanceKey', 'processDefinitionKey', 'processInstanceKey', 'rootProcessInstanceKey', 'formKey'],
   },
   {
@@ -223,6 +261,28 @@ export const RESOURCES: readonly ResourceSpec[] = [
       'jobKey',
       'tenantId',
     ],
+    filterEnums: {
+      errorType: [
+        'AD_HOC_SUB_PROCESS_NO_RETRIES',
+        'CALLED_DECISION_ERROR',
+        'CALLED_ELEMENT_ERROR',
+        'CONDITION_ERROR',
+        'DECISION_EVALUATION_ERROR',
+        'EXECUTION_LISTENER_NO_RETRIES',
+        'EXTRACT_VALUE_ERROR',
+        'FORM_NOT_FOUND',
+        'IO_MAPPING_ERROR',
+        'JOB_NO_RETRIES',
+        'MESSAGE_SIZE_EXCEEDED',
+        'RESOURCE_NOT_FOUND',
+        'SECRET_RESOLUTION_ERROR',
+        'TASK_LISTENER_NO_RETRIES',
+        'UNHANDLED_ERROR_EVENT',
+        'UNKNOWN',
+        'UNSPECIFIED',
+      ],
+      state: ['ACTIVE', 'MIGRATED', 'PENDING', 'RESOLVED', 'UNKNOWN'],
+    },
     keyFields: ['incidentKey', 'processDefinitionKey', 'processInstanceKey', 'rootProcessInstanceKey', 'elementInstanceKey', 'jobKey'],
   },
   {
@@ -285,6 +345,11 @@ export const RESOURCES: readonly ResourceSpec[] = [
       'type',
       'worker',
     ],
+    filterEnums: {
+      kind: ['BPMN_ELEMENT', 'EXECUTION_LISTENER', 'TASK_LISTENER', 'AD_HOC_SUB_PROCESS'],
+      listenerEventType: ['ASSIGNING', 'BEFORE_ALL', 'CANCEL', 'CANCELING', 'COMPLETING', 'CREATING', 'END', 'START', 'UNSPECIFIED', 'UPDATING'],
+      state: ['CANCELED', 'COMPLETED', 'CREATED', 'ERROR_THROWN', 'FAILED', 'MIGRATED', 'PRIORITY_UPDATED', 'RETRIES_UPDATED', 'TIMEOUT_UPDATED', 'TIMED_OUT'],
+    },
     keyFields: ['elementInstanceKey', 'jobKey', 'processDefinitionKey', 'processInstanceKey', 'rootProcessInstanceKey'],
   },
   {
@@ -385,6 +450,10 @@ export const RESOURCES: readonly ResourceSpec[] = [
       'state',
       'tenantId',
     ],
+    filterEnums: {
+      decisionDefinitionType: ['DECISION_TABLE', 'LITERAL_EXPRESSION', 'UNSPECIFIED', 'UNKNOWN'],
+      state: ['EVALUATED', 'FAILED', 'UNSPECIFIED', 'UNKNOWN'],
+    },
     keyFields: [
       'decisionDefinitionKey',
       'decisionEvaluationKey',
@@ -452,6 +521,10 @@ export const RESOURCES: readonly ResourceSpec[] = [
       'toolName',
       'inboundConnectorType',
     ],
+    filterEnums: {
+      messageSubscriptionState: ['CORRELATED', 'CREATED', 'DELETED', 'MIGRATED'],
+      messageSubscriptionType: ['START_EVENT', 'PROCESS_EVENT'],
+    },
     keyFields: ['messageSubscriptionKey', 'processDefinitionKey', 'processInstanceKey', 'rootProcessInstanceKey', 'elementInstanceKey'],
   },
 ];
