@@ -190,18 +190,43 @@ export type TraceEntry = { element: string; transition: 'activated' | 'completed
 
 ### C6 Store (`rice-flow-store`)
 
+Settled in `packages/store/src` (types are the contract; this sketch summarizes them):
+
 ```ts
 export interface ProjectionStore {
-  apply(records: readonly ProjectionRecord[]): Promise<void>;   // idempotent on (processInstanceKey, sequence)
-  search<T extends Entity>(entity: T, query: SearchQuery<T>): Promise<SearchPage<T>>; // filter, sort, page (from/limit or after/before)
-  get<T extends Entity>(entity: T, key: string): Promise<EntityRow<T> | undefined>;
-  allocateKeys(count: number): Promise<KeyBlock>;
+  apply(records: readonly ProjectionRecord[]): Promise<ApplyResult>; // atomic; idempotent on (processInstanceKey, sequence)
+  search(entity: Entity, query: SearchQuery, options?: { text?: TextQuery; tenantIds?: string[] }): Promise<SearchPage>;
+  query<E extends Entity>(entity: E, query: NormalizedQuery): Promise<BackendPage<E>>; // rice-flow native surfaces
+  rank<E extends Entity>(entity: E, query: RankedTextQuery): Promise<RankedHit<E>[]>;  // relevance ranked text search
+  get<E extends Entity>(entity: E, key: string): Promise<EntityRow<E> | undefined>;
+  allocateKeys(count: number): Promise<KeyBlock>;                    // { start, count }, contiguous 64-bit decimal keys
 }
-export interface JobTable { insert(job: JobRow): Promise<void>; claim(type: string, worker: string, max: number, leaseMs: number,
-  waitMs: number): Promise<JobRow[]>; resolve(jobKey: string, outcome: JobOutcome): Promise<JobRow> }
-export interface CorrelationTable { publish(msg: MessageRow): Promise<Delivery | 'buffered'>;
-  subscribe(sub: Subscription): Promise<MessageRow | undefined>; unsubscribe(id: string): Promise<void> }
+export interface JobTable { insert(job: JobInsert): Promise<JobRow>; claim(type, worker, max, leaseMs, waitMs, options?): Promise<JobRow[]>;
+  resolve(jobKey, outcome: JobOutcome): Promise<JobRow>; get(jobKey); pendingOutcomes(limit); acknowledgeOutcome(jobKey) }
+export interface CorrelationTable { publish(message): Promise<PublishResult>; correlate(message): Promise<Delivery | undefined>;
+  subscribe(sub: Subscription): Promise<MessageRow | undefined>; unsubscribe(id); acknowledge(deliveryId);
+  reject(deliveryId): Promise<Delivery | undefined>; replaceStartSubscriptions(bpmnProcessId, tenantId, starts);
+  signalTargets(name, tenantId); releaseStart(processInstanceKey): Promise<Delivery | undefined>; sweep(): Promise<SweepResult> }
+export interface SearchBackend { search(entity, query: NormalizedQuery): Promise<BackendPage>; get(entity, key) }
 ```
+
+- `SearchQuery` is the Camunda `/v2` search body (`filter` with exact values, advanced operators and `$or`, `sort`, `page`
+  with `from`/`limit` or `after`/`before`); `SearchPage` is `{ items, page: { totalItems, hasMoreTotalItems, startCursor,
+  endCursor } }`. The store compiles Camunda filters (including `isLatestVersion`, variable filters, candidate group and
+  user, tags and the process instance element and incident filters) to one normalized query that every search backend
+  implements; `/v2` handlers pass the body through. Entity field schemas (`ENTITIES`) list the response fields in
+  Camunda order.
+- Search is pluggable: PostgreSQL is the default backend, OpenSearch an adapter, memory the reference; all pass one
+  contract suite. PostgreSQL uses tsvector and GIN with language configurations, pg_trgm, unaccent, fuzzystrmatch,
+  btree_gin and rum when available; ParadeDB `pg_search` is optional.
+- `ProjectionRecord` (`{ op: 'upsert', entity, row } | { op: 'delete', entity, key }` plus `processInstanceKey` and a strictly
+  increasing `sequence`) is the persisted shape; bpmn-runtime's record type must stay assignable to it. Jobs and message
+  subscriptions are written by their tables, never by `apply`.
+- Jobs keep Camunda pull semantics: leased claims (`SKIP LOCKED`), retries with back-off, the zero-retry incident state,
+  and pending outcomes the broker acknowledges after the Temporal async completion call.
+- Correlation follows Zeebe publish semantics: buffer while the time to live lasts, deliver at most once per process,
+  acknowledged deliveries with reject to re-route or re-buffer, message start uniqueness per correlation key, lease
+  based redelivery through `sweep`.
 
 Entities: process definition, decision definition, decision requirements, form, process instance, element instance,
 variable, job, user task, incident, message subscription, decision instance, deployment. Both a PostgreSQL and an

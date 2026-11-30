@@ -17,13 +17,14 @@
     "packages/workflow-engine",
     "packages/camunda",
     "packages/interchange",
-    "packages/api"
+    "packages/api",
+    "packages/store"
   ],
   "scripts": {
-    "build": "npm run build -w @moabualruz/rice-flow-model && npm run build -w @moabualruz/rice-flow-feel && npm run build -w @moabualruz/rice-flow-bpmn && npm run build -w @moabualruz/rice-flow-interchange && npm run build -w @moabualruz/rice-flow-decision-engine && npm run build -w @moabualruz/rice-flow-workflow-engine && npm run build -w @moabualruz/rice-flow-camunda && npm run build -w @moabualruz/rice-flow-api",
+    "build": "npm run build -w @moabualruz/rice-flow-model && npm run build -w @moabualruz/rice-flow-feel && npm run build -w @moabualruz/rice-flow-bpmn && npm run build -w @moabualruz/rice-flow-interchange && npm run build -w @moabualruz/rice-flow-decision-engine && npm run build -w @moabualruz/rice-flow-workflow-engine && npm run build -w @moabualruz/rice-flow-camunda && npm run build -w @moabualruz/rice-flow-api && npm run build -w @moabualruz/rice-flow-store",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "biome check",
-    "test": "node --test scripts/*.test.mjs && npm run test -w @moabualruz/rice-flow-model && npm run test -w @moabualruz/rice-flow-feel && npm run test -w @moabualruz/rice-flow-bpmn && npm run test -w @moabualruz/rice-flow-interchange && npm run test -w @moabualruz/rice-flow-decision-engine && npm run test -w @moabualruz/rice-flow-workflow-engine && npm run test -w @moabualruz/rice-flow-camunda && npm run test -w @moabualruz/rice-flow-api",
+    "test": "node --test scripts/*.test.mjs && npm run test -w @moabualruz/rice-flow-model && npm run test -w @moabualruz/rice-flow-feel && npm run test -w @moabualruz/rice-flow-bpmn && npm run test -w @moabualruz/rice-flow-interchange && npm run test -w @moabualruz/rice-flow-decision-engine && npm run test -w @moabualruz/rice-flow-workflow-engine && npm run test -w @moabualruz/rice-flow-camunda && npm run test -w @moabualruz/rice-flow-api && npm run test -w @moabualruz/rice-flow-store",
     "check:dashes": "bash scripts/check-no-dashes.sh --tree",
     "check:private-endpoints": "node scripts/check-private-endpoints.mjs",
     "check:vendor": "rice-agent vendor --check .",

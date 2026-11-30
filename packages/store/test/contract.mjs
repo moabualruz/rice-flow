@@ -1,0 +1,757 @@
+// The shared store contract: every implementation (memory, PostgreSQL, OpenSearch search) runs this suite unchanged.
+//
+//   runContract('memory', async ({ clock }) => ({ store, close }))
+//
+// The factory receives a controllable clock and must return a fresh, empty store bound to it.
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { FIRST_KEY, isStoreError } from '../src/index.ts';
+
+const T0 = Date.parse('2026-01-01T00:00:00.000Z');
+
+export function makeClock() {
+  let now = T0;
+  return { now: () => now, advance: (ms) => (now += ms), set: (ms) => (now = ms) };
+}
+
+async function rejectsCode(promise, code) {
+  await assert.rejects(promise, (error) => {
+    assert.ok(isStoreError(error), `expected a StoreError, got ${error}`);
+    assert.equal(error.code, code, error.message);
+    return true;
+  });
+}
+
+const iso = (ms) => new Date(ms).toISOString();
+
+function processInstance(key, extra = {}) {
+  return {
+    processDefinitionId: 'order',
+    processDefinitionName: 'Order',
+    processDefinitionVersion: 1,
+    processDefinitionVersionTag: null,
+    startDate: iso(T0),
+    endDate: null,
+    state: 'ACTIVE',
+    suspendedDate: null,
+    hasIncident: false,
+    tenantId: '<default>',
+    processInstanceKey: key,
+    processDefinitionKey: '100',
+    parentProcessInstanceKey: null,
+    parentElementInstanceKey: null,
+    rootProcessInstanceKey: null,
+    tags: [],
+    businessId: null,
+    ...extra,
+  };
+}
+
+function pdef(key, id, version, extra = {}) {
+  return {
+    name: id,
+    resourceName: `${id}.bpmn`,
+    version,
+    versionTag: null,
+    processDefinitionId: id,
+    tenantId: '<default>',
+    processDefinitionKey: key,
+    hasStartForm: false,
+    state: 'ACTIVE',
+    ...extra,
+  };
+}
+
+function variable(key, pik, scopeKey, name, value) {
+  return { name, tenantId: '<default>', variableKey: key, scopeKey, processInstanceKey: pik, rootProcessInstanceKey: null, value, isTruncated: false };
+}
+
+function elementInstance(key, pik, elementId, state, extra = {}) {
+  return {
+    processDefinitionId: 'order',
+    startDate: iso(T0),
+    endDate: null,
+    elementId,
+    elementName: elementId,
+    type: 'SERVICE_TASK',
+    state,
+    hasIncident: false,
+    tenantId: '<default>',
+    elementInstanceKey: key,
+    processInstanceKey: pik,
+    rootProcessInstanceKey: null,
+    processDefinitionKey: '100',
+    incidentKey: null,
+    flowScopeKey: pik,
+    ...extra,
+  };
+}
+
+function userTask(key, pik, extra = {}) {
+  return {
+    name: 'Review',
+    state: 'CREATED',
+    assignee: null,
+    elementId: 'review',
+    candidateGroups: [],
+    candidateUsers: [],
+    processDefinitionId: 'order',
+    creationDate: iso(T0),
+    completionDate: null,
+    followUpDate: null,
+    dueDate: null,
+    tenantId: '<default>',
+    externalFormReference: null,
+    processDefinitionVersion: 1,
+    customHeaders: {},
+    priority: 50,
+    userTaskKey: key,
+    elementInstanceKey: String(BigInt(key) + 1n),
+    processName: null,
+    processDefinitionKey: '100',
+    processInstanceKey: pik,
+    rootProcessInstanceKey: null,
+    businessId: null,
+    formKey: null,
+    tags: [],
+    ...extra,
+  };
+}
+
+const up = (entity, row, pik = null, sequence = 0) => ({ op: 'upsert', entity, row, processInstanceKey: pik, sequence });
+
+function job(key, extra = {}) {
+  return {
+    jobKey: key,
+    type: 'pay',
+    processInstanceKey: '1000',
+    elementInstanceKey: String(BigInt(key) + 1n),
+    elementId: 'pay',
+    processDefinitionId: 'order',
+    processDefinitionKey: '100',
+    tenantId: '<default>',
+    customHeaders: { a: '1' },
+    variables: { amount: 5 },
+    retries: 3,
+    taskToken: `token-${key}`,
+    ...extra,
+  };
+}
+
+function sub(id, extra = {}) {
+  return {
+    id,
+    kind: 'message',
+    name: 'paid',
+    correlationKey: 'order-1',
+    tenantId: '<default>',
+    processInstanceKey: '5000',
+    elementInstanceKey: String(BigInt(id) + 1n),
+    elementId: 'wait',
+    processDefinitionKey: '100',
+    bpmnProcessId: 'order',
+    ...extra,
+  };
+}
+
+const msg = (extra = {}) => ({ name: 'paid', correlationKey: 'order-1', tenantId: '<default>', variables: { ok: true }, timeToLiveMs: 60_000, ...extra });
+
+const keysOf = (page, field) => page.items.map((item) => item[field]);
+
+export function runContract(name, factory) {
+  const withStore = (title, fn) =>
+    test(title, async () => {
+      const clock = makeClock();
+      const { store, close } = await factory({ clock: clock.now });
+      try {
+        await fn(store, clock);
+      } finally {
+        await close();
+      }
+    });
+
+  describe(`${name}: projections`, () => {
+    withStore('apply writes rows and get reads them back unchanged', async (store) => {
+      const row = processInstance('2251799813685249', { tags: ['a'] });
+      const result = await store.projections.apply([up('processInstance', row, '2251799813685249', 1)]);
+      assert.deepEqual(result, { applied: 1, skipped: 0 });
+      assert.deepEqual(await store.projections.get('processInstance', '2251799813685249'), row);
+      assert.equal(await store.projections.get('processInstance', '1'), undefined);
+    });
+
+    withStore('apply is idempotent on (processInstanceKey, sequence) and ignores stale sequences', async (store) => {
+      const pik = '7';
+      await store.projections.apply([up('processInstance', processInstance(pik), pik, 1), up('processInstance', processInstance(pik, { state: 'COMPLETED' }), pik, 2)]);
+      assert.deepEqual(await store.projections.apply([up('processInstance', processInstance(pik), pik, 1)]), { applied: 0, skipped: 1 });
+      assert.deepEqual(await store.projections.apply([up('processInstance', processInstance(pik, { state: 'TERMINATED' }), pik, 2)]), { applied: 0, skipped: 1 });
+      assert.equal((await store.projections.get('processInstance', pik)).state, 'COMPLETED');
+      await store.projections.apply([up('processInstance', processInstance(pik, { state: 'TERMINATED' }), pik, 5)]);
+      assert.equal((await store.projections.get('processInstance', pik)).state, 'TERMINATED');
+    });
+
+    withStore('apply is atomic and validates every record first', async (store) => {
+      await rejectsCode(store.projections.apply([up('processInstance', processInstance('8'), '8', 1), up('processInstance', { processInstanceKey: 'x' }, '9', 1)]), 'invalid-record');
+      assert.equal(await store.projections.get('processInstance', '8'), undefined);
+      await rejectsCode(store.projections.apply([up('processInstance', processInstance('8'), '8', 2), up('processInstance', processInstance('8'), '8', 2)]), 'invalid-record');
+      await rejectsCode(store.projections.apply([up('job', { jobKey: '1' }, '8', 1)]), 'invalid-record');
+      await rejectsCode(store.projections.apply([up('messageSubscription', { messageSubscriptionKey: '1' }, '8', 1)]), 'invalid-record');
+      await rejectsCode(store.projections.apply([up('processInstance', processInstance('8'), '9', 1)]), 'invalid-record');
+    });
+
+    withStore('instance-less records upsert by key and deletes remove rows', async (store) => {
+      await store.projections.apply([up('processDefinition', pdef('100', 'order', 1))]);
+      await store.projections.apply([up('processDefinition', pdef('100', 'order', 1, { name: 'Order' }))]);
+      assert.equal((await store.projections.get('processDefinition', '100')).name, 'Order');
+      await store.projections.apply([{ op: 'delete', entity: 'processDefinition', key: '100', processInstanceKey: null, sequence: 0 }]);
+      assert.equal(await store.projections.get('processDefinition', '100'), undefined);
+    });
+
+    withStore('allocateKeys hands out contiguous, disjoint 64-bit decimal blocks', async (store) => {
+      const blocks = await Promise.all(Array.from({ length: 20 }, (_, i) => store.projections.allocateKeys(i + 1)));
+      const seen = new Set();
+      for (const block of blocks) {
+        assert.match(block.start, /^[0-9]+$/);
+        assert.ok(BigInt(block.start) >= FIRST_KEY);
+        for (let i = 0n; i < BigInt(block.count); i++) {
+          const key = String(BigInt(block.start) + i);
+          assert.ok(!seen.has(key), `key ${key} allocated twice`);
+          seen.add(key);
+        }
+      }
+      await rejectsCode(store.projections.allocateKeys(0), 'invalid-argument');
+    });
+  });
+
+  describe(`${name}: Camunda search semantics`, () => {
+    // Keys of different lengths catch lexical sorting; nullable fields catch null ordering.
+    const instances = [
+      processInstance('9', { processDefinitionName: 'Beta', processDefinitionVersion: 2, startDate: '2026-01-03T00:00:00.000Z', businessId: 'b-1', tags: ['x', 'y'] }),
+      processInstance('10', { processDefinitionName: null, processDefinitionVersion: 1, startDate: '2026-01-01T00:00:00.000Z', state: 'COMPLETED', endDate: '2026-01-05T00:00:00.000Z' }),
+      processInstance('2251799813685249', { processDefinitionName: 'alpha', processDefinitionVersion: 3, startDate: '2026-01-02T00:00:00.000Z', businessId: 'a*1', tags: ['x'] }),
+      processInstance('100', { processDefinitionName: 'Zed', processDefinitionVersion: 2, startDate: '2026-01-04T00:00:00.000Z', hasIncident: true }),
+      processInstance('11', { processDefinitionName: '�', processDefinitionVersion: 5, startDate: '2026-01-06T00:00:00.000Z', tenantId: 'other' }),
+      processInstance('12', { processDefinitionName: '\u{1F600}', processDefinitionVersion: 4, startDate: '2026-01-07T00:00:00.000Z', businessId: 'a?1' }),
+    ];
+    const seed = async (store) => {
+      await store.projections.apply(instances.map((row, i) => up('processInstance', row, row.processInstanceKey, i + 1)));
+    };
+    const search = (store, body) => store.projections.search('processInstance', body);
+
+    withStore('default sort is the key ascending, numerically', async (store) => {
+      await seed(store);
+      const page = await search(store, {});
+      assert.deepEqual(keysOf(page, 'processInstanceKey'), ['9', '10', '11', '12', '100', '2251799813685249']);
+      assert.equal(page.page.totalItems, 6);
+      assert.equal(page.page.hasMoreTotalItems, false);
+      assert.deepEqual(Object.keys(page.items[0]), Object.keys(instances[0]));
+    });
+
+    withStore('strings sort by code point and nulls sort last in both directions', async (store) => {
+      await seed(store);
+      const asc = await search(store, { sort: [{ field: 'processDefinitionName' }] });
+      assert.deepEqual(keysOf(asc, 'processDefinitionName'), ['Beta', 'Zed', 'alpha', '�', '\u{1F600}', null]);
+      const desc = await search(store, { sort: [{ field: 'processDefinitionName', order: 'DESC' }] });
+      assert.deepEqual(keysOf(desc, 'processDefinitionName'), ['\u{1F600}', '�', 'alpha', 'Zed', 'Beta', null]);
+      const ties = await search(store, { sort: [{ field: 'processDefinitionVersion', order: 'DESC' }] });
+      assert.deepEqual(keysOf(ties, 'processInstanceKey'), ['11', '12', '2251799813685249', '9', '100', '10']);
+    });
+
+    withStore('exact, $eq, $neq, $exists, $in and $notIn treat missing values as Camunda does', async (store) => {
+      await seed(store);
+      assert.deepEqual(keysOf(await search(store, { filter: { state: 'COMPLETED' } }), 'processInstanceKey'), ['10']);
+      assert.deepEqual(keysOf(await search(store, { filter: { processDefinitionName: { $eq: 'Zed' } } }), 'processInstanceKey'), ['100']);
+      assert.deepEqual(keysOf(await search(store, { filter: { processDefinitionName: { $neq: 'Zed' } } }), 'processInstanceKey'), ['9', '10', '11', '12', '2251799813685249']);
+      assert.deepEqual(keysOf(await search(store, { filter: { businessId: { $exists: true } } }), 'processInstanceKey'), ['9', '12', '2251799813685249']);
+      assert.deepEqual(keysOf(await search(store, { filter: { businessId: { $exists: false } } }), 'processInstanceKey'), ['10', '11', '100']);
+      assert.deepEqual(keysOf(await search(store, { filter: { processInstanceKey: { $in: ['10', '100', '404'] } } }), 'processInstanceKey'), ['10', '100']);
+      assert.deepEqual(keysOf(await search(store, { filter: { businessId: { $notIn: ['b-1'] } } }), 'processInstanceKey'), ['10', '11', '12', '100', '2251799813685249']);
+      assert.deepEqual(keysOf(await search(store, { filter: { hasIncident: true } }), 'processInstanceKey'), ['100']);
+    });
+
+    withStore('$like supports * and ? with backslash escapes, case sensitive', async (store) => {
+      await seed(store);
+      assert.deepEqual(keysOf(await search(store, { filter: { businessId: { $like: 'a*' } } }), 'processInstanceKey'), ['12', '2251799813685249']);
+      assert.deepEqual(keysOf(await search(store, { filter: { businessId: { $like: 'a\\*1' } } }), 'processInstanceKey'), ['2251799813685249']);
+      assert.deepEqual(keysOf(await search(store, { filter: { businessId: { $like: 'a\\?1' } } }), 'processInstanceKey'), ['12']);
+      assert.deepEqual(keysOf(await search(store, { filter: { businessId: { $like: '?-1' } } }), 'processInstanceKey'), ['9']);
+      assert.deepEqual(keysOf(await search(store, { filter: { processDefinitionName: { $like: 'z*' } } }), 'processInstanceKey'), []);
+      assert.deepEqual(keysOf(await search(store, { filter: { processDefinitionName: { $like: '%' } } }), 'processInstanceKey'), []);
+    });
+
+    withStore('range operators compare ints, dates and keys by value', async (store) => {
+      await seed(store);
+      assert.deepEqual(keysOf(await search(store, { filter: { processDefinitionVersion: { $gte: 3, $lt: 5 } } }), 'processInstanceKey'), ['12', '2251799813685249']);
+      assert.deepEqual(
+        keysOf(await search(store, { filter: { startDate: { $gt: '2026-01-02T00:00:00.000Z', $lte: '2026-01-04T01:00:00+01:00' } } }), 'processInstanceKey'),
+        ['9', '100'],
+      );
+      assert.deepEqual(keysOf(await search(store, { filter: { endDate: { $lt: '2027-01-01T00:00:00Z' } } }), 'processInstanceKey'), ['10']);
+      assert.deepEqual(keysOf(await search(store, { filter: { processDefinitionVersion: { $in: [1, 2] } } }), 'processInstanceKey'), ['9', '10', '100']);
+    });
+
+    withStore('$or branches combine with the other conditions by AND', async (store) => {
+      await seed(store);
+      const page = await search(store, { filter: { tenantId: '<default>', $or: [{ state: 'COMPLETED' }, { processDefinitionVersion: { $gte: 4 } }] } });
+      assert.deepEqual(keysOf(page, 'processInstanceKey'), ['10', '12']);
+    });
+
+    withStore('list fields: exact tags match all, element operators match any', async (store) => {
+      await seed(store);
+      assert.deepEqual(keysOf(await search(store, { filter: { tags: ['x'] } }), 'processInstanceKey'), ['9', '2251799813685249']);
+      assert.deepEqual(keysOf(await search(store, { filter: { tags: ['x', 'y'] } }), 'processInstanceKey'), ['9']);
+      await store.projections.apply([
+        up('userTask', userTask('300', '9', { candidateGroups: ['ops', 'finance'], candidateUsers: ['ann'] }), '9', 100),
+        up('userTask', userTask('302', '10', { candidateGroups: ['sales'] }), '10', 100),
+        up('userTask', userTask('304', '100'), '100', 100),
+      ]);
+      const ut = (filter) => store.projections.search('userTask', { filter }).then((p) => keysOf(p, 'userTaskKey'));
+      assert.deepEqual(await ut({ candidateGroup: 'ops' }), ['300']);
+      assert.deepEqual(await ut({ candidateGroup: { $in: ['sales', 'finance'] } }), ['300', '302']);
+      assert.deepEqual(await ut({ candidateGroup: { $like: 'fin*' } }), ['300']);
+      assert.deepEqual(await ut({ candidateGroup: { $neq: 'ops' } }), ['302', '304']);
+      assert.deepEqual(await ut({ candidateGroup: { $exists: false } }), ['304']);
+      assert.deepEqual(await ut({ candidateUser: 'ann' }), ['300']);
+    });
+
+    withStore('offset paging and forward and backward cursors walk the same order', async (store) => {
+      await seed(store);
+      const sort = [{ field: 'processDefinitionName', order: 'ASC' }];
+      const all = keysOf(await search(store, { sort }), 'processInstanceKey');
+      const offset = await search(store, { sort, page: { from: 2, limit: 2 } });
+      assert.deepEqual(keysOf(offset, 'processInstanceKey'), all.slice(2, 4));
+      const walked = [];
+      let page = await search(store, { sort, page: { limit: 2 } });
+      const cursors = [];
+      while (page.items.length > 0) {
+        walked.push(...keysOf(page, 'processInstanceKey'));
+        cursors.push(page.page);
+        assert.match(page.page.endCursor, /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/);
+        page = await search(store, { sort, page: { limit: 2, after: page.page.endCursor } });
+      }
+      assert.deepEqual(walked, all);
+      assert.equal(page.page.startCursor, null);
+      assert.equal(page.page.endCursor, null);
+      const back = await search(store, { sort, page: { limit: 2, before: cursors[2].startCursor } });
+      assert.deepEqual(keysOf(back, 'processInstanceKey'), all.slice(2, 4));
+      assert.equal(back.page.totalItems, 6);
+    });
+
+    withStore('cursors decode to the documented JSON sort values', async (store) => {
+      await seed(store);
+      const page = await search(store, { sort: [{ field: 'startDate' }, { field: 'hasIncident' }], filter: { processInstanceKey: '2251799813685249' } });
+      const decoded = Buffer.from(page.page.endCursor, 'base64').toString('utf8');
+      assert.equal(decoded, `[${Date.parse('2026-01-02T00:00:00.000Z')},0,2251799813685249]`);
+    });
+
+    withStore('invalid cursors, mixed paging and unknown fields are refused', async (store) => {
+      await seed(store);
+      await rejectsCode(search(store, { page: { after: 'not base64!' } }), 'invalid-cursor');
+      await rejectsCode(search(store, { page: { after: Buffer.from('["x"]').toString('base64') } }), 'invalid-cursor');
+      await rejectsCode(search(store, { page: { from: 1, after: Buffer.from('[1]').toString('base64') } }), 'invalid-query');
+      await rejectsCode(search(store, { filter: { nope: 1 } }), 'invalid-query');
+      await rejectsCode(search(store, { filter: { batchOperationIds: 'x' } }), 'invalid-query');
+      await rejectsCode(search(store, { sort: [{ field: 'tags' }] }), 'invalid-query');
+      await rejectsCode(search(store, { filter: { processInstanceKey: 'abc' } }), 'invalid-query');
+      await rejectsCode(search(store, { filter: { processDefinitionVersion: { $like: '1' } } }), 'invalid-query');
+    });
+
+    withStore('totalItems caps with hasMoreTotalItems', async (store) => {
+      await seed(store);
+      const result = await store.projections.query('processInstance', {
+        where: { kind: 'all' },
+        sort: [{ field: 'processInstanceKey', order: 'ASC' }],
+        page: { mode: 'offset', from: 0, limit: 2 },
+        totalCap: 3,
+      });
+      assert.equal(result.total, 3);
+      assert.equal(result.capped, true);
+      assert.equal(result.rows.length, 2);
+    });
+
+    withStore('tenant restriction from the caller applies to every search', async (store) => {
+      await seed(store);
+      const page = await store.projections.search('processInstance', {}, { tenantIds: ['other'] });
+      assert.deepEqual(keysOf(page, 'processInstanceKey'), ['11']);
+    });
+
+    withStore('isLatestVersion keeps the highest version per id and tenant', async (store) => {
+      await store.projections.apply([
+        up('processDefinition', pdef('1', 'a', 1)),
+        up('processDefinition', pdef('2', 'a', 2)),
+        up('processDefinition', pdef('3', 'b', 1)),
+        up('processDefinition', pdef('4', 'a', 1, { tenantId: 't2' })),
+      ]);
+      const page = await store.projections.search('processDefinition', { filter: { isLatestVersion: true } });
+      assert.deepEqual(keysOf(page, 'processDefinitionKey'), ['2', '3', '4']);
+      assert.ok(!('irSha256' in page.items[0]));
+    });
+
+    withStore('cross-entity filters: variables, local variables, element instances and incidents', async (store) => {
+      await seed(store);
+      await store.projections.apply([
+        up('variable', variable('500', '9', '9', 'amount', '5'), '9', 100),
+        up('variable', variable('501', '10', '10', 'amount', '7'), '10', 100),
+        up('variable', variable('502', '100', '305', 'note', '"hi"'), '100', 100),
+        up('elementInstance', elementInstance('600', '9', 'pay', 'ACTIVE'), '9', 101),
+        up('elementInstance', elementInstance('601', '10', 'pay', 'COMPLETED'), '10', 101),
+        up('elementInstance', elementInstance('602', '10', 'ship', 'ACTIVE'), '10', 102),
+        up(
+          'incident',
+          {
+            processDefinitionId: 'order',
+            errorType: 'JOB_NO_RETRIES',
+            errorMessage: 'boom',
+            elementId: 'pay',
+            creationTime: iso(T0),
+            state: 'ACTIVE',
+            tenantId: '<default>',
+            incidentKey: '700',
+            processDefinitionKey: '100',
+            processInstanceKey: '100',
+            rootProcessInstanceKey: null,
+            elementInstanceKey: '603',
+            jobKey: null,
+            errorHashCode: 42,
+          },
+          '100',
+          101,
+        ),
+        up('userTask', userTask('304', '100'), '100', 102),
+      ]);
+      const pi = (filter) => search(store, { filter }).then((p) => keysOf(p, 'processInstanceKey'));
+      assert.deepEqual(await pi({ variables: [{ name: 'amount', value: '7' }] }), ['10']);
+      assert.deepEqual(await pi({ variables: [{ name: 'amount', value: { $in: ['5', '7'] } }] }), ['9', '10']);
+      assert.deepEqual(await pi({ variables: [{ name: 'amount', value: { $exists: false } }] }), ['11', '12', '100', '2251799813685249']);
+      assert.deepEqual(await pi({ elementId: 'pay', elementInstanceState: 'ACTIVE' }), ['9']);
+      assert.deepEqual(await pi({ elementId: 'ship' }), ['10']);
+      assert.deepEqual(await pi({ errorMessage: { $like: 'bo*' } }), ['100']);
+      assert.deepEqual(await pi({ incidentErrorHashCode: 42 }), ['100']);
+      const ut = await store.projections.search('userTask', { filter: { localVariables: [{ name: 'note', value: '"hi"' }] } });
+      assert.deepEqual(keysOf(ut, 'userTaskKey'), ['304']);
+      const scoped = await store.projections.search('elementInstance', { filter: { elementInstanceScopeKey: '10' } });
+      assert.deepEqual(keysOf(scoped, 'elementInstanceKey'), ['601', '602']);
+    });
+  });
+
+  describe(`${name}: text search`, () => {
+    const defs = [
+      pdef('1', 'invoice-receipt', 1, { name: 'Café order receipt' }),
+      pdef('2', 'shipping', 1, { name: 'Robert shipping handover' }),
+      pdef('3', 'refund', 1, { name: 'Refund approval' }),
+      pdef('4', 'receive-goods', 1, { name: 'Receive goods receipt receipt' }),
+    ];
+    const seed = (store) => store.projections.apply(defs.map((row) => up('processDefinition', row)));
+    const text = (store, query, mode, extra = {}) =>
+      store.projections.search('processDefinition', extra, { text: { query, mode } }).then((p) => keysOf(p, 'processDefinitionKey'));
+
+    withStore('match is word based, case and accent insensitive', async (store) => {
+      await seed(store);
+      assert.deepEqual(await text(store, 'CAFE', 'match'), ['1']);
+      assert.deepEqual(await text(store, 'order cafe', 'match'), ['1']);
+      assert.deepEqual(await text(store, 'receip', 'match'), []);
+    });
+
+    withStore('prefix, substring, fuzzy and phonetic modes', async (store) => {
+      await seed(store);
+      assert.deepEqual(await text(store, 'receip', 'prefix'), ['1', '4']);
+      assert.deepEqual(await text(store, 'pping han', 'substring'), ['2']);
+      assert.deepEqual(await text(store, 'aFe Or', 'substring'), ['1']);
+      assert.deepEqual(await text(store, 'recieve', 'fuzzy'), ['4']);
+      assert.deepEqual(await text(store, 'Rupert', 'phonetic'), ['2']);
+    });
+
+    withStore('text search combines with Camunda filters and paging', async (store) => {
+      await seed(store);
+      assert.deepEqual(await text(store, 'receipt', 'match', { filter: { processDefinitionKey: { $neq: '1' } } }), ['4']);
+      assert.deepEqual(await text(store, 'receipt', 'match', { page: { limit: 1 } }), ['1']);
+    });
+
+    withStore('rank orders the strongest match first', async (store) => {
+      await seed(store);
+      const hits = await store.projections.rank('processDefinition', { query: 'receipt', mode: 'match', fields: ['name'], limit: 5 });
+      assert.deepEqual(hits.map((h) => h.row.processDefinitionKey).sort(), ['1', '4']);
+      assert.equal(hits[0].row.processDefinitionKey, '4');
+      assert.ok(hits[0].score >= hits[1].score);
+    });
+  });
+
+  describe(`${name}: jobs`, () => {
+    withStore('insert is idempotent, refreshes the task token and refuses a different job under the key', async (store) => {
+      const first = await store.jobs.insert(job('10'));
+      assert.equal(first.state, 'CREATED');
+      assert.equal(first.worker, '');
+      const again = await store.jobs.insert(job('10', { taskToken: 'token-new' }));
+      assert.equal(again.taskToken, 'token-new');
+      await rejectsCode(store.jobs.insert(job('10', { type: 'other' })), 'conflict');
+      await rejectsCode(store.jobs.insert(job('11', { retries: 0 })), 'invalid-record');
+      const page = await store.projections.search('job', { filter: { type: 'pay' } });
+      assert.deepEqual(keysOf(page, 'jobKey'), ['10']);
+      assert.ok(!('taskToken' in page.items[0]));
+    });
+
+    withStore('claim leases by priority then key and never hands a leased job out twice', async (store, clock) => {
+      await store.jobs.insert(job('30'));
+      await store.jobs.insert(job('20', { priority: 10 }));
+      await store.jobs.insert(job('40', { priority: 90 }));
+      await store.jobs.insert(job('50', { type: 'other' }));
+      const claimed = await store.jobs.claim('pay', 'w1', 2, 1000, 0);
+      assert.deepEqual(
+        claimed.map((j) => j.jobKey),
+        ['40', '30'],
+      );
+      assert.equal(claimed[0].worker, 'w1');
+      assert.equal(claimed[0].deadline, iso(clock.now() + 1000));
+      assert.deepEqual(
+        (await store.jobs.claim('pay', 'w2', 5, 1000, 0)).map((j) => j.jobKey),
+        ['20'],
+      );
+      assert.deepEqual(await store.jobs.claim('pay', 'w2', 5, 1000, 0), []);
+      clock.advance(1000);
+      assert.deepEqual(
+        (await store.jobs.claim('pay', 'w3', 5, 1000, 0)).map((j) => j.jobKey),
+        ['40', '30', '20'],
+      );
+    });
+
+    withStore('concurrent claims never return the same job', async (store) => {
+      for (let i = 0; i < 40; i++) await store.jobs.insert(job(String(1000 + i * 2)));
+      const results = await Promise.all(Array.from({ length: 8 }, (_, i) => store.jobs.claim('pay', `w${i}`, 7, 60_000, 0)));
+      const keys = results.flat().map((j) => j.jobKey);
+      assert.equal(new Set(keys).size, keys.length);
+      assert.equal(keys.length, 40);
+    });
+
+    withStore('a waiting claim wakes when a job arrives', async (store) => {
+      const waiting = store.jobs.claim('pay', 'w', 1, 1000, 3000);
+      await new Promise((r) => setTimeout(r, 50));
+      await store.jobs.insert(job('60'));
+      const got = await waiting;
+      assert.deepEqual(
+        got.map((j) => j.jobKey),
+        ['60'],
+      );
+    });
+
+    withStore('complete, then a second completion is not found', async (store) => {
+      await store.jobs.insert(job('70'));
+      await store.jobs.claim('pay', 'w', 1, 1000, 0);
+      const done = await store.jobs.resolve('70', { kind: 'complete', variables: { paid: true } });
+      assert.equal(done.state, 'COMPLETED');
+      assert.ok(done.endTime);
+      await rejectsCode(store.jobs.resolve('70', { kind: 'complete' }), 'not-found');
+      await rejectsCode(store.jobs.resolve('404', { kind: 'complete' }), 'not-found');
+      const pending = await store.jobs.pendingOutcomes(10);
+      assert.equal(pending.length, 1);
+      assert.equal(pending[0].taskToken, 'token-70');
+      assert.deepEqual(pending[0].outcome, { kind: 'complete', variables: { paid: true } });
+      await store.jobs.acknowledgeOutcome('70');
+      assert.deepEqual(await store.jobs.pendingOutcomes(10), []);
+    });
+
+    withStore('fail with back-off, fail to zero raises the incident, updateRetries reopens', async (store, clock) => {
+      await store.jobs.insert(job('80'));
+      await store.jobs.claim('pay', 'w', 1, 1000, 0);
+      const failed = await store.jobs.resolve('80', { kind: 'fail', retries: 2, errorMessage: 'later', retryBackOffMs: 500 });
+      assert.equal(failed.state, 'FAILED');
+      assert.equal(failed.hasFailedWithRetriesLeft, true);
+      assert.deepEqual(await store.jobs.claim('pay', 'w', 1, 1000, 0), []);
+      clock.advance(500);
+      assert.equal((await store.jobs.claim('pay', 'w', 1, 1000, 0)).length, 1);
+      assert.deepEqual(await store.jobs.pendingOutcomes(10), []);
+      const incident = await store.jobs.resolve('80', { kind: 'fail', retries: 0, errorMessage: 'dead' });
+      assert.equal(incident.retries, 0);
+      assert.equal(incident.hasFailedWithRetriesLeft, false);
+      assert.equal((await store.jobs.pendingOutcomes(10))[0].outcome.kind, 'fail');
+      await rejectsCode(store.jobs.resolve('80', { kind: 'complete' }), 'invalid-state');
+      assert.deepEqual(await store.jobs.claim('pay', 'w', 1, 1000, 0), []);
+      const reopened = await store.jobs.resolve('80', { kind: 'updateRetries', retries: 1 });
+      assert.equal(reopened.state, 'RETRIES_UPDATED');
+      assert.equal((await store.jobs.claim('pay', 'w', 1, 1000, 0)).length, 1);
+    });
+
+    withStore('BPMN error, cancel, timeout and priority updates', async (store, clock) => {
+      await store.jobs.insert(job('90'));
+      await store.jobs.insert(job('92'));
+      await rejectsCode(store.jobs.resolve('90', { kind: 'updateTimeout', timeoutMs: 100 }), 'invalid-state');
+      await store.jobs.claim('pay', 'w', 1, 1000, 0);
+      const extended = await store.jobs.resolve('90', { kind: 'updateTimeout', timeoutMs: 5000 });
+      assert.equal(extended.deadline, iso(clock.now() + 5000));
+      const thrown = await store.jobs.resolve('90', { kind: 'error', errorCode: 'NO_FUNDS', errorMessage: 'none' });
+      assert.equal(thrown.state, 'ERROR_THROWN');
+      assert.equal(thrown.errorCode, 'NO_FUNDS');
+      assert.equal((await store.jobs.resolve('92', { kind: 'updatePriority', priority: 70 })).priority, 70);
+      assert.equal((await store.jobs.resolve('92', { kind: 'cancel' })).state, 'CANCELED');
+      assert.deepEqual(
+        (await store.jobs.pendingOutcomes(10)).map((p) => p.jobKey),
+        ['90'],
+      );
+      await rejectsCode(store.jobs.resolve('92', { kind: 'updateRetries', retries: 2 }), 'not-found');
+    });
+
+    withStore('claims honor the tenant restriction', async (store) => {
+      await store.jobs.insert(job('94', { tenantId: 't1' }));
+      await store.jobs.insert(job('96', { tenantId: 't2' }));
+      assert.deepEqual(
+        (await store.jobs.claim('pay', 'w', 5, 1000, 0, { tenantIds: ['t2'] })).map((j) => j.jobKey),
+        ['96'],
+      );
+    });
+  });
+
+  describe(`${name}: message correlation`, () => {
+    withStore('an early message is buffered and drained by the subscription that opens later', async (store) => {
+      const published = await store.correlation.publish(msg());
+      assert.equal(published.buffered, true);
+      assert.deepEqual(published.deliveries, []);
+      const drained = await store.correlation.subscribe(sub('2000'));
+      assert.equal(drained.messageKey, published.messageKey);
+      assert.deepEqual(drained.variables, { ok: true });
+      assert.equal((await store.correlation.subscribe(sub('2000'))).messageKey, published.messageKey);
+      assert.equal(await store.correlation.subscribe(sub('2002', { processInstanceKey: '5002' })), undefined);
+      assert.equal(await store.correlation.subscribe(sub('2004', { bpmnProcessId: 'billing' })).then((m) => m?.messageKey), published.messageKey);
+      await rejectsCode(store.correlation.subscribe(sub('2000', { name: 'other' })), 'conflict');
+      const rows = await store.projections.search('messageSubscription', { filter: { messageSubscriptionState: 'CORRELATED' } });
+      assert.deepEqual(keysOf(rows, 'messageSubscriptionKey'), ['2000', '2004']);
+    });
+
+    withStore('a late message after its time to live is not delivered; time to live 0 is never buffered', async (store, clock) => {
+      await store.correlation.publish(msg({ timeToLiveMs: 1000 }));
+      clock.advance(1000);
+      assert.equal(await store.correlation.subscribe(sub('2010')), undefined);
+      await store.correlation.unsubscribe('2010');
+      const zero = await store.correlation.publish(msg({ timeToLiveMs: 0 }));
+      assert.equal(zero.buffered, false);
+      assert.equal(await store.correlation.subscribe(sub('2012')), undefined);
+      const swept = await store.correlation.sweep();
+      assert.equal(swept.expiredMessages, 1);
+    });
+
+    withStore('a duplicate messageId is reported while the first is buffered', async (store, clock) => {
+      const first = await store.correlation.publish(msg({ messageId: 'm-1', timeToLiveMs: 1000 }));
+      const dup = await store.correlation.publish(msg({ messageId: 'm-1' }));
+      assert.equal(dup.duplicate, true);
+      assert.equal(dup.messageKey, first.messageKey);
+      assert.equal((await store.correlation.publish(msg({ messageId: 'm-1', correlationKey: 'other' }))).duplicate, false);
+      clock.advance(1000);
+      assert.equal((await store.correlation.publish(msg({ messageId: 'm-1' }))).duplicate, false);
+    });
+
+    withStore('publish delivers once per process to the oldest open subscription', async (store) => {
+      await store.correlation.subscribe(sub('2024'));
+      await store.correlation.subscribe(sub('2020'));
+      await store.correlation.subscribe(sub('2022', { bpmnProcessId: 'billing' }));
+      await store.correlation.subscribe(sub('2026', { correlationKey: 'order-2' }));
+      const result = await store.correlation.publish(msg());
+      assert.deepEqual(result.deliveries.map((d) => d.target.subscription.id).sort(), ['2020', '2022']);
+      for (const d of result.deliveries) await store.correlation.acknowledge(d.deliveryId);
+      assert.equal(await store.correlation.subscribe(sub('2028', { processInstanceKey: '5004' })), undefined);
+    });
+
+    withStore('a rejected delivery re-routes within the process, else returns to the buffer', async (store) => {
+      await store.correlation.subscribe(sub('2030'));
+      await store.correlation.subscribe(sub('2032', { processInstanceKey: '5002' }));
+      const { deliveries } = await store.correlation.publish(msg());
+      assert.equal(deliveries.length, 1);
+      assert.equal(deliveries[0].target.subscription.id, '2030');
+      const rerouted = await store.correlation.reject(deliveries[0].deliveryId);
+      assert.equal(rerouted.target.subscription.id, '2032');
+      assert.equal(await store.correlation.reject(rerouted.deliveryId), undefined);
+      const drained = await store.correlation.subscribe(sub('2034', { processInstanceKey: '5004' }));
+      assert.equal(drained.messageKey, deliveries[0].message.messageKey);
+      const states = await store.projections.search('messageSubscription', { sort: [{ field: 'messageSubscriptionKey' }] });
+      assert.deepEqual(keysOf(states, 'messageSubscriptionState'), ['DELETED', 'DELETED', 'CORRELATED']);
+    });
+
+    withStore('message start: unique per correlation key while active, buffered start after release', async (store) => {
+      const start = { kind: 'message', name: 'paid', tenantId: '<default>', bpmnProcessId: 'order', processDefinitionKey: '100', elementId: 'start', subscriptionKey: '3000' };
+      await store.correlation.replaceStartSubscriptions('order', '<default>', [start]);
+      const first = await store.correlation.publish(msg());
+      assert.equal(first.deliveries.length, 1);
+      const target = first.deliveries[0].target;
+      assert.equal(target.kind, 'start');
+      assert.match(target.keys.start, /^[0-9]+$/);
+      assert.ok(target.keys.count >= 1);
+      await store.correlation.acknowledge(first.deliveries[0].deliveryId);
+      const second = await store.correlation.publish(msg({ variables: { n: 2 } }));
+      assert.deepEqual(second.deliveries, []);
+      const unkeyed = await store.correlation.publish(msg({ correlationKey: '' }));
+      assert.equal(unkeyed.deliveries.length, 1);
+      const next = await store.correlation.releaseStart(target.keys.start);
+      assert.equal(next.target.kind, 'start');
+      assert.equal(next.message.messageKey, second.messageKey);
+      await store.correlation.reject(next.deliveryId);
+      assert.equal((await store.correlation.publish(msg())).deliveries.length, 1);
+      const rows = await store.projections.search('messageSubscription', { filter: { messageSubscriptionType: 'START_EVENT' } });
+      assert.deepEqual(keysOf(rows, 'messageSubscriptionKey'), ['3000']);
+    });
+
+    withStore('a redeploy replaces start subscriptions', async (store) => {
+      const v1 = { kind: 'message', name: 'paid', tenantId: '<default>', bpmnProcessId: 'order', processDefinitionKey: '100', elementId: 'start', subscriptionKey: '3010' };
+      await store.correlation.replaceStartSubscriptions('order', '<default>', [v1]);
+      await store.correlation.replaceStartSubscriptions('order', '<default>', [{ ...v1, name: 'shipped', processDefinitionKey: '101', subscriptionKey: '3012' }]);
+      assert.deepEqual((await store.correlation.publish(msg({ correlationKey: '' }))).deliveries, []);
+      const shipped = await store.correlation.publish(msg({ name: 'shipped', correlationKey: '' }));
+      assert.equal(shipped.deliveries[0].target.start.processDefinitionKey, '101');
+      const rows = await store.projections.search('messageSubscription', { sort: [{ field: 'messageSubscriptionKey' }] });
+      assert.deepEqual(keysOf(rows, 'messageSubscriptionState'), ['DELETED', 'CREATED']);
+    });
+
+    withStore('correlate picks exactly one target and never buffers', async (store) => {
+      assert.equal(await store.correlation.correlate({ name: 'paid', correlationKey: 'order-1', tenantId: '<default>', variables: {} }), undefined);
+      assert.equal(await store.correlation.subscribe(sub('2040')), undefined);
+      await store.correlation.subscribe(sub('2042', { bpmnProcessId: 'billing' }));
+      const d = await store.correlation.correlate({ name: 'paid', correlationKey: 'order-1', tenantId: '<default>', variables: {} });
+      assert.equal(d.target.subscription.id, '2040');
+      await store.correlation.acknowledge(d.deliveryId);
+      assert.equal(await store.correlation.subscribe(sub('2044', { processInstanceKey: '5006' })), undefined);
+    });
+
+    withStore('unacknowledged deliveries come back from sweep after their lease', async (store, clock) => {
+      await store.correlation.subscribe(sub('2050'));
+      const { deliveries } = await store.correlation.publish(msg());
+      assert.deepEqual((await store.correlation.sweep()).redeliveries, []);
+      clock.advance(30_000);
+      const swept = await store.correlation.sweep();
+      assert.deepEqual(
+        swept.redeliveries.map((d) => d.deliveryId),
+        [deliveries[0].deliveryId],
+      );
+      await store.correlation.acknowledge(deliveries[0].deliveryId);
+      await rejectsCode(store.correlation.acknowledge('999999'), 'not-found');
+    });
+
+    withStore('signal targets list open signal subscriptions and signal starts', async (store) => {
+      await store.correlation.subscribe(sub('2060', { kind: 'signal', name: 'alarm', correlationKey: undefined }));
+      await store.correlation.subscribe(sub('2062', { kind: 'signal', name: 'alarm', correlationKey: undefined, tenantId: 'x' }));
+      await store.correlation.replaceStartSubscriptions('fire', '<default>', [
+        { kind: 'signal', name: 'alarm', tenantId: '<default>', bpmnProcessId: 'fire', processDefinitionKey: '110', elementId: 's', subscriptionKey: '3020' },
+      ]);
+      const targets = await store.correlation.signalTargets('alarm', '<default>');
+      assert.deepEqual(
+        targets.subscriptions.map((s) => s.id),
+        ['2060'],
+      );
+      assert.deepEqual(
+        targets.starts.map((s) => s.bpmnProcessId),
+        ['fire'],
+      );
+      await store.correlation.unsubscribe('2060');
+      assert.deepEqual((await store.correlation.signalTargets('alarm', '<default>')).subscriptions, []);
+      const rows = await store.projections.search('messageSubscription', {});
+      assert.equal(rows.items.length, 0);
+    });
+
+    withStore('racing publish and subscribe deliver each message exactly once', async (store) => {
+      for (let i = 0; i < 25; i++) {
+        const key = `race-${i}`;
+        const [published, drained] = await Promise.all([
+          store.correlation.publish(msg({ correlationKey: key })),
+          store.correlation.subscribe(sub(String(4000 + i * 2), { correlationKey: key, processInstanceKey: String(6000 + i * 2) })),
+        ]);
+        const viaPublish = published.deliveries.length;
+        const viaSubscribe = drained ? 1 : 0;
+        assert.equal(viaPublish + viaSubscribe, 1, `iteration ${i}: ${viaPublish} by publish, ${viaSubscribe} by subscribe`);
+      }
+    });
+  });
+}
