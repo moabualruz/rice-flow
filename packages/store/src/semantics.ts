@@ -70,10 +70,11 @@ function scalarMatches(type: FieldType, value: Scalar, cond: Condition): boolean
   if (cond.eq !== undefined && compareScalars(type, value, cond.eq) !== 0) return false;
   if (cond.in !== undefined && !cond.in.some((v) => compareScalars(type, value, v) === 0)) return false;
   if (cond.like !== undefined && !likeToRegExp(cond.like).test(String(value))) return false;
-  if (cond.gt !== undefined && !(compareScalars(type, value, cond.gt) > 0)) return false;
-  if (cond.gte !== undefined && !(compareScalars(type, value, cond.gte) >= 0)) return false;
-  if (cond.lt !== undefined && !(compareScalars(type, value, cond.lt) < 0)) return false;
-  if (cond.lte !== undefined && !(compareScalars(type, value, cond.lte) <= 0)) return false;
+  if (type === 'value' && !rangeComparable(value, cond)) return false;
+  if (cond.gt !== undefined && !(compareRange(type, value, cond.gt) > 0)) return false;
+  if (cond.gte !== undefined && !(compareRange(type, value, cond.gte) >= 0)) return false;
+  if (cond.lt !== undefined && !(compareRange(type, value, cond.lt) < 0)) return false;
+  if (cond.lte !== undefined && !(compareRange(type, value, cond.lte) <= 0)) return false;
   return true;
 }
 
@@ -191,4 +192,40 @@ export function textMatcher(query: string, mode: import('./query.js').TextMode):
         return false;
     }
   };
+}
+
+/** A JSON number literal, as a variable value holds it. */
+export const JSON_NUMBER = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/;
+
+/** Exact comparison of two JSON number literals (no binary rounding), as PostgreSQL `numeric` compares them. */
+export function compareDecimal(a: string, b: string): number {
+  // value = 0.digits x 10^exp, digits without leading or trailing zeros.
+  const norm = (s: string): { sign: number; digits: string; exp: number } => {
+    const m = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(s) as RegExpExecArray;
+    const all = m[2] + (m[3] ?? '');
+    const lead = all.length - all.replace(/^0+/, '').length;
+    const digits = all.slice(lead).replace(/0+$/, '');
+    if (digits.length === 0) return { sign: 0, digits: '', exp: 0 };
+    return { sign: m[1] === '-' ? -1 : 1, digits, exp: m[2].length + Number(m[4] ?? 0) - lead };
+  };
+  const x = norm(a);
+  const y = norm(b);
+  if (x.sign !== y.sign) return x.sign < y.sign ? -1 : 1;
+  if (x.sign === 0) return 0;
+  const mag = x.exp !== y.exp ? (x.exp < y.exp ? -1 : 1) : x.digits < y.digits ? -1 : x.digits > y.digits ? 1 : 0;
+  return x.sign * mag;
+}
+
+/** A numeric range operand only matches numeric variable values. */
+function rangeComparable(value: Scalar, cond: Condition): boolean {
+  const numeric = JSON_NUMBER.test(String(value));
+  for (const operand of [cond.gt, cond.gte, cond.lt, cond.lte]) if (operand !== undefined && JSON_NUMBER.test(String(operand)) && !numeric) return false;
+  return true;
+}
+
+/** Range comparison: variable values compare numerically when both sides are JSON numbers; a numeric operand never
+ * matches a non-numeric value, and a non-numeric operand compares by code point. */
+export function compareRange(type: FieldType, a: Scalar, b: Scalar): number {
+  if (type === 'value' && JSON_NUMBER.test(String(a)) && JSON_NUMBER.test(String(b))) return compareDecimal(String(a), String(b));
+  return compareScalars(type, a, b);
 }

@@ -1,7 +1,7 @@
 {
   "name": "@moabualruz/rice-flow-interchange",
   "version": "0.1.0",
-  "description": "Standards XML interchange for rice-flow: DMN 1.3, 1.4 and 1.5 read and write to a typed model over dmn-moddle; BPMN 2.0 read and write over bpmn-moddle with the MIWG round trip gate.",
+  "description": "Standards XML interchange for rice-flow: DMN 1.3, 1.4 and 1.5 read and write to a typed model over moddle and dmn-moddle; BPMN 2.0 read and write over bpmn-moddle with the MIWG round trip gate.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -23,6 +23,11 @@
       "import": "./dist/dmn/types.js",
       "default": "./dist/dmn/types.js"
     },
+    "./dmn/versions": {
+      "types": "./dist/dmn/versions.d.ts",
+      "import": "./dist/dmn/versions.js",
+      "default": "./dist/dmn/versions.js"
+    },
     "./bpmn": {
       "types": "./dist/bpmn/index.d.ts",
       "import": "./dist/bpmn/index.js",
@@ -30,7 +35,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "THIRD-PARTY-NOTICES"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -38,15 +44,19 @@
     "test": "node --import tsx --test test/*.test.mjs",
     "prepublishOnly": "node ../../scripts/publish.mjs guard"
   },
-  "publishConfig": {
-    "access": "restricted"
-  },
   "dependencies": {
     "@moabualruz/rice-flow-model": "0.2.0",
-    "bpmn-moddle": "10.3.1"
+    "bpmn-moddle": "10.3.1",
+    "dmn-moddle": "12.2.1",
+    "moddle": "8.2.1",
+    "moddle-xml": "12.3.2"
   },
   "devDependencies": {
     "@moabualruz/rice-flow-bpmn": "0.1.0",
+    "@moabualruz/rice-flow-dmn-tck": "0.1.0",
     "fast-xml-parser": "5.11.2"
+  },
+  "publishConfig": {
+    "access": "restricted"
   }
 }

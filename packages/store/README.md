@@ -6,9 +6,12 @@ workflow sandbox.
 
 ## Surface
 
-- `ProjectionStore`: `apply` (atomic, idempotent on `(processInstanceKey, sequence)`), `search` (the Camunda `/v2`
+- `ProjectionStore`: `apply` (bpmn-runtime engine records for one instance plus an `ApplyContext`; atomic, idempotent
+  on `(processInstanceKey, sequence)`; projected to Camunda rows by `core/project.ts`), `write` (definitions, forms,
+  deployments and decision instances), `search` (the Camunda `/v2`
   search body in, `{ items, page }` out), `query` (a normalized query), `rank` (relevance ranked text search), `get` and
-  `allocateKeys` (contiguous blocks of signed 64-bit decimal keys, starting at partition 1 of the Camunda key layout).
+  `allocateKeys` (half-open `[start, end)` blocks of signed 64-bit decimal keys, the bpmn-runtime `KeyBlock`, starting at
+  partition 1 of the Camunda key layout).
 - `JobTable`: idempotent insert, leased claims with long polling, complete, fail with retries and back-off, BPMN error,
   cancel, retry, timeout and priority updates, and pending outcomes the job broker acknowledges after the Temporal async
   completion call.

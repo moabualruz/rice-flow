@@ -241,17 +241,18 @@ Settled in `packages/store/src` (types are the contract; this sketch summarizes 
 
 ```ts
 export interface ProjectionStore {
-  apply(records: readonly ProjectionRecord[]): Promise<ApplyResult>; // atomic; idempotent on (processInstanceKey, sequence)
+  apply(records: readonly ProjectionRecord[], context: ApplyContext): Promise<ApplyResult>; // one instance; atomic; idempotent on sequence
+  write(rows: readonly RowWrite[]): Promise<void>;                  // definitions, forms, deployments, decision instances
   search(entity: Entity, query: SearchQuery, options?: { text?: TextQuery; tenantIds?: string[] }): Promise<SearchPage>;
   query<E extends Entity>(entity: E, query: NormalizedQuery): Promise<BackendPage<E>>; // rice-flow native surfaces
   rank<E extends Entity>(entity: E, query: RankedTextQuery): Promise<RankedHit<E>[]>;  // relevance ranked text search
   get<E extends Entity>(entity: E, key: string): Promise<EntityRow<E> | undefined>;
-  allocateKeys(count: number): Promise<KeyBlock>;                    // { start, count }, contiguous 64-bit decimal keys
+  allocateKeys(count: number): Promise<KeyBlock>;                    // bpmn-runtime KeyBlock: half-open [start, end)
 }
 export interface JobTable { insert(job: JobInsert): Promise<JobRow>; claim(type, worker, max, leaseMs, waitMs, options?): Promise<JobRow[]>;
-  resolve(jobKey, outcome: JobOutcome): Promise<JobRow>; get(jobKey); pendingOutcomes(limit); acknowledgeOutcome(jobKey) }
-export interface CorrelationTable { publish(message): Promise<PublishResult>; correlate(message): Promise<Delivery | undefined>;
-  subscribe(sub: Subscription): Promise<MessageRow | undefined>; unsubscribe(id); acknowledge(deliveryId);
+  resolve(jobKey, outcome: JobOutcome): Promise<JobRow>; get(jobKey); pendingOutcomes(limit); acknowledgeOutcome(outcomeId) }
+export interface CorrelationTable { publish(message): Promise<PublishResult>; correlate(message): Promise<CorrelateResult | undefined>;
+  subscribe(sub: Subscription): Promise<MessageRow | undefined>; unsubscribe(id); acknowledge(deliveryId): Promise<Delivery | undefined>;
   reject(deliveryId): Promise<Delivery | undefined>; replaceStartSubscriptions(bpmnProcessId, tenantId, starts);
   signalTargets(name, tenantId); releaseStart(processInstanceKey): Promise<Delivery | undefined>; sweep(): Promise<SweepResult> }
 export interface SearchBackend { search(entity, query: NormalizedQuery): Promise<BackendPage>; get(entity, key) }
@@ -266,13 +267,18 @@ export interface SearchBackend { search(entity, query: NormalizedQuery): Promise
 - Search is pluggable: PostgreSQL is the default backend, OpenSearch an adapter, memory the reference; all pass one
   contract suite. PostgreSQL uses tsvector and GIN with language configurations, pg_trgm, unaccent, fuzzystrmatch,
   btree_gin and rum when available; ParadeDB `pg_search` is optional.
-- `ProjectionRecord` (`{ op: 'upsert', entity, row } | { op: 'delete', entity, key }` plus `processInstanceKey` and a strictly
-  increasing `sequence`) is the persisted shape; bpmn-runtime's record type must stay assignable to it. Jobs and message
-  subscriptions are written by their tables, never by `apply`.
-- Jobs keep Camunda pull semantics: leased claims (`SKIP LOCKED`), retries with back-off, the zero-retry incident state,
-  and pending outcomes the broker acknowledges after the Temporal async completion call.
+- `apply` takes bpmn-runtime's `ProjectionRecord` (value type and intent, U07 owns it) for one instance plus an
+  `ApplyContext` from the Temporal adapter (batch time, tenant, definition key, id and version, parent, root and business
+  keys); the store projects records to Camunda rows (`core/project.ts`). Job, subscription and timer records only advance
+  the mark; unknown pairs are counted, never thrown. Jobs and message subscriptions are written by their tables only.
+  `KeyBlock` and the base `Subscription` are bpmn-runtime's types.
+- Jobs keep Camunda pull semantics: claims with `SKIP LOCKED`, Camunda 8.10 job leasing (lease tokens fence stale
+  commands), retries with back-off and fail variables, the zero-retry incident state, signed 32-bit priorities, and pending
+  outcomes (own ids, current task token) the broker acknowledges after the Temporal async completion call.
+- Projection rows change only under their own process instance; global entities take a null instance.
 - Correlation follows Zeebe publish semantics: buffer while the time to live lasts, deliver at most once per process,
-  acknowledged deliveries with reject to re-route or re-buffer, message start uniqueness per correlation key, lease
+  one delivery per subscription at a time (interrupting subscriptions are consumed, non-interrupting ones reopen),
+  correlate reports a new instance first, acknowledged deliveries with reject to re-route or re-buffer, message start uniqueness per correlation key, lease
   based redelivery through `sweep`.
 
 Entities: process definition, decision definition, decision requirements, form, process instance, element instance,
