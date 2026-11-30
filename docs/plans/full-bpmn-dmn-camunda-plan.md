@@ -87,7 +87,9 @@ export interface JuelEvaluator {
 Coercion follows EL 2.2 section 1.18; Java String, Collection, Map and Number methods on values come from one fixed, tested
 table; `execution.setVariable` and similar host calls return effects the engine applies. An unknown identifier, function
 or method is a runtime failure with a stable code, which the engine raises as an incident. How an IR expression records
-its language (FEEL, JUEL or XPath) belongs to U05 and U06.
+its language (FEEL, JUEL or XPath) belongs to U05 and U06. The IR stores `IrJuelProgram` (`kind`, `source`, `ast`, an
+optional `expectedType`, `evaluator`): `toIrJuelProgram` drops the fields derivable from the AST, and `evaluate` accepts
+either form.
 
 ### C2 DMN (`rice-flow-dmn`)
 
