@@ -27,7 +27,8 @@
       "types": "./dist/profile-format.d.ts",
       "import": "./dist/profile-format.js",
       "default": "./dist/profile-format.js"
-    }
+    },
+    "./profile/rice-flow-standard-v1.json": "./profile/rice-flow-standard-v1.json"
   },
   "files": [
     "dist",

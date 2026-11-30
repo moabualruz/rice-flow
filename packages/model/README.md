@@ -39,3 +39,19 @@ node tools/generate.mjs --profile <profile.json> --conventions <conventions.json
 
 `conventions.json` names the profile family: `{ "format": "...", "owner": "<RegExp source>", "origins": [...] }`.
 `test/fixtures/airfvr-bounded-v1.json` with `airfvr-conventions.json` is the worked example.
+
+### Standard profile
+
+`profile/rice-flow-standard-v1.json` (export `./profile/rice-flow-standard-v1.json`) is the profile of the standards
+engine family in ADR 0001: full BPMN 2.0.2, full DMN 1.5 with complete FEEL, and Camunda 7 and 8 ingest, with the
+continue-as-new, multi-instance, subscription, payload and FEEL limits those packages enforce, each held under the
+pinned Temporal server limits by an invariant. It uses the same format and `checkProfileConsistency`, and it is a
+document only: it is not generated into `generated/` and does not change the `./profile` view, which stays the bounded
+profile. Adding a top level file to `generated/` would change the owned decision evaluator digest, which hashes every
+`generated/*.js`.
+
+The root guard `scripts/coexistence.mjs` (gate G8) pins the bounded profile, schema ids, identity strings, Temporal
+patch ids and handler names, release format, manifests, the owned evaluator digest and the bytes of the bounded
+sources against `scripts/coexistence/bounded-identity.json`. `scripts/portability.mjs` checks the runtime import
+closure of every package that declares `"riceFlow": { "portable": { "entries": [...], "allowedModules": [...] } }`; the
+portable standards packages (`feel`, `dmn`, `bpmn`, `bpmn-runtime`, `bpmn-temporal`) must declare it.

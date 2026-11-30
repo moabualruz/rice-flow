@@ -1,0 +1,1972 @@
+{
+  "format": "rice-flow-model-profile",
+  "formatVersion": 1,
+  "profileId": "rice-flow-standard-v1",
+  "configurationVersion": 1,
+  "recordedOn": "2026-11-30",
+  "recordedBy": "Reference profile of the rice-flow standards engine family: full BPMN 2.0.2, full DMN 1.5 with complete FEEL, Camunda 7 and 8 ingest (ADR 0001)",
+  "scope": "reference",
+  "liveLimitsOwner": "consumer",
+  "status": {
+    "profileCapabilities": "Full BPMN 2.0.2 and DMN 1.5 scope set by ADR 0001; constructs become executable as the standards packages land and pass their gates (G1 to G7).",
+    "decisionConformance": "Target: every DMN TCK compliance level 2 and 3 test (gate G1). Not yet measured.",
+    "activation": "held",
+    "liveLimits": "Not approved. Reference bounds cannot authorize live publication; a consumer profile signs its own workload, history and payload budgets.",
+    "coexistence": "Lives beside rice-flow-bounded-v1 and never changes it: the bounded profile, schema ids, evaluator digest, release format and Temporal patch ids are guarded by scripts/coexistence.test.mjs."
+  },
+  "defaultRule": {
+    "statement": "Every BPMN 2.0.2 and DMN 1.5 construct is in scope. A construct that the deployed engine release cannot execute yet is rejected at deployment with a stable diagnostic code and location; unsupported content is never silently dropped or converted.",
+    "sources": [
+      "ADR1-scope",
+      "ADR1-dmn-scope",
+      "ADR1-ir"
+    ]
+  },
+  "sources": [
+    {
+      "id": "ADR1-scope",
+      "kind": "repository",
+      "path": "docs/adr/0001-full-bpmn-dmn-and-camunda-compatible-api-on-temporal.md",
+      "anchor": "1. Full BPMN 2.0.2 execution semantics"
+    },
+    {
+      "id": "ADR1-dmn-scope",
+      "kind": "repository",
+      "path": "docs/adr/0001-full-bpmn-dmn-and-camunda-compatible-api-on-temporal.md",
+      "anchor": "2. Full DMN 1.5 with complete FEEL"
+    },
+    {
+      "id": "ADR1-family",
+      "kind": "repository",
+      "path": "docs/adr/0001-full-bpmn-dmn-and-camunda-compatible-api-on-temporal.md",
+      "anchor": "### 1. Build a standards engine family beside the bounded engines; never change the bounded ones"
+    },
+    {
+      "id": "ADR1-ir",
+      "kind": "repository",
+      "path": "docs/adr/0001-full-bpmn-dmn-and-camunda-compatible-api-on-temporal.md",
+      "anchor": "### 3. Parse at deploy time, interpret a hash-pinned IR in the workflow"
+    },
+    {
+      "id": "ADR1-tokens",
+      "kind": "repository",
+      "path": "docs/adr/0001-full-bpmn-dmn-and-camunda-compatible-api-on-temporal.md",
+      "anchor": "### 4. One Temporal workflow per process instance; tokens live in workflow state"
+    },
+    {
+      "id": "ADR1-history",
+      "kind": "repository",
+      "path": "docs/adr/0001-full-bpmn-dmn-and-camunda-compatible-api-on-temporal.md",
+      "anchor": "- **History limits.**"
+    },
+    {
+      "id": "ADR1-expressions",
+      "kind": "repository",
+      "path": "docs/adr/0001-full-bpmn-dmn-and-camunda-compatible-api-on-temporal.md",
+      "anchor": "### 5. Expressions in the workflow, decisions in an activity"
+    },
+    {
+      "id": "ADR1-jobs",
+      "kind": "repository",
+      "path": "docs/adr/0001-full-bpmn-dmn-and-camunda-compatible-api-on-temporal.md",
+      "anchor": "### 6. Jobs are Temporal activities completed asynchronously; native activities are a second path"
+    },
+    {
+      "id": "ADR1-correlation",
+      "kind": "repository",
+      "path": "docs/adr/0001-full-bpmn-dmn-and-camunda-compatible-api-on-temporal.md",
+      "anchor": "### 7. Message correlation, signals and starts go through a router backed by the store"
+    },
+    {
+      "id": "ADR1-camunda",
+      "kind": "repository",
+      "path": "docs/adr/0001-full-bpmn-dmn-and-camunda-compatible-api-on-temporal.md",
+      "anchor": "### 11. Camunda 7 and 8 ingest and export"
+    },
+    {
+      "id": "ADR1-conformance",
+      "kind": "repository",
+      "path": "docs/adr/0001-full-bpmn-dmn-and-camunda-compatible-api-on-temporal.md",
+      "anchor": "### 12. Conformance strategy"
+    },
+    {
+      "id": "PLAN-feel",
+      "kind": "repository",
+      "path": "docs/plans/full-bpmn-dmn-camunda-plan.md",
+      "anchor": "### C1 FEEL (`rice-flow-feel`)"
+    },
+    {
+      "id": "PLAN-ir",
+      "kind": "repository",
+      "path": "docs/plans/full-bpmn-dmn-camunda-plan.md",
+      "anchor": "### C3 BPMN IR (`rice-flow-bpmn`, schema id `rice-flow.bpmn-ir/1`)"
+    },
+    {
+      "id": "PLAN-workflow",
+      "kind": "repository",
+      "path": "docs/plans/full-bpmn-dmn-camunda-plan.md",
+      "anchor": "### C8 Workflow surface (`rice-flow-bpmn-temporal`)"
+    },
+    {
+      "id": "UP-omg-bpmn-2.0.2",
+      "kind": "external",
+      "url": "https://www.omg.org/spec/BPMN/2.0.2/PDF",
+      "observedOn": "2026-11-30",
+      "sha256": "d3d9258a70bf808c11ac52becea4ce645540a8b881117535f60a56fbf13e22f2",
+      "note": "OMG BPMN 2.0.2 formal specification PDF (digest at observation)."
+    },
+    {
+      "id": "UP-omg-dmn-1.5",
+      "kind": "external",
+      "url": "https://www.omg.org/spec/DMN/1.5/PDF",
+      "observedOn": "2026-11-30",
+      "sha256": "196c80d0f483446a6e616ba096be5d44be0f8d1820684f59a41c80bfefc52e0f",
+      "note": "OMG DMN 1.5 formal specification PDF (digest at observation); FEEL is chapter 10."
+    },
+    {
+      "id": "UP-temporal-constants",
+      "kind": "external",
+      "url": "https://raw.githubusercontent.com/temporalio/temporal/v1.32.1/common/dynamicconfig/constants.go",
+      "observedOn": "2026-11-30",
+      "sha256": "39f2f2235bc6b8304f749792f98273b127219ea3d52c9fe73bde3c983d3b28a9",
+      "note": "Temporal server dynamic config defaults at v1.32.1 (same digest the bounded profile records). Keys history.maxTotalUpdates, history.maxInFlightUpdates, history.maximumSignalsPerExecution, limit.numPending*.error, limit.historyCount.error, limit.historySize.error, limit.blobSize.error read with curl and grep."
+    }
+  ],
+  "constructs": [
+    {
+      "id": "bpmn.process",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Process",
+      "semantics": "An executable BPMN process; one Temporal workflow per process instance (workflow id pi-<processInstanceKey>).",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.collaboration",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Collaboration",
+      "semantics": "Participants and message flows; each executable participant process runs as its own instance and message flows correlate through the router.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-correlation"
+      ]
+    },
+    {
+      "id": "bpmn.task.none",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Task (none)",
+      "semantics": "Completes immediately after input and output mappings.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-jobs"
+      ]
+    },
+    {
+      "id": "bpmn.task.service",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Service task",
+      "semantics": "Schedules a job (job broker activity, async completion) or a native Temporal activity binding.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-jobs"
+      ]
+    },
+    {
+      "id": "bpmn.task.send",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Send task",
+      "semantics": "Publishes a message through the correlation router, or runs as a job when bound to a job type.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-jobs"
+      ]
+    },
+    {
+      "id": "bpmn.task.receive",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Receive task",
+      "semantics": "Opens a message subscription and waits for the acknowledged deliverMessage update.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-jobs"
+      ]
+    },
+    {
+      "id": "bpmn.task.user",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "User task",
+      "semantics": "Creates a user task record; completion arrives as the completeUserTask update.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-jobs"
+      ]
+    },
+    {
+      "id": "bpmn.task.manual",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Manual task",
+      "semantics": "Pass-through with no engine work, as specified.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-jobs"
+      ]
+    },
+    {
+      "id": "bpmn.task.script",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Script task",
+      "semantics": "FEEL scripts evaluate in the workflow; any other script language becomes a script:<language> job for an external worker.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-jobs"
+      ]
+    },
+    {
+      "id": "bpmn.task.businessRule",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Business rule task",
+      "semantics": "Evaluates a DMN decision in an activity whose recorded result keeps replay independent of evaluator fixes, or runs as a job.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-expressions"
+      ]
+    },
+    {
+      "id": "bpmn.subprocess.embedded",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Embedded subprocess",
+      "semantics": "A child scope inside the same workflow with its own variables and boundary events.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.subprocess.event",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Event subprocess",
+      "semantics": "Triggered by its start event while the enclosing scope is active; interrupting or non-interrupting.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.subprocess.transaction",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Transaction subprocess",
+      "semantics": "A cancel end event triggers compensation of completed activities and then the cancel boundary event.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.call-activity",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Call activity",
+      "semantics": "Starts a child workflow (pi-<childKey>) with a parent close policy that terminates the child when the parent scope is cancelled.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ],
+      "boundIds": [
+        "bpmn.callActivity.maxDepth"
+      ]
+    },
+    {
+      "id": "bpmn.gateway.exclusive",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Exclusive gateway",
+      "semantics": "Takes the first outgoing flow whose FEEL condition is true, else the default flow, else raises an incident.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.gateway.parallel",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Parallel gateway",
+      "semantics": "Forks a token per outgoing flow; joins when a token arrived on every incoming flow.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.gateway.inclusive",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Inclusive gateway",
+      "semantics": "Forks on every true condition; joins by the upstream token reachability rule computed over the IR graph.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.gateway.complex",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Complex gateway",
+      "semantics": "Activation condition in FEEL over the arrived token count; reset semantics as specified.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.gateway.event-based",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Event-based gateway",
+      "semantics": "Arms every following catch event and races them inside one workflow task; instantiating form starts a process.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.event.start",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Start event",
+      "semantics": "Start event with every event definition the specification allows at that position.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.event.intermediate-catch",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Intermediate catch event",
+      "semantics": "Intermediate catch event with every event definition the specification allows at that position.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.event.intermediate-throw",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Intermediate throw event",
+      "semantics": "Intermediate throw event with every event definition the specification allows at that position.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.event.boundary",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "Boundary event",
+      "semantics": "Boundary event with every event definition the specification allows at that position.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.event.end",
+      "domain": "workflow",
+      "category": "node-kind",
+      "status": "supported",
+      "title": "End event",
+      "semantics": "End event with every event definition the specification allows at that position.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.flow.sequence",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Sequence flow",
+      "semantics": "Moves a token from source to target.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.flow.conditional",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Conditional sequence flow",
+      "semantics": "Sequence flow with a FEEL condition precompiled into the IR.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.flow.default",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Default sequence flow",
+      "semantics": "Taken when no conditional flow of a gateway or activity is true.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.flow.message",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Message flow",
+      "semantics": "Collaboration message flow; correlation goes through the router by message name and correlation key.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-correlation"
+      ]
+    },
+    {
+      "id": "bpmn.flow.association",
+      "domain": "workflow",
+      "category": "edge-kind",
+      "status": "supported",
+      "title": "Association",
+      "semantics": "Links compensation handlers and artifacts; compensation associations bind handlers to activities.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.eventdef.none",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Event definition: None",
+      "semantics": "None; supported at every position the specification allows.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.eventdef.message",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Event definition: Message (name, correlation key, time to live buffering)",
+      "semantics": "Message (name, correlation key, time to live buffering); supported at every position the specification allows.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.eventdef.signal",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Event definition: Signal (broadcast to every subscribed instance and signal start event)",
+      "semantics": "Signal (broadcast to every subscribed instance and signal start event); supported at every position the specification allows.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.eventdef.timer",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Event definition: Timer (ISO 8601 date, duration or cycle; timer start events become Temporal Schedules)",
+      "semantics": "Timer (ISO 8601 date, duration or cycle; timer start events become Temporal Schedules); supported at every position the specification allows.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.eventdef.error",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Event definition: Error (code, propagation to the nearest catching scope)",
+      "semantics": "Error (code, propagation to the nearest catching scope); supported at every position the specification allows.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.eventdef.escalation",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Event definition: Escalation (code, interrupting or non-interrupting catch)",
+      "semantics": "Escalation (code, interrupting or non-interrupting catch); supported at every position the specification allows.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.eventdef.compensation",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Event definition: Compensation (activity reference, waitForCompletion)",
+      "semantics": "Compensation (activity reference, waitForCompletion); supported at every position the specification allows.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.eventdef.conditional",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Event definition: Conditional (re-evaluated after each variable change in its scope)",
+      "semantics": "Conditional (re-evaluated after each variable change in its scope); supported at every position the specification allows.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.eventdef.link",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Event definition: Link (compile-time edge)",
+      "semantics": "Link (compile-time edge); supported at every position the specification allows.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.eventdef.cancel",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Event definition: Cancel (transaction subprocess only)",
+      "semantics": "Cancel (transaction subprocess only); supported at every position the specification allows.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.eventdef.terminate",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Event definition: Terminate (ends every token of the scope)",
+      "semantics": "Terminate (ends every token of the scope); supported at every position the specification allows.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.eventdef.multiple",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Event definition: Multiple (any one of the listed definitions)",
+      "semantics": "Multiple (any one of the listed definitions); supported at every position the specification allows.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.eventdef.parallel-multiple",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Event definition: Parallel multiple (all of the listed definitions)",
+      "semantics": "Parallel multiple (all of the listed definitions); supported at every position the specification allows.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ]
+    },
+    {
+      "id": "bpmn.sem.token",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Token semantics",
+      "semantics": "Tokens, element instances and scopes live in workflow state; a pure reducer maps (state, event) to (state, commands).",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens",
+        "PLAN-workflow"
+      ]
+    },
+    {
+      "id": "bpmn.sem.boundary-interrupting",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Interrupting boundary events",
+      "semantics": "Cancel the attached activity and continue on the boundary flow.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.sem.boundary-non-interrupting",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Non-interrupting boundary events",
+      "semantics": "Fork a new token while the attached activity continues.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.sem.loop-standard",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Standard loop",
+      "semantics": "Loop condition in FEEL, test before or after, optional loop maximum.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ],
+      "boundIds": [
+        "bpmn.loop.maxIterations"
+      ]
+    },
+    {
+      "id": "bpmn.sem.multi-instance",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Multi-instance (parallel and sequential)",
+      "semantics": "Input collection, element variable, output collection and completion condition; inline up to the profile width, child workflows in batches above it.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-tokens"
+      ],
+      "boundIds": [
+        "bpmn.multiInstance.maxInlineWidth"
+      ]
+    },
+    {
+      "id": "bpmn.sem.compensation",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Compensation",
+      "semantics": "A compensation log of completed activities; handlers run in reverse completion order per scope.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.sem.data",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Data objects, data stores and IO",
+      "semantics": "Data objects and IO specifications map to scoped variables; data stores are references read and written through jobs.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2"
+      ]
+    },
+    {
+      "id": "bpmn.sem.io-mapping",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Input and output mappings",
+      "semantics": "FEEL input and output mappings evaluated in the workflow with the pinned evaluator identity.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-expressions"
+      ]
+    },
+    {
+      "id": "bpmn.sem.ir",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Hash-pinned IR",
+      "semantics": "XML never reaches the workflow; deployment compiles rice-flow.bpmn-ir/1, hashes it and the workflow loads it once by key and hash.",
+      "sources": [
+        "ADR1-ir",
+        "PLAN-ir"
+      ]
+    },
+    {
+      "id": "bpmn.sem.continue-as-new",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Continue-as-new",
+      "semantics": "The instance continues as new at the first of continueAsNewSuggested or a profile threshold, after every handler drains, carrying reducer state, the dedupe window and the definition reference.",
+      "sources": [
+        "ADR1-history",
+        "UP-temporal-constants"
+      ],
+      "boundIds": [
+        "bpmn.execution.continueAsNewAtUpdates",
+        "bpmn.execution.continueAsNewAtSignals",
+        "bpmn.execution.continueAsNewAtHistoryEvents",
+        "bpmn.execution.continueAsNewAtHistoryBytes"
+      ]
+    },
+    {
+      "id": "bpmn.sem.standard-interchange",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "BPMN 2.0 interchange",
+      "semantics": "BPMN 2.0 XML import and export round trip without semantic loss (MIWG reference models); the bounded profile keeps its own wf.x.standard-interchange exclusion.",
+      "sources": [
+        "ADR1-scope",
+        "UP-omg-bpmn-2.0.2",
+        "ADR1-family",
+        "ADR1-conformance"
+      ]
+    },
+    {
+      "id": "bpmn.sem.camunda7",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Camunda 7 ingest and export",
+      "semantics": "camunda:* extensions and JUEL convert to the IR; Java delegates become jobs; export where every construct has an equivalent, lossy parts reported.",
+      "sources": [
+        "ADR1-camunda"
+      ]
+    },
+    {
+      "id": "bpmn.sem.camunda8",
+      "domain": "workflow",
+      "category": "semantics",
+      "status": "supported",
+      "title": "Camunda 8 ingest and export",
+      "semantics": "zeebe:* extensions and FEEL = expressions convert to the IR and export back to Camunda 8 BPMN.",
+      "sources": [
+        "ADR1-camunda"
+      ]
+    },
+    {
+      "id": "bpmn.x.embedded-code",
+      "domain": "workflow",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "In-process model-embedded code",
+      "reason": "Model-embedded scripts (JavaScript, Groovy and others), Java classes and bean expressions never run in-process; they convert to jobs for external workers or fail with a diagnostic.",
+      "sources": [
+        "ADR1-camunda"
+      ]
+    },
+    {
+      "id": "bpmn.x.ambient-time",
+      "domain": "workflow",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Host time in the workflow",
+      "reason": "FEEL now() and today() and timer anchors read workflow time, never host time.",
+      "sources": [
+        "ADR1-tokens",
+        "ADR1-history"
+      ]
+    },
+    {
+      "id": "dmn.boxed.decision-table",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Boxed expression: Decision table",
+      "semantics": "Decision table as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.boxed.literal-expression",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Boxed expression: Literal expression",
+      "semantics": "Literal expression as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.boxed.context",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Boxed expression: Context",
+      "semantics": "Context as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.boxed.list",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Boxed expression: List",
+      "semantics": "List as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.boxed.relation",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Boxed expression: Relation",
+      "semantics": "Relation as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.boxed.invocation",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Boxed expression: Invocation",
+      "semantics": "Invocation as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.boxed.function-definition",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Boxed expression: Function definition (FEEL, and the fixed java external registry)",
+      "semantics": "Function definition (FEEL, and the fixed java external registry) as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.boxed.conditional",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Boxed expression: Conditional",
+      "semantics": "Conditional as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.boxed.filter",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Boxed expression: Filter",
+      "semantics": "Filter as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.boxed.iterator",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Boxed expression: Iterator (for, some, every)",
+      "semantics": "Iterator (for, some, every) as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.bkm",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Business knowledge model",
+      "semantics": "Parameterized reusable logic invoked from decisions and other BKMs.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.decision-service",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Decision service",
+      "semantics": "Output, encapsulated and input decisions with input data; evaluable through the API.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.item-definition",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Item definitions",
+      "semantics": "Simple, structured, collection and function types with allowed values and type constraints.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.import",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Imports",
+      "semantics": "DMN model imports by namespace with qualified names.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.evaluation-activity",
+      "domain": "decision",
+      "category": "dmn",
+      "status": "supported",
+      "title": "Decision evaluation in an activity",
+      "semantics": "Business rule tasks and the decision evaluation endpoint run DMN in a killable worker activity whose result is recorded in history.",
+      "sources": [
+        "ADR1-expressions"
+      ]
+    },
+    {
+      "id": "dmn.hit.UNIQUE",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "supported",
+      "title": "Hit policy UNIQUE",
+      "semantics": "UNIQUE as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.hit.FIRST",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "supported",
+      "title": "Hit policy FIRST",
+      "semantics": "FIRST as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.hit.PRIORITY",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "supported",
+      "title": "Hit policy PRIORITY",
+      "semantics": "PRIORITY as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.hit.ANY",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "supported",
+      "title": "Hit policy ANY",
+      "semantics": "ANY as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.hit.COLLECT",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "supported",
+      "title": "Hit policy COLLECT",
+      "semantics": "COLLECT as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.hit.RULE_ORDER",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "supported",
+      "title": "Hit policy RULE_ORDER",
+      "semantics": "RULE_ORDER as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.hit.OUTPUT_ORDER",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "supported",
+      "title": "Hit policy OUTPUT_ORDER",
+      "semantics": "OUTPUT_ORDER as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.hit.COLLECT.SUM",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "supported",
+      "title": "COLLECT aggregation SUM",
+      "semantics": "COLLECT with the SUM aggregator as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.hit.COLLECT.MIN",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "supported",
+      "title": "COLLECT aggregation MIN",
+      "semantics": "COLLECT with the MIN aggregator as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.hit.COLLECT.MAX",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "supported",
+      "title": "COLLECT aggregation MAX",
+      "semantics": "COLLECT with the MAX aggregator as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.hit.COLLECT.COUNT",
+      "domain": "decision",
+      "category": "hit-policy",
+      "status": "supported",
+      "title": "COLLECT aggregation COUNT",
+      "semantics": "COLLECT with the COUNT aggregator as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.drg.decision",
+      "domain": "decision",
+      "category": "drg",
+      "status": "supported",
+      "title": "Decisions",
+      "semantics": "Decision nodes with information requirements.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.drg.input-data",
+      "domain": "decision",
+      "category": "drg",
+      "status": "supported",
+      "title": "Input data",
+      "semantics": "Typed input data nodes.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.drg.knowledge-source",
+      "domain": "decision",
+      "category": "drg",
+      "status": "supported",
+      "title": "Knowledge sources",
+      "semantics": "Authority requirements; documentation only, no evaluation effect.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "dmn.drg.acyclic",
+      "domain": "decision",
+      "category": "drg",
+      "status": "supported",
+      "title": "Acyclic requirement graph",
+      "semantics": "The decision requirement graph must be acyclic, as DMN 1.5 requires.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "feel.full",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Complete FEEL",
+      "semantics": "The whole DMN 1.5 chapter 10 grammar and built-in function library.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5",
+        "PLAN-feel"
+      ]
+    },
+    {
+      "id": "feel.decimal",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Decimal numbers",
+      "semantics": "IEEE 754 decimal128 semantics, never binary floating point.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5",
+        "PLAN-feel"
+      ]
+    },
+    {
+      "id": "feel.temporal",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Temporal values",
+      "semantics": "Date, time, date and time, both duration kinds, time zones and offsets with exact equality and ordering.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5",
+        "PLAN-feel"
+      ]
+    },
+    {
+      "id": "feel.range",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Ranges",
+      "semantics": "Ranges and unary tests with open and closed bounds.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5",
+        "PLAN-feel"
+      ]
+    },
+    {
+      "id": "feel.external-java",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "java external functions",
+      "semantics": "A fixed registry of java.lang static methods (the set the DMN TCK uses); arbitrary Java never runs.",
+      "sources": [
+        "ADR1-conformance"
+      ]
+    },
+    {
+      "id": "feel.limits",
+      "domain": "decision",
+      "category": "feel",
+      "status": "supported",
+      "title": "Evaluation limits",
+      "semantics": "Every evaluation runs under step, list length and depth limits from this profile.",
+      "sources": [
+        "PLAN-feel"
+      ],
+      "boundIds": [
+        "feel.evaluation.maxSteps",
+        "feel.evaluation.maxListLength",
+        "feel.evaluation.maxDepth"
+      ]
+    },
+    {
+      "id": "feel.x.ambient-time",
+      "domain": "decision",
+      "category": "exclusion",
+      "status": "excluded",
+      "title": "Host time, locale or randomness",
+      "reason": "Evaluation is pure: now() and today() come from the injected environment, never host time, locale or random state.",
+      "sources": [
+        "PLAN-feel"
+      ]
+    },
+    {
+      "id": "type.feel.number",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "FEEL number",
+      "semantics": "The FEEL number type as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "type.feel.string",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "FEEL string",
+      "semantics": "The FEEL string type as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "type.feel.boolean",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "FEEL boolean",
+      "semantics": "The FEEL boolean type as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "type.feel.date",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "FEEL date",
+      "semantics": "The FEEL date type as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "type.feel.time",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "FEEL time",
+      "semantics": "The FEEL time type as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "type.feel.date-time",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "FEEL date and time",
+      "semantics": "The FEEL date and time type as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "type.feel.days-time-duration",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "FEEL days and time duration",
+      "semantics": "The FEEL days and time duration type as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "type.feel.years-months-duration",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "FEEL years and months duration",
+      "semantics": "The FEEL years and months duration type as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "type.feel.range",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "FEEL range",
+      "semantics": "The FEEL range type as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "type.feel.list",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "FEEL list",
+      "semantics": "The FEEL list type as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "type.feel.context",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "FEEL context",
+      "semantics": "The FEEL context type as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "type.feel.function",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "FEEL function",
+      "semantics": "The FEEL function type as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    },
+    {
+      "id": "type.feel.null",
+      "domain": "decision",
+      "category": "data-type",
+      "status": "supported",
+      "title": "FEEL null",
+      "semantics": "The FEEL null type as defined by DMN 1.5.",
+      "sources": [
+        "ADR1-dmn-scope",
+        "UP-omg-dmn-1.5"
+      ]
+    }
+  ],
+  "bounds": [
+    {
+      "id": "temporal.maxTotalUpdates",
+      "value": 2000,
+      "unit": "events",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "bpmn.sem.continue-as-new"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "history.maxTotalUpdates = 2000 at v1.32.1: the total updates one run may receive. Reference only."
+    },
+    {
+      "id": "temporal.maxInFlightUpdates",
+      "value": 10,
+      "unit": "events",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "bpmn.sem.continue-as-new"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "history.maxInFlightUpdates = 10 at v1.32.1. Reference only; the router retries a refused update."
+    },
+    {
+      "id": "temporal.maxSignalsPerExecution",
+      "value": 10000,
+      "unit": "events",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "bpmn.sem.continue-as-new"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "history.maximumSignalsPerExecution = 10000 at v1.32.1. Reference only."
+    },
+    {
+      "id": "temporal.maxPendingActivities",
+      "value": 2000,
+      "unit": "activities",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "bpmn.sem.multi-instance"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "limit.numPendingActivities.error = 2000 at v1.32.1. Reference only."
+    },
+    {
+      "id": "temporal.maxPendingChildren",
+      "value": 2000,
+      "unit": "items",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "bpmn.call-activity",
+        "bpmn.sem.multi-instance"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "limit.numPendingChildExecutions.error = 2000 at v1.32.1. Reference only."
+    },
+    {
+      "id": "temporal.historyCountError",
+      "value": 51200,
+      "unit": "events",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "bpmn.sem.continue-as-new"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "limit.historyCount.error = 50*1024 at v1.32.1; reaching it terminates the execution."
+    },
+    {
+      "id": "temporal.historySizeError",
+      "value": 52428800,
+      "unit": "bytes",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "bpmn.sem.continue-as-new"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "limit.historySize.error = 50*1024*1024 at v1.32.1; reaching it terminates the execution."
+    },
+    {
+      "id": "temporal.blobSizeErrorBytes",
+      "value": 2097152,
+      "unit": "bytes",
+      "scope": "temporal-server-reference",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "upstream-default",
+      "sources": [
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "bpmn.sem.io-mapping"
+      ],
+      "enforcedBy": [
+        "temporal-server"
+      ],
+      "rationale": "limit.blobSize.error = 2*1024*1024 at v1.32.1: the per event payload limit."
+    },
+    {
+      "id": "bpmn.execution.continueAsNewAtUpdates",
+      "value": 1500,
+      "unit": "events",
+      "scope": "workflow-execution",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "ADR1-tokens",
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "bpmn.sem.continue-as-new"
+      ],
+      "enforcedBy": [
+        "rice-flow-bpmn-temporal"
+      ],
+      "rationale": "Continue as new once a run has received 1500 updates, below the server suggestion at 90 percent of 2000, so handlers drain before the hard limit."
+    },
+    {
+      "id": "bpmn.execution.continueAsNewAtSignals",
+      "value": 8000,
+      "unit": "events",
+      "scope": "workflow-execution",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "ADR1-history",
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "bpmn.sem.continue-as-new"
+      ],
+      "enforcedBy": [
+        "rice-flow-bpmn-temporal"
+      ],
+      "rationale": "Continue as new at 8000 signals, leaving headroom under the 10000 signal limit for signals that arrive while handlers drain."
+    },
+    {
+      "id": "bpmn.execution.continueAsNewAtHistoryEvents",
+      "value": 10240,
+      "unit": "events",
+      "scope": "workflow-execution",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "ADR1-history",
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "bpmn.sem.continue-as-new"
+      ],
+      "enforcedBy": [
+        "rice-flow-bpmn-temporal"
+      ],
+      "rationale": "Continue as new at 10240 history events (the server warn level), a fifth of the 51200 hard limit, or earlier when continueAsNewSuggested is set."
+    },
+    {
+      "id": "bpmn.execution.continueAsNewAtHistoryBytes",
+      "value": 10485760,
+      "unit": "bytes",
+      "scope": "workflow-execution",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "ADR1-history",
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "bpmn.sem.continue-as-new"
+      ],
+      "enforcedBy": [
+        "rice-flow-bpmn-temporal"
+      ],
+      "rationale": "Continue as new at 10 MiB of history (the server warn level), a fifth of the 50 MiB hard limit."
+    },
+    {
+      "id": "bpmn.execution.dedupeWindow",
+      "value": 1000,
+      "unit": "items",
+      "scope": "workflow-execution",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "ADR1-tokens"
+      ],
+      "appliesTo": [
+        "bpmn.sem.continue-as-new"
+      ],
+      "enforcedBy": [
+        "rice-flow-bpmn-temporal"
+      ],
+      "rationale": "Input ids kept for deduplication and carried across continue-as-new; at least the updates of the previous run that a client may retry."
+    },
+    {
+      "id": "bpmn.multiInstance.maxInlineWidth",
+      "value": 500,
+      "unit": "branches",
+      "scope": "workflow-execution",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "ADR1-tokens",
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "bpmn.sem.multi-instance"
+      ],
+      "enforcedBy": [
+        "rice-flow-bpmn",
+        "rice-flow-bpmn-temporal"
+      ],
+      "rationale": "Multi-instance bodies up to 500 instances run inline; wider bodies fan out to child workflows in batches, keeping pending activities far under 2000."
+    },
+    {
+      "id": "bpmn.multiInstance.childBatch",
+      "value": 200,
+      "unit": "branches",
+      "scope": "workflow-execution",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "ADR1-tokens",
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "bpmn.sem.multi-instance"
+      ],
+      "enforcedBy": [
+        "rice-flow-bpmn-temporal"
+      ],
+      "rationale": "Child workflows started per batch for wide multi-instance bodies."
+    },
+    {
+      "id": "bpmn.subscriptions.maxOpen",
+      "value": 500,
+      "unit": "items",
+      "scope": "workflow-execution",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "ADR1-history"
+      ],
+      "appliesTo": [
+        "bpmn.eventdef.message",
+        "bpmn.eventdef.signal",
+        "bpmn.eventdef.timer"
+      ],
+      "enforcedBy": [
+        "rice-flow-bpmn-temporal"
+      ],
+      "rationale": "Open message, signal and timer subscriptions per run; keeps every run under the pending operation limits."
+    },
+    {
+      "id": "bpmn.callActivity.maxDepth",
+      "value": 32,
+      "unit": "levels",
+      "scope": "workflow-execution",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "ADR1-tokens"
+      ],
+      "appliesTo": [
+        "bpmn.call-activity"
+      ],
+      "enforcedBy": [
+        "rice-flow-bpmn-temporal"
+      ],
+      "rationale": "Nested call activity depth; a deeper chain raises an incident instead of recursing without end."
+    },
+    {
+      "id": "bpmn.loop.maxIterations",
+      "value": 10000,
+      "unit": "iterations",
+      "scope": "workflow-execution",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "ADR1-tokens"
+      ],
+      "appliesTo": [
+        "bpmn.sem.loop-standard"
+      ],
+      "enforcedBy": [
+        "rice-flow-bpmn-runtime"
+      ],
+      "rationale": "Standard loop iterations without a loopMaximum; reaching it raises an incident."
+    },
+    {
+      "id": "bpmn.variables.maxPayloadBytes",
+      "value": 1048576,
+      "unit": "bytes",
+      "scope": "workflow-execution",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "ADR1-tokens",
+        "UP-temporal-constants"
+      ],
+      "appliesTo": [
+        "bpmn.sem.io-mapping"
+      ],
+      "enforcedBy": [
+        "rice-flow-api",
+        "rice-flow-bpmn-temporal"
+      ],
+      "rationale": "Encoded variables per command or job result: 1 MiB, half the 2 MiB per event blob limit."
+    },
+    {
+      "id": "feel.evaluation.maxSteps",
+      "value": 1000000,
+      "unit": "ast-nodes",
+      "scope": "expression-evaluation",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "PLAN-feel"
+      ],
+      "appliesTo": [
+        "feel.limits"
+      ],
+      "enforcedBy": [
+        "rice-flow-feel"
+      ],
+      "rationale": "Evaluation steps per FEEL program run before it fails with a limit error."
+    },
+    {
+      "id": "feel.evaluation.maxListLength",
+      "value": 100000,
+      "unit": "items",
+      "scope": "expression-evaluation",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "PLAN-feel"
+      ],
+      "appliesTo": [
+        "feel.limits"
+      ],
+      "enforcedBy": [
+        "rice-flow-feel"
+      ],
+      "rationale": "Largest list a FEEL evaluation may build."
+    },
+    {
+      "id": "feel.evaluation.maxDepth",
+      "value": 256,
+      "unit": "levels",
+      "scope": "expression-evaluation",
+      "owner": "consumer",
+      "configurationVersion": 1,
+      "origin": "profile-chosen",
+      "sources": [
+        "PLAN-feel"
+      ],
+      "appliesTo": [
+        "feel.limits"
+      ],
+      "enforcedBy": [
+        "rice-flow-feel"
+      ],
+      "rationale": "Recursion and nesting depth of a FEEL evaluation."
+    }
+  ],
+  "invariants": [
+    {
+      "id": "inv.updates-under-limit",
+      "lhs": "bpmn.execution.continueAsNewAtUpdates",
+      "op": "<",
+      "rhs": "temporal.maxTotalUpdates"
+    },
+    {
+      "id": "inv.signals-under-limit",
+      "lhs": "bpmn.execution.continueAsNewAtSignals",
+      "op": "<",
+      "rhs": "temporal.maxSignalsPerExecution"
+    },
+    {
+      "id": "inv.history-events-under-limit",
+      "lhs": "bpmn.execution.continueAsNewAtHistoryEvents",
+      "op": "<",
+      "rhs": "temporal.historyCountError"
+    },
+    {
+      "id": "inv.history-bytes-under-limit",
+      "lhs": "bpmn.execution.continueAsNewAtHistoryBytes",
+      "op": "<",
+      "rhs": "temporal.historySizeError"
+    },
+    {
+      "id": "inv.inline-mi-under-pending",
+      "lhs": "bpmn.multiInstance.maxInlineWidth",
+      "op": "<",
+      "rhs": "temporal.maxPendingActivities"
+    },
+    {
+      "id": "inv.child-batch-under-pending",
+      "lhs": "bpmn.multiInstance.childBatch",
+      "op": "<",
+      "rhs": "temporal.maxPendingChildren"
+    },
+    {
+      "id": "inv.child-batch-under-inline",
+      "lhs": "bpmn.multiInstance.childBatch",
+      "op": "<=",
+      "rhs": "bpmn.multiInstance.maxInlineWidth"
+    },
+    {
+      "id": "inv.subscriptions-under-pending",
+      "lhs": "bpmn.subscriptions.maxOpen",
+      "op": "<",
+      "rhs": "temporal.maxPendingActivities"
+    },
+    {
+      "id": "inv.payload-under-blob",
+      "lhs": "bpmn.variables.maxPayloadBytes",
+      "op": "<",
+      "rhs": "temporal.blobSizeErrorBytes"
+    }
+  ],
+  "openQuestions": [
+    {
+      "id": "oq.evaluator-identities",
+      "owner": "consumer",
+      "question": "The FEEL and DMN evaluator identities (id, kind, version, implementation digest) are pinned here once U01 and U04 publish their first release."
+    },
+    {
+      "id": "oq.live-bounds",
+      "owner": "consumer",
+      "question": "Each consumer signs live values for the profile-chosen bounds (continue-as-new thresholds, inline multi-instance width, open subscriptions, payload size) for its own workload."
+    }
+  ]
+}
