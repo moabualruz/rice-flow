@@ -5,5 +5,5 @@
     "rootDir": "..",
     "allowImportingTsExtensions": true
   },
-  "include": ["./**/*.ts", "../src/**/*.ts", "../src/**/*.json"]
+  "include": ["./**/*.ts", "../src/**/*.ts", "../tools/**/*.ts"]
 }

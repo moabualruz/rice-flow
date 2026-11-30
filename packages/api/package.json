@@ -15,18 +15,28 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "generated"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p test/tsconfig.json --noEmit",
     "test": "node --import tsx --test test/*.test.ts",
-    "prepublishOnly": "node ../../scripts/publish.mjs guard"
+    "prepublishOnly": "node ../../scripts/publish.mjs guard",
+    "generate:temporal": "tsx tools/generate-temporal.ts",
+    "smoke:temporal": "tsx tools/live-temporal.ts"
   },
   "dependencies": {
+    "@grpc/grpc-js": "1.14.7",
     "jose": "6.2.18"
   },
   "publishConfig": {
     "access": "restricted"
+  },
+  "devDependencies": {
+    "@temporalio/client": "1.24.0",
+    "@temporalio/worker": "1.24.0",
+    "@temporalio/workflow": "1.24.0",
+    "yaml": "2.9.1"
   }
 }
