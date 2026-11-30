@@ -8,7 +8,7 @@
 // - Null sorts last in both directions (the secondary-storage default).
 // - totalItems is capped at 10000 with `hasMoreTotalItems: true` above it.
 // - A cursor is the standard (padded) Base64 of the JSON array of the row's sort values, tie breaker included: keys and
-//   ints as JSON integers, dates as epoch milliseconds, booleans as 1 or 0, strings as strings, null as null.
+//   ints as JSON integers, dates as ISO 8601 UTC strings, booleans as 1 or 0, strings as strings, null as null.
 import { type Entity, type EntityRow, entitySpec, type FieldSpec, toCamundaItem } from './entities.js';
 import { StoreError } from './errors.js';
 import { isKey } from './keys.js';
@@ -254,7 +254,7 @@ function encodeValues(entity: Entity, sort: readonly SortSpec[], values: SortVal
     if (value === null) return 'null';
     const type = spec.fields[sort[i].field].type;
     if (type === 'key') return String(value);
-    if (type === 'date') return String(parseInstant(String(value)));
+    if (type === 'date') return JSON.stringify(new Date(parseInstant(String(value))).toISOString());
     if (type === 'bool') return value ? '1' : '0';
     return JSON.stringify(value);
   });
@@ -296,7 +296,7 @@ export function decodeCursor(entity: Entity, sort: readonly SortSpec[], cursor: 
     const num = typeof value === 'object' && typeof (value as { n?: unknown }).n === 'string' ? (value as { n: string }).n : undefined;
     if (type === 'key') return num !== undefined && isKey(num) ? num : bad();
     if (type === 'int') return num !== undefined && Number.isSafeInteger(Number(num)) ? Number(num) : bad();
-    if (type === 'date') return num !== undefined && Number.isSafeInteger(Number(num)) && Math.abs(Number(num)) <= 8.64e15 ? new Date(Number(num)).toISOString() : bad();
+    if (type === 'date') return typeof value === 'string' && Number.isFinite(parseInstant(value)) ? new Date(parseInstant(value)).toISOString() : bad();
     if (type === 'bool') return num === '1' ? true : num === '0' ? false : bad();
     if (typeof value === 'string') return value;
     return bad();
@@ -332,7 +332,11 @@ export function compileTextPredicate(entity: Entity, text: TextQuery): Predicate
   const fields = text.fields ?? spec.text;
   if (fields.length === 0) invalid(`${entity} has no text fields`);
   for (const f of fields) if (!spec.text.includes(f)) invalid(`${entity}.${f} is not a text field`);
-  return { kind: 'text', query: text.query, mode, fields };
+  if (text.language !== undefined && (typeof text.language !== 'string' || !/^[a-z_]+$/.test(text.language))) invalid('text language must be a configuration name');
+  if (text.language !== undefined && text.language !== 'simple' && mode !== 'match' && mode !== 'prefix') invalid('a text language applies to match and prefix only');
+  return text.language === undefined || text.language === 'simple'
+    ? { kind: 'text', query: text.query, mode, fields }
+    : { kind: 'text', query: text.query, mode, fields, language: text.language };
 }
 
 export function compileCamundaQuery(entity: Entity, body: CamundaSearchBody | undefined, options: CompileOptions = {}): NormalizedQuery {

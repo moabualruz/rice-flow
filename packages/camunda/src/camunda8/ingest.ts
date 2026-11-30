@@ -317,12 +317,23 @@ class Camunda8Reader {
     }
     for (const definition of many(element, 'eventDefinitions')) {
       if (definition.$type === 'bpmn:TimerEventDefinition') {
-        for (const site of ['timeDate', 'timeDuration', 'timeCycle'] as const) set(site, this.expr.value(body(child(definition, site))?.trim(), id, site));
+        for (const site of ['timeDate', 'timeDuration', 'timeCycle'] as const) {
+          const value = this.expr.value(body(child(definition, site))?.trim(), id, site);
+          set(site, typeof value === 'string' ? this.isoCase(id, site, value) : value);
+        }
       } else if (definition.$type === 'bpmn:ConditionalEventDefinition') {
         set('condition', this.expr.feelOnly(body(child(definition, 'condition')), id, 'condition'));
       }
     }
     if (Object.keys(expressions).length) fragment.expressions = expressions;
+  }
+
+  // Camunda parses ISO 8601 durations case insensitively (`PT30s`); ISO 8601 and the IR use upper case designators.
+  private isoCase(id: string, site: string, value: string): string {
+    if (site === 'timeDate' || value.includes('@')) return value;
+    const upper = value.toUpperCase();
+    if (upper !== value) this.diagnostics.info('camunda8.timer-case', `${site} ${value} is read as ${upper}`, id);
+    return upper;
   }
 
   private retries(id: string, raw: string | undefined, field: string): number | FeelProgram {

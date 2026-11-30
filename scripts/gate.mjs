@@ -1,5 +1,5 @@
-// The merge gate: dash check, build (model generation, then each package), typecheck, Biome, the private-endpoint guard
-// and every package test suite. Each step runs in order and the first failure stops the gate with its exit status.
+// The merge gate: dash check, build (model generation, then each package), typecheck, Biome, the private-endpoint guard,
+// every package test suite and the Temporal dev server suite. Each step runs in order and the first failure stops the gate with its exit status.
 //
 //   npm run gate
 import { spawnSync } from 'node:child_process';
@@ -14,6 +14,7 @@ export const steps = [
   ['npm', ['exec', '--', 'biome', 'check']],
   ['npm', ['run', 'check:private-endpoints']],
   ['npm', ['run', 'test']],
+  ['npm', ['run', 'test:temporal']],
 ];
 
 export function runGate(list, { cwd = root, env = process.env, spawn = spawnSync } = {}) {
