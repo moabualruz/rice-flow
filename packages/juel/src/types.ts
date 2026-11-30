@@ -165,9 +165,7 @@ export interface JuelFailure {
  * The value coerced to the program's expected type, as JSON. A host object cannot cross the boundary as a value: with
  * expected type `object` it fails with `juel.coercion` (a string expected type uses its `toString`).
  */
-export type JuelResult =
-  | { readonly ok: true; readonly value: Json; readonly effects: readonly JuelEffect[] }
-  | { readonly ok: false; readonly failure: JuelFailure };
+export type JuelResult = { readonly ok: true; readonly value: Json; readonly effects: readonly JuelEffect[] } | { readonly ok: false; readonly failure: JuelFailure };
 
 export interface JuelEvaluator {
   readonly identity: EvaluatorIdentity;
