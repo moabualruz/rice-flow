@@ -1,0 +1,31 @@
+[
+  { "id": "13.2", "title": "Process Instantiation and Termination", "tags": ["core"], "status": "required" },
+  { "id": "13.3.1", "title": "Sequence Flow Considerations", "tags": ["core"], "status": "required" },
+  { "id": "13.3.2", "title": "Activity", "tags": ["core"], "status": "required" },
+  { "id": "13.3.3", "title": "Task", "tags": ["core"], "status": "required" },
+  { "id": "13.3.4", "title": "Sub-Process/Call Activity", "tags": ["scopes"], "status": "required" },
+  {
+    "id": "13.3.5",
+    "title": "Ad-Hoc Sub-Process",
+    "tags": ["adhoc"],
+    "status": "owner-question",
+    "note": "Neither U07 nor U08 lists ad-hoc sub-processes, and clause 13.1 marks the Ad-Hoc Process non-operational. Cases are written and tagged adhoc; G3 needs an owner ruling and an owning unit before they gate."
+  },
+  { "id": "13.3.6", "title": "Loop Activity", "tags": ["multi-instance"], "status": "required" },
+  { "id": "13.3.7", "title": "Multiple Instances Activity", "tags": ["multi-instance"], "status": "required" },
+  { "id": "13.4.1", "title": "Parallel Gateway (Fork and Join)", "tags": ["core"], "status": "required" },
+  { "id": "13.4.2", "title": "Exclusive Gateway", "tags": ["core"], "status": "required" },
+  { "id": "13.4.3", "title": "Inclusive Gateway", "tags": ["core"], "status": "required" },
+  { "id": "13.4.4", "title": "Event-based Gateway", "tags": ["core"], "status": "required" },
+  { "id": "13.4.5", "title": "Complex Gateway", "tags": ["core"], "status": "required" },
+  { "id": "13.5.1", "title": "Start Events", "tags": ["core"], "status": "required" },
+  { "id": "13.5.2", "title": "Intermediate Events", "tags": ["core"], "status": "required" },
+  { "id": "13.5.3", "title": "Intermediate Boundary Events", "tags": ["scopes"], "status": "required" },
+  { "id": "13.5.4", "title": "Event Sub-Processes", "tags": ["scopes"], "status": "required" },
+  { "id": "13.5.5", "title": "Compensation", "tags": ["compensation"], "status": "required" },
+  { "id": "13.5.6", "title": "End Events", "tags": ["core"], "status": "required" },
+  { "id": "10.3.5", "title": "Sub-Processes (Transaction Sub-Process)", "tags": ["transaction"], "status": "required" },
+  { "id": "10.4.2", "title": "Execution Semantics for Data", "tags": ["core"], "status": "required" },
+  { "id": "10.5.5", "title": "Event Definitions", "tags": ["core"], "status": "required" },
+  { "id": "10.5.6", "title": "Handling Events", "tags": ["scopes"], "status": "required" }
+]

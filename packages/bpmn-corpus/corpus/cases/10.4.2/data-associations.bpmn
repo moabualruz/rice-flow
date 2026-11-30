@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <process id="p" isExecutable="true">
+    <dataObject id="total" name="total" />
+    <startEvent id="start" />
+    <sequenceFlow id="f1" sourceRef="start" targetRef="charge" />
+    <serviceTask id="charge">
+      <ioSpecification>
+        <dataInput id="chargeIn" name="amount" />
+        <dataOutput id="chargeOut" name="charged" />
+        <inputSet id="is"><dataInputRefs>chargeIn</dataInputRefs></inputSet>
+        <outputSet id="os"><dataOutputRefs>chargeOut</dataOutputRefs></outputSet>
+      </ioSpecification>
+      <dataInputAssociation id="dia">
+        <targetRef>chargeIn</targetRef>
+        <assignment id="a1">
+          <from xsi:type="tFormalExpression">price * qty</from>
+          <to xsi:type="tFormalExpression">amount</to>
+        </assignment>
+      </dataInputAssociation>
+      <dataOutputAssociation id="doa">
+        <sourceRef>chargeOut</sourceRef>
+        <targetRef>total</targetRef>
+      </dataOutputAssociation>
+    </serviceTask>
+    <sequenceFlow id="f2" sourceRef="charge" targetRef="end" />
+    <endEvent id="end" />
+  </process>
+</definitions>

@@ -1,0 +1,20 @@
+{
+  "id": "13.4.2/exclusive-default",
+  "clause": "13.4.2",
+  "title": "When no condition is true the token takes the default flow",
+  "bpmn": "exclusive-default.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "variables": { "x": 0 } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "gw", "transition": "activated", "instance": 1 },
+    { "element": "gw", "transition": "completed", "instance": 1 },
+    { "element": "ec", "transition": "activated", "instance": 1 },
+    { "element": "ec", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "x": 0 } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

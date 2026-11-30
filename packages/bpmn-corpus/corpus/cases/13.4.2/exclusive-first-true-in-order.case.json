@@ -1,0 +1,20 @@
+{
+  "id": "13.4.2/exclusive-first-true-in-order",
+  "clause": "13.4.2",
+  "title": "Conditions are evaluated in order and the first true one takes the token, even when a later condition is also true",
+  "bpmn": "exclusive-first-true-in-order.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "variables": { "x": 10 } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "gw", "transition": "activated", "instance": 1 },
+    { "element": "gw", "transition": "completed", "instance": 1 },
+    { "element": "ea", "transition": "activated", "instance": 1 },
+    { "element": "ea", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "x": 10 } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

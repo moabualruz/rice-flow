@@ -1,0 +1,35 @@
+{
+  "id": "13.5.3/boundary-message-non-interrupting",
+  "clause": "13.5.3",
+  "title": "A non-interrupting boundary message runs its flow in parallel each time it occurs while the activity stays active",
+  "bpmn": "boundary-message-non-interrupting.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "message", "name": "ping" }, { "type": "message", "name": "ping" }, { "type": "userTaskCompleted", "element": "review" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "review", "transition": "activated", "instance": 1 },
+    {
+      "unordered": [
+        [{ "command": "createUserTask", "match": { "element": "review" } }],
+        [{ "command": "openSubscription", "match": { "element": "reminder", "kind": "message", "name": "ping" } }]
+      ]
+    },
+    { "element": "reminder", "transition": "activated", "instance": 1 },
+    { "element": "reminder", "transition": "completed", "instance": 1 },
+    { "element": "endReminder", "transition": "activated", "instance": 1 },
+    { "element": "endReminder", "transition": "completed", "instance": 1 },
+    { "element": "reminder", "transition": "activated", "instance": 2 },
+    { "element": "reminder", "transition": "completed", "instance": 2 },
+    { "element": "endReminder", "transition": "activated", "instance": 2 },
+    { "element": "endReminder", "transition": "completed", "instance": 2 },
+    { "command": "closeSubscription", "match": { "element": "reminder" } },
+    { "element": "review", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

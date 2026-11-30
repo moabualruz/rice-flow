@@ -1,0 +1,37 @@
+{
+  "id": "13.5.4/non-interrupting-timer",
+  "clause": "13.5.4",
+  "title": "A non-interrupting event sub-process runs beside the parent's work; the parent completes only after both finish",
+  "bpmn": "non-interrupting-timer.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [
+    { "type": "start" },
+    { "type": "timerFired", "element": "nudgeStart", "now": "2026-01-01T00:05:00Z" },
+    { "type": "jobCompleted", "element": "t" },
+    { "type": "jobCompleted", "element": "notify" }
+  ],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "t", "transition": "activated", "instance": 1 },
+    {
+      "unordered": [[{ "command": "startTimer", "match": { "element": "nudgeStart", "at": "2026-01-01T00:05:00Z" } }], [{ "command": "scheduleJob", "match": { "element": "t" } }]]
+    },
+    { "element": "nudge", "transition": "activated", "instance": 1 },
+    { "element": "nudgeStart", "transition": "activated", "instance": 1 },
+    { "element": "nudgeStart", "transition": "completed", "instance": 1 },
+    { "element": "notify", "transition": "activated", "instance": 1 },
+    { "command": "scheduleJob", "match": { "element": "notify" } },
+    { "element": "t", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "notify", "transition": "completed", "instance": 1 },
+    { "element": "nudgeEnd", "transition": "activated", "instance": 1 },
+    { "element": "nudgeEnd", "transition": "completed", "instance": 1 },
+    { "element": "nudge", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

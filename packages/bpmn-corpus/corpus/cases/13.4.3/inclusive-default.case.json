@@ -1,0 +1,25 @@
+{
+  "id": "13.4.3/inclusive-default",
+  "clause": "13.4.3",
+  "title": "When no condition of an inclusive split is true, and only then, the default flow gets the token; the join fires on that single token",
+  "bpmn": "inclusive-default.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "variables": { "x": 0 } }, { "type": "jobCompleted", "element": "dflt" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "split", "transition": "activated", "instance": 1 },
+    { "element": "split", "transition": "completed", "instance": 1 },
+    { "element": "dflt", "transition": "activated", "instance": 1 },
+    { "command": "scheduleJob", "match": { "element": "dflt" } },
+    { "element": "dflt", "transition": "completed", "instance": 1 },
+    { "element": "join", "transition": "activated", "instance": 1 },
+    { "element": "join", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "x": 0 } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

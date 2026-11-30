@@ -1,0 +1,21 @@
+{
+  "id": "13.3.3/user-task",
+  "clause": "13.3.3",
+  "title": "A user task is distributed on activation and completes when the work is reported done",
+  "bpmn": "user-task.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "userTaskCompleted", "element": "review", "variables": { "approved": true } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "review", "transition": "activated", "instance": 1 },
+    { "command": "createUserTask", "match": { "element": "review" } },
+    { "element": "review", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "approved": true } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

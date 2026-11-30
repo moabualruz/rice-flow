@@ -1,0 +1,27 @@
+{
+  "id": "10.3.5/transaction-success",
+  "clause": "10.3.5",
+  "title": "A transaction that reaches a none end event completes normally: no compensation and no cancel flow",
+  "bpmn": "transaction-success.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "jobCompleted", "element": "book" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "tx", "transition": "activated", "instance": 1 },
+    { "element": "txStart", "transition": "activated", "instance": 1 },
+    { "element": "txStart", "transition": "completed", "instance": 1 },
+    { "element": "book", "transition": "activated", "instance": 1 },
+    { "command": "scheduleJob", "match": { "element": "book" } },
+    { "element": "book", "transition": "completed", "instance": 1 },
+    { "element": "txEnd", "transition": "activated", "instance": 1 },
+    { "element": "txEnd", "transition": "completed", "instance": 1 },
+    { "element": "tx", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}
