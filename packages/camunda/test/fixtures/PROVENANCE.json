@@ -1,0 +1,411 @@
+[
+  {
+    "file": "camunda8/camunda-community-hub__holiday-party-planner-2023__holiday-party-planner.bpmn",
+    "dialect": "camunda8",
+    "repo": "camunda-community-hub/holiday-party-planner-2023",
+    "commit": "a0eccbe8b5362813066ba5cf924f3da24775caa3",
+    "path": "holiday-party-planner.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "c4ba0dfe0c11dc5fb3a642dcdb1708aca3b989dbce416820b15b5f7ca1c39bae",
+    "covers": [
+      "zeebe:taskDefinition",
+      "zeebe:ioMapping",
+      "zeebe:input",
+      "zeebe:output",
+      "zeebe:taskHeaders",
+      "zeebe:formDefinition",
+      "zeebe:userTaskForm",
+      "feel:condition",
+      "feel:timer"
+    ]
+  },
+  {
+    "file": "camunda8/camunda__camunda-modeler__ai-agent-chat-with-tools.bpmn",
+    "dialect": "camunda8",
+    "repo": "camunda/camunda-modeler",
+    "commit": "9d37286ef346cb96f1f1448367bbad5360f914d5",
+    "path": "client/src/app/empty-tab/ai-agent-chat-quick-start/ai-agent-chat-with-tools.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "647559a93696aa5b4282078dd9f72a6ca45fd7c88bb72691dd1a9a9a1691d7e2",
+    "covers": [
+      "zeebe:taskDefinition",
+      "zeebe:ioMapping",
+      "zeebe:input",
+      "zeebe:output",
+      "zeebe:taskHeaders",
+      "zeebe:formDefinition",
+      "zeebe:userTask",
+      "zeebe:properties",
+      "feel:condition"
+    ]
+  },
+  {
+    "file": "camunda8/camunda__zeebe-chaos__actionRunner.bpmn",
+    "dialect": "camunda8",
+    "repo": "camunda/zeebe-chaos",
+    "commit": "e4e6c41c209ccb94b1c59d680a9e8078c00c6165",
+    "path": "go-chaos/internal/bpmn/chaos/actionRunner.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "09fe814b6efa389ffc6a242f6e8f438520474038c4527b8719c2f49bcda95aae",
+    "covers": [
+      "zeebe:taskDefinition",
+      "zeebe:ioMapping",
+      "zeebe:input",
+      "zeebe:output",
+      "feel:condition",
+      "feel:timer"
+    ]
+  },
+  {
+    "file": "camunda8/camunda__zeebe-chaos__chaosExperiment.bpmn",
+    "dialect": "camunda8",
+    "repo": "camunda/zeebe-chaos",
+    "commit": "e4e6c41c209ccb94b1c59d680a9e8078c00c6165",
+    "path": "go-chaos/internal/bpmn/chaos/chaosExperiment.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "f231e7f18a7990d0a5e348755761811fd8813a57b7a1d08bfad690ce6e7251c4",
+    "covers": [
+      "zeebe:ioMapping",
+      "zeebe:output",
+      "zeebe:calledElement",
+      "zeebe:loopCharacteristics",
+      "feel:condition"
+    ]
+  },
+  {
+    "file": "camunda8/vanillabp-blueprints__blueprints__loan_approval.bpmn",
+    "dialect": "camunda8",
+    "repo": "vanillabp-blueprints/blueprints",
+    "commit": "5183f57a5e66f5b4eedb8924da8d931a998fc3b2",
+    "path": "blueprints-modules/module-under-load/springboot/loan-approval/src/main/resources/loan-approval/processes/camunda8/loan_approval.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "blueprints-modules/module-under-load/springboot/LICENSE",
+    "sha256": "ea2b0f1d5eafe20b674e0ef533be852be0650162a589b91438dfaa6f407ab676",
+    "covers": [
+      "zeebe:taskDefinition",
+      "zeebe:formDefinition",
+      "zeebe:userTask",
+      "feel:condition",
+      "feel:timer"
+    ]
+  },
+  {
+    "file": "camunda8/camunda-community-hub__camunda-7-to-8-migration__converted-c8-payment_process.bpmn",
+    "dialect": "camunda8",
+    "repo": "camunda-community-hub/camunda-7-to-8-migration",
+    "commit": "b8f6e7f39c84359dc5298d00cdee3609378f1214",
+    "path": "camunda-7-adapter/example/sample-external-task-process-app-migrated/src/main/resources/converted-c8-payment_process.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "50aedf77218e6c1b9705b934e6013af86df19936e3e861283e94dbfd052de320",
+    "covers": [
+      "zeebe:taskDefinition",
+      "zeebe:formDefinition",
+      "zeebe:userTaskForm",
+      "zeebe:assignmentDefinition",
+      "feel:condition"
+    ]
+  },
+  {
+    "file": "camunda8/camunda-community-hub__camunda-7-to-8-migration__process.bpmn",
+    "dialect": "camunda8",
+    "repo": "camunda-community-hub/camunda-7-to-8-migration",
+    "commit": "b8f6e7f39c84359dc5298d00cdee3609378f1214",
+    "path": "camunda-7-adapter/example/process-solution-migrated/src/main/resources/process.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "70ff09f9b77979f77839508ab443b7bd938f95adcbad5368452f16e66415ba1a",
+    "covers": [
+      "zeebe:taskDefinition",
+      "zeebe:ioMapping",
+      "zeebe:input",
+      "zeebe:taskHeaders",
+      "zeebe:calledElement",
+      "feel:condition"
+    ]
+  },
+  {
+    "file": "camunda8/camunda-community-hub__kafka-connect-zeebe__order.bpmn",
+    "dialect": "camunda8",
+    "repo": "camunda-community-hub/kafka-connect-zeebe",
+    "commit": "9ad96b263dd02e30907b666bf252f75470098037",
+    "path": "examples/microservices-orchestration/order.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "34123e738ebb6cb6df7c5f8e34c58fb638c0198f56a18f93bde8c326221a8893",
+    "covers": [
+      "zeebe:taskDefinition",
+      "zeebe:taskHeaders",
+      "zeebe:subscription"
+    ]
+  },
+  {
+    "file": "camunda8/camunda__camunda-platform-get-started__send-email.bpmn",
+    "dialect": "camunda8",
+    "repo": "camunda/camunda-platform-get-started",
+    "commit": "2299c3a758da9b580107777aef3265c477474040",
+    "path": "process/send-email.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "15db5d51ab9942d0c97edded4d40ab857dca5a6752a4d533cd486cbc3537c64a",
+    "covers": [
+      "zeebe:taskDefinition",
+      "zeebe:formDefinition",
+      "zeebe:userTaskForm"
+    ]
+  },
+  {
+    "file": "camunda8/camunda-community-hub__camunda-8-benchmark__complex_process.bpmn",
+    "dialect": "camunda8",
+    "repo": "camunda-community-hub/camunda-8-benchmark",
+    "commit": "bfdf89eefdf3c99c78434315cd63e565898e909f",
+    "path": "src/main/resources/bpmn/complex_process.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "a24ea44367f2dbc5198c7bc6691ce5bb5343963c4fae1b498696e0bc561481d6",
+    "covers": [
+      "zeebe:taskDefinition",
+      "zeebe:calledElement",
+      "zeebe:loopCharacteristics"
+    ]
+  },
+  {
+    "file": "camunda8/camunda__zeebe-bpmn-moddle__simple.bpmn",
+    "dialect": "camunda8",
+    "repo": "camunda/zeebe-bpmn-moddle",
+    "commit": "a9e2868e865c400e53cedc69da915a8759e74dc7",
+    "path": "test/fixtures/xml/simple.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "2b3f664db1822447ebda1329b7ee6b40ca11d067b4db874795b451b1131ef932",
+    "covers": [
+      "zeebe:taskDefinition",
+      "zeebe:ioMapping",
+      "zeebe:input",
+      "zeebe:output",
+      "zeebe:taskHeaders",
+      "zeebe:loopCharacteristics"
+    ]
+  },
+  {
+    "file": "camunda8/camunda__zeebe-bpmn-moddle__zeebe-execution-listeners.bpmn",
+    "dialect": "camunda8",
+    "repo": "camunda/zeebe-bpmn-moddle",
+    "commit": "a9e2868e865c400e53cedc69da915a8759e74dc7",
+    "path": "test/fixtures/xml/zeebe-execution-listeners.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "c600e407cf7bd7a5a71ceed7c4c76c8f08f6be1203010c13f32e93937162d683",
+    "covers": [
+      "zeebe:executionListeners"
+    ]
+  },
+  {
+    "file": "camunda8/camunda__zeebe-bpmn-moddle__zeebe-taskListeners.bpmn",
+    "dialect": "camunda8",
+    "repo": "camunda/zeebe-bpmn-moddle",
+    "commit": "a9e2868e865c400e53cedc69da915a8759e74dc7",
+    "path": "test/fixtures/xml/zeebe-taskListeners.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "be696c70d418ea4cd13bc233ceb6001451432b804ae6d621cf099214023d6e6c",
+    "covers": [
+      "zeebe:taskListeners"
+    ]
+  },
+  {
+    "file": "camunda8/camunda__zeebe-bpmn-moddle__zeebe-properties.bpmn",
+    "dialect": "camunda8",
+    "repo": "camunda/zeebe-bpmn-moddle",
+    "commit": "a9e2868e865c400e53cedc69da915a8759e74dc7",
+    "path": "test/fixtures/xml/zeebe-properties.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "62da0075b57cb719866744c04965aca3bcfcac21258c685169bdde9495f95b9c",
+    "covers": [
+      "zeebe:taskDefinition",
+      "zeebe:properties",
+      "feel:condition"
+    ]
+  },
+  {
+    "file": "camunda8/camunda__zeebe-bpmn-moddle__zeebe-versionTag.bpmn",
+    "dialect": "camunda8",
+    "repo": "camunda/zeebe-bpmn-moddle",
+    "commit": "a9e2868e865c400e53cedc69da915a8759e74dc7",
+    "path": "test/fixtures/xml/zeebe-versionTag.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "c1aed4c8b45d9a4e9a211beee59105875722c6ac5e9c0f81ac8198af02a64c2c",
+    "covers": [
+      "zeebe:versionTag"
+    ]
+  },
+  {
+    "file": "camunda8/camunda__zeebe-bpmn-moddle__zeebe-bindingType.bpmn",
+    "dialect": "camunda8",
+    "repo": "camunda/zeebe-bpmn-moddle",
+    "commit": "a9e2868e865c400e53cedc69da915a8759e74dc7",
+    "path": "test/fixtures/xml/zeebe-bindingType.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "ae113ca4abdd678e5efdc3973622c55963654b7967cf5b70c7eb0953a64eab83",
+    "covers": [
+      "zeebe:calledElement",
+      "zeebe:calledDecision",
+      "zeebe:formDefinition"
+    ]
+  },
+  {
+    "file": "camunda8/bpmn-io__bpmn-js-properties-panel__AssignmentDefinitionProps.bpmn",
+    "dialect": "camunda8",
+    "repo": "bpmn-io/bpmn-js-properties-panel",
+    "commit": "01026a41fc86750bc0d25e9ec279684f50d26aa2",
+    "path": "test/spec/provider/zeebe/AssignmentDefinitionProps.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "d0750f0948a1a0a5efaef5ea80f307b793d6a481c1d2661a34fedcd8f0124ad2",
+    "covers": [
+      "zeebe:taskHeaders",
+      "zeebe:assignmentDefinition"
+    ]
+  },
+  {
+    "file": "camunda8/bpmn-io__bpmn-js-properties-panel__TaskScheduleProps.bpmn",
+    "dialect": "camunda8",
+    "repo": "bpmn-io/bpmn-js-properties-panel",
+    "commit": "01026a41fc86750bc0d25e9ec279684f50d26aa2",
+    "path": "test/spec/provider/zeebe/TaskScheduleProps.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "c4c10407f25da3f12fc64d8c5983688af33710e18e95063ae3b7a9a04d135ea0",
+    "covers": [
+      "zeebe:assignmentDefinition",
+      "zeebe:taskSchedule"
+    ]
+  },
+  {
+    "file": "camunda8/bpmn-io__bpmn-js-properties-panel__CalledDecisionProps.bpmn",
+    "dialect": "camunda8",
+    "repo": "bpmn-io/bpmn-js-properties-panel",
+    "commit": "01026a41fc86750bc0d25e9ec279684f50d26aa2",
+    "path": "test/spec/provider/zeebe/CalledDecisionProps.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "c8a3689fe7e151e8beb75f2cd009986657d47dfa7795cb583fd216e785a028d2",
+    "covers": [
+      "zeebe:calledDecision"
+    ]
+  },
+  {
+    "file": "camunda8/bpmn-io__bpmn-js-properties-panel__MessageProps.bpmn",
+    "dialect": "camunda8",
+    "repo": "bpmn-io/bpmn-js-properties-panel",
+    "commit": "01026a41fc86750bc0d25e9ec279684f50d26aa2",
+    "path": "test/spec/provider/zeebe/MessageProps.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "7f390af8b0fd0355aa2768d856c37e375866bf38a5b21c0dd0e1b5e2ca6f35a4",
+    "covers": [
+      "zeebe:subscription"
+    ]
+  },
+  {
+    "file": "camunda8/bpmn-io__bpmn-js-properties-panel__ScriptProps.bpmn",
+    "dialect": "camunda8",
+    "repo": "bpmn-io/bpmn-js-properties-panel",
+    "commit": "01026a41fc86750bc0d25e9ec279684f50d26aa2",
+    "path": "test/spec/provider/zeebe/ScriptProps.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "a9dfd93d1e776cb34fc18aa44ec808e1f659c2b503bddcc63db53e48c6027197",
+    "covers": [
+      "zeebe:script"
+    ]
+  },
+  {
+    "file": "camunda8/bpmn-io__bpmn-js-properties-panel__MultiInstanceProps.bpmn",
+    "dialect": "camunda8",
+    "repo": "bpmn-io/bpmn-js-properties-panel",
+    "commit": "01026a41fc86750bc0d25e9ec279684f50d26aa2",
+    "path": "test/spec/provider/zeebe/MultiInstanceProps.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "b4724a24cecfafeecca958ec4cba0f8b7e52310fcbd34a9cc42fa15a4e3d954a",
+    "covers": [
+      "zeebe:loopCharacteristics"
+    ]
+  },
+  {
+    "file": "camunda8/bpmn-io__bpmn-js-properties-panel__TaskListenerProps.bpmn",
+    "dialect": "camunda8",
+    "repo": "bpmn-io/bpmn-js-properties-panel",
+    "commit": "01026a41fc86750bc0d25e9ec279684f50d26aa2",
+    "path": "test/spec/provider/zeebe/TaskListenerProps.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "4022b5e54a1ab17e371f788d4a729f0a3b19c8617a67c6d38a55c23cc86bc626",
+    "covers": [
+      "zeebe:userTask",
+      "zeebe:taskListeners"
+    ]
+  },
+  {
+    "file": "camunda8/bpmn-io__bpmn-js-properties-panel__Forms.bpmn",
+    "dialect": "camunda8",
+    "repo": "bpmn-io/bpmn-js-properties-panel",
+    "commit": "01026a41fc86750bc0d25e9ec279684f50d26aa2",
+    "path": "test/spec/provider/zeebe/Forms.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "e6fb1b2d23d581a18bbaaaac37248eb28e1bc87e5268687c42bbc64e683d67e6",
+    "covers": [
+      "zeebe:formDefinition",
+      "zeebe:userTaskForm",
+      "zeebe:userTask"
+    ]
+  },
+  {
+    "file": "camunda8/bpmn-io__bpmn-js-properties-panel__ConditionProps.bpmn",
+    "dialect": "camunda8",
+    "repo": "bpmn-io/bpmn-js-properties-panel",
+    "commit": "01026a41fc86750bc0d25e9ec279684f50d26aa2",
+    "path": "test/spec/provider/zeebe/ConditionProps.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "2dc667f18065c676afeee68f85a02913b6656f127debdb48732fa2075b79708f",
+    "covers": [
+      "feel:condition"
+    ]
+  },
+  {
+    "file": "camunda8/camunda__camunda-platform-get-started__enter-email-message.form",
+    "dialect": "camunda8",
+    "repo": "camunda/camunda-platform-get-started",
+    "commit": "2299c3a758da9b580107777aef3265c477474040",
+    "path": "process/enter-email-message.form",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "bfa8bb71a10ea2c644baad7e5ee00f4d68e59e35226c75c0745cadbc0aa7795d",
+    "covers": [
+      "camunda-form"
+    ]
+  },
+  {
+    "file": "camunda8/camunda__camunda-modeler__invoice.form",
+    "dialect": "camunda8",
+    "repo": "camunda/camunda-modeler",
+    "commit": "9d37286ef346cb96f1f1448367bbad5360f914d5",
+    "path": "test/e2e/fixtures/deploy/invoice.form",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "812c61f7492762eec80df535a5edfde754d8f2caa68ee557d1869d7cd67d6e64",
+    "covers": [
+      "camunda-form"
+    ]
+  }
+]

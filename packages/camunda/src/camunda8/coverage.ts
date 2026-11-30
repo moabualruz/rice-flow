@@ -1,0 +1,43 @@
+// Every type of the pinned zeebe-bpmn-moddle descriptor and where Camunda 8 ingest puts it. `test/camunda8.test.mjs`
+// fails when the descriptor gains a type this table does not list, and checks each entry against the owned fixture.
+
+export type Disposition = 'ir' | 'extension' | 'metadata' | 'structural';
+
+export const CAMUNDA8_COVERAGE: Readonly<Record<string, { readonly disposition: Disposition; readonly target: string }>> = {
+  ZeebeServiceTask: { disposition: 'extension', target: 'extensions.retryCounter (zeebe:retryCounter attribute)' },
+  IoMapping: { disposition: 'ir', target: 'io' },
+  InputOutputParameter: { disposition: 'structural', target: 'IoParameter (base of Input and Output)' },
+  Input: { disposition: 'ir', target: 'io.inputs' },
+  Output: { disposition: 'ir', target: 'io.outputs' },
+  Subscription: { disposition: 'ir', target: 'correlationKey on the message' },
+  TaskHeaders: { disposition: 'ir', target: 'binding.headers' },
+  Header: { disposition: 'ir', target: 'binding.headers entry' },
+  TaskDefinition: { disposition: 'ir', target: 'binding (JobBinding)' },
+  LoopCharacteristics: { disposition: 'ir', target: 'loop (multiInstance)' },
+  CalledElement: { disposition: 'ir', target: 'called' },
+  UserTaskForm: { disposition: 'extension', target: 'extensions.userTaskForms on the process' },
+  FormDefinition: { disposition: 'ir', target: 'binding.form (UserTaskBinding)' },
+  LinkedResources: { disposition: 'extension', target: 'extensions.linkedResources' },
+  LinkedResource: { disposition: 'extension', target: 'extensions.linkedResources entry' },
+  UserTask: { disposition: 'ir', target: 'binding (UserTaskBinding); absence is extensions.userTaskImplementation' },
+  CalledDecision: { disposition: 'ir', target: 'binding (DecisionBinding)' },
+  AssignmentDefinition: { disposition: 'ir', target: 'binding.assignee, candidateGroups, candidateUsers' },
+  PriorityDefinition: { disposition: 'ir', target: 'binding.priority' },
+  JobPriorityDefinition: { disposition: 'extension', target: 'extensions.jobPriority (lossy: activation ignores priority)' },
+  TaskSchedule: { disposition: 'ir', target: 'binding.dueDate, followUpDate' },
+  Properties: { disposition: 'extension', target: 'extensions.properties' },
+  Property: { disposition: 'extension', target: 'extensions.properties entry' },
+  TemplateSupported: { disposition: 'metadata', target: 'extensions.modeler' },
+  ConfigurationSupported: { disposition: 'metadata', target: 'not kept, reported (camunda8.modeler-configuration)' },
+  TemplatedRootElement: { disposition: 'metadata', target: 'extensions.modeler on messages, signals, errors, escalations' },
+  Script: { disposition: 'ir', target: 'binding (FeelScript)' },
+  ExecutionListeners: { disposition: 'ir', target: 'listeners' },
+  ExecutionListener: { disposition: 'ir', target: 'listeners entry (start, end)' },
+  TaskListeners: { disposition: 'ir', target: 'listeners' },
+  TaskListener: { disposition: 'ir', target: 'listeners entry (creating, assigning, updating, completing, canceling)' },
+  VersionTag: { disposition: 'extension', target: 'extensions.versionTag' },
+  BindingTypeSupported: { disposition: 'ir', target: 'ResourceBinding' },
+  AdHoc: { disposition: 'ir', target: 'adHoc.activeElements; output collection kept as extensions.adHocOutput (lossy)' },
+  ConditionalFilter: { disposition: 'ir', target: 'conditionalFilter' },
+  AgentDefinition: { disposition: 'extension', target: 'extensions.agentDefinition (lossy: not executed)' },
+};

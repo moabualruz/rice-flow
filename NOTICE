@@ -24,3 +24,10 @@ vendor results, the published scoreboard and schemas, licensed under the Apache
 License 2.0 (corpus/LICENSE-ASL-2.0.txt). Copyright the DMN TCK contributors.
 Its README and PROVENANCE.json record the source, selection and per-file
 digests. The corpus is a test fixture and is not part of any published package.
+
+packages/camunda/test/fixtures holds Camunda 7 and Camunda 8 example models
+from third-party repositories under the Apache License 2.0 or the MIT License,
+used as test fixtures only and not part of any published package.
+test/fixtures/PROVENANCE.json records each file's repository, pinned commit,
+path, license and sha256; test/fixtures/licenses holds each repository's
+license text and, where the repository has one, its NOTICE file.
