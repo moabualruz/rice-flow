@@ -44,5 +44,8 @@
   },
   "publishConfig": {
     "access": "restricted"
+  },
+  "devDependencies": {
+    "@moabualruz/rice-flow-bpmn-runtime": "0.1.0"
   }
 }

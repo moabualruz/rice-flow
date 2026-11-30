@@ -120,6 +120,7 @@ const flowWith = (condition, attributes = '') =>
   model(
     `<startEvent id="s"/><endEvent id="e"/><sequenceFlow id="f" sourceRef="s" targetRef="e"><conditionExpression xsi:type="tFormalExpression"${attributes}>${condition}</conditionExpression></sequenceFlow>`,
   );
+const JUEL_BODY = ['$', '{approved}'].join('');
 const withLanguages = { ...options, languages: { xpath: fakeXPath, juel: fakeJuel } };
 const conditionOf = (result) => result.ir.flows.find((flow) => flow.id === 'f').condition;
 
@@ -142,7 +143,7 @@ test('namespace declarations reach XPath programs', async () => {
 
 const warnings = [
   ['a Camunda 8 = body is FEEL', flowWith('= amount &gt; 3'), 'expression', ['bpmn.expression.language-inferred@f']],
-  ['a ${...} body is JUEL', flowWith('${approved}'), 'juel', ['bpmn.expression.language-inferred@f']],
+  ['a $-brace body is JUEL', flowWith(JUEL_BODY), 'juel', ['bpmn.expression.language-inferred@f']],
   ['an undeclared non-XPath body is FEEL', flowWith('Vacation Approval = "Approved"'), 'expression', ['bpmn.expression.language-inferred@f']],
   [
     'a DMN MODEL literal expression unwraps to FEEL',
@@ -196,7 +197,7 @@ test('a producer can ask for errors instead of unevaluable programs, and JUEL ne
   const [strict] = compileBpmn(await parse(flowWith('a &gt;', ' language="https://www.omg.org/spec/DMN/20191111/FEEL/"')), { ...withLanguages, onInvalidExpression: 'error' });
   assert.deepEqual(codesOf(strict), ['bpmn.expression.syntax@f']);
   assert.equal(strict.ir, undefined);
-  const [noJuel] = compileBpmn(await parse(flowWith('${approved}')), { ...options, languages: { xpath: fakeXPath } });
+  const [noJuel] = compileBpmn(await parse(flowWith(JUEL_BODY)), { ...options, languages: { xpath: fakeXPath } });
   assert.deepEqual(codesOf(noJuel), ['bpmn.expression.language@f']);
   assert.equal(noJuel.ir, undefined);
 });

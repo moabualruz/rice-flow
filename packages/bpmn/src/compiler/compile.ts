@@ -828,7 +828,7 @@ class ProcessCompiler {
         return undefined;
       }
       const juel = this.tryLanguage(body, 'juel', namespaces, result);
-      if (juel.program) return this.inferred(juel.program, 'a ${...} body read as JUEL', at);
+      if (juel.program) return this.inferred(juel.program, 'a $-brace body read as JUEL', at);
       failures.push(juel.failure);
     }
     if (!declared && !isFeelLanguage(language)) {
