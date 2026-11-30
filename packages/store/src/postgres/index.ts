@@ -39,7 +39,7 @@ import { type Entity, type EntityRow, entitySpec } from '../entities.js';
 import { StoreError } from '../errors.js';
 import { type JobInsert, type JobOutcome, type JobRow, type JobTable, type PendingOutcome, TERMINAL_JOB_STATES } from '../jobs.js';
 import { assertKey, assertKeyCount, compareKeys, type Key, type KeyBlock, makeBlock } from '../keys.js';
-import type { BackendPage, NormalizedQuery, Predicate, SearchBackend } from '../query.js';
+import type { BackendPage, ExternalSearchBackend, NormalizedQuery, Predicate, SearchBackend } from '../query.js';
 import type { ApplyContext, ProjectionRecord, RowWrite } from '../records.js';
 import { rowKey, validateRow } from '../rows.js';
 import {
@@ -69,6 +69,11 @@ export interface PostgresStoreOptions extends StoreOptions {
   readonly migrate?: boolean;
   /** Ranked text search engine: BM25 (pg_search), RUM, or ts_rank_cd. Default `auto`: the best available. */
   readonly ranking?: 'auto' | 'bm25' | 'rum' | 'ts_rank';
+  /** An external search backend (OpenSearch) fed through the transactional outbox; PostgreSQL search otherwise. */
+  readonly search?: ExternalSearchBackend;
+  /** `immediate` (default) indexes and refreshes after each write transaction, so reads see writes; `manual` leaves
+   * indexing to `syncSearch` (a pump), which is eventually consistent like Camunda secondary storage. */
+  readonly searchSync?: 'immediate' | 'manual';
 }
 
 export interface PostgresCapabilities {
@@ -89,6 +94,8 @@ export interface PostgresStore extends RiceFlowStore {
   };
   /** Put rows straight into the entity table, bypassing projection: test fixtures for search. */
   seedRows(rows: readonly { readonly entity: Entity; readonly row: unknown }[]): Promise<void>;
+  /** Index outbox rows into the external search backend; returns how many rows it indexed. */
+  syncSearch(): Promise<number>;
 }
 
 type Client = pg.PoolClient;
@@ -132,7 +139,18 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
     if (closed) throw new StoreError('unavailable', 'the store is closed');
   };
 
+  const external = options.search;
+  const immediate = (options.searchSync ?? 'immediate') === 'immediate';
+  if (external) await external.ensure();
+
+  /** A write transaction; with an immediate external search backend, the outbox is indexed after the commit. */
   async function tx<T>(fn: (c: Client) => Promise<T>): Promise<T> {
+    const result = await rawTx(fn);
+    if (external && immediate) await syncSearch();
+    return result;
+  }
+
+  async function rawTx<T>(fn: (c: Client) => Promise<T>): Promise<T> {
     live();
     for (let attempt = 0; ; attempt++) {
       const c = await pool.connect();
@@ -178,6 +196,7 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
          data = EXCLUDED.data, search_text = EXCLUDED.search_text`,
       [entity, key, (row.tenantId as string | undefined) ?? null, pik, json(row), searchText(entity, row)],
     );
+    if (external) await c.query(`INSERT INTO ${S}.rf_search_outbox (entity, key) VALUES ($1, $2)`, [entity, key]);
   }
 
   async function getRow<E extends Entity>(c: Client | pg.Pool, entity: E, key: string, lock = false): Promise<EntityRow<E> | undefined> {
@@ -211,6 +230,44 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
       return getRow(pool, entity, key);
     },
   };
+
+  const reader: SearchBackend = external ?? search;
+
+  /** Index outbox rows into the external backend in id order. Each document carries its newest outbox id as an external
+   * version, so a slower concurrent drain can never overwrite a newer document with an older row. */
+  async function syncSearch(): Promise<number> {
+    if (!external) return 0;
+    const backend = external;
+    let total = 0;
+    for (;;) {
+      const n = await rawTx(async (c) => {
+        const taken = await c.query(
+          `DELETE FROM ${S}.rf_search_outbox WHERE id IN (SELECT id FROM ${S}.rf_search_outbox ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED) RETURNING id, entity, key`,
+        );
+        if (taken.rows.length === 0) return 0;
+        const latest = new Map<string, { entity: Entity; key: string; version: number }>();
+        for (const r of taken.rows) {
+          const ref = `${r.entity}\u0000${r.key}`;
+          const version = Number(r.id);
+          if ((latest.get(ref)?.version ?? -1) < version) latest.set(ref, { entity: r.entity, key: r.key, version });
+        }
+        const refs = [...latest.values()];
+        const rows = await c.query(
+          `SELECT e.entity, e.key, e.data FROM ${S}.rf_entity e JOIN unnest($1::text[], $2::text[]) AS w(entity, key) ON e.entity = w.entity AND e.key = w.key`,
+          [refs.map((r) => r.entity), refs.map((r) => r.key)],
+        );
+        const found = new Map(rows.rows.map((r) => [`${r.entity}\u0000${r.key}`, r.data as EntityRow<Entity>]));
+        const present = refs.filter((r) => found.has(`${r.entity}\u0000${r.key}`));
+        await backend.upsert(present.map((r) => ({ entity: r.entity, key: r.key, row: found.get(`${r.entity}\u0000${r.key}`) as EntityRow<Entity>, version: r.version })));
+        await backend.remove(refs.filter((r) => !found.has(`${r.entity}\u0000${r.key}`)).map((r) => [r.entity, r.key, r.version] as const));
+        return taken.rows.length;
+      });
+      total += n;
+      if (n === 0) break;
+    }
+    if (total > 0 && immediate) await backend.refresh();
+    return total;
+  }
 
   function rankSql(entity: Entity, query: RankedTextQuery): { text: string; values: unknown[] } {
     const predicate = compileTextPredicate(entity, query) as Extract<Predicate, { kind: 'text' }>;
@@ -293,18 +350,20 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
       const planned = planRowWrites(rows);
       await tx(async (c) => {
         for (const { write, key } of planned) {
-          if ('delete' in write) await c.query(`DELETE FROM ${S}.rf_entity WHERE entity = $1 AND key = $2`, [write.entity, key]);
-          else await putRow(c, write.entity, write.row as Record<string, unknown>);
+          if ('delete' in write) {
+            await c.query(`DELETE FROM ${S}.rf_entity WHERE entity = $1 AND key = $2`, [write.entity, key]);
+            if (external) await c.query(`INSERT INTO ${S}.rf_search_outbox (entity, key) VALUES ($1, $2)`, [write.entity, key]);
+          } else await putRow(c, write.entity, write.row as Record<string, unknown>);
         }
       });
     },
     async search(entity, query, compileOptions) {
       live();
       const normalized = compileCamundaQuery(entity, query, compileOptions);
-      return formatCamundaPage(entity, normalized, await search.search(entity, normalized));
+      return formatCamundaPage(entity, normalized, await reader.search(entity, normalized));
     },
-    query: (entity, query) => search.search(entity, query),
-    rank,
+    query: (entity, query) => reader.search(entity, query),
+    rank: (entity, query) => (external ? external.rank(entity, query) : rank(entity, query)),
     get: (entity, key) => search.get(entity, key),
     allocateKeys: allocate,
   };
@@ -721,7 +780,8 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
     jobs,
     correlation,
     capabilities,
-    search,
+    search: reader,
+    syncSearch,
     sql: { search: (entity, query) => compileSearch(S, entity, query).rows, rank: rankSql },
     schema: S,
     pool,

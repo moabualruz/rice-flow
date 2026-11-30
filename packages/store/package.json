@@ -22,6 +22,11 @@
       "types": "./dist/postgres/index.d.ts",
       "import": "./dist/postgres/index.js",
       "default": "./dist/postgres/index.js"
+    },
+    "./opensearch": {
+      "types": "./dist/opensearch/index.d.ts",
+      "import": "./dist/opensearch/index.js",
+      "default": "./dist/opensearch/index.js"
     }
   },
   "files": [

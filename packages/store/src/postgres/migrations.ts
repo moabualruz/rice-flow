@@ -69,6 +69,8 @@ CREATE INDEX rf_entity_key_order ON ${S}.rf_entity (entity, (key::numeric)) WHER
 CREATE INDEX rf_entity_job_claim ON ${S}.rf_entity ((data->>'type'), ((data->>'priority')::int) DESC, ((data->>'jobKey')::numeric))
   WHERE entity = 'job';
 
+-- Rows changed since the external search backend (OpenSearch) last indexed them; the id orders and versions them.
+CREATE TABLE ${S}.rf_search_outbox (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, entity text NOT NULL, key text NOT NULL);
 CREATE TABLE ${S}.rf_watermark (process_instance_key text PRIMARY KEY, sequence bigint NOT NULL);
 CREATE TABLE ${S}.rf_job_outcome (outcome_id text PRIMARY KEY, job_key text NOT NULL, outcome jsonb NOT NULL);
 

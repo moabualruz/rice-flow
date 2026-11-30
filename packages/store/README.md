@@ -21,8 +21,9 @@ workflow sandbox.
 - `SearchBackend`: the pluggable search interface. Entity field schemas (`ENTITIES`) are the single source for every
   backend and list Camunda response fields in documented order (`toCamundaItem`).
 
-Implementations: `./memory` (`createMemoryStore`, the reference) and `./postgres` (`createPostgresStore`, the default).
-The OpenSearch search adapter follows. All run the same contract suite (`test/contract.mjs`).
+Implementations: `./memory` (`createMemoryStore`, the reference), `./postgres` (`createPostgresStore`, the default
+primary store and search backend) and `./opensearch` (`createOpenSearchBackend`, a search backend behind the PostgreSQL
+primary). All three run the same contract suite (`test/contract.mjs`).
 
 ## PostgreSQL
 
@@ -54,6 +55,23 @@ extension). The tests start uniquely named containers on loopback ports (`test/s
 Docker engine is reachable, and remove the containers on exit; `RICE_FLOW_DOCKER_CONTEXT` selects the Docker context and
 `RICE_FLOW_TEST_PG_URL` reuses an existing server.
 
+## OpenSearch
+
+`createPostgresStore({ ..., search: createOpenSearchBackend({ node, indexPrefix }) })` keeps PostgreSQL as the system of
+record and serves `search`, `query` and `rank` from OpenSearch (`get` stays on PostgreSQL). Every row change writes an
+outbox row in the same transaction; `syncSearch` drains the outbox in id order and indexes each document with its newest
+outbox id as an external version, so a slower concurrent drain never overwrites a newer document. `searchSync: 'immediate'`
+(default) indexes and refreshes after each write transaction, so reads see writes; `'manual'` leaves indexing to a pump
+calling `syncSearch`, eventually consistent like Camunda secondary storage.
+
+The adapter speaks the REST API with `fetch` (no client dependency). One index per entity with strict mappings: keys as
+`long` with a keyword copy, strings as `keyword` (code point order), variable values with a numeric copy. Text search reads
+per-field words, folded text and Soundex codes the adapter derives in TypeScript with the same functions as the reference,
+so every mode selects the same rows; `language: 'english'` uses an analyzed field with the English stemmer. Cross-entity
+filters run as two phases (a composite aggregation of join values, then a terms filter, capped at 65536 values), and
+keyset paging compiles to range clauses because `search_after` cannot express null sort values. Tested against
+`opensearchproject/opensearch:2.19.8` (Apache-2.0) in a disposable container (`test/opensearch.test.mjs`).
+
 ## Camunda search semantics
 
 `camunda.ts` compiles `filter`, `sort` and `page` to one normalized query (`query.ts`). Exact values and the advanced
@@ -72,6 +90,9 @@ module and follow the golden fixtures recorded against Camunda 8.10 (ADR 0001 by
 - Camunda 8 job workers (activation, timeouts, retries, back-off, BPMN errors):
   https://docs.camunda.io/docs/components/concepts/job-workers/
 - PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED`: https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE
+- OpenSearch REST API, bulk external versioning, composite aggregations: https://docs.opensearch.org/latest/api-reference/ ,
+  https://docs.opensearch.org/latest/api-reference/document-apis/bulk/ ,
+  https://docs.opensearch.org/latest/aggregations/bucket/composite/
 - RUM: https://github.com/postgrespro/rum ; ParadeDB pg_search (AGPL-3.0): https://github.com/paradedb/paradedb
 - PostgreSQL text search, pg_trgm, unaccent, fuzzystrmatch, btree_gin: https://www.postgresql.org/docs/current/textsearch.html ,
   https://www.postgresql.org/docs/current/pgtrgm.html , https://www.postgresql.org/docs/current/unaccent.html ,

@@ -96,3 +96,15 @@ export interface SearchBackend {
 }
 
 export const ALL: Predicate = { kind: 'all' };
+
+/** A search backend kept outside the primary store (OpenSearch): the primary feeds it rows through its outbox. */
+export interface ExternalSearchBackend extends SearchBackend {
+  /** Create indices and mappings when missing. */
+  ensure(): Promise<void>;
+  /** Index rows. A `version` (external versioning) makes an older write lose to a newer one already indexed. */
+  upsert(rows: readonly { readonly entity: Entity; readonly key: string; readonly row: EntityRow<Entity>; readonly version?: number }[]): Promise<void>;
+  remove(refs: readonly (readonly [entity: Entity, key: string, version?: number])[]): Promise<void>;
+  /** Make every indexed change visible to search. */
+  refresh(): Promise<void>;
+  rank<E extends Entity>(entity: E, query: import('./store.js').RankedTextQuery): Promise<import('./store.js').RankedHit<E>[]>;
+}

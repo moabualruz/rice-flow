@@ -124,3 +124,28 @@ export async function startPostgres({ image } = {}) {
   );
   return { url, stop: () => container.stop() };
 }
+
+export const OPENSEARCH_IMAGE = 'opensearchproject/opensearch:2.19.8';
+
+/** A single-node OpenSearch with the security plugin off (loopback only, disposable). */
+export async function startOpenSearch() {
+  if (process.env.RICE_FLOW_TEST_OPENSEARCH_URL) return { url: process.env.RICE_FLOW_TEST_OPENSEARCH_URL, stop() {} };
+  const container = run(OPENSEARCH_IMAGE, 9200, {
+    prefix: 'rice-flow-store-os',
+    env: {
+      'discovery.type': 'single-node',
+      DISABLE_SECURITY_PLUGIN: 'true',
+      DISABLE_INSTALL_DEMO_CONFIG: 'true',
+      OPENSEARCH_JAVA_OPTS: '-Xms512m -Xmx512m',
+    },
+  });
+  const url = `http://127.0.0.1:${container.hostPort}`;
+  await waitFor(
+    async () => {
+      const r = await fetch(`${url}/_cluster/health?wait_for_status=yellow&timeout=1s`);
+      return r.ok;
+    },
+    { what: `OpenSearch ${OPENSEARCH_IMAGE}`, timeoutMs: 180_000, intervalMs: 1000 },
+  );
+  return { url, stop: () => container.stop() };
+}
