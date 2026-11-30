@@ -13,7 +13,7 @@ import { compareExchange, GOLDEN_FORMAT, type GoldenExchange, loadFixtures, vali
 import { goldenScenarios, replayFixture } from '../src/golden-scenarios.ts';
 import { planRuns, renderMarkdown, runScenario, selectScenarios } from '../src/runner.ts';
 import { fixturesDir, type Scenario, type ScenarioContext } from '../src/scenario.ts';
-import { newKeys, resolveServerSource, serverOptions } from '../src/server.ts';
+import { newKeys, normalizeServer, resolveServerSource, serverOptions, toApiConfig } from '../src/server.ts';
 import { apiV1Routes, isRouteMiss, loadRoutes, probePath } from '../src/temporal.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'rice-flow-e2e-test-'));
@@ -212,4 +212,30 @@ test('the scenario catalogue covers G5 and G6 with unique ids, both search backe
   const models = [...source.matchAll(/'([a-z0-9-]+\.(?:bpmn|dmn))'/g)].map((match) => match[1]);
   assert.ok(models.length >= 10);
   for (const model of models) assert.ok(existsSync(join(fixturesDir, 'models', model)), model);
+});
+
+test('the harness options map onto the rice-flow-api startUnifiedServer config and its result is normalized', async () => {
+  const env = { temporal: { grpcAddress: '127.0.0.1:7233', httpAddress: 'http://127.0.0.1:7243', namespace: 'default' }, postgres: { url: 'postgres://x' } };
+  const options = serverOptions(env, 'postgres', newKeys());
+  const config = toApiConfig(options) as { temporal: unknown; auth: unknown; listen: unknown };
+  assert.deepEqual(config.temporal, { http: { upstream: 'http://127.0.0.1:7243' }, grpc: { upstream: '127.0.0.1:7233' } });
+  assert.equal(config.auth, options.auth);
+  assert.deepEqual(config.listen, { host: '0.0.0.0', httpPort: 0, grpcPort: 0 });
+  const close = async () => {};
+  assert.deepEqual(
+    JSON.stringify(normalizeServer({ http: { port: 8080 }, grpcPort: 9090, close }, '0.0.0.0')),
+    JSON.stringify({ httpUrl: 'http://127.0.0.1:8080', grpcAddress: '127.0.0.1:9090' }),
+  );
+  assert.equal(normalizeServer({ httpUrl: 'http://h:1/', grpcAddress: 'h:2', close }, '0.0.0.0').httpUrl, 'http://h:1');
+  assert.throws(() => normalizeServer({ close }, '0.0.0.0'), /returned neither/);
+  let received: unknown;
+  const source = await resolveServerSource({}, async () => ({
+    startUnifiedServer: async (input: unknown) => {
+      received = input;
+      return { http: { port: 1 }, grpcPort: 2, close };
+    },
+  }));
+  assert.equal(source.kind, 'in-process');
+  if (source.kind === 'in-process') assert.equal((await source.start(options)).grpcAddress, '127.0.0.1:2');
+  assert.deepEqual((received as { temporal: unknown }).temporal, config.temporal);
 });

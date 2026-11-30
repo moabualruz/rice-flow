@@ -1,8 +1,10 @@
-// How the harness gets a running unified server (plan C9, launch contract). In order:
+// How the harness gets a running unified server. In order:
 //   1. RICE_FLOW_E2E_HTTP_URL and RICE_FLOW_E2E_GRPC_ADDRESS name a server started elsewhere; it must accept the admin
 //      and reader API keys given in RICE_FLOW_E2E_ADMIN_KEY and RICE_FLOW_E2E_READER_KEY.
-//   2. `@moabualruz/rice-flow-api` exports startUnifiedServer(options) with the shape below; the harness starts it
-//      in-process against the disposable environment, once per search backend.
+//   2. `@moabualruz/rice-flow-api` exports startUnifiedServer (U16, packages/api/src/serve.ts). The harness maps its
+//      UnifiedServerOptions onto that config (auth, Temporal HTTP and gRPC upstreams, listen) and passes the store, search
+//      backend and workers fields alongside for the /v2 wiring (U15, U12); the result is normalized to httpUrl and
+//      grpcAddress. It starts once per search backend.
 // Otherwise every scenario reports blocked with the reason, which counts as not passing.
 import { createHash, randomBytes } from 'node:crypto';
 import type { SearchBackend } from './config.js';
@@ -15,7 +17,7 @@ export interface HarnessPrincipal {
   readonly tenants: readonly string[];
 }
 
-/** The options the harness passes to startUnifiedServer. */
+/** What the harness asks of a server; toApiConfig maps it onto the rice-flow-api config. */
 export interface UnifiedServerOptions {
   readonly temporal: Environment['temporal'];
   readonly store: { readonly postgres: { readonly url: string } };
@@ -97,7 +99,31 @@ export async function resolveServerSource(
     return { kind: 'unavailable', reason: `@moabualruz/rice-flow-api could not be loaded: ${error instanceof Error ? error.message : String(error)}`, keys };
   }
   if (typeof api.startUnifiedServer !== 'function') {
-    return { kind: 'unavailable', reason: '@moabualruz/rice-flow-api does not export startUnifiedServer yet (launch contract, plan C9; U15 and U16)', keys };
+    return { kind: 'unavailable', reason: '@moabualruz/rice-flow-api does not export startUnifiedServer yet (U16)', keys };
   }
-  return { kind: 'in-process', start: api.startUnifiedServer as StartUnifiedServer, keys };
+  const startApi = api.startUnifiedServer as (config: Record<string, unknown>) => Promise<unknown>;
+  return { kind: 'in-process', start: async (options) => normalizeServer(await startApi(toApiConfig(options)), options.listen.host), keys };
+}
+
+/** The rice-flow-api UnifiedServerConfig for the harness options; extra fields carry what the /v2 wiring needs. */
+export function toApiConfig(options: UnifiedServerOptions): Record<string, unknown> {
+  return {
+    auth: options.auth,
+    temporal: { http: { upstream: options.temporal.httpAddress }, grpc: { upstream: options.temporal.grpcAddress } },
+    listen: options.listen,
+    store: options.store,
+    search: options.search,
+    workers: options.workers,
+  };
+}
+
+/** Accepts the harness shape ({ httpUrl, grpcAddress }) or the rice-flow-api shape ({ http: AddressInfo, grpcPort }). */
+export function normalizeServer(server: unknown, listenHost: string): RunningUnifiedServer {
+  const value = server as { httpUrl?: string; grpcAddress?: string; http?: { port: number }; grpcPort?: number; close(): Promise<void> };
+  const host = listenHost === '0.0.0.0' || listenHost === '::' ? '127.0.0.1' : listenHost;
+  const httpUrl = value.httpUrl ?? (value.http ? `http://${host}:${value.http.port}` : undefined);
+  const grpcAddress = value.grpcAddress ?? (value.grpcPort ? `${host}:${value.grpcPort}` : undefined);
+  if (!httpUrl || !grpcAddress || typeof value.close !== 'function')
+    throw new Error('startUnifiedServer returned neither { httpUrl, grpcAddress } nor { http, grpcPort } with close()');
+  return { httpUrl: httpUrl.replace(/\/+$/, ''), grpcAddress, close: () => value.close() };
 }

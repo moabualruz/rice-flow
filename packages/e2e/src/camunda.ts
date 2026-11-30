@@ -296,5 +296,6 @@ export const camundaScenarios: readonly Scenario[] = [
     check(response.headers.get('content-type')?.startsWith('application/problem+json'), 'not application/problem+json');
     const body = (await response.json()) as Record<string, unknown>;
     for (const name of ['type', 'title', 'status', 'detail', 'instance']) check(name in body, `problem detail lacks ${name}`);
+    check(!/^no route for /.test(String(body.detail)), 'the 404 came from the gateway router (no /v2 route), not from process definition lookup');
   }),
 ];

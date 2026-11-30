@@ -30,12 +30,12 @@ The harness finds the server in this order:
 
 1. `RICE_FLOW_E2E_HTTP_URL`, `RICE_FLOW_E2E_GRPC_ADDRESS`, `RICE_FLOW_E2E_ADMIN_KEY` and `RICE_FLOW_E2E_READER_KEY` name
    a server started elsewhere. `RICE_FLOW_E2E_SEARCH_BACKEND` says which backend it runs; the default is `postgres`.
-2. `@moabualruz/rice-flow-api` exports `startUnifiedServer(options): Promise<{ httpUrl, grpcAddress, close() }>`.
-   `src/server.ts` holds the `UnifiedServerOptions` type: Temporal addresses, the PostgreSQL store, the search backend
-   (`postgres`, or `opensearch` with a URL), API keys as sha256 digests with their principals, listen ports (0 means
-   ephemeral, on `0.0.0.0` so the CLI and UI containers reach it through `host.docker.internal`), and `workers: true`
-   (BPMN workers, job broker, router, broadcaster and projection writer run in-process). The harness starts it once per
-   search backend.
+2. `@moabualruz/rice-flow-api` exports `startUnifiedServer` (U16, `packages/api/src/serve.ts`). The harness maps its
+   `UnifiedServerOptions` (`src/server.ts`) onto that config: API keys as sha256 digests with their principals, the
+   Temporal HTTP and gRPC upstreams, and listen ports (0 means ephemeral, on `0.0.0.0` so the CLI and UI containers reach
+   it through `host.docker.internal`). It passes `store`, `search` (`postgres`, or `opensearch` with a URL) and
+   `workers: true` alongside for the `/v2` wiring (U15, U12), and normalizes the result to `httpUrl` and `grpcAddress`.
+   The harness starts it once per search backend.
 
 Otherwise every scenario reports `blocked` with the reason.
 
