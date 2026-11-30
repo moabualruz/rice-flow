@@ -188,6 +188,9 @@ export const reducerSubject = {
   name: 'bpmn-runtime reducer (feelin stand-in FEEL)',
   defaultBindings: false,
   async run(testCase) {
+    // The reducer has no deployment options yet; it runs the defaults (terminate end event: complete).
+    const nonDefault = Object.entries(testCase.options ?? {}).filter(([name, value]) => !(name === 'terminateEndEvent' && value === 'complete'));
+    if (nonDefault.length) return { status: 'unsupported', reason: `engine options not available: ${nonDefault.map(([name, value]) => `${name}=${value}`).join(', ')}` };
     const results = await compile(testCase.bpmnPath);
     const compiled = results.find((result) => result.ir) ?? results[0];
     if (!compiled?.ir) {

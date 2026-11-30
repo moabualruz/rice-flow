@@ -179,12 +179,25 @@ export interface ExecutionCase {
   readonly clock: string;
   /** Defaults to the clause tags; set only when a case belongs to a narrower or different unit. */
   readonly tags?: readonly string[];
+  /** Deployment options the subject must apply; absent means every option at its default. */
+  readonly options?: EngineOptions;
   readonly inputs: readonly CorpusInput[];
   readonly expected: readonly TraceEntry[];
   readonly source: CaseSource;
 }
 
-export type ClauseStatus = 'required' | 'owner-question';
+/**
+ * Per-deployment engine options a case runs under (owner ruling 2026-12-01). `terminateEndEvent`: what a process-level
+ * terminate end event leaves behind once the other work is terminated. `complete` (default, Camunda 8): the process
+ * completes with the `complete` command. `terminate` (BPMN 2.0.2 clause 13.5.6, "abnormally terminated"): the process is
+ * terminated with the `terminate` command. A subject that cannot apply an option reports `unsupported`.
+ */
+export interface EngineOptions {
+  readonly terminateEndEvent?: 'complete' | 'terminate';
+}
+export const ENGINE_OPTIONS: Readonly<Record<keyof EngineOptions, readonly string[]>> = { terminateEndEvent: ['complete', 'terminate'] };
+
+export type ClauseStatus ='required' | 'owner-question';
 
 export interface ClauseEntry {
   readonly id: string;

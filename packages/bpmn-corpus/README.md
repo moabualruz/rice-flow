@@ -49,6 +49,14 @@ attributes outside the metamodel.
 
 ## Subject contract
 
+### Deployment options
+
+A case may set `options`, the deployment options its subject must apply; absent options take their defaults. A subject
+that cannot apply an option reports `unsupported` (a failure). Today there is one: `terminateEndEvent`, `complete`
+(default, Camunda 8) or `terminate` (BPMN 2.0.2 clause 13.5.6). The terminate cases under 13.5.6 cover both modes at
+process level; at sub-process level the corpus covers the default mode only, because the specification does not say how
+the parent continues after an abnormally terminated sub-process.
+
 ### Inputs
 
 Case inputs never contain engine-generated ids. They name BPMN elements and the subject resolves them:
@@ -114,8 +122,9 @@ one reading where it is not; a reading that turns out wrong is fixed in the corp
 - A consumed subscription is closed (`closeSubscription`); a fired timer needs no `cancelTimer`; a completed job needs no
   `cancelJob`. Conditional events need no command: the engine re-evaluates them after variable changes.
 - A terminate end event is `activated`, terminates the other active work of its scope (innermost first), then is
-  `completed`; at process level the process is then `terminated` with the `terminate` command, as clause 13.5.6 says
-  ("abnormally terminated"). Camunda 8 instead completes the process instance (owner question below).
+  `completed`. What follows is a deployment option (owner ruling 2026-12-01): by default (Camunda 8) the process, or the
+  sub-process, completes and the parent continues; with `terminateEndEvent: terminate` (clause 13.5.6, "abnormally
+  terminated") the process is `terminated` with the `terminate` command.
 - An interrupted activity reports `terminated` after its children, then the interrupting handler runs. An interrupting
   boundary event: attached activity `terminated`, then the boundary event `activated` and `completed`.
 - A BPMN error reported by a job: the task reports `errorThrown`, then `terminated`. Throw events (error, escalation,
@@ -173,15 +182,11 @@ JUEL or JavaScript expressions as FEEL, removes vendor extensions and diagram in
 where the note says so. Fixtures that the specification forbids are not adapted: for example the Operaton inclusive
 gateway merge tests put conditions on start event outgoing flows, which BPMN 2.0.2 does not allow.
 
-## Owner questions
+## Owner question
 
 Clause 13.3.5 (ad-hoc sub-process) has status `owner-question`: no unit owns it in the plan, and clause 13.1 lists the
 Ad-Hoc Process as non-operational. Its cases, when written, carry the `adhoc` tag so they do not turn G3 red before the
 owner rules.
-
-Terminate end event outcome: BPMN 2.0.2 clause 13.5.6 says the process is abnormally terminated; Camunda 8 completes the
-process instance after terminating its work, and so does the reducer today. The corpus follows the specification until
-the owner rules (ADR 0001 targets Camunda 8.10 wire compatibility, which reports the instance state).
 
 ## Running the reducer
 
