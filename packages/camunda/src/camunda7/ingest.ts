@@ -605,7 +605,7 @@ class Camunda7Reader {
   private userTask(id: string, attr: (name: string) => string | undefined, extensions: Record<string, Json>, take: (type: string) => ModdleElement[]): UserTaskBinding {
     const binding: Mutable<UserTaskBinding> = { kind: 'userTask', headers: {} };
     for (const field of ['assignee', 'candidateUsers', 'candidateGroups', 'dueDate', 'followUpDate', 'priority'] as const) {
-      const value = this.value(attr(field), id, `camunda:${field}`);
+      const value = this.value(attr(field), id, `camunda:${field}`, field === 'priority' ? 'long' : 'string');
       if (value !== undefined) binding[field] = value;
     }
     const form = this.form(id, attr, extensions);

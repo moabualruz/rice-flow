@@ -336,3 +336,18 @@ test('ignored attributes, foreign extensions, empty properties and unsupported l
   assert.ok(by('camunda7.listener-event-unsupported', 'u').lossy);
   assert.ok(by('camunda7.attribute-misplaced', 'v') || by('camunda7.attribute-ignored', 'v'));
 });
+
+test('carried JUEL records the expected type of its site', async () => {
+  const r = await ingestCamunda7(
+    wrap(
+      '<bpmn:userTask id="u" camunda:assignee="${a.b}" camunda:priority="${p.q}" camunda:dueDate="${d.e}" />' +
+        '<bpmn:serviceTask id="x" camunda:type="external" camunda:topic="${t.u}"><bpmn:extensionElements><camunda:inputOutput><camunda:inputParameter name="v">${v.w}</camunda:inputParameter></camunda:inputOutput></bpmn:extensionElements></bpmn:serviceTask>',
+    ),
+    { feel },
+  );
+  const type = (id, site) => r.fragments.get(id).extensions.juel[site].expectedType;
+  assert.deepEqual(
+    [type('u', 'camunda:assignee'), type('u', 'camunda:dueDate'), type('u', 'camunda:priority'), type('x', 'camunda:topic'), type('x', 'input v')],
+    ['string', 'string', 'long', 'string', 'object'],
+  );
+});
