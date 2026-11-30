@@ -3,7 +3,7 @@
 // @moabualruz scope mapping to it (npm sends a scoped package to the scope mapping before any other setting). Each
 // package runs `node ../../scripts/publish.mjs guard` as prepublishOnly, which refuses a publish this wrapper did not start.
 //
-//   node scripts/publish.mjs pack <model|decision-engine|workflow-engine> <destination directory>
+//   node scripts/publish.mjs pack <model|decision-engine|workflow-engine|camunda> <destination directory>
 //   RICE_FLOW_PUBLISH=1 RICE_FLOW_PUBLISH_REGISTRY=<private npm-hosted registry> node scripts/publish.mjs publish <package> [--dry-run]
 //
 // `pack` builds nothing: run `npm run build` first. It prints the tarball name, its sha256 and its npm integrity, which a
@@ -15,7 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const PACKAGES = ['model', 'decision-engine', 'workflow-engine'];
+export const PACKAGES = ['model', 'decision-engine', 'workflow-engine', 'camunda'];
 export const HOSTED_PATH = '/repository/npm-hosted/';
 const PUBLIC_HOST = /(?:^|\.)(?:npmjs\.(?:org|com)|yarnpkg\.com)\.?$/i;
 
