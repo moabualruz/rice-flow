@@ -173,3 +173,10 @@ test('ISO 8601 durations, dates and cycles', () => {
   assert.deepEqual(nextCycle('2026-01-01T00:10:00.000Z', { remaining: 2, period: 'PT10M' }), { at: '2026-01-01T00:20:00.000Z', cycle: { remaining: 1, period: 'PT10M' } });
   assert.equal(nextCycle('2026-01-01T00:10:00.000Z', { remaining: 0, period: 'PT10M' }), undefined);
 });
+
+test('a child instance keeps the process instance key its parent allocated', () => {
+  const { state } = step(oneJob, initialState(), { type: 'start', variables: {}, key: { start: '500', end: '600' }, processInstanceKey: '42' }, env);
+  assert.equal(state.processInstanceKey, '42');
+  assert.equal(state.instances['42'].role, 'process');
+  assert.ok(Object.keys(state.jobs).every((k) => BigInt(k) >= 500n && BigInt(k) < 600n));
+});

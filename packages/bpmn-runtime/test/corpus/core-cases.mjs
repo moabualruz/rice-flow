@@ -229,7 +229,7 @@ export const coreCases = [
   }),
   core({
     id: 'core-complex-activation',
-    clause: '13.3.5 complex gateway: fires when the activation condition holds, then absorbs the rest of the wave',
+    clause: '13.4.5 complex gateway: fires when the activation condition holds, then fires once more on reset without output',
     ir: process({
       elements: [start('s'), and('fork'), serviceTask('a'), serviceTask('b'), serviceTask('c'), complex('cx', 'activationCount >= 2'), task('after'), end('e')],
       flows: [
@@ -240,7 +240,7 @@ export const coreCases = [
         flow('a', 'cx'),
         flow('b', 'cx'),
         flow('c', 'cx'),
-        flow('cx', 'after'),
+        flow('cx', 'after', { condition: 'waitingForStart' }),
         flow('after', 'e'),
       ],
     }),
@@ -266,6 +266,8 @@ export const coreCases = [
       el('e', 'activated'),
       el('e', 'completed'),
       el('b', 'completed'),
+      el('cx', 'activated', 2),
+      el('cx', 'completed', 2),
       el('p', 'completed'),
     ],
   }),
@@ -419,24 +421,13 @@ export const coreCases = [
   }),
   core({
     id: 'core-link-events',
-    clause: '10.5.6 link events connect two sections of a process level',
+    clause: '10.5.5 link events are a compile-time edge with no trace entry',
     ir: process({
       elements: [start('s'), throwEvent('go', link('L')), catchEvent('land', link('L')), task('t'), end('e')],
       flows: [flow('s', 'go'), flow('land', 't'), flow('t', 'e')],
     }),
     inputs: [{ type: 'start', variables: {} }],
-    expected: [
-      ...andThen('p', 's'),
-      el('go', 'activated'),
-      el('go', 'completed'),
-      el('land', 'activated'),
-      el('land', 'completed'),
-      el('t', 'activated'),
-      el('t', 'completed'),
-      el('e', 'activated'),
-      el('e', 'completed'),
-      el('p', 'completed'),
-    ],
+    expected: [...andThen('p', 's'), el('t', 'activated'), el('t', 'completed'), el('e', 'activated'), el('e', 'completed'), el('p', 'completed')],
   }),
   core({
     id: 'core-io-mappings',
@@ -530,10 +521,11 @@ export const coreCases = [
       el('f', 'completed'),
       el('long', 'activated'),
       el('stop', 'activated'),
+      el('stop', 'completed'),
       el('long', 'terminated'),
       cmd('cancelJob', {}),
-      el('stop', 'completed'),
-      el('p', 'completed'),
+      el('p', 'terminated'),
+      cmd('terminate', {}),
     ],
   }),
   core({

@@ -130,7 +130,15 @@ type Input = { readonly inputId?: string };
 
 export type EngineEvent = Input &
   (
-    | { readonly type: 'start'; readonly variables: Json; readonly startEvent?: string; readonly key: KeyBlock }
+    | {
+        readonly type: 'start';
+        readonly variables: Json;
+        readonly startEvent?: string;
+        readonly key: KeyBlock;
+        // A child instance started by a call activity keeps the key its parent allocated; the block then serves only the
+        // other keys.
+        readonly processInstanceKey?: string;
+      }
     | { readonly type: 'jobCompleted' | 'jobFailed' | 'jobError'; readonly jobKey: string; readonly payload: Json }
     | { readonly type: 'timerFired'; readonly timerId: string }
     | { readonly type: 'message'; readonly subscriptionId: string; readonly messageKey: string; readonly variables: Json }
@@ -236,8 +244,9 @@ export interface CompensationEntry {
   readonly elementInstanceKey: string;
   // The scope instance the completed activity ran in, kept after that scope ends so outer compensation can find it.
   readonly scopeKey: string;
-  // Variables visible when the activity completed (a snapshot for the compensation handler).
-  readonly variables: JsonObject;
+  // The compensation handler activity; absent for a subprocess or multi-instance body whose inner entries compensate
+  // in its place (default compensation).
+  readonly handler?: string;
   readonly order: number;
 }
 
