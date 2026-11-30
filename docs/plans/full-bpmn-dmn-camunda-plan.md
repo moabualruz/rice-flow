@@ -1,0 +1,262 @@
+# Plan: full BPMN 2.0, full DMN 1.5, Camunda ingest and a unified Camunda-compatible and Temporal-native API
+
+State: planned, not started. Decision record: [ADR 0001](../adr/0001-full-bpmn-dmn-and-camunda-compatible-api-on-temporal.md).
+Date: 2026-11-30.
+
+## Goal and finish line
+
+rice-flow executes any BPMN 2.0.2 process and any DMN 1.5 model, ingests and exports Camunda 7 and Camunda 8 models,
+and serves one API that is Camunda 8 Orchestration Cluster REST compatible and exposes the whole Temporal WorkflowService
+and OperatorService surface, all on Temporal. Done means every acceptance gate below is green in `npm run gate` (or a
+named gate script it calls) and the existing bounded packages are byte-identical in behavior and identity.
+
+| Gate | Pass condition |
+| --- | --- |
+| G1 DMN TCK | Every compliance level 2 and 3 test of the pinned DMN TCK passes; unsupported, skipped or erroring counts as failure |
+| G2 BPMN interchange | Every MIWG reference model imports, compiles and exports round trip with no semantic diff |
+| G3 BPMN execution | Every case of the owned execution corpus produces its expected trace, on the pure reducer and on a Temporal test server |
+| G4 Camunda ingest | Every license-cleared Camunda 7 and Camunda 8 fixture converts, runs and exports; lossy conversions report, never drop |
+| G5 Camunda API | Apache-licensed Camunda 8 clients run their end-to-end scenarios against `/v2` |
+| G6 Temporal API | The Temporal CLI, an SDK client and worker, and Temporal UI work through the gateway; every proto HTTP route answers |
+| G7 Replay and upgrade | The recorded history corpus replays on each release; pinned versioning and migration scenarios pass |
+| G8 Coexistence | Existing package tests, identity strings and the bounded profile are unchanged; the portability check covers new portable packages |
+
+## Package layout
+
+See ADR 0001 section 1. New packages: `feel`, `dmn`, `interchange`, `bpmn`, `bpmn-runtime`, `bpmn-temporal`, `camunda`,
+`store`, `runtime-services`, `api`. Each is an npm workspace with its own build, typecheck and tests wired into the root
+`build`, `test` and gate in dependency order. Portable packages (`feel`, `dmn`, `bpmn`, `bpmn-runtime`, the workflow entry of
+`bpmn-temporal`) join the import-closure portability test.
+
+## Interface contracts
+
+These sketches are the contracts units build against from day one. A unit that needs a change to one opens a small PR
+that edits this section and the owning package's types together; consumers then follow.
+
+### C1 FEEL (`rice-flow-feel`)
+
+```ts
+export type FeelValue =
+  | null | boolean | string | FeelNumber | FeelDate | FeelTime | FeelDateTime
+  | FeelDaysTimeDuration | FeelYearsMonthsDuration | FeelRange | FeelList | FeelContext | FeelFunction;
+export interface FeelNumber { readonly kind: 'number'; readonly decimal: string } // IEEE 754 decimal128 semantics
+export interface FeelEnvironment {
+  readonly variables: FeelContext;
+  readonly now: FeelDateTime;                 // injected; workflow time inside Temporal
+  readonly externalFunctions?: ExternalFunctionRegistry; // e.g. fixed java.lang subset
+  readonly limits: { readonly maxSteps: number; readonly maxListLength: number; readonly maxDepth: number };
+}
+export interface FeelProgram { readonly ast: unknown; readonly source: string; readonly evaluator: EvaluatorIdentity }
+export interface FeelEvaluator {
+  readonly identity: EvaluatorIdentity;                      // { id, version, implementationDigest }
+  compileExpression(source: string, names: readonly string[]): FeelProgram | FeelDiagnostics;
+  compileUnaryTests(source: string, names: readonly string[]): FeelProgram | FeelDiagnostics;
+  evaluate(program: FeelProgram, env: FeelEnvironment, input?: FeelValue): FeelResult; // { value, warnings }
+}
+export function toJson(value: FeelValue): Json; export function fromJson(json: Json): FeelValue;
+```
+
+Programs are serializable (the IR stores them). Evaluation is pure and deterministic; it never reads host time, locale or
+random state.
+
+### C2 DMN (`rice-flow-dmn`)
+
+```ts
+export interface DmnDefinitions { /* typed DMN 1.5 model: decisions, inputData, BKMs, decision services,
+  itemDefinitions, imports, each boxed expression kind; produced by rice-flow-interchange */ }
+export interface CompiledDmn { readonly sha256: string; readonly namespace: string; readonly evaluator: EvaluatorIdentity }
+export interface DmnEvaluator {
+  compile(defs: DmnDefinitions, imports: readonly DmnDefinitions[]): CompiledDmn | DmnDiagnostics;
+  evaluateDecision(model: CompiledDmn, decision: string, input: FeelContext, env: Omit<FeelEnvironment, 'variables'>): DmnResult;
+  evaluateService(model: CompiledDmn, service: string, input: FeelContext, env: Omit<FeelEnvironment, 'variables'>): DmnResult;
+}
+export interface DmnResult {
+  readonly outputs: Readonly<Record<string, FeelValue>>;
+  readonly decisions: readonly { id: string; result: FeelValue; matchedRules: readonly string[]; errors: readonly string[] }[];
+}
+```
+
+### C3 BPMN IR (`rice-flow-bpmn`, schema id `rice-flow.bpmn-ir/1`)
+
+```ts
+export interface BpmnIr {
+  readonly schema: 'rice-flow.bpmn-ir/1';
+  readonly sha256: string;                    // canonical JSON hash, excluding sha256
+  readonly bpmnProcessId: string;
+  readonly feel: EvaluatorIdentity;
+  readonly elements: readonly IrElement[];    // flat, indexed by stable id
+  readonly flows: readonly IrFlow[];          // { id, source, target, condition?: FeelProgram, isDefault }
+  readonly scopes: readonly IrScope[];        // process, subprocess, event subprocess, transaction, MI body
+  readonly messages: readonly IrMessage[]; readonly signals: readonly IrSignal[];
+  readonly errors: readonly IrError[]; readonly escalations: readonly IrEscalation[];
+  readonly collaboration?: IrCollaboration;   // participants, message flows
+  readonly source: { readonly format: 'bpmn' | 'camunda7' | 'camunda8'; readonly resourceSha256: string };
+}
+export type IrElement =
+  | { kind: 'startEvent' | 'endEvent' | 'intermediateCatch' | 'intermediateThrow' | 'boundaryEvent'; id: string; scope: string;
+      event: IrEventDefinition; interrupting?: boolean; attachedTo?: string }
+  | { kind: 'task'; id: string; scope: string; taskType: 'service' | 'send' | 'receive' | 'user' | 'manual' | 'script'
+      | 'businessRule' | 'none'; binding?: JobBinding | UserTaskBinding | DecisionBinding | FeelScript; io: IoMapping;
+      loop?: LoopSpec; compensation?: string; async?: { before: boolean; after: boolean } }
+  | { kind: 'gateway'; id: string; scope: string; gatewayType: 'exclusive' | 'parallel' | 'inclusive' | 'complex' | 'eventBased';
+      activation?: FeelProgram; instantiate?: boolean; default?: string }
+  | { kind: 'subProcess'; id: string; scope: string; inner: string; triggeredByEvent: boolean; transaction: boolean; loop?: LoopSpec }
+  | { kind: 'callActivity'; id: string; scope: string; called: FeelProgram | string; binding: 'latest' | 'deployment' | 'version';
+      propagate: IoMapping; loop?: LoopSpec };
+export interface JobBinding { readonly mode: 'job' | 'native'; readonly type: FeelProgram | string; readonly retries: number;
+  readonly headers: Readonly<Record<string, string>>; readonly taskQueue?: string }
+```
+
+`IrEventDefinition` covers none, message (name, correlation key program), signal, timer (date, duration or cycle program),
+error (code), escalation (code), compensation (activity ref, waitForCompletion), conditional (condition program, variable
+filter), link (name), cancel and terminate, plus multiple and parallel multiple sets.
+
+### C4 Token engine (`rice-flow-bpmn-runtime`)
+
+```ts
+export interface EngineState { /* tokens, element instance tree, variable scopes, subscriptions, compensation log,
+  incidents, key block, dedupe window, sequence; JSON serializable for continue-as-new */ }
+export type EngineEvent =
+  | { type: 'start'; variables: Json; startEvent?: string; key: KeyBlock }
+  | { type: 'jobCompleted' | 'jobFailed' | 'jobError'; jobKey: string; payload: Json }
+  | { type: 'timerFired'; timerId: string } | { type: 'message'; subscriptionId: string; messageKey: string; variables: Json }
+  | { type: 'signal'; name: string; variables: Json } | { type: 'childCompleted' | 'childFailed'; childKey: string; payload: Json }
+  | { type: 'decisionEvaluated'; requestId: string; result: Json } | { type: 'userTaskCompleted'; userTaskKey: string; variables: Json }
+  | { type: 'setVariables'; scopeKey: string; variables: Json } | { type: 'cancel' }
+  | { type: 'modify'; plan: ModificationPlan } | { type: 'migrate'; plan: MigrationPlan; target: BpmnIr }
+  | { type: 'resolveIncident'; incidentKey: string };
+export type EngineCommand =
+  | { type: 'scheduleJob'; job: JobRequest } | { type: 'cancelJob'; jobKey: string }
+  | { type: 'startTimer'; timerId: string; at: string } | { type: 'cancelTimer'; timerId: string }
+  | { type: 'openSubscription' | 'closeSubscription'; subscription: Subscription }
+  | { type: 'startChild' | 'cancelChild'; child: ChildRequest } | { type: 'evaluateDecision'; request: DecisionRequest }
+  | { type: 'createUserTask' | 'cancelUserTask'; task: UserTaskRequest } | { type: 'throwSignal' | 'publishMessage'; payload: Json }
+  | { type: 'project'; records: readonly ProjectionRecord[] } | { type: 'raiseIncident'; incident: Incident }
+  | { type: 'complete'; variables: Json } | { type: 'terminate' };
+export function step(ir: BpmnIr, state: EngineState, event: EngineEvent, env: { now: string; feel: FeelEvaluator }):
+  { state: EngineState; commands: readonly EngineCommand[] };
+```
+
+### C5 Execution trace (conformance corpus)
+
+```ts
+export interface ExecutionCase { id: string; clause: string; bpmn: string; dmn?: readonly string[];
+  inputs: readonly EngineEvent[]; expected: readonly TraceEntry[]; source: { origin: string; license: string } }
+export type TraceEntry = { element: string; transition: 'activated' | 'completed' | 'terminated' | 'compensated'
+  | 'errorThrown' | 'escalated'; instance: number } | { command: EngineCommand['type']; match: Json };
+```
+
+### C6 Store (`rice-flow-store`)
+
+```ts
+export interface ProjectionStore {
+  apply(records: readonly ProjectionRecord[]): Promise<void>;   // idempotent on (processInstanceKey, sequence)
+  search<T extends Entity>(entity: T, query: SearchQuery<T>): Promise<SearchPage<T>>; // filter, sort, page (from/limit or after/before)
+  get<T extends Entity>(entity: T, key: string): Promise<EntityRow<T> | undefined>;
+  allocateKeys(count: number): Promise<KeyBlock>;
+}
+export interface JobTable { insert(job: JobRow): Promise<void>; claim(type: string, worker: string, max: number, leaseMs: number,
+  waitMs: number): Promise<JobRow[]>; resolve(jobKey: string, outcome: JobOutcome): Promise<JobRow> }
+export interface CorrelationTable { publish(msg: MessageRow): Promise<Delivery | 'buffered'>;
+  subscribe(sub: Subscription): Promise<MessageRow | undefined>; unsubscribe(id: string): Promise<void> }
+```
+
+Entities: process definition, decision definition, decision requirements, form, process instance, element instance,
+variable, job, user task, incident, message subscription, decision instance, deployment. Both a PostgreSQL and an
+in-memory implementation pass one shared contract test suite.
+
+### C7 Runtime services (`rice-flow-runtime-services`)
+
+Job broker activity (`rf.job`), async completion, lease expiry and retry or incident handoff; correlation router
+(`publish`, `correlate`, buffer TTL); signal broadcaster; deployment service (`deploy(resources) -> DeploymentResult`:
+parse, convert, compile, hash, version, store, create or update timer start Schedules); decision activity
+(`rf.decision`); projection local activity (`rf.project`).
+
+### C8 Workflow surface (`rice-flow-bpmn-temporal`)
+
+Workflow type `bpmnProcessInstance(input: { definitionKey, irSha256, variables, startEvent?, keyBlock, resumed?: EngineState })`.
+Updates: `completeUserTask`, `correlateMessage`, `setVariables`, `modify`, `migrate`, `resolveIncident`. Signals:
+`deliverMessage`, `broadcastSignal`, `cancel`. Queries: `elementInstances`, `variables`, `tokens`, `state`. Patch ids
+under `rice-flow.bpmn.*`. Search attributes (within the self-hosted SQL limit of 10 Keyword): `RfProcessDefinitionKey`,
+`RfBpmnProcessId`, `RfTenantId`, `RfParentProcessInstanceKey`.
+
+### C9 API (`rice-flow-api`)
+
+Routes: `/v2/*` Camunda-compatible, `/api/v1/*` Temporal HTTP generated from pinned `temporalio/api` bindings, gRPC proxy for
+`WorkflowService` and `OperatorService`, `/rice-flow/v1/*`. One auth middleware producing `Principal { subject, roles,
+namespaces, tenants }`; one error shape per surface (Camunda problem detail for `/v2`, `google.rpc.Status` JSON for
+`/api/v1`); one composed OpenAPI 3.1 document served at `/openapi.json`.
+
+## Work units
+
+Start now means the unit can begin today against the contracts above with fakes; Depends lists what its acceptance needs.
+
+| Unit | Scope | Contract it owns | Depends on | Start now |
+| --- | --- | --- | --- | --- |
+| U01 FEEL engine | `packages/feel`: gap analysis of `feelin` 8.2.2 against the FEEL TCK slice; adopt or fork per ADR rule; decimal128 numbers, temporal and duration semantics, ranges, all built-ins, `java` external function registry, limits | C1 | none | Yes |
+| U02 DMN TCK harness | Vendor the pinned TCK with license and attribution; TypeScript runner for `testCases.xsd`; report (pass, fail, unsupported as fail); gate script; FEEL-only slice for U01 | runner API | none | Yes |
+| U03 DMN 1.5 interchange | `packages/interchange` DMN half: DMN 1.4 and 1.5 moddle descriptors over `dmn-moddle`, typed `DmnDefinitions` mapping, write back, upstream offer | `DmnDefinitions` | none | Yes |
+| U04 DMN evaluator | `packages/dmn`: DRG, every boxed expression, all hit policies and aggregations, BKM, decision services, item definition constraints, imports | C2 | U01 (real FEEL for G1), U03, U02 | Yes (against `feelin` behind C1) |
+| U05 BPMN IR and compiler | `packages/bpmn`: IR schema and types, compiler from `bpmn-moddle` trees, FEEL precompile, static validation and diagnostics, canonical hash | C3 | U01 interface only | Yes |
+| U06 BPMN interchange and MIWG | `packages/interchange` BPMN half: moddle parse and write, MIWG corpus vendoring (CC-BY attribution), round-trip gate G2 | parse API | U05 | Yes |
+| U07 Token engine core | `packages/bpmn-runtime`: tokens, sequence flow, all five gateways (inclusive join reachability, complex activation), tasks, start and end events, timers, messages, signals, conditional and link events, IO mappings, data objects | C4 | U05 types | Yes |
+| U08 Token engine scopes | Same package: embedded, event and transaction subprocesses, boundary events (interrupting and not), error, escalation, cancel, terminate, compensation, multi-instance and standard loop, call activity commands | C4 extensions | U07 first milestone (state shape) | After U07 M1 |
+| U09 Execution corpus | Owned spec-clause corpus in the C5 format; license-cleared fixtures from `bpmn-elements` (MIT) and Camunda 7, Operaton, Flowable and Activiti tests (Apache-2.0) with provenance; runner against the reducer | C5 | none | Yes |
+| U10 Store | `packages/store`: PostgreSQL schema and migrations, in-memory implementation, shared contract tests, search query translation (filter, sort, from/limit and cursor paging), key allocation, job and correlation tables | C6 | none | Yes |
+| U11 Temporal adapter | `packages/bpmn-temporal`: workflow, handlers, command execution, child workflows, continue-as-new with handler drain, worker deployment versioning setup, replay corpus recording | C8 | U07 (C4), U10 and U12 interfaces | Yes (against a fake reducer) |
+| U12 Runtime services | `packages/runtime-services`: job broker with async completion, correlation router, signal broadcaster, deployment service, timer start Schedules, decision and projection activities | C7 | U10 interfaces, U04 and U05 for real deploys | Yes |
+| U13 Camunda 8 ingest and export | `packages/camunda` zeebe half: every `zeebe:*` element to IR, FEEL `=` expressions, forms and deployment bundle, export to Camunda 8 BPMN | C3 producer | U05 | Yes |
+| U14 Camunda 7 ingest and export | `packages/camunda` camunda half: every `camunda:*` element, JUEL to FEEL translator, delegate and script conversion to jobs, `processes.xml` archives, export where equivalent | C3 producer | U05 | Yes |
+| U15 Camunda-compatible API | `packages/api` `/v2`: clean-room OpenAPI from docs; deployments, process definitions and instances (create, cancel, migrate, modify), jobs, messages, signals, user tasks, variables, incidents, decisions, expression evaluation, search, clock, topology | C9 `/v2` | U10, U12 interfaces | Yes (against fakes) |
+| U16 Temporal-native API and gateway core | `packages/api` core: auth and roles, namespace and tenant mapping, gRPC proxy for both services, `/api/v1` routes generated from pinned `temporalio/api` bindings, error mapping, composed OpenAPI, proto bump diff tool | C9 core | none | Yes |
+| U17 Versioning and migration | Definition versioning rules, instance migration and modification plans (validation and application), replay gate G7, upgrade runbook for worker deployments | migration plan types | U08, U11 | After U11 M1 |
+| U18 Profile coexistence | New `rice-flow-standard-v1` profile document and tests; portability test extension; guard that bounded identity strings and outputs are unchanged (G8); optional exporter from the bounded canonical model to the IR | profile | none | Yes |
+| U19 End-to-end compatibility | Harness running Apache-licensed Camunda 8 clients, Temporal CLI, SDK and UI against the server on a Temporal dev server and PostgreSQL; G5 and G6 | e2e harness | U11, U12, U15, U16 for green | Yes (harness and scenarios) |
+
+Start now: U01, U02, U03, U04, U05, U06, U07, U09, U10, U11, U12, U13, U14, U15, U16, U18, U19 (17 units). Start after a
+milestone: U08 (after U07 M1, the state shape) and U17 (after U11 M1, the workflow running a linear process).
+
+### Dependency graph
+
+```
+U01 FEEL -> U04 DMN <- U03 DMN interchange          U02 TCK harness -> gates U01, U04
+U01 -> U05 IR -> U06 BPMN interchange
+           U05 -> U07 core -> U08 scopes -> U17 migration
+           U05 -> U13 Camunda 8, U14 Camunda 7
+U10 store -> U12 runtime services -> U11 Temporal adapter <- U07
+U16 gateway core -> U15 Camunda API (shares core)    U09 corpus -> gates U07, U08, U11
+U11, U12, U15, U16 -> U19 end to end                 U18 coexistence: independent
+```
+
+### Acceptance tests per unit
+
+| Unit | Acceptance |
+| --- | --- |
+| U01 | FEEL slice of the TCK 100 percent; owned edge suite (decimal, temporal, DST, null and error propagation); determinism test (same input, same output across runs and hosts); portability closure test |
+| U02 | Runner reproduces the published pass count of a known engine result file format; refuses a missing or altered corpus; counts unsupported as failure (mutation test) |
+| U03 | Every TCK `.dmn` file parses to `DmnDefinitions` and writes back with no semantic diff |
+| U04 | G1 green: every compliance level 2 and 3 test; differential run against `dmn-elements` and Floken with every divergence explained |
+| U05 | Every MIWG and corpus model compiles or fails with a stable code; IR hash stable across runs; schema validation of every emitted IR |
+| U06 | G2 green |
+| U07 | Corpus cases tagged core produce their expected traces on the pure reducer; property tests (token conservation at parallel joins, inclusive join never deadlocks on reachable tokens) |
+| U08 | Corpus cases tagged scopes, compensation, transaction, multi-instance green |
+| U09 | Every case carries clause, provenance and license; runner reports per clause; no unlicensed fixture (provenance check) |
+| U10 | Shared contract suite green on both implementations; concurrent claim and correlation races (no double claim, no lost or duplicate delivery) |
+| U11 | G3 on a Temporal test server; continue-as-new under load preserves traces; replay of recorded histories; history stays below limits for a 100,000-step instance |
+| U12 | Job lease expiry, retry to incident, BPMN error, early, duplicate and late messages, message start uniqueness, timer start schedule replace on redeploy |
+| U13 | Camunda 8 fixtures (license-cleared, owned) convert, run and export; each `zeebe:*` element has a test |
+| U14 | Camunda 7 fixtures (Apache-2.0 Camunda 7 and Operaton) convert, run and export; JUEL translation table tested; delegates become jobs |
+| U15 | Clean-room route inventory test against the documented endpoint list; contract tests per route; G5 scenarios green with U19 |
+| U16 | Every HTTP binding in the pinned protos answers with the upstream shape; gRPC proxy passes the Temporal CLI and SDK smoke; role checks on admin RPCs; proto bump diff reviewed |
+| U17 | Migration and modification scenarios; pinned versioning rollout with old and new builds; G7 |
+| U18 | G8 green; existing package tests unchanged |
+| U19 | G5 and G6 green |
+
+## Conformance, persistence, versioning and coexistence
+
+These follow ADR 0001 sections 8, 9, 12 and 1; this plan does not restate them. Coexistence in one line: new packages
+and a new profile beside the untouched bounded ones, and consumers opt in.
+
+## Open owner decisions
+
+The ADR's table lists each decision with the default that applies until the owner rules. No unit is blocked on them.
