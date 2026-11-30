@@ -10,6 +10,7 @@
       "**",
       "!**/dist",
       "!**/coverage",
+      "!**/.zvec-grep",
       "!packages/model/generated",
       "!packages/bpmn/generated",
       "!packages/model/profile",
@@ -18,6 +19,7 @@
       "!packages/api/generated",
       "!packages/api/src/generated",
       "!packages/dmn-tck/corpus",
+      "!packages/bpmn-temporal/test/histories",
       "!packages/camunda/test/fixtures"
     ]
   },
