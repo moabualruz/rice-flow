@@ -1,0 +1,21 @@
+{
+  "id": "13.3.3/script-task-external",
+  "clause": "13.3.3",
+  "title": "A non-FEEL script task is never run in-process: it becomes a script:<language> job (ADR 0001 section 11)",
+  "bpmn": "script-task-external.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "jobCompleted", "element": "s", "variables": { "result": 1 } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "s", "transition": "activated", "instance": 1 },
+    { "command": "scheduleJob", "match": { "element": "s", "jobType": "script:javascript" } },
+    { "element": "s", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "result": 1 } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

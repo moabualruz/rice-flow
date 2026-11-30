@@ -1,0 +1,21 @@
+{
+  "id": "13.5.2/timer-duration",
+  "clause": "13.5.2",
+  "title": "Waiting at a timer catch event starts when it is reached; a duration is anchored at that moment and the event is consumed when it fires",
+  "bpmn": "timer-duration.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "now": "2026-01-01T10:00:00Z" }, { "type": "timerFired", "element": "wait", "now": "2026-01-01T11:30:00Z" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "wait", "transition": "activated", "instance": 1 },
+    { "command": "startTimer", "match": { "element": "wait", "at": "2026-01-01T11:30:00Z" } },
+    { "element": "wait", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

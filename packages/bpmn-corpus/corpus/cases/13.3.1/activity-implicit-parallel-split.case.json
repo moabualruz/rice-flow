@@ -1,0 +1,24 @@
+{
+  "id": "13.3.1/activity-implicit-parallel-split",
+  "clause": "13.3.1",
+  "title": "Several unconditional outgoing flows of an activity all receive a token on completion (implicit parallel split)",
+  "bpmn": "activity-implicit-parallel-split.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "t", "transition": "activated", "instance": 1 },
+    { "element": "t", "transition": "completed", "instance": 1 },
+    {
+      "unordered": [
+        [{ "element": "e1", "transition": "activated", "instance": 1 }, { "element": "e1", "transition": "completed", "instance": 1 }],
+        [{ "element": "e2", "transition": "activated", "instance": 1 }, { "element": "e2", "transition": "completed", "instance": 1 }]
+      ]
+    },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

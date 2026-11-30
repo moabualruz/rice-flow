@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <process id="p" isExecutable="true">
+    <startEvent id="start" />
+    <sequenceFlow id="f1" sourceRef="start" targetRef="a" />
+    <serviceTask id="a" />
+    <boundaryEvent id="cbA" attachedToRef="a">
+      <compensateEventDefinition id="ced" />
+    </boundaryEvent>
+    <serviceTask id="undoA" isForCompensation="true" />
+    <association id="as1" associationDirection="One" sourceRef="cbA" targetRef="undoA" />
+    <sequenceFlow id="f2" sourceRef="a" targetRef="throwComp" />
+    <intermediateThrowEvent id="throwComp">
+      <compensateEventDefinition id="tced" />
+    </intermediateThrowEvent>
+    <sequenceFlow id="f3" sourceRef="throwComp" targetRef="end" />
+    <endEvent id="end" />
+  </process>
+</definitions>

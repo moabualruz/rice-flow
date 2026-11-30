@@ -1,0 +1,20 @@
+{
+  "id": "10.5.5/conditional-catch",
+  "clause": "10.5.5",
+  "title": "A conditional catch event waits until its condition becomes true after a variable change in its scope",
+  "bpmn": "conditional-catch.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "variables": { "stock": 0 } }, { "type": "setVariables", "variables": { "stock": 5 } }, { "type": "setVariables", "variables": { "stock": 12 } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "whenReady", "transition": "activated", "instance": 1 },
+    { "element": "whenReady", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "stock": 12 } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

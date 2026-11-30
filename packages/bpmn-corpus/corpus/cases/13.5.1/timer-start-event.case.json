@@ -1,0 +1,18 @@
+{
+  "id": "13.5.1/timer-start-event",
+  "clause": "13.5.1",
+  "title": "Each occurrence of a timer start event creates a new instance; the schedule lives outside the instance, so the instance opens no timer",
+  "bpmn": "timer-start-event.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "startEvent": "timerStart" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "timerStart", "transition": "activated", "instance": 1 },
+    { "element": "timerStart", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

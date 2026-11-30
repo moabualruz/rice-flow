@@ -1,0 +1,22 @@
+{
+  "id": "13.5.2/message-catch",
+  "clause": "13.5.2",
+  "title": "A message catch event waits from the moment it is reached; the message is consumed once and its variables merge",
+  "bpmn": "message-catch.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "message", "name": "approved", "variables": { "by": "ops" } }, { "type": "message", "name": "approved", "expectDelivery": false }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "wait", "transition": "activated", "instance": 1 },
+    { "command": "openSubscription", "match": { "element": "wait", "kind": "message", "name": "approved" } },
+    { "command": "closeSubscription", "match": { "element": "wait", "kind": "message", "name": "approved" } },
+    { "element": "wait", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "by": "ops" } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

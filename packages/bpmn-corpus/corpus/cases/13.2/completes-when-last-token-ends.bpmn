@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <process id="p" isExecutable="true">
+    <startEvent id="start" />
+    <sequenceFlow id="f1" sourceRef="start" targetRef="fork" />
+    <parallelGateway id="fork" />
+    <sequenceFlow id="f2" sourceRef="fork" targetRef="endA" />
+    <sequenceFlow id="f3" sourceRef="fork" targetRef="taskB" />
+    <endEvent id="endA" />
+    <serviceTask id="taskB" />
+    <sequenceFlow id="f4" sourceRef="taskB" targetRef="endB" />
+    <endEvent id="endB" />
+  </process>
+</definitions>

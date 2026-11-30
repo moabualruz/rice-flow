@@ -1,0 +1,22 @@
+{
+  "id": "13.5.2/signal-catch",
+  "clause": "13.5.2",
+  "title": "A signal catch event subscribes by signal name and continues when the signal is broadcast",
+  "bpmn": "signal-catch.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "signal", "name": "go", "variables": { "wave": 2 } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "wait", "transition": "activated", "instance": 1 },
+    { "command": "openSubscription", "match": { "element": "wait", "kind": "signal", "name": "go" } },
+    { "command": "closeSubscription", "match": { "element": "wait", "kind": "signal", "name": "go" } },
+    { "element": "wait", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "wave": 2 } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}
