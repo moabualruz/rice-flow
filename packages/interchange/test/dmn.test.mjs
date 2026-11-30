@@ -173,3 +173,22 @@ test('a model built in code, without declarations, writes with default prefixes 
   assert.equal(back.definitions.drgElements[0].variable.typeRef, 'number');
   assert.equal(back.definitions.extensionElements[0].text, 'hi');
 });
+
+test('unary tests keep their typeRef', async () => {
+  const body = '<itemDefinition name="t"><typeRef>number</typeRef><allowedValues typeRef="number"><text>&gt; 1</text></allowedValues></itemDefinition>';
+  const { definitions } = await parseDmn(doc(DMN_NAMESPACES['1.5'].model, body));
+  assert.equal(definitions.itemDefinitions[0].allowedValues.typeRef, 'number');
+  assert.match(await writeDmn(definitions), /<allowedValues typeRef="number">/);
+});
+
+test('conversion moves expression language, type language and DMN import type URIs to the target version', async () => {
+  const feel15 = DMN_NAMESPACES['1.5'].feel;
+  const body = `<import name="other" namespace="urn:other" importType="${DMN_NAMESPACES['1.5'].model}"/><decision id="d" name="d"><literalExpression expressionLanguage="${feel15}"><text>1</text></literalExpression></decision>`;
+  const { definitions } = await parseDmn(doc(DMN_NAMESPACES['1.5'].model, body, `expressionLanguage="${feel15}" typeLanguage="${feel15}"`));
+  const written = await writeDmn(definitions, { version: '1.3' });
+  assert.ok(!written.includes('20230324'), written);
+  const back = await parseDmn(written);
+  assert.equal(back.definitions.expressionLanguage, DMN_NAMESPACES['1.3'].feel);
+  assert.equal(back.definitions.imports[0].importType, DMN_NAMESPACES['1.3'].model);
+  assert.equal(back.definitions.drgElements[0].decisionLogic.expressionLanguage, DMN_NAMESPACES['1.3'].feel);
+});

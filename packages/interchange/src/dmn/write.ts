@@ -171,7 +171,7 @@ class DefinitionsWriter {
   }
 
   unaryTests(value: DmnUnaryTests | undefined): El | undefined {
-    return value === undefined ? undefined : this.base('dmn:UnaryTests', value, { text: value.text, expressionLanguage: value.expressionLanguage });
+    return value === undefined ? undefined : this.base('dmn:UnaryTests', value, { typeRef: value.typeRef, text: value.text, expressionLanguage: value.expressionLanguage });
   }
 
   itemDefinition(value: DmnItemDefinition): El {
@@ -509,6 +509,27 @@ function keepDeclarations(xml: string, declarations: readonly { prefix: string; 
   return xml.slice(0, start.index) + tag.slice(0, close) + extra + tag.slice(close) + xml.slice(start.index + tag.length);
 }
 
+const LANGUAGE_KEYS = new Set(['expressionLanguage', 'typeLanguage', 'importType']);
+
+/**
+ * On conversion, attribute values that name a DMN MODEL or FEEL namespace of another version (expressionLanguage,
+ * typeLanguage, importType of a DMN import) move to the target version's URI.
+ */
+function convertLanguageUris<T>(value: T, version: DmnVersion): T {
+  const target = DMN_NAMESPACES[version];
+  const map = new Map<string, string>();
+  for (const ns of Object.values(DMN_NAMESPACES)) {
+    map.set(ns.model, target.model);
+    map.set(ns.feel, target.feel);
+  }
+  const visit = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(visit);
+    if (node === null || typeof node !== 'object') return node;
+    return Object.fromEntries(Object.entries(node).map(([key, child]) => [key, LANGUAGE_KEYS.has(key) && typeof child === 'string' ? (map.get(child) ?? child) : visit(child)]));
+  };
+  return visit(value) as T;
+}
+
 /** Writes `DmnDefinitions` as DMN XML in `options.version` (default: the model's own version). */
 export async function writeDmn(definitions: DmnDefinitions, options: DmnWriteOptions = {}): Promise<string> {
   const version = options.version ?? definitions.dmnVersion;
@@ -517,7 +538,7 @@ export async function writeDmn(definitions: DmnDefinitions, options: DmnWriteOpt
   if (problems.length > 0) throw new DmnInterchangeError(problems);
   const prefixes = new Prefixes(definitions.namespaceDeclarations);
   const writer = new DefinitionsWriter(prefixes);
-  const root = writer.definitions(definitions);
+  const root = writer.definitions(version === definitions.dmnVersion ? definitions : convertLanguageUris(definitions, version));
   // Declarations go on the root, after the element's own foreign attributes were qualified (which may add prefixes).
   const declarations: Record<string, string> = {};
   for (const d of prefixes.declarations) declarations[d.prefix === '' ? 'xmlns' : `xmlns:${d.prefix}`] = d.uri;

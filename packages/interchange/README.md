@@ -25,7 +25,8 @@ writeDmn(definitions: DmnDefinitions, options?: { version?: '1.3' | '1.4' | '1.5
 
 - Reads DMN 1.3, 1.4 and 1.5 (DMNDI 1.2, 1.3 and 1.5), records the version in `dmnVersion` and writes it back unless
   `options.version` converts it; converting to an older version refuses newer constructs
-  (`dmn.interchange.version-construct`). A newer construct inside an older document reads with a
+  (`dmn.interchange.version-construct`), and moves `expressionLanguage`, `typeLanguage` and DMN `importType` URIs to
+  the target version. A newer construct inside an older document reads with a
   `dmn.interchange.newer-construct` warning.
 - Fatal problems reject with `DmnInterchangeError`: `not-dmn`, `unsupported-version` (DMN 1.1, 1.2),
   `mixed-versions`, `not-well-formed`. Anything the reader cannot place (an unknown DMN element) is a warning,
@@ -48,7 +49,9 @@ fast-xml-parser), and read back to the same `DmnDefinitions` (`test/tck-round-tr
 ### Type-only entry for portable consumers
 
 `@moabualruz/rice-flow-interchange/dmn/types` has no runtime imports. The portable DMN evaluator (`rice-flow-dmn`)
-imports the model with `import type` from that entry only, so moddle never enters its closure. This package depends on
+imports the model with `import type` from that entry only, so moddle never enters its closure.
+`@moabualruz/rice-flow-interchange/dmn/versions` (the namespace constants `DMN_NAMESPACES`, `dmnVersionOf`) is
+runtime-free too. This package depends on
 no other standards package, so `dmn` may depend on it without a cycle; the root build compiles `interchange` before `dmn`.
 
 ## Sources

@@ -67,8 +67,8 @@ export interface DmnDefinitions extends DmnNamedElementBase {
   readonly exporter?: string;
   readonly exporterVersion?: string;
   /**
-   * Every `xmlns` declaration on the root element, prefix ('' for the default namespace) to URI, in document order, then any
-   * nested declaration whose prefix the root does not declare. The writer puts them all on the root.
+   * Every `xmlns` declaration on the root element, prefix ('' for the default namespace) to URI, then any nested declaration
+   * whose prefix the root does not declare. Order is not significant: the writer puts them all on the root and may reorder them.
    */
   readonly namespaceDeclarations: readonly { readonly prefix: string; readonly uri: string }[];
   readonly imports: readonly DmnImport[];
@@ -230,6 +230,7 @@ export interface DmnLiteralExpression extends DmnExpressionBase {
 /** tUnaryTests: the source of a unary tests list (decision table input entries, allowed values, type constraints). */
 export interface DmnUnaryTests extends DmnElementBase {
   readonly kind: 'unaryTests';
+  readonly typeRef?: string;
   readonly text: string;
   readonly expressionLanguage?: string;
 }

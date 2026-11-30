@@ -165,6 +165,7 @@ class DefinitionsReader {
     if (el === undefined) return undefined;
     const s = this.ctx.scope(scope, el.$attrs ?? {});
     const out: Mutable<DmnUnaryTests> = { kind: 'unaryTests', ...this.base(el, s), text: str(el.text) ?? '' };
+    set(out, 'typeRef', str(el.typeRef));
     set(out, 'expressionLanguage', str(el.expressionLanguage));
     return out;
   }

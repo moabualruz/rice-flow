@@ -22,6 +22,11 @@
       "types": "./dist/dmn/types.d.ts",
       "import": "./dist/dmn/types.js",
       "default": "./dist/dmn/types.js"
+    },
+    "./dmn/versions": {
+      "types": "./dist/dmn/versions.d.ts",
+      "import": "./dist/dmn/versions.js",
+      "default": "./dist/dmn/versions.js"
     }
   },
   "files": [
