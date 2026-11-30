@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <message id="m_ok" name="approved" />
+  <process id="p" isExecutable="true">
+    <startEvent id="start" />
+    <sequenceFlow id="f1" sourceRef="start" targetRef="wait" />
+    <intermediateCatchEvent id="wait">
+      <messageEventDefinition id="med" messageRef="m_ok" />
+    </intermediateCatchEvent>
+    <sequenceFlow id="f2" sourceRef="wait" targetRef="end" />
+    <endEvent id="end" />
+  </process>
+</definitions>

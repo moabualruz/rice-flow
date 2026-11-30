@@ -1,0 +1,27 @@
+{
+  "id": "13.2/completes-when-last-token-ends",
+  "clause": "13.2",
+  "title": "A process instance completes only when no token remains: one branch ending early leaves the instance active",
+  "bpmn": "completes-when-last-token-ends.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "jobCompleted", "element": "taskB", "variables": { "b": true } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "fork", "transition": "activated", "instance": 1 },
+    { "element": "fork", "transition": "completed", "instance": 1 },
+    {
+      "unordered": [
+        [{ "element": "endA", "transition": "activated", "instance": 1 }, { "element": "endA", "transition": "completed", "instance": 1 }],
+        [{ "element": "taskB", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "taskB" } }]
+      ]
+    },
+    { "element": "taskB", "transition": "completed", "instance": 1 },
+    { "element": "endB", "transition": "activated", "instance": 1 },
+    { "element": "endB", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "b": true } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

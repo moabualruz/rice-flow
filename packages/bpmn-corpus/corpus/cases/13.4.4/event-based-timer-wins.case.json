@@ -1,0 +1,33 @@
+{
+  "id": "13.4.4/event-based-timer-wins",
+  "clause": "13.4.4",
+  "title": "The first event to occur after an event-based gateway takes the token and withdraws the others (timer before message)",
+  "bpmn": "event-based-timer-wins.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [
+    { "type": "start" },
+    { "type": "timerFired", "element": "timer", "now": "2026-01-01T01:00:00Z" },
+    { "type": "message", "name": "paid", "expectDelivery": false, "now": "2026-01-01T01:30:00Z" }
+  ],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "gw", "transition": "activated", "instance": 1 },
+    {
+      "unordered": [
+        [{ "command": "openSubscription", "match": { "element": "msg", "kind": "message", "name": "paid" } }],
+        [{ "command": "startTimer", "match": { "element": "timer", "at": "2026-01-01T01:00:00Z" } }]
+      ]
+    },
+    { "element": "gw", "transition": "completed", "instance": 1 },
+    { "element": "timer", "transition": "activated", "instance": 1 },
+    { "element": "timer", "transition": "completed", "instance": 1 },
+    { "command": "closeSubscription", "match": { "element": "msg" } },
+    { "element": "endTimeout", "transition": "activated", "instance": 1 },
+    { "element": "endTimeout", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

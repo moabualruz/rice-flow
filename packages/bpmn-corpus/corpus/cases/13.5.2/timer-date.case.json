@@ -1,0 +1,21 @@
+{
+  "id": "13.5.2/timer-date",
+  "clause": "13.5.2",
+  "title": "A timer catch event with a date fires at that instant",
+  "bpmn": "timer-date.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "timerFired", "element": "wait", "now": "2026-03-01T09:00:00Z" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "wait", "transition": "activated", "instance": 1 },
+    { "command": "startTimer", "match": { "element": "wait", "at": "2026-03-01T09:00:00Z" } },
+    { "element": "wait", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

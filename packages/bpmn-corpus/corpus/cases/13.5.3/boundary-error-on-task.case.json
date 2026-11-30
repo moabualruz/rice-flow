@@ -1,0 +1,24 @@
+{
+  "id": "13.5.3/boundary-error-on-task",
+  "clause": "13.5.3",
+  "title": "A BPMN error reported by the work is caught by the boundary error event whose error code matches; the activity is left",
+  "bpmn": "boundary-error-on-task.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "jobError", "element": "charge", "errorCode": "CARD_DECLINED" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "charge", "transition": "activated", "instance": 1 },
+    { "command": "scheduleJob", "match": { "element": "charge" } },
+    { "element": "charge", "transition": "errorThrown", "instance": 1 },
+    { "element": "charge", "transition": "terminated", "instance": 1 },
+    { "element": "declined", "transition": "activated", "instance": 1 },
+    { "element": "declined", "transition": "completed", "instance": 1 },
+    { "element": "endDeclined", "transition": "activated", "instance": 1 },
+    { "element": "endDeclined", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

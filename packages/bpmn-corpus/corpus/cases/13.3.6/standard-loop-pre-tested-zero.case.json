@@ -1,0 +1,20 @@
+{
+  "id": "13.3.6/standard-loop-pre-tested-zero",
+  "clause": "13.3.6",
+  "title": "A pre-tested standard loop whose condition is false at the start runs no iteration",
+  "bpmn": "standard-loop-pre-tested-zero.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "variables": { "go": false } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "t", "transition": "activated", "instance": 1 },
+    { "element": "t", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

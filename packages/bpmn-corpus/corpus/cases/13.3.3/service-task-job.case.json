@@ -1,0 +1,21 @@
+{
+  "id": "13.3.3/service-task-job",
+  "clause": "13.3.3",
+  "title": "A service task schedules its work on activation and completes when the work completes, merging its result variables",
+  "bpmn": "service-task-job.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "variables": { "x": 1 } }, { "type": "jobCompleted", "element": "t", "variables": { "y": 2 } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "t", "transition": "activated", "instance": 1 },
+    { "command": "scheduleJob", "match": { "element": "t" } },
+    { "element": "t", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "x": 1, "y": 2 } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

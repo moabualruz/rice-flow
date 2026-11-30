@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <process id="p" isExecutable="true">
+    <startEvent id="start" />
+    <sequenceFlow id="f1" sourceRef="start" targetRef="tx" />
+    <transaction id="tx">
+      <startEvent id="txStart" />
+      <sequenceFlow id="t1" sourceRef="txStart" targetRef="book" />
+      <serviceTask id="book" />
+      <boundaryEvent id="cbBook" attachedToRef="book">
+        <compensateEventDefinition id="ced" />
+      </boundaryEvent>
+      <serviceTask id="unbook" isForCompensation="true" />
+      <sequenceFlow id="t2" sourceRef="book" targetRef="cancelEnd" />
+      <endEvent id="cancelEnd">
+        <cancelEventDefinition id="cancelDef" />
+      </endEvent>
+      <association id="as1" associationDirection="One" sourceRef="cbBook" targetRef="unbook" />
+    </transaction>
+    <sequenceFlow id="f2" sourceRef="tx" targetRef="end" />
+    <endEvent id="end" />
+    <boundaryEvent id="cancelled" attachedToRef="tx">
+      <cancelEventDefinition id="cancelCatch" />
+    </boundaryEvent>
+    <sequenceFlow id="f3" sourceRef="cancelled" targetRef="endCancelled" />
+    <endEvent id="endCancelled" />
+  </process>
+</definitions>
