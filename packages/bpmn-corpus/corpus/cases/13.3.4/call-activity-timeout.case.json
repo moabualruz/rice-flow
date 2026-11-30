@@ -1,0 +1,30 @@
+{
+  "id": "13.3.4/call-activity-timeout",
+  "clause": "13.3.4",
+  "title": "Interrupting a call activity cancels the called process instance",
+  "bpmn": "call-activity-timeout.bpmn",
+  "calledBpmn": ["call-activity-child.bpmn"],
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "timerFired", "element": "timeout", "now": "2026-01-02T00:00:00Z" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "call", "transition": "activated", "instance": 1 },
+    {
+      "unordered": [
+        [{ "command": "startChild", "match": { "element": "call", "processId": "child" } }],
+        [{ "command": "startTimer", "match": { "element": "timeout", "at": "2026-01-02T00:00:00Z" } }]
+      ]
+    },
+    { "command": "cancelChild", "match": { "element": "call", "processId": "child" } },
+    { "element": "call", "transition": "terminated", "instance": 1 },
+    { "element": "timeout", "transition": "activated", "instance": 1 },
+    { "element": "timeout", "transition": "completed", "instance": 1 },
+    { "element": "endTimeout", "transition": "activated", "instance": 1 },
+    { "element": "endTimeout", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

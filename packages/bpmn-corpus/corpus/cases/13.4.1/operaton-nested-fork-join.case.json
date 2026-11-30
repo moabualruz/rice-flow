@@ -1,0 +1,61 @@
+{
+  "id": "13.4.1/operaton-nested-fork-join",
+  "clause": "13.4.1",
+  "title": "A nested fork and join: the outer join waits for the inner join's token as well as its own branch (adapted from the Operaton engine tests)",
+  "bpmn": "operaton-nested-fork-join.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [
+    { "type": "start" },
+    { "type": "userTaskCompleted", "element": "Task_0" },
+    { "type": "userTaskCompleted", "element": "Task_B" },
+    { "type": "userTaskCompleted", "element": "Task_A" },
+    { "type": "userTaskCompleted", "element": "Task_B1" },
+    { "type": "userTaskCompleted", "element": "Task_B2" },
+    { "type": "userTaskCompleted", "element": "Task_C" }
+  ],
+  "expected": [
+    { "element": "nestedForkJoin", "transition": "activated", "instance": 1 },
+    { "element": "Start", "transition": "activated", "instance": 1 },
+    { "element": "Start", "transition": "completed", "instance": 1 },
+    { "element": "Task_0", "transition": "activated", "instance": 1 },
+    { "command": "createUserTask", "match": { "element": "Task_0" } },
+    { "element": "Task_0", "transition": "completed", "instance": 1 },
+    { "element": "Fork_AB", "transition": "activated", "instance": 1 },
+    { "element": "Fork_AB", "transition": "completed", "instance": 1 },
+    {
+      "unordered": [
+        [{ "element": "Task_A", "transition": "activated", "instance": 1 }, { "command": "createUserTask", "match": { "element": "Task_A" } }],
+        [{ "element": "Task_B", "transition": "activated", "instance": 1 }, { "command": "createUserTask", "match": { "element": "Task_B" } }]
+      ]
+    },
+    { "element": "Task_B", "transition": "completed", "instance": 1 },
+    { "element": "Fork_B", "transition": "activated", "instance": 1 },
+    { "element": "Fork_B", "transition": "completed", "instance": 1 },
+    {
+      "unordered": [
+        [{ "element": "Task_B1", "transition": "activated", "instance": 1 }, { "command": "createUserTask", "match": { "element": "Task_B1" } }],
+        [{ "element": "Task_B2", "transition": "activated", "instance": 1 }, { "command": "createUserTask", "match": { "element": "Task_B2" } }]
+      ]
+    },
+    { "element": "Task_A", "transition": "completed", "instance": 1 },
+    { "element": "Task_B1", "transition": "completed", "instance": 1 },
+    { "element": "Task_B2", "transition": "completed", "instance": 1 },
+    { "element": "Join_B", "transition": "activated", "instance": 1 },
+    { "element": "Join_B", "transition": "completed", "instance": 1 },
+    { "element": "Join_AB", "transition": "activated", "instance": 1 },
+    { "element": "Join_AB", "transition": "completed", "instance": 1 },
+    { "element": "Task_C", "transition": "activated", "instance": 1 },
+    { "command": "createUserTask", "match": { "element": "Task_C" } },
+    { "element": "Task_C", "transition": "completed", "instance": 1 },
+    { "element": "End", "transition": "activated", "instance": 1 },
+    { "element": "End", "transition": "completed", "instance": 1 },
+    { "element": "nestedForkJoin", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": {
+    "origin": "operaton",
+    "license": "Apache-2.0",
+    "path": "engine/src/test/resources/org/operaton/bpm/engine/test/bpmn/gateway/ParallelGatewayTest.testNestedForkJoin.bpmn20.xml",
+    "modified": "vendor namespace and comment removed; FEEL expression language declared; elements unchanged"
+  }
+}

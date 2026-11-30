@@ -4,12 +4,11 @@ import { StoreError } from './errors.js';
 
 export type Key = string;
 
-/** A contiguous block of keys: `start`, `start + 1`, ... `start + count - 1`. The first key of a block that starts a
- * process instance is that instance's key. */
-export interface KeyBlock {
-  readonly start: Key;
-  readonly count: number;
-}
+/** A half-open range [start, end) of keys (bpmn-runtime owns the type). The first key of a block that starts a process
+ * instance is that instance's key. */
+export type { KeyBlock } from '@moabualruz/rice-flow-bpmn-runtime';
+
+import type { KeyBlock } from '@moabualruz/rice-flow-bpmn-runtime';
 
 const KEY = /^-?[0-9]+$/;
 const MIN = -(2n ** 63n);
@@ -35,13 +34,21 @@ export function compareKeys(a: Key, b: Key): number {
   return x < y ? -1 : x > y ? 1 : 0;
 }
 
+export function blockSize(block: KeyBlock): number {
+  return Number(BigInt(block.end) - BigInt(block.start));
+}
+
+export function makeBlock(start: bigint, count: number): KeyBlock {
+  return { start: String(start), end: String(start + BigInt(count)) };
+}
+
 export function keyAt(block: KeyBlock, index: number): Key {
-  if (!Number.isInteger(index) || index < 0 || index >= block.count) throw new StoreError('invalid-argument', `key index ${index} is outside the block`);
+  if (!Number.isInteger(index) || index < 0 || index >= blockSize(block)) throw new StoreError('invalid-argument', `key index ${index} is outside the block`);
   return String(BigInt(block.start) + BigInt(index));
 }
 
 export function blockKeys(block: KeyBlock): Key[] {
-  return Array.from({ length: block.count }, (_, i) => keyAt(block, i));
+  return Array.from({ length: blockSize(block) }, (_, i) => keyAt(block, i));
 }
 
 export function assertKeyCount(count: number): void {

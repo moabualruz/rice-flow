@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <error id="err_child" errorCode="CHILD_FAILED" />
+  <process id="child" isExecutable="true">
+    <startEvent id="childStart" />
+    <sequenceFlow id="c1" sourceRef="childStart" targetRef="childFail" />
+    <endEvent id="childFail">
+      <errorEventDefinition id="ceed" errorRef="err_child" />
+    </endEvent>
+  </process>
+</definitions>

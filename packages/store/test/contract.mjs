@@ -5,6 +5,9 @@
 // The factory receives a controllable clock and must return a fresh, empty store bound to it.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { initialState, step } from '../../bpmn-runtime/src/index.ts';
+import { testEvaluator } from '../../bpmn-runtime/test/support/feel.mjs';
+import { chain, end, process, serviceTask, start } from '../../bpmn-runtime/test/support/ir.mjs';
 import { FIRST_KEY, isStoreError } from '../src/index.ts';
 
 const T0 = Date.parse('2026-01-01T00:00:00.000Z');
@@ -118,7 +121,7 @@ function userTask(key, pik, extra = {}) {
   };
 }
 
-const up = (entity, row, pik = null, sequence = 0) => ({ op: 'upsert', entity, row, processInstanceKey: pik, sequence });
+const up = (entity, row) => ({ entity, row });
 
 function job(key, extra = {}) {
   return {
@@ -150,11 +153,23 @@ function sub(id, extra = {}) {
     elementId: 'wait',
     processDefinitionKey: '100',
     bpmnProcessId: 'order',
+    interrupting: true,
     ...extra,
   };
 }
 
 const msg = (extra = {}) => ({ name: 'paid', correlationKey: 'order-1', tenantId: '<default>', variables: { ok: true }, timeToLiveMs: 60_000, ...extra });
+
+// Real engine output: bpmn-runtime's reducer on a one-job process.
+const ENGINE_MODEL = process({ id: 'order', elements: [start('s'), serviceTask('w', 'pay'), end('e')], flows: chain('s', 'w', 'e') });
+const ENGINE_KEYS = { start: '2251799813685250', end: '2251799813686250' };
+const ENGINE_PI = ENGINE_KEYS.start;
+const ENGINE_ENV = { now: '2026-01-01T00:00:00.000Z', feel: testEvaluator };
+const engineStart = () => step(ENGINE_MODEL, initialState(), { type: 'start', variables: {}, key: ENGINE_KEYS }, ENGINE_ENV);
+const engineStep = (state, event) => step(ENGINE_MODEL, state, event, ENGINE_ENV);
+const projectRecords = (commands) => commands.filter((c) => c.type === 'project').flatMap((c) => c.records);
+const CONTEXT = { at: '2026-01-01T00:00:00.000Z', tenantId: '<default>', processDefinitionKey: '100', processDefinitionId: 'order', processDefinitionVersion: 1 };
+const rec = (valueType, intent, key, sequence, extra = {}, pik = key) => ({ processInstanceKey: pik, sequence, valueType, intent, key, ...extra });
 
 const keysOf = (page, field) => page.items.map((item) => item[field]);
 
@@ -162,61 +177,142 @@ export function runContract(name, factory) {
   const withStore = (title, fn) =>
     test(title, async () => {
       const clock = makeClock();
-      const { store, close } = await factory({ clock: clock.now });
+      const { store, close, seed } = await factory({ clock: clock.now });
       try {
-        await fn(store, clock);
+        await fn({ ...store, seed }, clock);
       } finally {
         await close();
       }
     });
 
   describe(`${name}: projections`, () => {
-    withStore('apply writes rows and get reads them back unchanged', async (store) => {
-      const row = processInstance('2251799813685249', { tags: ['a'] });
-      const result = await store.projections.apply([up('processInstance', row, '2251799813685249', 1)]);
-      assert.deepEqual(result, { applied: 1, skipped: 0 });
-      assert.deepEqual(await store.projections.get('processInstance', '2251799813685249'), row);
-      assert.equal(await store.projections.get('processInstance', '1'), undefined);
-    });
-
-    withStore('apply is idempotent on (processInstanceKey, sequence) and ignores stale sequences', async (store) => {
-      const pik = '7';
-      await store.projections.apply([up('processInstance', processInstance(pik), pik, 1), up('processInstance', processInstance(pik, { state: 'COMPLETED' }), pik, 2)]);
-      assert.deepEqual(await store.projections.apply([up('processInstance', processInstance(pik), pik, 1)]), { applied: 0, skipped: 1 });
-      assert.deepEqual(await store.projections.apply([up('processInstance', processInstance(pik, { state: 'TERMINATED' }), pik, 2)]), { applied: 0, skipped: 1 });
-      assert.equal((await store.projections.get('processInstance', pik)).state, 'COMPLETED');
-      await store.projections.apply([up('processInstance', processInstance(pik, { state: 'TERMINATED' }), pik, 5)]);
-      assert.equal((await store.projections.get('processInstance', pik)).state, 'TERMINATED');
-    });
-
-    withStore('apply is atomic and validates every record first', async (store) => {
-      await rejectsCode(
-        store.projections.apply([up('processInstance', processInstance('8'), '8', 1), up('processInstance', { processInstanceKey: 'x' }, '9', 1)]),
-        'invalid-record',
+    withStore('real engine output projects to Camunda rows that pass the schema', async (store) => {
+      await store.projections.write([{ entity: 'processDefinition', row: pdef('100', 'order', 1, { name: 'Order', elementNames: { w: 'Work' } }) }]);
+      const first = engineStart();
+      const r1 = await store.projections.apply(projectRecords(first.commands), CONTEXT);
+      assert.equal(r1.unknown, 0);
+      assert.ok(r1.ignored >= 1, 'the job record is ignored');
+      const pi = await store.projections.get('processInstance', ENGINE_PI);
+      assert.equal(pi.state, 'ACTIVE');
+      assert.equal(pi.processDefinitionName, 'Order');
+      assert.equal(pi.startDate, CONTEXT.at);
+      const elements = await store.projections.search('elementInstance', { filter: { processInstanceKey: ENGINE_PI } });
+      const byId = Object.fromEntries(elements.items.map((e) => [e.elementId, e]));
+      assert.equal(byId.order.type, 'PROCESS');
+      assert.equal(byId.s.type, 'START_EVENT');
+      assert.equal(byId.s.state, 'COMPLETED');
+      assert.equal(byId.w.type, 'SERVICE_TASK');
+      assert.equal(byId.w.elementName, 'Work');
+      assert.equal(byId.w.state, 'ACTIVE');
+      const jobKey = Object.keys(first.state.jobs)[0];
+      const second = engineStep(first.state, { type: 'jobCompleted', jobKey, payload: { variables: { paid: true } } });
+      await store.projections.apply(projectRecords(second.commands), { ...CONTEXT, at: '2026-01-01T00:01:00.000Z' });
+      const done = await store.projections.get('processInstance', ENGINE_PI);
+      assert.equal(done.state, 'COMPLETED');
+      assert.equal(done.endDate, '2026-01-01T00:01:00.000Z');
+      const vars = await store.projections.search('variable', { filter: { processInstanceKey: ENGINE_PI } });
+      assert.deepEqual(
+        vars.items.map((v) => [v.name, v.value]),
+        [['paid', 'true']],
       );
-      assert.equal(await store.projections.get('processInstance', '8'), undefined);
-      await rejectsCode(store.projections.apply([up('processInstance', processInstance('8'), '8', 2), up('processInstance', processInstance('8'), '8', 2)]), 'invalid-record');
-      await rejectsCode(store.projections.apply([up('job', { jobKey: '1' }, '8', 1)]), 'invalid-record');
-      await rejectsCode(store.projections.apply([up('messageSubscription', { messageSubscriptionKey: '1' }, '8', 1)]), 'invalid-record');
-      await rejectsCode(store.projections.apply([up('processInstance', processInstance('8'), '9', 1)]), 'invalid-record');
     });
 
-    withStore('instance-less records upsert by key and deletes remove rows', async (store) => {
-      await store.projections.apply([up('processDefinition', pdef('100', 'order', 1))]);
-      await store.projections.apply([up('processDefinition', pdef('100', 'order', 1, { name: 'Order' }))]);
+    withStore('apply is idempotent on (processInstanceKey, sequence) and skips stale records', async (store) => {
+      const batch = projectRecords(engineStart().commands);
+      const first = await store.projections.apply(batch, CONTEXT);
+      assert.equal(first.applied, batch.length);
+      assert.deepEqual(await store.projections.apply(batch, CONTEXT), { applied: 0, skipped: batch.length, ignored: 0, unknown: 0 });
+      const later = [rec('processInstance', 'terminated', ENGINE_PI, batch.length + 5)];
+      await store.projections.apply([...batch.slice(-1), ...later], CONTEXT);
+      assert.equal((await store.projections.get('processInstance', ENGINE_PI)).state, 'TERMINATED');
+    });
+
+    withStore('apply refuses mixed instances, unordered sequences and malformed records atomically', async (store) => {
+      const ok = rec('processInstance', 'activated', '8', 1, { value: { bpmnProcessId: 'order' } });
+      await rejectsCode(store.projections.apply([ok, rec('processInstance', 'activated', '9', 2)], CONTEXT), 'invalid-record');
+      await rejectsCode(store.projections.apply([ok, rec('variable', 'created', '20', 1, { value: { name: 'a', value: 1 } }, '8')], CONTEXT), 'invalid-record');
+      await rejectsCode(store.projections.apply([ok, { ...ok, sequence: 2, processInstanceKey: 'x' }], CONTEXT), 'invalid-record');
+      await rejectsCode(store.projections.apply([ok], { ...CONTEXT, at: 'never' }), 'invalid-argument');
+      assert.equal(await store.projections.get('processInstance', '8'), undefined);
+    });
+
+    withStore('incidents flag their element and instance; unknown pairs are counted and skipped', async (store) => {
+      const pik = '30';
+      const ctx = { ...CONTEXT, processDefinitionKey: '100' };
+      const result = await store.projections.apply(
+        [
+          rec('processInstance', 'activated', pik, 1, { value: { bpmnProcessId: 'order' } }),
+          rec('elementInstance', 'activated', '31', 2, { elementId: 'w', scopeKey: pik, value: { bpmnElementType: 'serviceTask', role: 'activity' } }, pik),
+          rec('incident', 'created', '32', 3, { elementId: 'w', elementInstanceKey: '31', value: { errorType: 'JOB_NO_RETRIES', errorMessage: 'boom', jobKey: '33' } }, pik),
+          rec('timer', 'created', '34', 4, { elementId: 't' }, pik),
+          rec('somethingNew', 'happened', '35', 5, {}, pik),
+        ],
+        ctx,
+      );
+      assert.deepEqual(result, { applied: 5, skipped: 0, ignored: 1, unknown: 1 });
+      assert.equal((await store.projections.get('processInstance', pik)).hasIncident, true);
+      const element = await store.projections.get('elementInstance', '31');
+      assert.equal(element.hasIncident, true);
+      assert.equal(element.incidentKey, '32');
+      const incident = await store.projections.get('incident', '32');
+      assert.equal(incident.errorHashCode, 3029739);
+      assert.equal(incident.jobKey, '33');
+      await store.projections.apply([rec('incident', 'resolved', '32', 6, { elementId: 'w', elementInstanceKey: '31' }, pik)], ctx);
+      assert.equal((await store.projections.get('processInstance', pik)).hasIncident, false);
+      assert.equal((await store.projections.get('incident', '32')).state, 'RESOLVED');
+      assert.equal((await store.projections.get('elementInstance', '31')).incidentKey, null);
+    });
+
+    withStore('user tasks and long variables project with Camunda defaults', async (store) => {
+      const pik = '40';
+      const long = 'x'.repeat(9000);
+      await store.projections.apply(
+        [
+          rec('processInstance', 'activated', pik, 1, { value: { bpmnProcessId: 'order' } }),
+          rec(
+            'userTask',
+            'created',
+            '41',
+            2,
+            { elementId: 'review', elementInstanceKey: '42', value: { assignee: 'ann', candidateGroups: ['ops'], form: { kind: 'formKey', value: '43' }, headers: { h: '1' } } },
+            pik,
+          ),
+          rec('variable', 'created', '44', 3, { scopeKey: pik, value: { name: 'blob', value: long } }, pik),
+        ],
+        CONTEXT,
+      );
+      const task = await store.projections.get('userTask', '41');
+      assert.equal(task.assignee, 'ann');
+      assert.deepEqual(task.candidateGroups, ['ops']);
+      assert.equal(task.formKey, '43');
+      assert.equal(task.priority, 50);
+      const blob = await store.projections.get('variable', '44');
+      assert.equal(blob.isTruncated, true);
+      assert.equal(blob.value.length, 8191);
+      assert.equal(blob.fullValue, JSON.stringify(long));
+      await store.projections.apply([rec('userTask', 'completed', '41', 4, { elementId: 'review', elementInstanceKey: '42' }, pik)], CONTEXT);
+      assert.equal((await store.projections.get('userTask', '41')).state, 'COMPLETED');
+    });
+
+    withStore('row writes cover definitions and decision instances only', async (store) => {
+      await store.projections.write([{ entity: 'processDefinition', row: pdef('100', 'order', 1) }]);
+      await store.projections.write([{ entity: 'processDefinition', row: pdef('100', 'order', 1, { name: 'Order' }) }]);
       assert.equal((await store.projections.get('processDefinition', '100')).name, 'Order');
-      await store.projections.apply([{ op: 'delete', entity: 'processDefinition', key: '100', processInstanceKey: null, sequence: 0 }]);
+      await store.projections.write([{ entity: 'processDefinition', key: '100', delete: true }]);
       assert.equal(await store.projections.get('processDefinition', '100'), undefined);
+      await rejectsCode(store.projections.write([{ entity: 'processInstance', row: processInstance('1') }]), 'invalid-record');
+      await rejectsCode(store.projections.write([{ entity: 'processDefinition', row: { processDefinitionKey: '1' } }]), 'invalid-record');
     });
 
     withStore('allocateKeys hands out contiguous, disjoint 64-bit decimal blocks', async (store) => {
       const blocks = await Promise.all(Array.from({ length: 20 }, (_, i) => store.projections.allocateKeys(i + 1)));
       const seen = new Set();
-      for (const block of blocks) {
+      for (const [i, block] of blocks.entries()) {
         assert.match(block.start, /^[0-9]+$/);
         assert.ok(BigInt(block.start) >= FIRST_KEY);
-        for (let i = 0n; i < BigInt(block.count); i++) {
-          const key = String(BigInt(block.start) + i);
+        assert.equal(BigInt(block.end) - BigInt(block.start), BigInt(i + 1));
+        for (let k = BigInt(block.start); k < BigInt(block.end); k++) {
+          const key = String(k);
           assert.ok(!seen.has(key), `key ${key} allocated twice`);
           seen.add(key);
         }
@@ -242,7 +338,7 @@ export function runContract(name, factory) {
       processInstance('12', { processDefinitionName: '\u{1F600}', processDefinitionVersion: 4, startDate: '2026-01-07T00:00:00.000Z', businessId: 'a?1' }),
     ];
     const seed = async (store) => {
-      await store.projections.apply(instances.map((row, i) => up('processInstance', row, row.processInstanceKey, i + 1)));
+      await store.seed(instances.map((row, i) => up('processInstance', row, row.processInstanceKey, i + 1)));
     };
     const search = (store, body) => store.projections.search('processInstance', body);
 
@@ -308,7 +404,7 @@ export function runContract(name, factory) {
       await seed(store);
       assert.deepEqual(keysOf(await search(store, { filter: { tags: ['x'] } }), 'processInstanceKey'), ['9', '2251799813685249']);
       assert.deepEqual(keysOf(await search(store, { filter: { tags: ['x', 'y'] } }), 'processInstanceKey'), ['9']);
-      await store.projections.apply([
+      await store.seed([
         up('userTask', userTask('300', '9', { candidateGroups: ['ops', 'finance'], candidateUsers: ['ann'] }), '9', 100),
         up('userTask', userTask('302', '10', { candidateGroups: ['sales'] }), '10', 100),
         up('userTask', userTask('304', '100'), '100', 100),
@@ -364,6 +460,31 @@ export function runContract(name, factory) {
       await rejectsCode(search(store, { filter: { processDefinitionVersion: { $like: '1' } } }), 'invalid-query');
     });
 
+    withStore('variable value ranges compare numbers numerically', async (store) => {
+      await seed(store);
+      await store.seed([
+        up('variable', variable('510', '9', '9', 'price', '5'), '9', 100),
+        up('variable', variable('511', '10', '10', 'price', '10'), '10', 100),
+        up('variable', variable('512', '100', '100', 'price', '"cheap"'), '100', 100),
+        up('variable', variable('513', '11', '11', 'price', '2.5e1'), '11', 100),
+      ]);
+      const pi = (value) => search(store, { filter: { variables: [{ name: 'price', value }] } }).then((p) => keysOf(p, 'processInstanceKey'));
+      assert.deepEqual(await pi({ $lt: '6' }), ['9']);
+      assert.deepEqual(await pi({ $gte: '10', $lte: '25' }), ['10', '11']);
+      assert.deepEqual(await pi({ $gt: '9' }), ['10', '11']);
+    });
+
+    withStore('malformed cursors are refused, never thrown through', async (store) => {
+      await seed(store);
+      const b64 = (s) => Buffer.from(s).toString('base64');
+      await rejectsCode(search(store, { sort: [{ field: 'startDate' }], page: { after: b64('[99999999999999999999,1]') } }), 'invalid-cursor');
+      await rejectsCode(search(store, { page: { after: b64('[{"n":"0"}]') } }), 'invalid-cursor');
+      await rejectsCode(search(store, { page: { after: b64('[null]') } }), 'invalid-cursor');
+      await rejectsCode(search(store, { page: { after: b64('[1.5]') } }), 'invalid-cursor');
+      const ok = await search(store, { sort: [{ field: 'businessId' }], page: { after: b64('[null,9]') } });
+      assert.deepEqual(keysOf(ok, 'processInstanceKey'), ['10', '11', '100']);
+    });
+
     withStore('totalItems caps with hasMoreTotalItems', async (store) => {
       await seed(store);
       const result = await store.projections.query('processInstance', {
@@ -384,7 +505,7 @@ export function runContract(name, factory) {
     });
 
     withStore('isLatestVersion keeps the highest version per id and tenant', async (store) => {
-      await store.projections.apply([
+      await store.seed([
         up('processDefinition', pdef('1', 'a', 1)),
         up('processDefinition', pdef('2', 'a', 2)),
         up('processDefinition', pdef('3', 'b', 1)),
@@ -397,7 +518,7 @@ export function runContract(name, factory) {
 
     withStore('cross-entity filters: variables, local variables, element instances and incidents', async (store) => {
       await seed(store);
-      await store.projections.apply([
+      await store.seed([
         up('variable', variable('500', '9', '9', 'amount', '5'), '9', 100),
         up('variable', variable('501', '10', '10', 'amount', '7'), '10', 100),
         up('variable', variable('502', '100', '305', 'note', '"hi"'), '100', 100),
@@ -449,7 +570,7 @@ export function runContract(name, factory) {
       pdef('3', 'refund', 1, { name: 'Refund approval' }),
       pdef('4', 'receive-goods', 1, { name: 'Receive goods receipt receipt' }),
     ];
-    const seed = (store) => store.projections.apply(defs.map((row) => up('processDefinition', row)));
+    const seed = (store) => store.seed(defs.map((row) => up('processDefinition', row)));
     const text = (store, query, mode, extra = {}) => store.projections.search('processDefinition', extra, { text: { query, mode } }).then((p) => keysOf(p, 'processDefinitionKey'));
 
     withStore('match is word based, case and accent insensitive', async (store) => {
@@ -505,19 +626,19 @@ export function runContract(name, factory) {
       const claimed = await store.jobs.claim('pay', 'w1', 2, 1000, 0);
       assert.deepEqual(
         claimed.map((j) => j.jobKey),
-        ['40', '30'],
+        ['40', '20'],
       );
       assert.equal(claimed[0].worker, 'w1');
       assert.equal(claimed[0].deadline, iso(clock.now() + 1000));
       assert.deepEqual(
         (await store.jobs.claim('pay', 'w2', 5, 1000, 0)).map((j) => j.jobKey),
-        ['20'],
+        ['30'],
       );
       assert.deepEqual(await store.jobs.claim('pay', 'w2', 5, 1000, 0), []);
       clock.advance(1000);
       assert.deepEqual(
         (await store.jobs.claim('pay', 'w3', 5, 1000, 0)).map((j) => j.jobKey),
-        ['40', '30', '20'],
+        ['40', '20', '30'],
       );
     });
 
@@ -552,7 +673,7 @@ export function runContract(name, factory) {
       assert.equal(pending.length, 1);
       assert.equal(pending[0].taskToken, 'token-70');
       assert.deepEqual(pending[0].outcome, { kind: 'complete', variables: { paid: true } });
-      await store.jobs.acknowledgeOutcome('70');
+      await store.jobs.acknowledgeOutcome(pending[0].outcomeId);
       assert.deepEqual(await store.jobs.pendingOutcomes(10), []);
     });
 
@@ -602,6 +723,66 @@ export function runContract(name, factory) {
       assert.deepEqual(
         (await store.jobs.claim('pay', 'w', 5, 1000, 0, { tenantIds: ['t2'] })).map((j) => j.jobKey),
         ['96'],
+      );
+    });
+    withStore('leased activations fence stale commands and stay with leasing workers', async (store, clock) => {
+      await store.jobs.insert(job('100'));
+      const [first] = await store.jobs.claim('pay', 'w1', 1, 1000, 0, { withLease: true });
+      assert.equal(typeof first.leaseToken, 'string');
+      clock.advance(1000);
+      assert.deepEqual(await store.jobs.claim('pay', 'plain', 1, 1000, 0), []);
+      const [second] = await store.jobs.claim('pay', 'w2', 1, 1000, 0, { withLease: true });
+      assert.notEqual(second.leaseToken, first.leaseToken);
+      await rejectsCode(store.jobs.resolve('100', { kind: 'complete', leaseToken: first.leaseToken }), 'invalid-state');
+      await rejectsCode(store.jobs.resolve('100', { kind: 'fail', retries: 1, leaseToken: first.leaseToken }), 'invalid-state');
+      assert.equal((await store.jobs.resolve('100', { kind: 'complete', leaseToken: second.leaseToken })).state, 'COMPLETED');
+    });
+
+    withStore('fail variables reach the next activation and the workflow', async (store) => {
+      await store.jobs.insert(job('102'));
+      await store.jobs.claim('pay', 'w', 1, 1000, 0);
+      await store.jobs.resolve('102', { kind: 'fail', retries: 2, variables: { attempt: 1 } });
+      const [again] = await store.jobs.claim('pay', 'w', 1, 1000, 0);
+      assert.deepEqual(again.variables, { amount: 5, attempt: 1 });
+      const pending = await store.jobs.pendingOutcomes(10);
+      assert.deepEqual(
+        pending.map((p) => p.outcome.kind),
+        ['fail'],
+      );
+    });
+
+    withStore('pending outcomes have their own ids and carry the current task token', async (store) => {
+      await store.jobs.insert(job('104'));
+      await store.jobs.resolve('104', { kind: 'fail', retries: 0, errorMessage: 'dead' });
+      await store.jobs.resolve('104', { kind: 'updateRetries', retries: 1 });
+      await store.jobs.insert(job('104', { taskToken: 'token-rebound' }));
+      await store.jobs.resolve('104', { kind: 'complete' });
+      const pending = await store.jobs.pendingOutcomes(10);
+      assert.deepEqual(
+        pending.map((p) => p.outcome.kind),
+        ['fail', 'complete'],
+      );
+      assert.notEqual(pending[0].outcomeId, pending[1].outcomeId);
+      assert.deepEqual(
+        pending.map((p) => p.taskToken),
+        ['token-rebound', 'token-rebound'],
+      );
+      await store.jobs.acknowledgeOutcome(pending[0].outcomeId);
+      assert.deepEqual(
+        (await store.jobs.pendingOutcomes(10)).map((p) => p.outcome.kind),
+        ['complete'],
+      );
+    });
+
+    withStore('priority is a signed 32-bit integer defaulting to 0', async (store) => {
+      assert.equal((await store.jobs.insert(job('106'))).priority, 0);
+      assert.equal((await store.jobs.insert(job('108', { priority: -5 }))).priority, -5);
+      await rejectsCode(store.jobs.insert(job('110', { priority: 2 ** 31 })), 'invalid-record');
+      assert.equal((await store.jobs.resolve('106', { kind: 'updatePriority', priority: 2 ** 31 - 1 })).priority, 2 ** 31 - 1);
+      await rejectsCode(store.jobs.resolve('106', { kind: 'updatePriority', priority: -(2 ** 31) - 1 }), 'invalid-argument');
+      assert.deepEqual(
+        (await store.jobs.claim('pay', 'w', 5, 1000, 0)).map((j) => j.jobKey),
+        ['106', '108'],
       );
     });
   });
@@ -678,7 +859,7 @@ export function runContract(name, factory) {
       const target = first.deliveries[0].target;
       assert.equal(target.kind, 'start');
       assert.match(target.keys.start, /^[0-9]+$/);
-      assert.ok(target.keys.count >= 1);
+      assert.ok(BigInt(target.keys.end) > BigInt(target.keys.start));
       await store.correlation.acknowledge(first.deliveries[0].deliveryId);
       const second = await store.correlation.publish(msg({ variables: { n: 2 } }));
       assert.deepEqual(second.deliveries, []);
@@ -704,14 +885,49 @@ export function runContract(name, factory) {
       assert.deepEqual(keysOf(rows, 'messageSubscriptionState'), ['DELETED', 'CREATED']);
     });
 
-    withStore('correlate picks exactly one target and never buffers', async (store) => {
-      assert.equal(await store.correlation.correlate({ name: 'paid', correlationKey: 'order-1', tenantId: '<default>', variables: {} }), undefined);
+    withStore('correlate reaches every process once, never buffers, and reports a new instance first', async (store) => {
+      const body = { name: 'paid', correlationKey: 'order-1', tenantId: '<default>', variables: {} };
+      assert.equal(await store.correlation.correlate(body), undefined);
       assert.equal(await store.correlation.subscribe(sub('2040')), undefined);
       await store.correlation.subscribe(sub('2042', { bpmnProcessId: 'billing' }));
-      const d = await store.correlation.correlate({ name: 'paid', correlationKey: 'order-1', tenantId: '<default>', variables: {} });
-      assert.equal(d.target.subscription.id, '2040');
-      await store.correlation.acknowledge(d.deliveryId);
+      const result = await store.correlation.correlate(body);
+      assert.deepEqual(result.deliveries.map((d) => d.target.subscription.id).sort(), ['2040', '2042']);
+      assert.equal(result.primary.target.subscription.id, '2040');
+      for (const d of result.deliveries) await store.correlation.acknowledge(d.deliveryId);
       assert.equal(await store.correlation.subscribe(sub('2044', { processInstanceKey: '5006' })), undefined);
+      await store.correlation.replaceStartSubscriptions('fresh', '<default>', [
+        { kind: 'message', name: 'paid', tenantId: '<default>', bpmnProcessId: 'fresh', processDefinitionKey: '120', elementId: 's', subscriptionKey: '3030' },
+      ]);
+      const withStart = await store.correlation.correlate(body);
+      assert.equal(withStart.primary.target.kind, 'start');
+      assert.equal(withStart.deliveries.length, 2);
+    });
+
+    withStore('a subscription takes one delivery at a time and an interrupting one is consumed', async (store) => {
+      await store.correlation.subscribe(sub('2070'));
+      const first = await store.correlation.publish(msg());
+      assert.equal(first.deliveries[0].target.subscription.id, '2070');
+      const second = await store.correlation.publish(msg({ variables: { n: 2 } }));
+      assert.deepEqual(second.deliveries, []);
+      assert.equal(await store.correlation.acknowledge(first.deliveries[0].deliveryId), undefined);
+      const third = await store.correlation.publish(msg({ variables: { n: 3 } }));
+      assert.deepEqual(third.deliveries, []);
+      const drained = await store.correlation.subscribe(sub('2072', { processInstanceKey: '5002' }));
+      assert.equal(drained.messageKey, second.messageKey);
+      assert.deepEqual((await store.correlation.publish(msg({ variables: { n: 4 } }))).deliveries, []);
+    });
+
+    withStore('a non-interrupting subscription reopens on acknowledge and takes the next buffered message', async (store) => {
+      await store.correlation.subscribe(sub('2080', { interrupting: false }));
+      const first = await store.correlation.publish(msg());
+      const second = await store.correlation.publish(msg({ variables: { n: 2 } }));
+      assert.deepEqual(second.deliveries, []);
+      const next = await store.correlation.acknowledge(first.deliveries[0].deliveryId);
+      assert.equal(next.message.messageKey, second.messageKey);
+      assert.equal(next.target.subscription.id, '2080');
+      assert.equal(await store.correlation.acknowledge(next.deliveryId), undefined);
+      const third = await store.correlation.publish(msg({ variables: { n: 3 } }));
+      assert.equal(third.deliveries[0].target.subscription.id, '2080');
     });
 
     withStore('unacknowledged deliveries come back from sweep after their lease', async (store, clock) => {

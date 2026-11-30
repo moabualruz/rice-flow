@@ -1,0 +1,41 @@
+{
+  "id": "13.3.7/operaton-sequential-user-tasks",
+  "clause": "13.3.7",
+  "title": "A sequential multi-instance user task runs one instance at a time; its boundary timer spans the whole activity and is cancelled when the last instance completes (adapted from the Operaton engine tests)",
+  "bpmn": "operaton-sequential-user-tasks.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [
+    { "type": "start", "variables": { "nrOfLoops": 3 } },
+    { "type": "userTaskCompleted", "element": "miTasks" },
+    { "type": "userTaskCompleted", "element": "miTasks" },
+    { "type": "userTaskCompleted", "element": "miTasks" }
+  ],
+  "expected": [
+    { "element": "miSequentialUserTasks", "transition": "activated", "instance": 1 },
+    { "element": "theStart", "transition": "activated", "instance": 1 },
+    { "element": "theStart", "transition": "completed", "instance": 1 },
+    { "element": "miTasks", "transition": "activated", "instance": 1 },
+    { "command": "startTimer", "match": { "element": "timer", "at": "2026-01-01T02:00:00Z" } },
+    { "element": "miTasks", "transition": "activated", "instance": 2 },
+    { "command": "createUserTask", "match": { "element": "miTasks" } },
+    { "element": "miTasks", "transition": "completed", "instance": 2 },
+    { "element": "miTasks", "transition": "activated", "instance": 3 },
+    { "command": "createUserTask", "match": { "element": "miTasks" } },
+    { "element": "miTasks", "transition": "completed", "instance": 3 },
+    { "element": "miTasks", "transition": "activated", "instance": 4 },
+    { "command": "createUserTask", "match": { "element": "miTasks" } },
+    { "element": "miTasks", "transition": "completed", "instance": 4 },
+    { "command": "cancelTimer", "match": { "element": "timer" } },
+    { "element": "miTasks", "transition": "completed", "instance": 1 },
+    { "element": "theEnd", "transition": "activated", "instance": 1 },
+    { "element": "theEnd", "transition": "completed", "instance": 1 },
+    { "element": "miSequentialUserTasks", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "nrOfLoops": 3 } } }
+  ],
+  "source": {
+    "origin": "operaton",
+    "license": "Apache-2.0",
+    "path": "engine/src/test/resources/org/operaton/bpm/engine/test/bpmn/multiinstance/MultiInstanceTest.sequentialUserTasks.bpmn20.xml",
+    "modified": "JUEL cardinality and completion condition rewritten as FEEL with the BPMN attribute name numberOfCompletedInstances; assignee extension and vendor namespace removed; id added to the timer definition; FEEL expression language declared"
+  }
+}
