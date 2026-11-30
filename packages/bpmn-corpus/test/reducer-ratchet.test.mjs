@@ -29,8 +29,5 @@ test('every pinned case passes on the reducer', () => {
 });
 
 test('every passing case is pinned (add newly passing ids to corpus/reducer-passing.json)', () => {
-  assert.deepEqual(
-    [...passed].filter((id) => !pinned.includes(id)).sort(),
-    [],
-  );
+  assert.deepEqual([...passed].filter((id) => !pinned.includes(id)).sort(), []);
 });

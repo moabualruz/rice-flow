@@ -1,0 +1,32 @@
+{
+  "id": "13.5.2/multiple-catch",
+  "clause": "13.5.2",
+  "title": "A multiple catch event (a message and a timer) continues on whichever trigger occurs first and withdraws the other",
+  "bpmn": "multiple-catch.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "message", "name": "paid", "now": "2026-01-01T00:10:00Z" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "wait", "transition": "activated", "instance": 1 },
+    {
+      "unordered": [
+        [{ "command": "openSubscription", "match": { "element": "wait", "kind": "message", "name": "paid" } }],
+        [{ "command": "startTimer", "match": { "element": "wait", "at": "2026-01-01T01:00:00Z" } }]
+      ]
+    },
+    {
+      "unordered": [
+        [{ "command": "closeSubscription", "match": { "element": "wait", "kind": "message", "name": "paid" } }],
+        [{ "command": "cancelTimer", "match": { "element": "wait" } }]
+      ]
+    },
+    { "element": "wait", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

@@ -1,0 +1,34 @@
+{
+  "id": "13.4.5/complex-per-gate-count",
+  "clause": "13.4.5",
+  "title": "A complex gateway activation condition reads each incoming flow's own activation count: it fires once flows inA and inB both hold a token, whatever inC holds, then resets on the inC token",
+  "bpmn": "complex-per-gate-count.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "jobCompleted", "element": "a" }, { "type": "jobCompleted", "element": "b" }, { "type": "jobCompleted", "element": "c" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "fork", "transition": "activated", "instance": 1 },
+    { "element": "fork", "transition": "completed", "instance": 1 },
+    {
+      "unordered": [
+        [{ "element": "a", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "a" } }],
+        [{ "element": "b", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "b" } }],
+        [{ "element": "c", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "c" } }]
+      ]
+    },
+    { "element": "a", "transition": "completed", "instance": 1 },
+    { "element": "b", "transition": "completed", "instance": 1 },
+    { "element": "cx", "transition": "activated", "instance": 1 },
+    { "element": "cx", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "c", "transition": "completed", "instance": 1 },
+    { "element": "cx", "transition": "activated", "instance": 2 },
+    { "element": "cx", "transition": "completed", "instance": 2 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}
