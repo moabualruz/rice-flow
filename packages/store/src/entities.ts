@@ -16,6 +16,9 @@ export type FieldType =
   | 'date'
   /** Array of strings: conditions match elements. */
   | 'list'
+  /** A JSON-serialized variable value: a string, except that a numeric range operand compares numerically and matches only
+   * numeric values. */
+  | 'value'
   /** Arbitrary JSON: stored and returned, never filtered or sorted. */
   | 'json';
 
@@ -50,6 +53,7 @@ const b = field('bool');
 const d = field('date');
 const l = () => ({ type: 'list' as const, nullable: false as const });
 const j = field('json');
+const v = field('value');
 const internal = <F extends FieldSpec>(spec: F): F & { readonly internal: true } => ({ ...spec, internal: true });
 
 export const ENTITIES = {
@@ -68,6 +72,7 @@ export const ENTITIES = {
       state: s(),
       deploymentKey: internal(k(true)),
       irSha256: internal(s(true)),
+      elementNames: internal(j(true)),
     },
     sortable: ['processDefinitionKey', 'name', 'resourceName', 'version', 'versionTag', 'processDefinitionId', 'tenantId'],
     text: ['name', 'processDefinitionId', 'resourceName'],
@@ -153,6 +158,7 @@ export const ENTITIES = {
       tags: l(),
       businessId: s(true),
       batchOperationIds: internal(l()),
+      activeIncidents: internal(l()),
     },
     sortable: [
       'processInstanceKey',
@@ -221,7 +227,7 @@ export const ENTITIES = {
       scopeKey: k(),
       processInstanceKey: k(),
       rootProcessInstanceKey: k(true),
-      value: s(),
+      value: v(),
       isTruncated: b(),
       fullValue: internal(s(true)),
     },
@@ -263,6 +269,8 @@ export const ENTITIES = {
       variables: internal(j()),
       taskToken: internal(s(true)),
       retryAt: internal(d(true)),
+      leaseToken: internal(s(true)),
+      leased: internal(b(true)),
     },
     sortable: [
       'creationTime',
@@ -469,7 +477,7 @@ export const ENTITY_NAMES = Object.keys(ENTITIES) as Entity[];
 
 type FieldValue<F> = F extends { readonly type: infer T; readonly nullable?: infer N }
   ?
-      | (T extends 'key' | 'string' | 'date' ? string : T extends 'int' ? number : T extends 'bool' ? boolean : T extends 'list' ? readonly string[] : unknown)
+      | (T extends 'key' | 'string' | 'date' | 'value' ? string : T extends 'int' ? number : T extends 'bool' ? boolean : T extends 'list' ? readonly string[] : unknown)
       | ([N] extends [true] ? null : never)
   : never;
 

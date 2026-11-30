@@ -1,13 +1,16 @@
 // The in-memory store: every operation runs synchronously between awaits, so each is atomic. For tests and single
 // process development; it passes the same contract suite as PostgreSQL.
+import { randomUUID } from 'node:crypto';
 import { compileCamundaQuery, formatCamundaPage } from '../camunda.js';
-import { planApply } from '../core/apply.js';
+import { planApply, planRowWrites } from '../core/apply.js';
 import {
   checkMessage,
   checkStart,
   checkSubscription,
   isAlive,
+  isInterrupting,
   messageRow,
+  primaryDelivery,
   sameSubscription,
   selectInstanceTargets,
   selectStarts,
@@ -15,12 +18,14 @@ import {
   subscriptionSearchRow,
 } from '../core/correlation.js';
 import { checkClaimArgs, claimJob, isClaimable, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
-import type { CorrelationTable, Delivery, DeliveryTarget, MessageRow, PublishResult, StartSubscription, Subscription, SweepResult } from '../correlation.js';
+import { project, rowsNeeded } from '../core/project.js';
+import type { CorrelationTable, Delivery, DeliveryTarget, MessageInput, MessageRow, PublishResult, StartSubscription, Subscription, SweepResult } from '../correlation.js';
 import type { Entity, EntityRow } from '../entities.js';
 import { StoreError } from '../errors.js';
 import type { JobInsert, JobOutcome, JobRow, JobTable, PendingOutcome } from '../jobs.js';
-import { assertKey, assertKeyCount, compareKeys, FIRST_KEY, type Key, type KeyBlock } from '../keys.js';
-import type { ProjectionRecord } from '../records.js';
+import { assertKey, assertKeyCount, compareKeys, FIRST_KEY, type Key, type KeyBlock, makeBlock } from '../keys.js';
+import type { ApplyContext, ProjectionRecord, RowWrite } from '../records.js';
+import { rowKey, validateRow } from '../rows.js';
 import { DEFAULT_CLAIM_POLL_MS, DEFAULT_DELIVERY_LEASE_MS, DEFAULT_START_KEY_BLOCK, type ProjectionStore, type RiceFlowStore, type StoreOptions } from '../store.js';
 import { createMemorySearch, createTables, table } from './search.js';
 
@@ -36,9 +41,11 @@ interface DeliveryState {
   activeStart?: string;
 }
 
+type SubStatus = 'open' | 'reserved' | 'closed';
+
 interface SubState {
   sub: Subscription;
-  open: boolean;
+  status: SubStatus;
   drained?: MessageRow;
 }
 
@@ -49,7 +56,12 @@ interface MessageState {
 
 const activeKey = (tenantId: string, bpmnProcessId: string, correlationKey: string) => JSON.stringify([tenantId, bpmnProcessId, correlationKey]);
 
-export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
+export interface MemoryStore extends RiceFlowStore {
+  /** Put rows straight into the tables, bypassing projection: test fixtures for search. */
+  seedRows(rows: readonly { readonly entity: Entity; readonly row: unknown }[]): Promise<void>;
+}
+
+export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
   const clock = options.clock ?? Date.now;
   const leaseMs = options.deliveryLeaseMs ?? DEFAULT_DELIVERY_LEASE_MS;
   const startBlock = options.startKeyBlockSize ?? DEFAULT_START_KEY_BLOCK;
@@ -67,20 +79,27 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
     assertKeyCount(count);
     const start = nextKey;
     nextKey += BigInt(count);
-    return { start: String(start), count };
+    return makeBlock(start, count);
   };
   const put = <E extends Entity>(entity: E, key: string, row: EntityRow<E>) => table(tables, entity).set(key, row as EntityRow<Entity>);
 
   const projections: ProjectionStore = {
-    async apply(records: readonly ProjectionRecord[]) {
+    async apply(records: readonly ProjectionRecord[], context: ApplyContext) {
       live();
-      const plan = planApply(records, marks);
-      for (const { record, key } of plan.writes) {
-        if (record.op === 'upsert') put(record.entity, key, record.row);
-        else table(tables, record.entity).delete(key);
+      const plan = planApply(records, (pik) => marks.get(pik));
+      if (plan.processInstanceKey === null || plan.records.length === 0) return { applied: 0, skipped: plan.skipped, ignored: 0, unknown: 0 };
+      const loaded = new Map(rowsNeeded(plan.records, context).map(([entity, key]) => [`${entity}\u0000${key}`, table(tables, entity).get(key)]));
+      const projection = project(plan.records, context, (entity, key) => loaded.get(`${entity}\u0000${key}`));
+      for (const { entity, key, row } of projection.rows) put(entity, key, row);
+      if (plan.mark !== null) marks.set(plan.processInstanceKey, plan.mark);
+      return { applied: plan.records.length, skipped: plan.skipped, ignored: projection.ignored, unknown: projection.unknown };
+    },
+    async write(rows: readonly RowWrite[]) {
+      live();
+      for (const { write, key } of planRowWrites(rows)) {
+        if ('delete' in write) table(tables, write.entity).delete(key);
+        else put(write.entity, key, write.row);
       }
-      for (const [pik, seq] of plan.marks) marks.set(pik, seq);
-      return { applied: plan.writes.length, skipped: plan.skipped };
     },
     async search(entity, query, compileOptions) {
       live();
@@ -107,20 +126,20 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
 
   // Jobs.
   const jobsTable = () => table(tables, 'job') as Map<string, JobRow>;
-  const pending = new Map<string, PendingOutcome>();
+  const pending = new Map<string, { outcomeId: Key; jobKey: Key; outcome: JobOutcome }>();
   const waiters = new Set<() => void>();
   const wake = () => {
     for (const w of [...waiters]) w();
   };
 
-  const tryClaim = (type: string, worker: string, max: number, lease: number, tenantIds?: readonly string[]): JobRow[] => {
+  const tryClaim = (type: string, worker: string, max: number, lease: number, tenantIds?: readonly string[], withLease = false): JobRow[] => {
     const now = clock();
     const candidates = [...jobsTable().values()]
-      .filter((row) => row.type === type && isClaimable(row, now) && (!tenantIds || tenantIds.includes(row.tenantId)))
+      .filter((row) => row.type === type && isClaimable(row, now, withLease) && (!tenantIds || tenantIds.includes(row.tenantId)))
       .sort((a, b) => b.priority - a.priority || compareKeys(a.jobKey, b.jobKey))
       .slice(0, max);
     return candidates.map((row) => {
-      const claimed = claimJob(row, worker, lease, now);
+      const claimed = claimJob(row, worker, lease, now, withLease ? randomUUID() : null);
       jobsTable().set(row.jobKey, claimed);
       return claimed;
     });
@@ -141,7 +160,7 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
       checkClaimArgs(type, worker, max, lease, waitMs);
       const deadline = Date.now() + waitMs;
       for (;;) {
-        const got = tryClaim(type, worker, max, lease, claimOptions?.tenantIds);
+        const got = tryClaim(type, worker, max, lease, claimOptions?.tenantIds, claimOptions?.withLease === true);
         const remaining = deadline - Date.now();
         if (got.length > 0 || remaining <= 0 || closed) return got;
         await new Promise<void>((resolve) => {
@@ -160,7 +179,10 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
       assertKey(jobKey, 'jobKey');
       const t = transitionJob(jobsTable().get(jobKey), outcome, clock());
       jobsTable().set(jobKey, t.row);
-      if (t.report) pending.set(jobKey, { jobKey, taskToken: t.row.taskToken ?? null, outcome, job: t.row });
+      if (t.report) {
+        const outcomeId = allocate(1).start;
+        pending.set(outcomeId, { outcomeId, jobKey, outcome });
+      }
       if (outcome.kind === 'fail' || outcome.kind === 'updateRetries') wake();
       return t.row;
     },
@@ -170,11 +192,17 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
     },
     async pendingOutcomes(limit) {
       live();
-      return [...pending.values()].sort((a, b) => compareKeys(a.jobKey, b.jobKey)).slice(0, limit);
+      return [...pending.values()]
+        .sort((a, b) => compareKeys(a.outcomeId, b.outcomeId))
+        .slice(0, limit)
+        .map((p): PendingOutcome => {
+          const job = jobsTable().get(p.jobKey) as JobRow;
+          return { ...p, taskToken: job.taskToken ?? null, job };
+        });
     },
-    async acknowledgeOutcome(jobKey) {
+    async acknowledgeOutcome(outcomeId) {
       live();
-      pending.delete(jobKey);
+      pending.delete(outcomeId);
     },
   };
 
@@ -189,7 +217,7 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
 
   const openSubscriptions = (tenantId: string, name: string, correlationKey: string) =>
     [...subs.values()]
-      .filter((s) => s.open && s.sub.kind === 'message' && s.sub.tenantId === tenantId && s.sub.name === name && (s.sub.correlationKey ?? '') === correlationKey)
+      .filter((s) => s.status === 'open' && s.sub.kind === 'message' && s.sub.tenantId === tenantId && s.sub.name === name && (s.sub.correlationKey ?? '') === correlationKey)
       .map((s) => s.sub);
   const messageStarts = (tenantId: string, name: string) => [...starts.values()].flat().filter((s) => s.kind === 'message' && s.tenantId === tenantId && s.name === name);
   const activeProcesses = (tenantId: string, correlationKey: string) => {
@@ -215,6 +243,7 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
     const delivery: Delivery = { deliveryId, message: m.row, target };
     const bpmnProcessId = target.kind === 'instance' ? target.subscription.bpmnProcessId : target.start.bpmnProcessId;
     m.correlated.add(bpmnProcessId);
+    if (target.kind === 'instance') (subs.get(target.subscription.id) as SubState).status = 'reserved';
     deliveries.set(deliveryId, { delivery, state: 'pending', leaseUntil: now + leaseMs, bpmnProcessId, activeStart });
     return delivery;
   };
@@ -228,6 +257,30 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
     }
     return deliver(m, { kind: 'start', start, keys }, now, key);
   };
+  /** Deliver a new message to every eligible target: one open subscription per process, then starts. */
+  const route = (input: MessageInput, now: number): { m: MessageState; out: Delivery[] } => {
+    const m: MessageState = { row: messageRow(input, allocate(1).start, now), correlated: new Set() };
+    const out: Delivery[] = [];
+    for (const sub of selectInstanceTargets(openSubscriptions(input.tenantId, input.name, input.correlationKey), m.correlated)) {
+      out.push(deliver(m, { kind: 'instance', subscription: sub }, now));
+    }
+    for (const start of selectStarts(messageStarts(input.tenantId, input.name), m.correlated, input.correlationKey, activeProcesses(input.tenantId, input.correlationKey))) {
+      out.push(startDelivery(m, start, now));
+    }
+    return { m, out };
+  };
+  /** The oldest live buffered message a subscription may take. */
+  const nextBuffered = (sub: Subscription, now: number) =>
+    [...messages.values()]
+      .filter(
+        (m) =>
+          m.row.tenantId === sub.tenantId &&
+          m.row.name === sub.name &&
+          m.row.correlationKey === (sub.correlationKey ?? '') &&
+          isAlive(m.row, now) &&
+          !m.correlated.has(sub.bpmnProcessId),
+      )
+      .sort((a, b) => compareKeys(a.row.messageKey, b.row.messageKey))[0];
 
   const correlation: CorrelationTable = {
     async publish(input) {
@@ -242,14 +295,7 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
           }
         }
       }
-      const m: MessageState = { row: messageRow(input, allocate(1).start, now), correlated: new Set() };
-      const out: Delivery[] = [];
-      for (const sub of selectInstanceTargets(openSubscriptions(input.tenantId, input.name, input.correlationKey), m.correlated)) {
-        out.push(deliver(m, { kind: 'instance', subscription: sub }, now));
-      }
-      for (const start of selectStarts(messageStarts(input.tenantId, input.name), m.correlated, input.correlationKey, activeProcesses(input.tenantId, input.correlationKey))) {
-        out.push(startDelivery(m, start, now));
-      }
+      const { m, out } = route(input, now);
       if (input.timeToLiveMs > 0 || out.length > 0) messages.set(m.row.messageKey, m);
       return { messageKey: m.row.messageKey, duplicate: false, deliveries: out, buffered: input.timeToLiveMs > 0 };
     },
@@ -257,12 +303,10 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
       live();
       checkMessage({ ...input, timeToLiveMs: 0 }, false);
       const now = clock();
-      const subsOpen = openSubscriptions(input.tenantId, input.name, input.correlationKey).sort((a, b) => compareKeys(a.id, b.id));
-      const startsOk = selectStarts(messageStarts(input.tenantId, input.name), new Set(), input.correlationKey, activeProcesses(input.tenantId, input.correlationKey));
-      if (subsOpen.length === 0 && startsOk.length === 0) return undefined;
-      const m: MessageState = { row: messageRow({ ...input, timeToLiveMs: 0 }, allocate(1).start, now), correlated: new Set() };
+      const { m, out } = route({ ...input, timeToLiveMs: 0 }, now);
+      if (out.length === 0) return undefined;
       messages.set(m.row.messageKey, m);
-      return subsOpen.length > 0 ? deliver(m, { kind: 'instance', subscription: subsOpen[0] }, now) : startDelivery(m, startsOk[0], now);
+      return { messageKey: m.row.messageKey, deliveries: out, primary: primaryDelivery(out) };
     },
     async subscribe(sub) {
       live();
@@ -273,16 +317,14 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
         return existing.drained;
       }
       const now = clock();
-      const state: SubState = { sub, open: true };
+      const state: SubState = { sub, status: 'open' };
       subs.set(sub.id, state);
       if (sub.kind === 'message') {
-        const ck = sub.correlationKey ?? '';
-        const candidates = [...messages.values()]
-          .filter((m) => m.row.tenantId === sub.tenantId && m.row.name === sub.name && m.row.correlationKey === ck && isAlive(m.row, now) && !m.correlated.has(sub.bpmnProcessId))
-          .sort((a, b) => compareKeys(a.row.messageKey, b.row.messageKey));
-        if (candidates.length > 0) {
-          candidates[0].correlated.add(sub.bpmnProcessId);
-          state.drained = candidates[0].row;
+        const m = nextBuffered(sub, now);
+        if (m) {
+          m.correlated.add(sub.bpmnProcessId);
+          state.drained = m.row;
+          if (isInterrupting(sub)) state.status = 'closed';
         }
         setSubState(sub, state.drained ? 'CORRELATED' : 'CREATED', now);
       }
@@ -292,22 +334,32 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
       live();
       assertKey(id, 'subscription id');
       const s = subs.get(id);
-      if (!s?.open) return;
-      s.open = false;
+      if (!s || s.status === 'closed') return;
+      s.status = 'closed';
       setSubState(s.sub, 'DELETED', clock());
     },
     async acknowledge(deliveryId) {
       live();
       const d = deliveries.get(deliveryId);
       if (!d) throw new StoreError('not-found', `delivery ${deliveryId} not found`);
-      if (d.state !== 'pending') return;
+      if (d.state !== 'pending') return undefined;
       d.state = 'acked';
       const now = clock();
+      let next: Delivery | undefined;
       if (d.delivery.target.kind === 'instance') {
         const s = subs.get(d.delivery.target.subscription.id);
-        if (s?.open) setSubState(s.sub, 'CORRELATED', now);
+        if (s && s.status === 'reserved') {
+          setSubState(s.sub, 'CORRELATED', now);
+          if (isInterrupting(s.sub)) s.status = 'closed';
+          else {
+            s.status = 'open';
+            const m = nextBuffered(s.sub, now);
+            if (m) next = deliver(m, { kind: 'instance', subscription: s.sub }, now);
+          }
+        }
       }
       cleanup(d.delivery.message.messageKey, now);
+      return next;
     },
     async reject(deliveryId) {
       live();
@@ -328,8 +380,8 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
       } else {
         const rejected = d.delivery.target.subscription;
         const s = subs.get(rejected.id);
-        if (s?.open) {
-          s.open = false;
+        if (s && s.status !== 'closed') {
+          s.status = 'closed';
           setSubState(s.sub, 'DELETED', now);
         }
         if (m) {
@@ -354,7 +406,7 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
       live();
       return {
         subscriptions: [...subs.values()]
-          .filter((s) => s.open && s.sub.kind === 'signal' && s.sub.name === name && s.sub.tenantId === tenantId)
+          .filter((s) => s.status !== 'closed' && s.sub.kind === 'signal' && s.sub.name === name && s.sub.tenantId === tenantId)
           .map((s) => s.sub)
           .sort((a, b) => compareKeys(a.id, b.id)),
         starts: [...starts.values()].flat().filter((s) => s.kind === 'signal' && s.name === name && s.tenantId === tenantId),
@@ -411,6 +463,9 @@ export function createMemoryStore(options: StoreOptions = {}): RiceFlowStore {
     projections,
     jobs,
     correlation,
+    async seedRows(rows) {
+      for (const { entity, row } of rows) put(entity, rowKey(entity, validateRow(entity, row)), validateRow(entity, row));
+    },
     async close() {
       closed = true;
       wake();
