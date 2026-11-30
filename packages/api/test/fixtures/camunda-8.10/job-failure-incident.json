@@ -1,0 +1,150 @@
+{
+  "scenario": "job-failure-incident",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:18:06.696Z",
+  "exchanges": [
+    {
+      "name": "deploy",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"deploymentKey\":\"2251799813685337\",\"tenantId\":\"<default>\",\"deployments\":[{\"processDefinition\":{\"processDefinitionId\":\"rf-fail\",\"processDefinitionVersion\":1,\"resourceName\":\"rf-fail.bpmn\",\"tenantId\":\"<default>\",\"processDefinitionKey\":\"2251799813685338\"},\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":null,\"resource\":null}]}"
+      }
+    },
+    {
+      "name": "create instance",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "processDefinitionId": "rf-fail"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-fail\",\"processDefinitionVersion\":1,\"tenantId\":\"<default>\",\"variables\":{},\"processDefinitionKey\":\"2251799813685338\",\"processInstanceKey\":\"2251799813685339\",\"tags\":[],\"businessId\":null}"
+      }
+    },
+    {
+      "name": "activate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "type": "rf-fail-work",
+          "worker": "rf-worker",
+          "timeout": 60000,
+          "maxJobsToActivate": 1
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"jobs\":[{\"type\":\"rf-fail-work\",\"processDefinitionId\":\"rf-fail\",\"processDefinitionVersion\":1,\"elementId\":\"work\",\"customHeaders\":{},\"worker\":\"rf-worker\",\"retries\":2,\"deadline\":1796073546082,\"variables\":{},\"tenantId\":\"<default>\",\"physicalTenantId\":\"default\",\"jobKey\":\"2251799813685344\",\"processInstanceKey\":\"2251799813685339\",\"processDefinitionKey\":\"2251799813685338\",\"elementInstanceKey\":\"2251799813685343\",\"kind\":\"BPMN_ELEMENT\",\"listenerEventType\":\"UNSPECIFIED\",\"userTask\":null,\"tags\":[],\"rootProcessInstanceKey\":\"2251799813685339\",\"businessId\":null,\"priority\":0,\"jobLeaseToken\":null}]}"
+      }
+    },
+    {
+      "name": "fail without retries",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/2251799813685344/failure",
+        "body": {
+          "retries": 0,
+          "errorMessage": "boom"
+        }
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "incident search",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "2251799813685339"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"processDefinitionId\":\"rf-fail\",\"errorType\":\"JOB_NO_RETRIES\",\"errorMessage\":\"boom\",\"elementId\":\"work\",\"creationTime\":\"2026-11-30T21:18:06.132Z\",\"state\":\"ACTIVE\",\"tenantId\":\"<default>\",\"incidentKey\":\"2251799813685346\",\"processDefinitionKey\":\"2251799813685338\",\"processInstanceKey\":\"2251799813685339\",\"rootProcessInstanceKey\":\"2251799813685339\",\"elementInstanceKey\":\"2251799813685343\",\"jobKey\":\"2251799813685344\"}],\"page\":{\"totalItems\":1,\"hasMoreTotalItems\":false,\"startCursor\":\"WzIyNTE3OTk4MTM2ODUzNDZd\",\"endCursor\":\"WzIyNTE3OTk4MTM2ODUzNDZd\"}}"
+      }
+    },
+    {
+      "name": "incident",
+      "request": {
+        "method": "GET",
+        "path": "/v2/incidents/2251799813685346"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-fail\",\"errorType\":\"JOB_NO_RETRIES\",\"errorMessage\":\"boom\",\"elementId\":\"work\",\"creationTime\":\"2026-11-30T21:18:06.132Z\",\"state\":\"ACTIVE\",\"tenantId\":\"<default>\",\"incidentKey\":\"2251799813685346\",\"processDefinitionKey\":\"2251799813685338\",\"processInstanceKey\":\"2251799813685339\",\"rootProcessInstanceKey\":\"2251799813685339\",\"elementInstanceKey\":\"2251799813685343\",\"jobKey\":\"2251799813685344\"}"
+      }
+    },
+    {
+      "name": "raise retries",
+      "request": {
+        "method": "PATCH",
+        "path": "/v2/jobs/2251799813685344",
+        "body": {
+          "changeset": {
+            "retries": 1
+          }
+        }
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "resolve",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/2251799813685346/resolution"
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "cancel",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/2251799813685339/cancellation"
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "cancel again",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/2251799813685339/cancellation"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'CANCEL' rejected with code 'NOT_FOUND': Expected to cancel a process instance with key '2251799813685339', but no such process was found\",\"instance\":\"/v2/process-instances/2251799813685339/cancellation\"}"
+      }
+    }
+  ]
+}

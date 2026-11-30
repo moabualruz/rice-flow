@@ -1,0 +1,50 @@
+// Byte-level conformance of `/v2` against golden fixtures recorded on Camunda 8.10.12 (tools/camunda-golden.ts).
+// Every scenario whose capabilities this build provides must match its fixture exactly after normalization; a scenario
+// needing a capability that is not wired yet (the engine, DMN) is reported as blocked, by name, never counted as passed.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, test } from 'node:test';
+import { createMemoryStore } from '@moabualruz/rice-flow-store/memory';
+import { SCENARIOS } from '../src/camunda/conformance/scenarios.ts';
+import { type Capability, camundaModule, compare, createGateway, fetchTransport, type GoldenFixture, runScenario } from '../src/index.ts';
+
+const AVAILABLE: ReadonlySet<Capability> = new Set(['http', 'store']);
+const fixtureOf = (id: string): GoldenFixture => JSON.parse(readFileSync(new URL(`./fixtures/camunda-8.10/${id}.json`, import.meta.url), 'utf8')) as GoldenFixture;
+
+describe('Camunda 8.10 byte-level conformance', () => {
+  const runnable = SCENARIOS.filter((scenario) => scenario.requires.every((capability) => AVAILABLE.has(capability)));
+  const blocked = SCENARIOS.filter((scenario) => !runnable.includes(scenario));
+
+  test('every scenario has a golden fixture recorded on Camunda 8.10', () => {
+    for (const scenario of SCENARIOS) {
+      const fixture = fixtureOf(scenario.id);
+      assert.equal(fixture.scenario, scenario.id);
+      assert.match(fixture.camundaVersion, /^8\.10\./);
+      assert.equal(fixture.exchanges.length, scenario.steps.length, `${scenario.id} step count`);
+    }
+  });
+
+  for (const scenario of runnable) {
+    test(`${scenario.id} matches its fixture byte for byte`, async () => {
+      const store = createMemoryStore();
+      const gateway = createGateway({
+        auth: { anonymous: { subject: 'anonymous', roles: ['admin'], namespaces: ['*'], tenants: ['*'] } },
+        modules: [camundaModule({ store: store.projections })],
+      });
+      const port = (await gateway.listen()).port;
+      try {
+        const run = await runScenario(scenario, fetchTransport(`http://127.0.0.1:${port}`));
+        const differences = compare(fixtureOf(scenario.id), run);
+        assert.deepEqual(differences, []);
+      } finally {
+        await gateway.close();
+        await store.close();
+      }
+    });
+  }
+
+  test('blocked scenarios are listed, not passed', (t) => {
+    t.diagnostic(`blocked until the engine and DMN are wired: ${blocked.map((scenario) => scenario.id).join(', ') || 'none'}`);
+    assert.equal(runnable.length + blocked.length, SCENARIOS.length);
+  });
+});

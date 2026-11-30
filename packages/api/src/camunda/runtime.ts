@@ -1,0 +1,261 @@
+// The port the `/v2` command endpoints call: deployments, process instances, jobs, messages, signals, user tasks,
+// incidents, decisions and the clock. The runtime services package (plan C7) implements it over Temporal and the store.
+// Results are plain data; the API serializes them in Camunda's exact field order. A refused command throws a
+// CamundaRejection whose reason is the engine sentence; `reasons` holds the exact texts so every implementation produces
+// byte-identical errors.
+import type { RejectionCode } from './problem.js';
+
+export class CamundaRejection extends Error {
+  readonly command: string;
+  readonly code: RejectionCode;
+  readonly reason: string;
+  constructor(command: string, code: RejectionCode, reason: string) {
+    super(`Command '${command}' rejected with code '${code}': ${reason}`);
+    this.name = 'CamundaRejection';
+    this.command = command;
+    this.code = code;
+    this.reason = reason;
+  }
+}
+
+/** Engine rejection sentences observed on Camunda 8.10.12 (golden fixtures). */
+export const reasons = {
+  processDefinitionIdNotFound: (id: string) => `Expected to find process definition with process ID '${id}', but none found`,
+  processDefinitionKeyNotFound: (key: string) => `Expected to find process definition with key '${key}', but none found`,
+  processInstanceNotFound: (key: string) => `Expected to cancel a process instance with key '${key}', but no such process was found`,
+  jobNotFound: (action: 'complete' | 'fail' | 'update', key: string) => `Expected to ${action} job with key '${key}', but no such job was found`,
+  jobErrorNotFound: (key: string) => `Expected to throw an error for job with key '${key}', but no such job was found`,
+  userTaskNotFound: (action: 'complete' | 'assign' | 'update' | 'claim', key: string) => `Expected to ${action} user task with key '${key}', but no such user task was found`,
+  subscriptionNotFound: (name: string, correlationKey: string) =>
+    `Expected to find subscription for message with name '${name}' and correlation key '${correlationKey}', but none was found.`,
+  messageAlreadyPublished: (messageId: string) => `Expected to publish a new message with id '${messageId}', but a message with that id was already published`,
+  decisionIdNotFound: (id: string) => `Expected to evaluate decision '${id}', but no decision found for id '${id}'`,
+} as const;
+
+export interface DeploymentResource {
+  readonly name: string;
+  readonly content: Buffer;
+}
+
+export interface DeployedProcess {
+  readonly processDefinitionId: string;
+  readonly processDefinitionVersion: number;
+  readonly resourceName: string;
+  readonly tenantId: string;
+  readonly processDefinitionKey: string;
+}
+
+export interface DeployedDecision {
+  readonly decisionDefinitionId: string;
+  readonly version: number;
+  readonly name: string;
+  readonly tenantId: string;
+  readonly decisionRequirementsId: string;
+  readonly decisionDefinitionKey: string;
+  readonly decisionRequirementsKey: string;
+}
+
+export interface DeployedDecisionRequirements {
+  readonly decisionRequirementsId: string;
+  readonly decisionRequirementsName: string;
+  readonly version: number;
+  readonly resourceName: string;
+  readonly tenantId: string;
+  readonly decisionRequirementsKey: string;
+}
+
+export interface DeployedForm {
+  readonly formId: string;
+  readonly version: number;
+  readonly resourceName: string;
+  readonly tenantId: string;
+  readonly formKey: string;
+}
+
+export interface DeployedResource {
+  readonly resourceId: string;
+  readonly version: number;
+  readonly resourceName: string;
+  readonly tenantId: string;
+  readonly resourceKey: string;
+}
+
+export type DeploymentItem =
+  | { readonly processDefinition: DeployedProcess }
+  | { readonly decisionDefinition: DeployedDecision }
+  | { readonly decisionRequirements: DeployedDecisionRequirements }
+  | { readonly form: DeployedForm }
+  | { readonly resource: DeployedResource };
+
+export interface DeploymentResult {
+  readonly deploymentKey: string;
+  readonly tenantId: string;
+  readonly deployments: readonly DeploymentItem[];
+}
+
+export interface CreateProcessInstance {
+  readonly processDefinitionId?: string;
+  readonly processDefinitionKey?: string;
+  readonly processDefinitionVersion?: number;
+  readonly variables?: Readonly<Record<string, unknown>>;
+  readonly tenantId: string;
+  readonly startInstructions?: readonly { readonly elementId: string }[];
+  readonly awaitCompletion?: boolean;
+  readonly fetchVariables?: readonly string[];
+  readonly requestTimeout?: number;
+  readonly tags?: readonly string[];
+  readonly businessId?: string;
+}
+
+export interface CreatedProcessInstance {
+  readonly processDefinitionId: string;
+  readonly processDefinitionVersion: number;
+  readonly tenantId: string;
+  readonly variables: Readonly<Record<string, unknown>>;
+  readonly processDefinitionKey: string;
+  readonly processInstanceKey: string;
+  readonly tags: readonly string[];
+  readonly businessId: string | null;
+}
+
+export interface ActivateJobs {
+  readonly type: string;
+  readonly worker?: string;
+  readonly timeout: number;
+  readonly maxJobsToActivate: number;
+  readonly fetchVariable?: readonly string[];
+  readonly requestTimeout?: number;
+  readonly tenantIds: readonly string[];
+}
+
+export interface ActivatedJob {
+  readonly type: string;
+  readonly processDefinitionId: string;
+  readonly processDefinitionVersion: number;
+  readonly elementId: string;
+  readonly customHeaders: Readonly<Record<string, unknown>>;
+  readonly worker: string;
+  readonly retries: number;
+  /** Epoch milliseconds. */
+  readonly deadline: number;
+  readonly variables: Readonly<Record<string, unknown>>;
+  readonly tenantId: string;
+  readonly jobKey: string;
+  readonly processInstanceKey: string;
+  readonly processDefinitionKey: string;
+  readonly elementInstanceKey: string;
+  readonly kind: string;
+  readonly listenerEventType: string;
+  readonly userTask: unknown;
+  readonly tags: readonly string[];
+  readonly rootProcessInstanceKey: string;
+  readonly businessId: string | null;
+  readonly priority: number;
+}
+
+export interface PublishMessage {
+  readonly name: string;
+  readonly correlationKey: string;
+  readonly timeToLive: number;
+  readonly messageId?: string;
+  readonly variables?: Readonly<Record<string, unknown>>;
+  readonly tenantId: string;
+}
+
+export interface CorrelateMessage {
+  readonly name: string;
+  readonly correlationKey: string;
+  readonly variables?: Readonly<Record<string, unknown>>;
+  readonly tenantId: string;
+}
+
+export interface EvaluateDecision {
+  readonly decisionDefinitionId?: string;
+  readonly decisionDefinitionKey?: string;
+  readonly variables: Readonly<Record<string, unknown>>;
+  readonly tenantId: string;
+}
+
+export interface EvaluatedDecision {
+  readonly decisionDefinitionId: string;
+  readonly decisionDefinitionName: string;
+  readonly decisionDefinitionVersion: number;
+  readonly decisionDefinitionType: string;
+  readonly output: string;
+  readonly tenantId: string;
+  readonly matchedRules: readonly {
+    readonly ruleId: string;
+    readonly ruleIndex: number;
+    readonly evaluatedOutputs: readonly {
+      readonly outputId: string;
+      readonly outputName: string;
+      readonly outputValue: string;
+      readonly ruleId: string;
+      readonly ruleIndex: number;
+    }[];
+  }[];
+  readonly evaluatedInputs: readonly { readonly inputId: string; readonly inputName: string; readonly inputValue: string }[];
+  readonly decisionDefinitionKey: string;
+  readonly decisionEvaluationInstanceKey: string;
+}
+
+export interface DecisionEvaluation {
+  readonly decisionDefinitionId: string;
+  readonly decisionDefinitionKey: string;
+  readonly decisionDefinitionName: string;
+  readonly decisionDefinitionVersion: number;
+  readonly decisionEvaluationKey: string;
+  readonly decisionInstanceKey: string;
+  readonly decisionRequirementsId: string;
+  readonly decisionRequirementsKey: string;
+  readonly evaluatedDecisions: readonly EvaluatedDecision[];
+  readonly failedDecisionDefinitionId: string | null;
+  readonly failureMessage: string | null;
+  readonly output: string;
+  readonly tenantId: string;
+}
+
+/**
+ * The tenants the caller may act in; undefined means every tenant. A key-addressed command on an entity outside the
+ * scope must be refused exactly as if the entity did not exist (NOT_FOUND with the usual sentence), so tenants cannot
+ * probe each other.
+ */
+export type TenantScope = readonly string[] | undefined;
+
+export interface CamundaRuntime {
+  deploy(resources: readonly DeploymentResource[], tenantId: string): Promise<DeploymentResult>;
+  createProcessInstance(request: CreateProcessInstance): Promise<CreatedProcessInstance>;
+  cancelProcessInstance(processInstanceKey: string, scope: TenantScope): Promise<void>;
+  activateJobs(request: ActivateJobs, signal: AbortSignal): Promise<readonly ActivatedJob[]>;
+  completeJob(jobKey: string, variables: Readonly<Record<string, unknown>> | undefined, scope: TenantScope): Promise<void>;
+  failJob(
+    jobKey: string,
+    failure: { readonly retries: number; readonly errorMessage?: string; readonly retryBackOff?: number; readonly variables?: Readonly<Record<string, unknown>> },
+    scope: TenantScope,
+  ): Promise<void>;
+  throwJobError(
+    jobKey: string,
+    error: { readonly errorCode: string; readonly errorMessage?: string; readonly variables?: Readonly<Record<string, unknown>> },
+    scope: TenantScope,
+  ): Promise<void>;
+  updateJob(jobKey: string, changeset: { readonly retries?: number; readonly timeout?: number; readonly priority?: number }, scope: TenantScope): Promise<void>;
+  publishMessage(request: PublishMessage): Promise<{ readonly tenantId: string; readonly messageKey: string }>;
+  correlateMessage(request: CorrelateMessage): Promise<{ readonly tenantId: string; readonly messageKey: string; readonly processInstanceKey: string }>;
+  broadcastSignal(request: {
+    readonly signalName: string;
+    readonly variables?: Readonly<Record<string, unknown>>;
+    readonly tenantId: string;
+  }): Promise<{ readonly tenantId: string; readonly signalKey: string }>;
+  assignUserTask(userTaskKey: string, request: { readonly assignee: string; readonly allowOverride?: boolean; readonly action?: string }, scope: TenantScope): Promise<void>;
+  unassignUserTask(userTaskKey: string, scope: TenantScope): Promise<void>;
+  completeUserTask(userTaskKey: string, request: { readonly variables?: Readonly<Record<string, unknown>>; readonly action?: string }, scope: TenantScope): Promise<void>;
+  updateUserTask(userTaskKey: string, request: { readonly changeset?: Readonly<Record<string, unknown>>; readonly action?: string }, scope: TenantScope): Promise<void>;
+  resolveIncident(incidentKey: string, scope: TenantScope): Promise<void>;
+  evaluateDecision(request: EvaluateDecision): Promise<DecisionEvaluation>;
+  /** Definition XML as deployed. The API checks tenant visibility on the store row before calling these. */
+  processDefinitionXml(processDefinitionKey: string): Promise<string | undefined>;
+  decisionDefinitionXml(decisionDefinitionKey: string): Promise<string | undefined>;
+  decisionRequirementsXml(decisionRequirementsKey: string): Promise<string | undefined>;
+  pinClock(timestamp: number): Promise<void>;
+  resetClock(): Promise<void>;
+}

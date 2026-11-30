@@ -349,7 +349,7 @@ export function runContract(name, factory) {
       await seed(store);
       const page = await search(store, { sort: [{ field: 'startDate' }, { field: 'hasIncident' }], filter: { processInstanceKey: '2251799813685249' } });
       const decoded = Buffer.from(page.page.endCursor, 'base64').toString('utf8');
-      assert.equal(decoded, `[${Date.parse('2026-01-02T00:00:00.000Z')},0,2251799813685249]`);
+      assert.equal(decoded, '["2026-01-02T00:00:00.000Z",0,2251799813685249]');
     });
 
     withStore('invalid cursors, mixed paging and unknown fields are refused', async (store) => {

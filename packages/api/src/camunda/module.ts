@@ -1,0 +1,691 @@
+// The Camunda 8.10 compatible `/v2` surface (plan U15), rebuilt clean-room from the public documentation and matched
+// byte for byte to golden fixtures recorded on a real Camunda 8.10.12 run (owner ruling 2026-11-30). Reads go to the
+// projection store (search and get); commands go to the CamundaRuntime port. Tenants map to the caller's principal: a
+// principal limited to some tenants only sees and acts in those.
+import type { IncomingMessage } from 'node:http';
+import { type Entity, entitySpec, isStoreError, MAX_LIMIT, type ProjectionStore, toCamundaItem } from '@moabualruz/rice-flow-store';
+import { GatewayError } from '../errors.js';
+import type { GatewayModule, ModuleContext } from '../gateway.js';
+import { readBody } from '../http.js';
+import { ALL, type Principal } from '../principal.js';
+import type { HandlerResult, HttpMethod, RouteContext, RouteDefinition } from '../router.js';
+import { any, arr, bind, bool, enumOf, filterOf, int, map, obj, parseJson, type Schema, str } from './body.js';
+import { project, RESOURCES, type ResourceSpec } from './entities.js';
+import inventory from './inventory.json' with { type: 'json' };
+import { bindingError, commandRejection, invalidArgument, invalidKey, notFoundProblem, rejection, renderCamundaProblem } from './problem.js';
+import { CamundaRejection, type CamundaRuntime, type DeploymentItem, type DeploymentResource } from './runtime.js';
+
+export interface CamundaModuleOptions {
+  readonly store: ProjectionStore;
+  /** Absent: command endpoints answer 503 UNAVAILABLE. */
+  readonly runtime?: CamundaRuntime;
+  /** Maximum multipart deployment size. Defaults to 4 MiB, the documented request limit. */
+  readonly maxDeploymentBytes?: number;
+}
+
+const DEFAULT_TENANT = '<default>';
+const LONG = /^[+-]?\d{1,19}$/;
+const KEY_VALUE = /^-?\d+$/;
+const EVALUATION_INSTANCE = /^\d+-\d+$/;
+
+function parseLongParam(name: string, value: string): string {
+  const ok = LONG.test(value) && BigInt(value) <= 9223372036854775807n && BigInt(value) >= -9223372036854775808n;
+  if (!ok) throw bindingError(`Failed to convert '${name}' with value: '${value}'`);
+  return String(BigInt(value));
+}
+
+const json = (status: number, body: unknown): HandlerResult => ({ status, body: JSON.stringify(body), contentType: 'application/json' });
+const noContent: HandlerResult = { status: 204 };
+
+function tenantsOf(principal: Principal | undefined): readonly string[] | undefined {
+  if (!principal || principal.tenants.includes(ALL)) return undefined;
+  return principal.tenants;
+}
+
+function scalarSchema(entity: Entity, resource: ResourceSpec, field: string): Schema {
+  const enumValues = resource.filterEnums?.[field];
+  if (enumValues) return enumOf(enumValues);
+  const spec = entitySpec(entity).fields[field];
+  switch (spec?.type) {
+    case 'int':
+      return int;
+    case 'bool':
+      return bool;
+    case 'json':
+      return map;
+    default:
+      return str;
+  }
+}
+
+function searchSchema(resource: ResourceSpec): Schema {
+  const filterFields: Record<string, Schema> = {};
+  for (const field of [...resource.fields, ...(resource.filterExtras ?? [])]) {
+    if (resource.filterExcluded?.includes(field)) continue;
+    const spec = entitySpec(resource.entity).fields[field];
+    filterFields[field] = spec?.type === 'list' ? filterOf(str) : spec?.type === 'json' ? any : filterOf(scalarSchema(resource.entity, resource, field));
+  }
+  return obj({
+    filter: obj(filterFields),
+    sort: arr(obj({ field: enumOf(resource.sortable), order: enumOf(['ASC', 'DESC']) })),
+    page: obj({ from: int, limit: int, after: str, before: str }),
+  });
+}
+
+interface SearchBody {
+  filter?: Record<string, unknown>;
+  sort?: { field: string; order?: string }[];
+  page?: { from?: number; limit?: number; after?: string; before?: string };
+}
+
+function validateSearch(resource: ResourceSpec, body: SearchBody): void {
+  const page = body.page ?? {};
+  const present = (['from', 'after', 'before'] as const).filter((name) => page[name] !== undefined);
+  if (present.length > 1) throw bindingError('Only one of [from, after, before] is allowed.');
+  for (const name of ['limit', 'from'] as const) {
+    const value = page[name];
+    if (value !== undefined && value < 0) throw invalidArgument(`The value for page.${name} is '${value}' but must be a non-negative number.`);
+  }
+  for (const [field, value] of Object.entries(body.filter ?? {})) {
+    if (!resource.keyFields.includes(field)) continue;
+    const values =
+      typeof value === 'object' && value !== null
+        ? Object.entries(value).flatMap(([op, operand]) => (op === '$exists' ? [] : Array.isArray(operand) ? operand : [operand]))
+        : [value];
+    for (const item of values) if (!KEY_VALUE.test(String(item))) throw invalidKey(field, item);
+  }
+}
+
+async function bodyOf(req: IncomingMessage, maxBytes?: number): Promise<unknown> {
+  return parseJson(await readBody(req, maxBytes));
+}
+
+function translate(error: unknown): never {
+  if (error instanceof CamundaRejection) throw commandRejection(error.command, error.code, error.reason);
+  if (error instanceof GatewayError) throw error;
+  if (isStoreError(error, 'invalid-cursor')) throw error;
+  if (isStoreError(error, 'not-found')) throw notFoundProblem(error.message);
+  if (isStoreError(error)) throw invalidArgument(error.message);
+  throw error;
+}
+
+/** Deployment items with every slot Camunda renders, null where absent, in its order. */
+function deploymentItem(item: DeploymentItem): Record<string, unknown> {
+  const has = (name: string) => (name in item ? (item as Record<string, unknown>)[name] : null);
+  const pick = (value: unknown, fields: readonly string[]) =>
+    value === null ? null : Object.fromEntries(fields.map((field) => [field, (value as Record<string, unknown>)[field] ?? null]));
+  return {
+    processDefinition: pick(has('processDefinition'), ['processDefinitionId', 'processDefinitionVersion', 'resourceName', 'tenantId', 'processDefinitionKey']),
+    decisionDefinition: pick(has('decisionDefinition'), [
+      'decisionDefinitionId',
+      'version',
+      'name',
+      'tenantId',
+      'decisionRequirementsId',
+      'decisionDefinitionKey',
+      'decisionRequirementsKey',
+    ]),
+    decisionRequirements: pick(has('decisionRequirements'), [
+      'decisionRequirementsId',
+      'decisionRequirementsName',
+      'version',
+      'resourceName',
+      'tenantId',
+      'decisionRequirementsKey',
+    ]),
+    form: pick(has('form'), ['formId', 'version', 'resourceName', 'tenantId', 'formKey']),
+    resource: pick(has('resource'), ['resourceId', 'version', 'resourceName', 'tenantId', 'resourceKey']),
+  };
+}
+
+/** Splits a multipart/form-data body into parts (RFC 7578). */
+export function parseMultipart(body: Buffer, contentType: string | undefined): { name: string; filename?: string; content: Buffer }[] {
+  const boundary = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType ?? '');
+  if (!boundary) throw bindingError("Required part 'resources' is not present.");
+  const delimiter = Buffer.from(`--${boundary[1] ?? boundary[2]}`);
+  const parts: { name: string; filename?: string; content: Buffer }[] = [];
+  let start = body.indexOf(delimiter);
+  while (start !== -1) {
+    const next = body.indexOf(delimiter, start + delimiter.length);
+    if (next === -1) break;
+    const section = body.subarray(start + delimiter.length, next);
+    const headerEnd = section.indexOf('\r\n\r\n');
+    if (headerEnd !== -1) {
+      const headers = section.subarray(0, headerEnd).toString('utf8');
+      const disposition = /content-disposition:[^\r\n]*/i.exec(headers)?.[0] ?? '';
+      const name = /\bname="([^"]*)"/i.exec(disposition)?.[1];
+      const filename = /\bfilename="([^"]*)"/i.exec(disposition)?.[1];
+      let content = section.subarray(headerEnd + 4);
+      if (content.subarray(-2).toString() === '\r\n') content = content.subarray(0, -2);
+      if (name !== undefined) parts.push({ name, ...(filename !== undefined ? { filename } : {}), content });
+    }
+    start = next;
+  }
+  return parts;
+}
+
+export function camundaModule(options: CamundaModuleOptions): GatewayModule {
+  const { store } = options;
+  const runtime = (): CamundaRuntime => {
+    if (!options.runtime) throw rejection('UNAVAILABLE', 'The runtime services are not configured on this gateway.');
+    return options.runtime;
+  };
+
+  const routes = (context: ModuleContext): RouteDefinition[] => {
+    const out: RouteDefinition[] = [];
+    const add = (method: HttpMethod, path: string, operationId: string, handler: (c: RouteContext) => Promise<HandlerResult>, role: 'reader' | 'writer' = 'reader') =>
+      out.push({
+        surface: 'camunda',
+        method,
+        path: `/v2${path}`,
+        operationId: `camunda_${operationId}`,
+        auth: 'required',
+        role,
+        handler: (c) => handler(c).catch(translate),
+        openapi: camundaOperation(method, `/v2${path}`),
+      });
+    const tenantOf = (c: RouteContext, tenantId: unknown): string => {
+      const tenant = typeof tenantId === 'string' && tenantId !== '' ? tenantId : DEFAULT_TENANT;
+      context.namespaces.authorizeTenant(c.principal as Principal, tenant);
+      return tenant;
+    };
+    const visible = (c: RouteContext, row: Readonly<Record<string, unknown>> | undefined) => {
+      const tenants = tenantsOf(c.principal);
+      return row !== undefined && (tenants === undefined || tenants.includes(String(row.tenantId ?? DEFAULT_TENANT)));
+    };
+
+    const search = (resource: ResourceSpec, path: string, operationId: string, forced?: (c: RouteContext) => Record<string, string>) => {
+      const schema = searchSchema(resource);
+      add('POST', path, operationId, async (c) => {
+        const bound = bind<SearchBody>(schema, await bodyOf(c.req));
+        const body = forced ? { ...bound, filter: { ...bound.filter, ...forced(c) } } : bound;
+        validateSearch(resource, body);
+        let result: Awaited<ReturnType<ProjectionStore['search']>>;
+        try {
+          const tenantIds = tenantsOf(c.principal);
+          // Camunda accepts any non-negative limit; the store serves at most MAX_LIMIT rows per page.
+          const page = body.page?.limit !== undefined && body.page.limit > MAX_LIMIT ? { ...body.page, limit: MAX_LIMIT } : body.page;
+          result = await store.search(resource.entity, { ...body, ...(page ? { page } : {}) } as never, tenantIds ? { tenantIds } : {});
+        } catch (error) {
+          if (isStoreError(error, 'invalid-cursor')) throw invalidArgument(`Cannot decode pagination cursor '${body.page?.after ?? body.page?.before}'`);
+          throw error;
+        }
+        return json(200, { items: result.items.map((item) => project(resource, item, 'search')), page: result.page });
+      });
+    };
+    const incidents = RESOURCES.find((resource) => resource.entity === 'incident') as ResourceSpec;
+    search(incidents, '/process-instances/{processInstanceKey}/incidents/search', 'searchProcessInstanceIncidents', (c) => ({
+      processInstanceKey: parseLongParam('processInstanceKey', c.params.processInstanceKey as string),
+    }));
+    search(incidents, '/element-instances/{elementInstanceKey}/incidents/search', 'searchElementInstanceIncidents', (c) => ({
+      elementInstanceKey: parseLongParam('elementInstanceKey', c.params.elementInstanceKey as string),
+    }));
+
+    for (const resource of RESOURCES) {
+      search(resource, `/${resource.segment}/search`, `search_${resource.entity}`);
+      if (resource.get === false) continue;
+      add('GET', `/${resource.segment}/{${resource.keyParam}}`, `get_${resource.entity}`, async (c) => {
+        const raw = c.params[resource.keyParam] as string;
+        let key: string;
+        if (resource.keyKind === 'evaluation-instance') {
+          if (!EVALUATION_INSTANCE.test(raw))
+            throw invalidArgument(
+              `The provided decisionEvaluationInstanceKey '${raw}' is not a valid decision evaluation instance key. Expected a value matching the pattern '^\\d+-\\d+$' (e.g. '2251799813684367-1').`,
+            );
+          key = raw;
+        } else key = parseLongParam(resource.keyParam, raw);
+        const row = (await store.get(resource.entity, key)) as Readonly<Record<string, unknown>> | undefined;
+        if (!row || !visible(c, row)) throw notFoundProblem(`${resource.label} with key '${key}' not found`);
+        const item = { ...toCamundaItem(resource.entity, row as never), ...pickInternal(row, resource) };
+        return json(200, project(resource, item, 'get'));
+      });
+    }
+
+    // The definition row decides tenant visibility before the runtime is asked for the XML.
+    const xml = (path: string, operationId: string, param: string, label: string, entity: Entity, read: (key: string) => Promise<string | undefined>) =>
+      add('GET', path, operationId, async (c) => {
+        const key = parseLongParam(param, c.params[param] as string);
+        const row = (await store.get(entity, key)) as Readonly<Record<string, unknown>> | undefined;
+        if (!visible(c, row)) throw notFoundProblem(`${label} with key '${key}' not found`);
+        const text = await read(key);
+        if (text === undefined) throw notFoundProblem(`${label} with key '${key}' not found`);
+        return { status: 200, body: text, contentType: 'text/xml;charset=UTF-8' };
+      });
+    xml('/process-definitions/{processDefinitionKey}/xml', 'getProcessDefinitionXml', 'processDefinitionKey', 'Process Definition', 'processDefinition', (key) =>
+      runtime().processDefinitionXml(key),
+    );
+    xml('/decision-definitions/{decisionDefinitionKey}/xml', 'getDecisionDefinitionXml', 'decisionDefinitionKey', 'Decision Definition', 'decisionDefinition', (key) =>
+      runtime().decisionDefinitionXml(key),
+    );
+    xml('/decision-requirements/{decisionRequirementsKey}/xml', 'getDecisionRequirementsXml', 'decisionRequirementsKey', 'Decision Requirements', 'decisionRequirements', (key) =>
+      runtime().decisionRequirementsXml(key),
+    );
+
+    add(
+      'POST',
+      '/deployments',
+      'createDeployment',
+      async (c) => {
+        const type = c.req.headers['content-type'] ?? '';
+        if (!/^multipart\/form-data/i.test(type))
+          throw new GatewayError({ grpcCode: 3, title: 'Unsupported Media Type', detail: `Content-Type '${type.split(';')[0]}' is not supported.`, status: 415 });
+        const parts = parseMultipart(await readBody(c.req, options.maxDeploymentBytes ?? 4 * 1024 * 1024), c.req.headers['content-type']);
+        const resources: DeploymentResource[] = parts.filter((part) => part.name === 'resources').map((part) => ({ name: part.filename ?? 'resource', content: part.content }));
+        if (resources.length === 0) throw bindingError("Required part 'resources' is not present.");
+        const tenantPart = parts.find((part) => part.name === 'tenantId')?.content.toString('utf8');
+        const result = await runtime().deploy(resources, tenantOf(c, tenantPart));
+        return json(200, { deploymentKey: result.deploymentKey, tenantId: result.tenantId, deployments: result.deployments.map(deploymentItem) });
+      },
+      'writer',
+    );
+
+    const createSchema = obj({
+      processDefinitionId: str,
+      processDefinitionKey: str,
+      processDefinitionVersion: int,
+      variables: map,
+      tenantId: str,
+      operationReference: int,
+      startInstructions: arr(obj({ elementId: str })),
+      runtimeInstructions: arr(any),
+      awaitCompletion: bool,
+      fetchVariables: arr(str),
+      requestTimeout: int,
+      tags: arr(str),
+      businessId: str,
+    });
+    add(
+      'POST',
+      '/process-instances',
+      'createProcessInstance',
+      async (c) => {
+        const body = bind<Record<string, unknown>>(createSchema, await bodyOf(c.req));
+        const hasId = body.processDefinitionId !== undefined;
+        const hasKey = body.processDefinitionKey !== undefined;
+        if (!hasId && !hasKey) throw bindingError('At least one of [processDefinitionId, processDefinitionKey] is required');
+        if (hasId && hasKey) throw bindingError('Only one of [processDefinitionId, processDefinitionKey] is allowed');
+        if (hasKey && !KEY_VALUE.test(String(body.processDefinitionKey))) throw invalidKey('processDefinitionKey', body.processDefinitionKey);
+        const created = await runtime().createProcessInstance({ ...(body as object), tenantId: tenantOf(c, body.tenantId) });
+        return json(200, {
+          processDefinitionId: created.processDefinitionId,
+          processDefinitionVersion: created.processDefinitionVersion,
+          tenantId: created.tenantId,
+          variables: created.variables,
+          processDefinitionKey: created.processDefinitionKey,
+          processInstanceKey: created.processInstanceKey,
+          tags: created.tags,
+          businessId: created.businessId,
+        });
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/process-instances/{processInstanceKey}/cancellation',
+      'cancelProcessInstance',
+      async (c) => {
+        bind(obj({ operationReference: int }), await bodyOf(c.req));
+        await runtime().cancelProcessInstance(parseLongParam('processInstanceKey', c.params.processInstanceKey as string), tenantsOf(c.principal));
+        return noContent;
+      },
+      'writer',
+    );
+
+    const activationSchema = obj({
+      type: str,
+      worker: str,
+      timeout: int,
+      maxJobsToActivate: int,
+      fetchVariable: arr(str),
+      requestTimeout: int,
+      tenantIds: arr(str),
+      tenantFilter: str,
+    });
+    add(
+      'POST',
+      '/jobs/activation',
+      'activateJobs',
+      async (c) => {
+        const body = bind<Record<string, unknown>>(activationSchema, await bodyOf(c.req));
+        if (body.type === undefined || body.type === '') throw invalidArgument('No type provided.');
+        if (body.timeout === undefined) throw invalidArgument('No timeout provided.');
+        if (body.maxJobsToActivate === undefined) throw invalidArgument('No maxJobsToActivate provided.');
+        const max = body.maxJobsToActivate as number;
+        // Camunda 8.10.12 reports this bound with its internal default (1000) as the value, whatever was sent.
+        if (max < 1) throw invalidArgument("The value for maxJobsToActivate is '1000' but must be greater than 0.");
+        const requested = (body.tenantIds as string[] | undefined) ?? [DEFAULT_TENANT];
+        const tenantIds = requested.map((tenant) => tenantOf(c, tenant));
+        const abort = new AbortController();
+        c.res.once('close', () => {
+          if (!c.res.writableFinished) abort.abort();
+        });
+        const jobs = await runtime().activateJobs(
+          {
+            type: body.type as string,
+            ...(body.worker !== undefined ? { worker: body.worker as string } : {}),
+            timeout: body.timeout as number,
+            maxJobsToActivate: max,
+            ...(body.fetchVariable !== undefined ? { fetchVariable: body.fetchVariable as string[] } : {}),
+            ...(body.requestTimeout !== undefined ? { requestTimeout: body.requestTimeout as number } : {}),
+            tenantIds,
+          },
+          abort.signal,
+        );
+        return json(200, {
+          jobs: jobs.map((job) => ({
+            type: job.type,
+            processDefinitionId: job.processDefinitionId,
+            processDefinitionVersion: job.processDefinitionVersion,
+            elementId: job.elementId,
+            customHeaders: job.customHeaders,
+            worker: job.worker,
+            retries: job.retries,
+            deadline: job.deadline,
+            variables: job.variables,
+            tenantId: job.tenantId,
+            physicalTenantId: context.namespaces.namespaceForTenant(job.tenantId),
+            jobKey: job.jobKey,
+            processInstanceKey: job.processInstanceKey,
+            processDefinitionKey: job.processDefinitionKey,
+            elementInstanceKey: job.elementInstanceKey,
+            kind: job.kind,
+            listenerEventType: job.listenerEventType,
+            userTask: job.userTask,
+            tags: job.tags,
+            rootProcessInstanceKey: job.rootProcessInstanceKey,
+            businessId: job.businessId,
+            priority: job.priority,
+            jobLeaseToken: null,
+          })),
+        });
+      },
+      'writer',
+    );
+    const jobKey = (c: RouteContext) => parseLongParam('jobKey', c.params.jobKey as string);
+    add(
+      'POST',
+      '/jobs/{jobKey}/completion',
+      'completeJob',
+      async (c) => {
+        const body = bind<{ variables?: Record<string, unknown> }>(obj({ variables: map, result: any }), await bodyOf(c.req));
+        await runtime().completeJob(jobKey(c), body.variables, tenantsOf(c.principal));
+        return noContent;
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/jobs/{jobKey}/failure',
+      'failJob',
+      async (c) => {
+        const body = bind<{ retries?: number; errorMessage?: string; retryBackOff?: number; variables?: Record<string, unknown> }>(
+          obj({ retries: int, errorMessage: str, retryBackOff: int, variables: map }),
+          await bodyOf(c.req),
+        );
+        await runtime().failJob(jobKey(c), { ...body, retries: body.retries ?? 0 }, tenantsOf(c.principal));
+        return noContent;
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/jobs/{jobKey}/error',
+      'throwJobError',
+      async (c) => {
+        const body = bind<{ errorCode?: string; errorMessage?: string; variables?: Record<string, unknown> }>(
+          obj({ errorCode: str, errorMessage: str, variables: map }),
+          await bodyOf(c.req),
+        );
+        if (body.errorCode === undefined || body.errorCode === '') throw invalidArgument('No errorCode provided.');
+        await runtime().throwJobError(jobKey(c), { ...body, errorCode: body.errorCode }, tenantsOf(c.principal));
+        return noContent;
+      },
+      'writer',
+    );
+    add(
+      'PATCH',
+      '/jobs/{jobKey}',
+      'updateJob',
+      async (c) => {
+        const body = bind<{ changeset?: { retries?: number; timeout?: number; priority?: number } }>(
+          obj({ changeset: obj({ retries: int, timeout: int, priority: int }), operationReference: int }),
+          await bodyOf(c.req),
+        );
+        await runtime().updateJob(jobKey(c), body.changeset ?? {}, tenantsOf(c.principal));
+        return noContent;
+      },
+      'writer',
+    );
+
+    add(
+      'POST',
+      '/messages/publication',
+      'publishMessage',
+      async (c) => {
+        const body = bind<Record<string, unknown>>(obj({ name: str, correlationKey: str, timeToLive: int, messageId: str, variables: map, tenantId: str }), await bodyOf(c.req));
+        if (body.name === undefined || body.name === '') throw invalidArgument('No name provided.');
+        const result = await runtime().publishMessage({
+          name: body.name as string,
+          correlationKey: (body.correlationKey as string | undefined) ?? '',
+          timeToLive: (body.timeToLive as number | undefined) ?? 0,
+          ...(body.messageId !== undefined ? { messageId: body.messageId as string } : {}),
+          ...(body.variables !== undefined ? { variables: body.variables as Record<string, unknown> } : {}),
+          tenantId: tenantOf(c, body.tenantId),
+        });
+        return json(200, { tenantId: result.tenantId, messageKey: result.messageKey });
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/messages/correlation',
+      'correlateMessage',
+      async (c) => {
+        const body = bind<Record<string, unknown>>(obj({ name: str, correlationKey: str, variables: map, tenantId: str }), await bodyOf(c.req));
+        if (body.name === undefined || body.name === '') throw invalidArgument('No messageName provided.');
+        const result = await runtime().correlateMessage({
+          name: body.name as string,
+          correlationKey: (body.correlationKey as string | undefined) ?? '',
+          ...(body.variables !== undefined ? { variables: body.variables as Record<string, unknown> } : {}),
+          tenantId: tenantOf(c, body.tenantId),
+        });
+        return json(200, { tenantId: result.tenantId, messageKey: result.messageKey, processInstanceKey: result.processInstanceKey });
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/signals/broadcast',
+      'broadcastSignal',
+      async (c) => {
+        const body = bind<Record<string, unknown>>(obj({ signalName: str, variables: map, tenantId: str }), await bodyOf(c.req));
+        if (body.signalName === undefined || body.signalName === '') throw invalidArgument('No signalName provided.');
+        const result = await runtime().broadcastSignal({
+          signalName: body.signalName as string,
+          ...(body.variables !== undefined ? { variables: body.variables as Record<string, unknown> } : {}),
+          tenantId: tenantOf(c, body.tenantId),
+        });
+        return json(200, { tenantId: result.tenantId, signalKey: result.signalKey });
+      },
+      'writer',
+    );
+
+    const userTaskKey = (c: RouteContext) => parseLongParam('userTaskKey', c.params.userTaskKey as string);
+    add(
+      'POST',
+      '/user-tasks/{userTaskKey}/assignment',
+      'assignUserTask',
+      async (c) => {
+        const body = bind<{ assignee?: string; allowOverride?: boolean; action?: string }>(obj({ assignee: str, allowOverride: bool, action: str }), await bodyOf(c.req));
+        if (body.assignee === undefined || body.assignee === '') throw invalidArgument('No assignee provided');
+        await runtime().assignUserTask(userTaskKey(c), { ...body, assignee: body.assignee }, tenantsOf(c.principal));
+        return noContent;
+      },
+      'writer',
+    );
+    add(
+      'DELETE',
+      '/user-tasks/{userTaskKey}/assignee',
+      'unassignUserTask',
+      async (c) => {
+        await runtime().unassignUserTask(userTaskKey(c), tenantsOf(c.principal));
+        return noContent;
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/user-tasks/{userTaskKey}/completion',
+      'completeUserTask',
+      async (c) => {
+        const body = bind<{ variables?: Record<string, unknown>; action?: string }>(obj({ variables: map, action: str }), await bodyOf(c.req));
+        await runtime().completeUserTask(userTaskKey(c), body, tenantsOf(c.principal));
+        return noContent;
+      },
+      'writer',
+    );
+    add(
+      'PATCH',
+      '/user-tasks/{userTaskKey}',
+      'updateUserTask',
+      async (c) => {
+        const body = bind<{ changeset?: Record<string, unknown>; action?: string }>(obj({ changeset: map, action: str }), await bodyOf(c.req));
+        await runtime().updateUserTask(userTaskKey(c), body, tenantsOf(c.principal));
+        return noContent;
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/incidents/{incidentKey}/resolution',
+      'resolveIncident',
+      async (c) => {
+        bind(obj({ operationReference: int }), await bodyOf(c.req));
+        await runtime().resolveIncident(parseLongParam('incidentKey', c.params.incidentKey as string), tenantsOf(c.principal));
+        return noContent;
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/decision-definitions/evaluation',
+      'evaluateDecision',
+      async (c) => {
+        const body = bind<Record<string, unknown>>(obj({ decisionDefinitionId: str, decisionDefinitionKey: str, variables: map, tenantId: str }), await bodyOf(c.req));
+        const hasId = body.decisionDefinitionId !== undefined;
+        const hasKey = body.decisionDefinitionKey !== undefined;
+        if (!hasId && !hasKey) throw bindingError('At least one of [decisionDefinitionId, decisionDefinitionKey] is required');
+        if (hasId && hasKey) throw bindingError('Only one of [decisionDefinitionId, decisionDefinitionKey] is allowed');
+        if (hasKey && !LONG.test(String(body.decisionDefinitionKey))) throw bindingError(`For input string: ${JSON.stringify(String(body.decisionDefinitionKey))}`);
+        const result = await runtime().evaluateDecision({
+          ...(hasId ? { decisionDefinitionId: body.decisionDefinitionId as string } : {}),
+          ...(hasKey ? { decisionDefinitionKey: body.decisionDefinitionKey as string } : {}),
+          variables: (body.variables as Record<string, unknown> | undefined) ?? {},
+          tenantId: tenantOf(c, body.tenantId),
+        });
+        return json(200, {
+          decisionDefinitionId: result.decisionDefinitionId,
+          decisionDefinitionKey: result.decisionDefinitionKey,
+          decisionDefinitionName: result.decisionDefinitionName,
+          decisionDefinitionVersion: result.decisionDefinitionVersion,
+          decisionEvaluationKey: result.decisionEvaluationKey,
+          decisionInstanceKey: result.decisionInstanceKey,
+          decisionRequirementsId: result.decisionRequirementsId,
+          decisionRequirementsKey: result.decisionRequirementsKey,
+          evaluatedDecisions: result.evaluatedDecisions.map((decision) => ({
+            decisionDefinitionId: decision.decisionDefinitionId,
+            decisionDefinitionName: decision.decisionDefinitionName,
+            decisionDefinitionVersion: decision.decisionDefinitionVersion,
+            decisionDefinitionType: decision.decisionDefinitionType,
+            output: decision.output,
+            tenantId: decision.tenantId,
+            matchedRules: decision.matchedRules.map((rule) => ({
+              ruleId: rule.ruleId,
+              ruleIndex: rule.ruleIndex,
+              evaluatedOutputs: rule.evaluatedOutputs.map((o) => ({
+                outputId: o.outputId,
+                outputName: o.outputName,
+                outputValue: o.outputValue,
+                ruleId: o.ruleId,
+                ruleIndex: o.ruleIndex,
+              })),
+            })),
+            evaluatedInputs: decision.evaluatedInputs.map((i) => ({ inputId: i.inputId, inputName: i.inputName, inputValue: i.inputValue })),
+            decisionDefinitionKey: decision.decisionDefinitionKey,
+            decisionEvaluationInstanceKey: decision.decisionEvaluationInstanceKey,
+          })),
+          failedDecisionDefinitionId: result.failedDecisionDefinitionId,
+          failureMessage: result.failureMessage,
+          output: result.output,
+          tenantId: result.tenantId,
+        });
+      },
+      'writer',
+    );
+    add(
+      'PUT',
+      '/clock',
+      'pinClock',
+      async (c) => {
+        const body = bind<{ timestamp?: number }>(obj({ timestamp: int }), await bodyOf(c.req));
+        if (body.timestamp === undefined) throw invalidArgument('No timestamp provided.');
+        await runtime().pinClock(body.timestamp);
+        return noContent;
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/clock/reset',
+      'resetClock',
+      async () => {
+        await runtime().resetClock();
+        return noContent;
+      },
+      'writer',
+    );
+    return out;
+  };
+
+  return {
+    name: 'camunda',
+    routes,
+    errorRenderer: { surface: 'camunda', render: renderCamundaProblem },
+    openapi: () => ({
+      components: {
+        schemas: {
+          CamundaProblemDetail: {
+            type: 'object',
+            required: ['type', 'title', 'status', 'detail', 'instance'],
+            properties: { type: { type: 'string' }, title: { type: 'string' }, status: { type: 'integer' }, detail: { type: 'string' }, instance: { type: 'string' } },
+          },
+        },
+      },
+    }),
+  };
+}
+
+const INVENTORY = inventory as readonly { group: string; operation: string; method: string; path: string; docs: string }[];
+const shapeOf = (method: string, path: string) => `${method} ${path.replace(/\{[^}]+\}/g, '{}')}`;
+const PROBLEM = { description: 'Problem detail (RFC 9457).', content: { 'application/problem+json': { schema: { $ref: '#/components/schemas/CamundaProblemDetail' } } } };
+
+/** The OpenAPI operation of a served route: summary, group tag and documentation link from the clean-room inventory. */
+function camundaOperation(method: string, path: string): Record<string, unknown> {
+  const documented = INVENTORY.find((entry) => shapeOf(entry.method, entry.path) === shapeOf(method, path));
+  const parameters = [...path.matchAll(/\{([^}]+)\}/g)].map((match) => ({ name: match[1], in: 'path', required: true, schema: { type: 'string' } }));
+  return {
+    tags: [`Camunda ${documented?.group ?? 'orchestration'}`],
+    summary: documented?.operation ?? `${method} ${path}`,
+    ...(documented ? { externalDocs: { url: documented.docs } } : {}),
+    ...(parameters.length ? { parameters } : {}),
+    ...(method === 'GET' || method === 'DELETE' ? {} : { requestBody: { required: false, content: { 'application/json': { schema: { type: 'object' } } } } }),
+    responses: { '200': { description: 'Success, in the Camunda 8.10 response shape.' }, '204': { description: 'Success without content.' }, '400': PROBLEM, '404': PROBLEM },
+  };
+}
+
+/** Internal store fields a single-entity GET exposes (decision instance inputs and rules). */
+function pickInternal(row: Readonly<Record<string, unknown>>, resource: ResourceSpec): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const field of resource.getFields ?? []) if (!resource.fields.includes(field) && row[field] !== undefined) out[field] = row[field];
+  return out;
+}
