@@ -215,8 +215,10 @@ export type TraceEntry = { element: string; transition: 'activated' | 'completed
 export interface CorpusSubject { name: string; run(testCase: LoadedCase): SubjectResult | Promise<SubjectResult> }
 ```
 
-The corpus lives in its own package, `packages/bpmn-corpus` (`rice-flow-bpmn-corpus`), a test-only dependency of
-`bpmn-runtime`, `bpmn-temporal` and the end-to-end harness, so it gates the engine without depending on it. Inputs are
+The corpus lives in its own package, `packages/bpmn-corpus` (`rice-flow-bpmn-corpus`), a test-only package whose
+format, loader, matcher and runner depend on no engine. Its reducer subject compiles each case with `bpmn` and runs it on
+`bpmn-runtime`; a ratchet in the gate (`corpus/reducer-passing.json`, a list of passing case ids that only grows) makes
+engine changes keep or extend conformance. `bpmn-temporal` and the end-to-end harness plug in their own subjects. Inputs are
 `CorpusInput`, not raw `EngineEvent`: they name BPMN elements (and messages by name and correlation key) and each subject
 resolves the engine-generated job, timer and subscription ids from the commands it has seen. Subjects report element
 transitions and commands normalized to `{ command, element, ...fields }`. `instance` is a per-element label bound one to

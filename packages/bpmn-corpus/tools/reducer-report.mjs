@@ -1,5 +1,5 @@
-// Runs the corpus against the pure reducer and prints the per-clause report. Not part of the gate: the engine units
-// (U07, U08) gate on their own selections; this report shows the whole corpus at once.
+// Runs the corpus against the pure reducer and prints the per-clause report, including every failing case. The gate is
+// test/reducer-ratchet.test.mjs (pinned passing ids in corpus/reducer-passing.json); this report shows the open work.
 //
 //   npm run reducer-report -w @moabualruz/rice-flow-bpmn-corpus [-- --tags core] [-- --json]
 import { parseArgs } from 'node:util';

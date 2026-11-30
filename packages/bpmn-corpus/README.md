@@ -6,8 +6,9 @@ section 12), so each case is a BPMN model, a list of inputs and the expected ele
 BPMN 2.0.2 clause it exercises. The package also holds the trace matcher and a runner that reports per clause for any
 engine: the pure reducer (U07, U08), the Temporal adapter (U11) and the end-to-end harness (U19) each plug in a subject.
 
-The corpus is a test fixture in a private workspace package (never published). It has no runtime dependency and no
-dependency on the engine it gates.
+The corpus is a test fixture in a private workspace package (never published). Its format, loader, matcher and runner
+(`src/`) have no runtime dependency and no dependency on any engine. Only the reducer subject (`tools/reducer-subject.mjs`)
+and its ratchet test import the BPMN compiler and the token engine from their sources.
 
 ## Layout
 
@@ -193,7 +194,12 @@ owner rules.
 After `npm run build`, `npm run reducer-report -w @moabualruz/rice-flow-bpmn-corpus` runs the whole corpus against the
 pure reducer through the BPMN compiler (`tools/reducer-subject.mjs`, FEEL from feelin until `rice-flow-feel` ships) and
 prints the per-clause report. `-- --tags core` narrows it; `-- --default-bindings` adds the plain-task bindings the
-compiler does not apply yet, to show the engine's behavior beyond them. The report is not part of the gate.
+compiler does not apply yet, to show the engine's behavior beyond them.
+
+The gate is the ratchet `test/reducer-ratchet.test.mjs`, run by `npm run gate`: every case id in
+`corpus/reducer-passing.json` must pass on the reducer, and a case that passes without being listed fails the test until
+it is added. The list only grows; it records what the engine conforms to. An engine change that makes cases pass adds
+their ids in the same change (U05, U07, U08); one that breaks a listed case fails the gate.
 
 ## Sources
 
