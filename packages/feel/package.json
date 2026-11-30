@@ -1,0 +1,29 @@
+{
+  "name": "@moabualruz/rice-flow-feel",
+  "version": "0.1.0",
+  "description": "Complete FEEL (DMN 1.5 chapter 10) for rice-flow: parser, decimal128 numbers, temporal values, ranges, contexts, functions and unary tests, pure and deterministic.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "prepublishOnly": "node ../../scripts/publish.mjs guard"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  }
+}
