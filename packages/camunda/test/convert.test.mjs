@@ -4,15 +4,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { validateIr } from '@moabualruz/rice-flow-bpmn';
-import { compileIngest, exportCamunda8, fragmentsFromIr, ingestCamunda8, resourceSha256 } from '../dist/index.js';
-import { fakeCompile } from './fake-compiler.mjs';
+import { compileCamunda, compileIngest, exportCamunda8, fragmentsFromIr, ingestCamunda8, resourceSha256 } from '../dist/index.js';
 import { feel, strip } from './feel-compiler.mjs';
 
 const owned = readFileSync(new URL('./fixtures/owned/camunda8-all-extensions.bpmn', import.meta.url), 'utf8');
 
 test('a Camunda 8 model converts to an IR whose task bindings come from the zeebe extensions', async () => {
   const ingest = await ingestCamunda8(owned, { feel });
-  const { irs, diagnostics } = compileIngest(owned, ingest, feel, fakeCompile);
+  const { irs, diagnostics } = await compileIngest(owned, ingest, feel, compileCamunda);
   assert.deepEqual(
     diagnostics.filter((d) => d.severity === 'error'),
     [],
@@ -39,14 +38,14 @@ test('a Camunda 8 model converts to an IR whose task bindings come from the zeeb
 test('ingest errors stop the conversion before the compiler runs', async () => {
   const bad = owned.replace('type="item-worker"', 'type="=item +"');
   const ingest = await ingestCamunda8(bad, { feel });
-  const result = compileIngest(bad, ingest, feel, () => assert.fail('compiler must not run'));
+  const result = await compileIngest(bad, ingest, feel, () => assert.fail('compiler must not run'));
   assert.deepEqual(result.irs, []);
   assert.ok(result.diagnostics.some((d) => d.code === 'camunda8.feel-invalid'));
 });
 
 test('an IR exports to Camunda 8 and re-ingests to the same task, call and flow fragments', async () => {
   const ingest = await ingestCamunda8(owned, { feel });
-  const [ir] = compileIngest(owned, ingest, feel, fakeCompile).irs;
+  const [ir] = (await compileIngest(owned, ingest, feel, compileCamunda)).irs;
   const fromIr = fragmentsFromIr(ir);
   const exported = await exportCamunda8(ingest.definitions, 'camunda8', fromIr);
   assert.deepEqual(exported.diagnostics, []);

@@ -1,0 +1,179 @@
+// The real BpmnCompile: the packages/bpmn compiler reads only standard BPMN, so this module (1) rewrites the base
+// expression sites of a fresh copy of the tree to the text the fragments decided (FEEL source, or a literal marked
+// non-FEEL), (2) compiles it with `compileBpmn`, (3) overlays every fragment field onto the compiled IR and (4) seals and
+// validates the result. `droppedByCompile` (convert.ts) then reports whatever the IR still cannot carry.
+import {
+  type BpmnIr,
+  compileBpmn,
+  FEEL_LANGUAGE,
+  type IoMapping,
+  type IrElement,
+  type IrEventDefinition,
+  type IrExpression,
+  type IrSingleEventDefinition,
+  type ModdleNode,
+  sealIr,
+  validateIr,
+  XPATH_LANGUAGE,
+} from '@moabualruz/rice-flow-bpmn';
+import type { BpmnCompile, CompileInput, CompileOutput } from './convert.js';
+import type { ConversionDiagnostic } from './diagnostics.js';
+import { isFeelProgram } from './feel.js';
+import type { ElementFragment, ExpressionSite } from './fragment.js';
+import { type ModdleElement, parseBpmn } from './moddle.js';
+import { child, many } from './moddle-util.js';
+
+const NO_IO: IoMapping = { inputs: [], outputs: [] };
+
+/** Compiles an ingested Camunda resource to sealed, validated IRs, one per process. */
+export const compileCamunda: BpmnCompile = async (input: CompileInput): Promise<CompileOutput> => {
+  const { elementsById, definitions } = await parseBpmn(input.xml, input.format === 'bpmn' ? 'bpmn' : input.format);
+  normalize(elementsById, input.fragments);
+  const results = compileBpmn(definitions as unknown as ModdleNode, {
+    feel: input.feel,
+    resourceSha256: input.resourceSha256,
+    format: input.format,
+    defaultExpressionLanguage: FEEL_LANGUAGE,
+  });
+  const diagnostics: ConversionDiagnostic[] = [];
+  const irs: BpmnIr[] = [];
+  for (const result of results) {
+    for (const d of result.diagnostics) diagnostics.push({ code: d.code, severity: d.severity, message: d.message, ...(d.element ? { element: d.element } : {}) });
+    if (!result.ir) continue;
+    const ir = overlay(result.ir, input.fragments);
+    const invalid = validateIr(ir);
+    if (invalid.length) {
+      for (const d of invalid)
+        diagnostics.push({ code: 'camunda.ir-invalid', severity: 'error', message: `${d.code}: ${d.message}`, ...(d.element ? { element: d.element } : {}) });
+      continue;
+    }
+    irs.push(ir);
+  }
+  return { irs, diagnostics };
+};
+
+// ---- 1. Base expression sites -------------------------------------------------------------------
+
+function setText(expression: ModdleElement | undefined, value: IrExpression | undefined): void {
+  if (!expression || value === undefined) return;
+  if (isFeelProgram(value)) {
+    expression.set('body', value.source);
+    expression.set('language', FEEL_LANGUAGE);
+  } else {
+    expression.set('body', value);
+    expression.set('language', XPATH_LANGUAGE);
+  }
+}
+
+function normalize(elementsById: Readonly<Record<string, ModdleElement>>, fragments: ReadonlyMap<string, ElementFragment>): void {
+  for (const [id, fragment] of fragments) {
+    const element = elementsById[id];
+    if (!element) continue;
+    const ex = fragment.expressions ?? {};
+    for (const [site, value] of Object.entries(ex) as [ExpressionSite, NonNullable<(typeof ex)[ExpressionSite]>][]) {
+      switch (site) {
+        case 'condition':
+          if (element.$type === 'bpmn:SequenceFlow') setText(child(element, 'conditionExpression'), value);
+          else setText(child(eventDefinition(element, 'bpmn:ConditionalEventDefinition'), 'condition'), value);
+          break;
+        case 'activationCondition':
+          setText(child(element, 'activationCondition'), value);
+          break;
+        case 'timeDate':
+        case 'timeDuration':
+        case 'timeCycle':
+          setText(child(eventDefinition(element, 'bpmn:TimerEventDefinition'), site), value);
+          break;
+        default:
+          break;
+      }
+    }
+    // Loops and ad hoc completion conditions: the fragment holds the compiled programs; the base text must compile too.
+    const loop = child(element, 'loopCharacteristics');
+    if (loop && fragment.loop?.kind === 'multiInstance') {
+      if (fragment.loop.cardinality) setText(child(loop, 'loopCardinality'), fragment.loop.cardinality);
+      if (fragment.loop.completionCondition) setText(child(loop, 'completionCondition'), fragment.loop.completionCondition);
+    }
+    if (fragment.adHoc?.completionCondition) setText(child(element, 'completionCondition'), fragment.adHoc.completionCondition);
+    // A Camunda call activity names its process in an extension; the base attribute only has to be present.
+    if (element.$type === 'bpmn:CallActivity' && fragment.called) {
+      element.set('calledElement', typeof fragment.called.element === 'string' ? fragment.called.element : fragment.called.element.source);
+    }
+  }
+}
+
+function eventDefinition(element: ModdleElement, type: string): ModdleElement | undefined {
+  return many(element, 'eventDefinitions').find((d) => d.$type === type);
+}
+
+// ---- 3. Overlay ----------------------------------------------------------------------------------
+
+function overlay(ir: BpmnIr, fragments: ReadonlyMap<string, ElementFragment>): BpmnIr {
+  const elements = ir.elements.map((element) => {
+    const fragment = fragments.get(element.id);
+    return fragment ? overlayElement(element, fragment) : element;
+  });
+  const messages = ir.messages.map((message) => {
+    const f = fragments.get(message.id);
+    if (!f) return message;
+    return {
+      ...message,
+      ...(f.expressions?.name !== undefined ? { name: f.expressions.name } : {}),
+      ...(f.correlationKey !== undefined && isFeelProgram(f.correlationKey) ? { correlationKey: f.correlationKey } : {}),
+    };
+  });
+  const signals = ir.signals.map((signal) => {
+    const name = fragments.get(signal.id)?.expressions?.name;
+    return name === undefined ? signal : { ...signal, name };
+  });
+  const errors = ir.errors.map((error) => {
+    const code = fragments.get(error.id)?.expressions?.errorCode;
+    return code === undefined ? error : { ...error, code };
+  });
+  const escalations = ir.escalations.map((escalation) => {
+    const code = fragments.get(escalation.id)?.expressions?.escalationCode;
+    return code === undefined ? escalation : { ...escalation, code };
+  });
+  const versionTag = fragments.get(ir.bpmnProcessId)?.extensions?.versionTag;
+  const { sha256: _old, ...rest } = ir;
+  return sealIr({ ...rest, ...(typeof versionTag === 'string' ? { versionTag } : {}), elements, messages, signals, errors, escalations });
+}
+
+function overlayElement(element: IrElement, f: ElementFragment): IrElement {
+  const common = {
+    ...(f.listeners?.length ? { listeners: f.listeners } : {}),
+    ...(f.extensions && Object.keys(f.extensions).length ? { extensions: { ...element.extensions, ...f.extensions } } : {}),
+  };
+  const async = f.async && (f.async.before || f.async.after) ? { async: f.async } : {};
+  switch (element.kind) {
+    case 'task':
+      return { ...element, ...common, ...async, ...(f.binding ? { binding: f.binding } : {}), ...(f.io ? { io: f.io } : {}), ...(f.loop ? { loop: f.loop } : {}) };
+    case 'subProcess':
+      return { ...element, ...common, ...async, ...(f.io ? { io: f.io } : {}), ...(f.loop ? { loop: f.loop } : {}), ...(f.adHoc ? { adHoc: f.adHoc } : {}) };
+    case 'callActivity':
+      return {
+        ...element,
+        ...common,
+        ...async,
+        ...(f.loop ? { loop: f.loop } : {}),
+        ...(f.called ? { called: f.called.element, binding: f.called.binding } : {}),
+        propagate: {
+          ...(f.io ?? (f.called ? NO_IO : element.propagate)),
+          ...(f.called ? { propagateAll: f.called.propagate } : element.propagate.propagateAll ? { propagateAll: element.propagate.propagateAll } : {}),
+        },
+      };
+    case 'gateway':
+      return { ...element, ...common };
+    default: {
+      const event = f.conditionalFilter ? withFilter(element.event, f.conditionalFilter) : element.event;
+      const binding = f.binding && f.binding.kind === 'job' ? { binding: f.binding } : {};
+      return { ...element, ...common, event, ...binding, ...(f.io ? { io: f.io } : {}) };
+    }
+  }
+}
+
+function withFilter(event: IrEventDefinition, filter: NonNullable<ElementFragment['conditionalFilter']>): IrEventDefinition {
+  const apply = (d: IrSingleEventDefinition): IrSingleEventDefinition =>
+    d.type === 'conditional' ? { ...d, ...(filter.variables ? { variableNames: filter.variables } : {}), ...(filter.events ? { variableEvents: filter.events } : {}) } : d;
+  return event.type === 'multiple' ? { ...event, definitions: event.definitions.map(apply) } : apply(event);
+}
