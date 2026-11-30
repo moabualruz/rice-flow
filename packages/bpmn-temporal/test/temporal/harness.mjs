@@ -119,7 +119,10 @@ export class FakeRuntime {
         const ir = this.definitions.get(definitionKey);
         return { definitionKey, irSha256: ir.sha256, bpmnProcessId: ir.bpmnProcessId, processDefinitionVersion: 1, keyBlock };
       },
-      'rf.allocateInstance': async () => this.allocate(10_000),
+      'rf.allocateInstance': async () => {
+        const keyBlock = this.allocate(10_000);
+        return { processInstanceKey: keyBlock.start, keyBlock, processDefinitionVersion: 1 };
+      },
       'rf.allocateKeys': async ({ count }) => this.allocate(count),
       'rf.broadcastSignal': async (input) => {
         this.broadcasts.push(input);

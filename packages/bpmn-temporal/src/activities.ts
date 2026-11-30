@@ -140,6 +140,13 @@ export interface AllocateInstanceInput {
   readonly definitionKey: string;
 }
 
+/** A new instance's key block (`processInstanceKey` is `keyBlock.start`) and the definition version it runs. */
+export interface AllocatedInstance {
+  readonly processInstanceKey: string;
+  readonly keyBlock: KeyBlock;
+  readonly processDefinitionVersion: number;
+}
+
 export interface AllocateKeysInput {
   readonly processInstanceKey: string;
   readonly count: number;
@@ -157,7 +164,8 @@ export interface BroadcastInput {
  * - `rf.job` completes asynchronously and is idempotent on `jobKey`: a rescheduled job (retry, continue-as-new) keeps
  *   its row and lease and rebinds only the task token.
  * - `rf.project` runs as a local activity and must never call back into the calling workflow.
- * - `rf.allocateInstance` and `rf.allocateKeys` return `{ start, end }`; for an instance, `start` is its key.
+ * - `rf.allocateKeys` returns a `{ start, end }` block; `rf.allocateInstance` a block whose `start` is the new
+ *   instance key, with the definition version.
  */
 export interface BpmnInstanceActivities {
   'rf.loadDefinition'(input: LoadDefinitionInput): Promise<BpmnIr>;
@@ -165,7 +173,7 @@ export interface BpmnInstanceActivities {
   'rf.decision'(input: DecisionActivityInput): Promise<DecisionActivityResult>;
   'rf.project'(input: ProjectionBatch): Promise<ProjectionResult>;
   'rf.prepareChild'(input: PrepareChildInput): Promise<PreparedChild>;
-  'rf.allocateInstance'(input: AllocateInstanceInput): Promise<KeyBlock>;
+  'rf.allocateInstance'(input: AllocateInstanceInput): Promise<AllocatedInstance>;
   'rf.allocateKeys'(input: AllocateKeysInput): Promise<KeyBlock>;
   'rf.broadcastSignal'(input: BroadcastInput): Promise<void>;
   'rf.publishMessage'(input: BroadcastInput): Promise<void>;
