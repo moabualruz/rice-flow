@@ -198,6 +198,18 @@ enabled activities, repeat and skip, inner sequence flows, `completionCondition`
 condition, and activation through the API). Selection is the `activateElements` input; `expectRejected` asserts that the
 engine refuses a selection (sequential ordering with an activity running, or after the completion condition held).
 
+## MIWG execution smoke (G2)
+
+Coordinator ruling 2026-12-01: G2 is green only when the MIWG processes run, both here on the reducer and in the U11
+Temporal suite. `tools/miwg-smoke.mjs` reads the BPMN MIWG reference models in place from U06's vendored copy
+(`packages/interchange/test/miwg/corpus`, CC-BY 3.0 with its attribution there; nothing is copied into this corpus),
+compiles every process, starts it and drives it until it ends or goes idle: jobs and user tasks complete, timers fire,
+open subscriptions receive their trigger, children complete. An incident, an engine fault or 500 steps without an end is a
+failure. `test/miwg-smoke.test.mjs` gates it: every process passes except those pinned in `corpus/miwg-blocked.json`
+with an allowed blocker (`juel` until `rice-flow-juel`, U14; `xpath` until `rice-flow-xpath` reaches main). The pinned
+list only shrinks: a pinned process that runs cleanly fails the test until it is removed. `node --import tsx
+tools/miwg-smoke.mjs --pin` rewrites the list and refuses any failure without an allowed blocker.
+
 ## Running the reducer
 
 After `npm run build`, `npm run reducer-report -w @moabualruz/rice-flow-bpmn-corpus` runs the whole corpus against the
