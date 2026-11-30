@@ -174,8 +174,9 @@ export interface JuelEvaluator {
   /** Evaluates a program. Pure and deterministic given the environment and the host objects' answers. */
   evaluate(program: JuelProgram, env: JuelEnvironment): JuelResult;
   /**
-   * The FEEL source with exactly the same result for every input, when one exists (a name path, literals, and
-   * operators whose EL and FEEL semantics agree on the operand types); undefined otherwise. An optimization only.
+   * The FEEL source with exactly the same result for every input, when one exists; undefined otherwise. An optimization
+   * only. EL coerces strings to numbers and booleans and fails on an unknown name where FEEL yields null, so only constant
+   * programs (no identifier, no function) have an exact FEEL form.
    */
   toFeel(program: JuelProgram): string | undefined;
 }
