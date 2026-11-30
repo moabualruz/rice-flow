@@ -1,0 +1,31 @@
+{
+  "name": "@moabualruz/rice-flow-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "End-to-end compatibility harness (plan unit U19, gates G5 and G6): Apache-licensed Camunda 8 clients, the Temporal SDK, CLI and UI against the rice-flow unified server on a disposable Temporal dev server, PostgreSQL and OpenSearch.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p test/tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "e2e": "node dist/cli.js"
+  },
+  "dependencies": {
+    "@moabualruz/rice-flow-api": "0.1.0",
+    "@camunda8/orchestration-cluster-api": "10.3.0",
+    "@temporalio/client": "1.24.0",
+    "@temporalio/worker": "1.24.0",
+    "@temporalio/workflow": "1.24.0"
+  }
+}

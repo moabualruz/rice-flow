@@ -283,6 +283,13 @@ Routes: `/v2/*` Camunda-compatible, `/api/v1/*` Temporal HTTP generated from pin
 namespaces, tenants }`; one error shape per surface (Camunda problem detail for `/v2`, `google.rpc.Status` JSON for
 `/api/v1`); one composed OpenAPI 3.1 document served at `/openapi.json`.
 
+Launch contract: `startUnifiedServer` in `rice-flow-api` (`packages/api/src/serve.ts`, owned by U16). The U19 harness maps
+onto it and passes `store`, `search` (`postgres`, or `opensearch` with a URL) and `workers: true` alongside, which the `/v2`
+wiring (U15, U12) consumes; see `UnifiedServerOptions` in `packages/e2e/src/server.ts`.
+Golden fixtures for byte-level `/v2` compatibility use the `rice-flow-golden-exchange/1` format in
+`packages/e2e/src/golden.ts` and live in `packages/api/test/golden/camunda/`; the U19 harness replays them on both search
+backends.
+
 ### Shared types and their owners
 
 Types that cross units live in the owning unit's package from its first commit (as types only, before any behavior), so
