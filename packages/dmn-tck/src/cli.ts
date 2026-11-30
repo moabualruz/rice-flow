@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The DMN TCK gate.
 //
-//   rice-flow-dmn-tck run --engine <module> [--slice feel] [--out <dir>] [--error-flag strict|ignore]
+//   rice-flow-dmn-tck run --engine <module> [--slice feel] [--out <dir>] [--error-flag strict|expected|ignore]
 //   rice-flow-dmn-tck score --results <tck_results.csv>
 //   rice-flow-dmn-tck verify
 //
@@ -16,7 +16,7 @@ import { loadCorpus } from './corpus.js';
 import { feelSliceEngine, isFeelSliceCase } from './feel-slice.js';
 import { verifyCorpus } from './provenance.js';
 import { outcomesFromRows, parseResultsCsv, score, writeResultsCsv } from './results.js';
-import { reportRows, runTck, summarize, type TckEngine } from './runner.js';
+import { ERROR_FLAGS, type ErrorFlag, reportRows, runTck, summarize, type TckEngine } from './runner.js';
 
 function option(args: readonly string[], name: string): string | undefined {
   const index = args.indexOf(name);
@@ -42,10 +42,10 @@ export async function main(args: readonly string[]): Promise<number> {
     const slice = option(args, '--slice');
     if (slice !== undefined && slice !== 'feel') throw new Error(`unknown slice ${slice}`);
     const errorFlag = option(args, '--error-flag') ?? 'strict';
-    if (errorFlag !== 'strict' && errorFlag !== 'ignore') throw new Error(`unknown --error-flag ${errorFlag}`);
+    if (!ERROR_FLAGS.includes(errorFlag as ErrorFlag)) throw new Error(`unknown --error-flag ${errorFlag}`);
     const module = await import(pathToFileURL(resolve(modulePath)).href);
     const engine: TckEngine = slice === 'feel' ? feelSliceEngine(await module.createFeelSliceEvaluator()) : await module.createTckEngine();
-    const report = await runTck(engine, loadCorpus(), { errorFlag, ...(slice === 'feel' ? { select: isFeelSliceCase } : {}) });
+    const report = await runTck(engine, loadCorpus(), { errorFlag: errorFlag as ErrorFlag, ...(slice === 'feel' ? { select: isFeelSliceCase } : {}) });
     const out = option(args, '--out');
     if (out) {
       mkdirSync(out, { recursive: true });
