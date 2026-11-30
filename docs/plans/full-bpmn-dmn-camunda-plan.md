@@ -294,19 +294,27 @@ parse, convert, compile, hash, version, store, create or update timer start Sche
 
 ### C8 Workflow surface (`rice-flow-bpmn-temporal`)
 
-Workflow type `bpmnProcessInstance(input: { definitionKey, irSha256, variables, startEvent?, keyBlock, resumed?: EngineState })`.
-Updates: `deliverMessage` (rejects when the subscription is closed, so the router re-buffers), `completeUserTask`,
-`setVariables`, `modify`, `migrate`, `resolveIncident`. Signals: `broadcastSignal`, `cancel`, and `childFinished` (a child
-instance reports its end to the parent's current run, which survives the parent's continue-as-new). Queries: `elementInstances`, `variables`, `tokens`, `state`. Patch ids
-under `rice-flow.bpmn.*`. Search attributes (within the self-hosted SQL limit of 10 Keyword): `RfProcessDefinitionKey`,
-`RfBpmnProcessId`, `RfTenantId`, `RfParentProcessInstanceKey`. Timer start Schedules start the launcher workflow
-`bpmnTimerStart`, which allocates the key and starts `pi-<key>`.
+Workflow type `bpmnProcessInstance(input: { definitionKey, irSha256, processDefinitionVersion, variables, startEvent?, keyBlock,
+tenantId?, businessId?, parent?, resumed? })`. The process instance key is `keyBlock.start` and the workflow id `pi-<keyBlock.start>`.
+Updates: `deliverMessage` (rejects when the subscription is closed, so the router re-buffers; sent with update-with-start
+for a message start event, where the message is the start and its variables join the start event), `completeUserTask`,
+`setVariables`, `modify`, `migrate` (refused with the engine's `migrationProblems`; an accepted plan continues as new on the
+target definition), `resolveIncident`. Signals: `broadcastSignal`, `cancel`, and `childFinished` (a child instance reports
+its end to the parent's current run, which survives the parent's continue-as-new). Queries: `elementInstances`,
+`variables`, `tokens`, `state`. Input deduplication is the engine's (`inputId` on every event, window in engine state).
+Patch ids under `rice-flow.bpmn.*`. Search attributes (within the self-hosted SQL limit of 10 Keyword):
+`RfProcessDefinitionKey`, `RfBpmnProcessId`, `RfTenantId`, `RfParentProcessInstanceKey`. Timer start Schedules start the
+launcher workflow `bpmnTimerStart`, which allocates a key block and starts `pi-<keyBlock.start>`.
 
-Activities the workflow calls by name, implemented by U12 (`BpmnInstanceActivities` in `bpmn-temporal`): `rf.loadDefinition`
-(refuses a hash mismatch), `rf.job` (async completion, idempotent on `jobKey`: after continue-as-new the workflow schedules
-open jobs again and the broker replaces only the task token), `rf.decision`, `rf.project` (local activity, idempotent on
-`(processInstanceKey, sequence)`, also carries opened and closed subscriptions), `rf.prepareChild` (resolves the called
-definition and allocates the child's key block), `rf.allocateInstance`, `rf.broadcastSignal`, `rf.publishMessage`.
+Activities the workflow calls by name (`BpmnInstanceActivities` in `bpmn-temporal`; runtime services import these shapes):
+`rf.loadDefinition` (refuses a hash mismatch); `rf.job` (job request plus instance context: tenant, definition key and
+version, root instance, business id; async completion, idempotent on `jobKey`, a rescheduled job rebinds only the task
+token); `rf.decision` (decision id, variables, workflow time and instance context; returns the evaluation key, output or
+failure); `rf.project` (local activity: the engine's records with the store's `ApplyContext`, opened subscriptions with
+their instance context and closed subscription ids; returns the buffered messages opened subscriptions drained, which the
+workflow applies as message events); `rf.prepareChild` (called definition, version and the child's key block);
+`rf.allocateInstance` and `rf.allocateKeys` (`{ start, end }` blocks; the engine's `requestKeys`); `rf.broadcastSignal`;
+`rf.publishMessage`.
 
 ### C9 API (`rice-flow-api`)
 
