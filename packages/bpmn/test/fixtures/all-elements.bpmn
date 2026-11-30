@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  id="defs" targetNamespace="https://rice-flow.invalid/test" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <message id="msgPaid" name="order paid" />
+  <message id="msgCancel" name="order cancelled" />
+  <signal id="sigHalt" name="halt" />
+  <error id="errCharge" name="Charge failed" errorCode="CHARGE_FAILED" />
+  <escalation id="escLate" name="Late" escalationCode="LATE" />
+  <dataStore id="store" name="Ledger" isUnlimited="false" capacity="10" />
+  <collaboration id="collab">
+    <participant id="partShop" name="Shop" processRef="order" />
+    <participant id="partCustomer" name="Customer" />
+    <messageFlow id="mfPaid" sourceRef="partCustomer" targetRef="receivePayment" messageRef="msgPaid" />
+  </collaboration>
+  <process id="order" name="Order" isExecutable="true">
+    <dataObject id="itemsObject" name="items" isCollection="true" />
+    <dataObjectReference id="itemsRef" dataObjectRef="itemsObject" />
+    <dataStoreReference id="storeRef" dataStoreRef="store" />
+    <startEvent id="start">
+      <messageEventDefinition messageRef="msgPaid" />
+      <signalEventDefinition signalRef="sigHalt" />
+    </startEvent>
+    <serviceTask id="charge" name="Charge">
+      <ioSpecification>
+        <dataInput id="chargeItems" name="lineItems" />
+        <inputSet><dataInputRefs>chargeItems</dataInputRefs></inputSet>
+        <outputSet />
+      </ioSpecification>
+      <dataInputAssociation>
+        <sourceRef>itemsRef</sourceRef>
+        <targetRef>chargeItems</targetRef>
+      </dataInputAssociation>
+      <multiInstanceLoopCharacteristics isSequential="true">
+        <loopDataInputRef>itemsObject</loopDataInputRef>
+        <inputDataItem id="item" name="item" />
+        <completionCondition xsi:type="tFormalExpression">count(done) &gt; 2</completionCondition>
+      </multiInstanceLoopCharacteristics>
+    </serviceTask>
+    <boundaryEvent id="chargeTimeout" attachedToRef="charge" cancelActivity="false">
+      <timerEventDefinition><timeDuration xsi:type="tFormalExpression" language="http://www.w3.org/1999/XPath">PT5M</timeDuration></timerEventDefinition>
+    </boundaryEvent>
+    <boundaryEvent id="chargeFailed" attachedToRef="charge">
+      <errorEventDefinition errorRef="errCharge" />
+    </boundaryEvent>
+    <boundaryEvent id="chargeCompensate" attachedToRef="charge">
+      <compensateEventDefinition />
+    </boundaryEvent>
+    <serviceTask id="refund" name="Refund" isForCompensation="true" />
+    <association id="assocRefund" sourceRef="chargeCompensate" targetRef="refund" />
+    <exclusiveGateway id="choice" default="toManual" />
+    <complexGateway id="complexJoin">
+      <activationCondition xsi:type="tFormalExpression">_activeTokens = 1</activationCondition>
+    </complexGateway>
+    <parallelGateway id="fork" />
+    <inclusiveGateway id="inclusive" />
+    <eventBasedGateway id="race" />
+    <intermediateCatchEvent id="receivePayment">
+      <messageEventDefinition messageRef="msgPaid" />
+    </intermediateCatchEvent>
+    <intermediateCatchEvent id="wait">
+      <timerEventDefinition><timeDate xsi:type="tFormalExpression">date and time("2030-01-01T00:00:00Z")</timeDate></timerEventDefinition>
+    </intermediateCatchEvent>
+    <intermediateCatchEvent id="whenReady">
+      <conditionalEventDefinition><condition xsi:type="tFormalExpression">ready = true</condition></conditionalEventDefinition>
+    </intermediateCatchEvent>
+    <userTask id="approve" name="Approve" />
+    <manualTask id="pack" />
+    <businessRuleTask id="decide" />
+    <scriptTask id="notify" scriptFormat="JavaScript"><script>console.log(1)</script></scriptTask>
+    <sendTask id="sendReceipt" messageRef="msgCancel" />
+    <receiveTask id="awaitAck" messageRef="msgCancel" />
+    <task id="retry">
+      <standardLoopCharacteristics testBefore="true" loopMaximum="3"><loopCondition xsi:type="tFormalExpression">attempts &lt; 3</loopCondition></standardLoopCharacteristics>
+    </task>
+    <callActivity id="ship" calledElement="shipping" />
+    <intermediateThrowEvent id="jump"><linkEventDefinition name="next" /></intermediateThrowEvent>
+    <intermediateCatchEvent id="land"><linkEventDefinition name="next" /></intermediateCatchEvent>
+    <subProcess id="fulfil">
+      <startEvent id="fulfilStart" />
+      <task id="pick" />
+      <endEvent id="fulfilEnd"><escalationEventDefinition escalationRef="escLate" /></endEvent>
+      <sequenceFlow id="f_fulfil_1" sourceRef="fulfilStart" targetRef="pick" />
+      <sequenceFlow id="f_fulfil_2" sourceRef="pick" targetRef="fulfilEnd" />
+    </subProcess>
+    <transaction id="booking">
+      <startEvent id="bookingStart" />
+      <endEvent id="bookingCancel"><cancelEventDefinition /></endEvent>
+      <sequenceFlow id="f_booking" sourceRef="bookingStart" targetRef="bookingCancel" />
+    </transaction>
+    <boundaryEvent id="bookingCancelled" attachedToRef="booking"><cancelEventDefinition /></boundaryEvent>
+    <subProcess id="onCancel" triggeredByEvent="true">
+      <startEvent id="onCancelStart" isInterrupting="false"><messageEventDefinition messageRef="msgCancel" /></startEvent>
+      <endEvent id="onCancelEnd"><compensateEventDefinition activityRef="charge" /></endEvent>
+      <sequenceFlow id="f_onCancel" sourceRef="onCancelStart" targetRef="onCancelEnd" />
+    </subProcess>
+    <adHocSubProcess id="extras" ordering="Sequential" cancelRemainingInstances="false">
+      <task id="giftWrap" />
+      <completionCondition xsi:type="tFormalExpression">wrapped</completionCondition>
+    </adHocSubProcess>
+    <endEvent id="done"><terminateEventDefinition /></endEvent>
+    <endEvent id="halted"><signalEventDefinition signalRef="sigHalt" /></endEvent>
+    <sequenceFlow id="f01" sourceRef="start" targetRef="charge" />
+    <sequenceFlow id="f02" sourceRef="charge" targetRef="choice" />
+    <sequenceFlow id="f03" sourceRef="choice" targetRef="fork"><conditionExpression xsi:type="tFormalExpression">total &gt; 100</conditionExpression></sequenceFlow>
+    <sequenceFlow id="toManual" sourceRef="choice" targetRef="approve" />
+    <sequenceFlow id="f05" sourceRef="fork" targetRef="race" />
+    <sequenceFlow id="f06" sourceRef="fork" targetRef="inclusive" />
+    <sequenceFlow id="f07" sourceRef="race" targetRef="receivePayment" />
+    <sequenceFlow id="f08" sourceRef="race" targetRef="wait" />
+    <sequenceFlow id="f09" sourceRef="inclusive" targetRef="pack"><conditionExpression xsi:type="tFormalExpression">needsPacking</conditionExpression></sequenceFlow>
+    <sequenceFlow id="f10" sourceRef="inclusive" targetRef="decide" />
+    <sequenceFlow id="f11" sourceRef="receivePayment" targetRef="complexJoin" />
+    <sequenceFlow id="f12" sourceRef="wait" targetRef="complexJoin" />
+    <sequenceFlow id="f13" sourceRef="complexJoin" targetRef="notify" />
+    <sequenceFlow id="f14" sourceRef="notify" targetRef="sendReceipt" />
+    <sequenceFlow id="f15" sourceRef="sendReceipt" targetRef="awaitAck" />
+    <sequenceFlow id="f16" sourceRef="awaitAck" targetRef="retry" />
+    <sequenceFlow id="f17" sourceRef="retry" targetRef="whenReady" />
+    <sequenceFlow id="f18" sourceRef="whenReady" targetRef="ship" />
+    <sequenceFlow id="f19" sourceRef="ship" targetRef="jump" />
+    <sequenceFlow id="f20" sourceRef="land" targetRef="fulfil" />
+    <sequenceFlow id="f21" sourceRef="fulfil" targetRef="booking" />
+    <sequenceFlow id="f22" sourceRef="booking" targetRef="extras" />
+    <sequenceFlow id="f23" sourceRef="extras" targetRef="done" />
+    <sequenceFlow id="f24" sourceRef="approve" targetRef="halted" />
+    <sequenceFlow id="f25" sourceRef="pack" targetRef="halted" />
+    <sequenceFlow id="f26" sourceRef="decide" targetRef="halted" />
+    <sequenceFlow id="f27" sourceRef="chargeTimeout" targetRef="halted" />
+    <sequenceFlow id="f28" sourceRef="chargeFailed" targetRef="halted" />
+    <sequenceFlow id="f29" sourceRef="bookingCancelled" targetRef="halted" />
+  </process>
+</definitions>

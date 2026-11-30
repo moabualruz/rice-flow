@@ -147,7 +147,8 @@ Refinements: every task binding carries a `kind` discriminant (`job`, `userTask`
 narrows; `callActivity.binding` is a `ResourceBinding`; a multi-instance `LoopSpec` adds `body` (the id of its
 `multiInstanceBody` scope) and `behavior` (`all` for Camunda models); elements carry an optional `name`; events may carry
 `io` and a `JobBinding`; activities add `isForCompensation` (present only when true); subprocesses add `adHoc`, `io` and
-`async`; receive tasks add `message`; gateways add `eventGatewayType`; flows carry their `scope`; timers are
+`async`; activities add `startQuantity` and `completionQuantity` (omitted when 1); receive tasks add `message` and
+`instantiate`; gateways add `eventGatewayType`; flows carry their `scope`; timers are
 `{ kind, value: IrExpression }`; the IR adds `dataObjects`, `dataStores`, `name` and `versionTag`. Canonical form: every
 table and id list sorted by id, optional fields omitted, scope ids are the process id, the subprocess id or
 `<activityId>#body`. Producers seal with `sealIr` and check with `validateIr` (schema in

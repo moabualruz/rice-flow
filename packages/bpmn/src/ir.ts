@@ -107,6 +107,11 @@ export interface IrTask extends IrElementBase {
   /** Present and true only when the activity is a compensation handler. */
   readonly isForCompensation?: true;
   readonly async?: IrAsync;
+  /** Tokens the activity consumes to start, and produces on each outgoing flow when it completes; omitted when 1. */
+  readonly startQuantity?: number;
+  readonly completionQuantity?: number;
+  /** Receive tasks that instantiate the process (present only when true). */
+  readonly instantiate?: true;
   /** Receive tasks: the message they wait for. */
   readonly message?: string;
 }
@@ -136,6 +141,9 @@ export interface IrSubProcess extends IrElementBase {
   readonly compensation?: string;
   readonly isForCompensation?: true;
   readonly async?: IrAsync;
+  /** Tokens the activity consumes to start, and produces on each outgoing flow when it completes; omitted when 1. */
+  readonly startQuantity?: number;
+  readonly completionQuantity?: number;
 }
 
 export interface IrCallActivity extends IrElementBase {
@@ -149,6 +157,9 @@ export interface IrCallActivity extends IrElementBase {
   readonly compensation?: string;
   readonly isForCompensation?: true;
   readonly async?: IrAsync;
+  /** Tokens the activity consumes to start, and produces on each outgoing flow when it completes; omitted when 1. */
+  readonly startQuantity?: number;
+  readonly completionQuantity?: number;
 }
 
 export type IrElement = IrEvent | IrTask | IrGateway | IrSubProcess | IrCallActivity;
