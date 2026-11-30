@@ -152,7 +152,9 @@ narrows; `callActivity.binding` is a `ResourceBinding`; a multi-instance `LoopSp
 `{ kind, value: IrExpression }`; the IR adds `dataObjects`, `dataStores`, `name` and `versionTag`. Canonical form: every
 table and id list sorted by id, optional fields omitted, scope ids are the process id, the subprocess id or
 `<activityId>#body`. Producers seal with `sealIr` and check with `validateIr` (schema in
-`packages/bpmn/schema/bpmn-ir.schema.json`).
+`packages/bpmn/schema/bpmn-ir.schema.json`). `compileBpmn` takes the language of undeclared expressions from
+`defaultExpressionLanguage` (BPMN default XPath); the execution corpus declares FEEL, so its runner needs no default, and
+Camunda 8 producers pass FEEL.
 
 ### C4 Token engine (`rice-flow-bpmn-runtime`)
 

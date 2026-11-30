@@ -35,6 +35,7 @@ for (const file of models) {
     );
     assert.equal(observed.idempotent, true, 'the export is a fixed point of read then write');
     assert.deepEqual(observed.secondReadWarnings, []);
+    assert.equal(observed.hashStable, true, 'a separate parse compiles to the same IR hashes');
     assert.deepEqual(observed.processes, pinned.processes);
     for (const [id, result] of Object.entries(observed.processes)) {
       for (const codeClass of result.classes) assert.ok(codeClass === 'expression' || codeClass === 'value', `${file} ${id}: ${codeClass} diagnostics fail G2`);
@@ -82,4 +83,14 @@ test('the reader decodes declared encodings, hashes the given bytes and refuses 
     parseBpmn(Uint8Array.from([0x3c, 0x3f, 0x78, 0x6d, 0x6c, 0x20, ...[...'encoding="x-unknown"?><a/>'].map((c) => c.charCodeAt(0))])),
     (error) => error.diagnostics[0].code === 'bpmn.interchange.encoding',
   );
+});
+
+test('carriage returns, tabs and markup characters in body text survive the writer exactly', async () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="d" targetNamespace="urn:t"><process id="p"><scriptTask id="t" scriptFormat="js"><script>a&#9;&lt;b&#13;&#10;&amp;c</script></scriptTask></process></definitions>`;
+  const exported = await writeBpmn((await parseBpmn(xml)).definitions);
+  assert.equal((await parseBpmn(exported)).definitions.rootElements[0].flowElements[0].script, 'a\t<b\r\n&c');
+  assert.deepEqual(xmlDiff(xml, exported), []);
+  assert.ok(xmlDiff(xml, exported.replace('&#9;', ' ')).length > 0);
+  const cdata = xml.replace('a&#9;&lt;b&#13;&#10;&amp;c', '<![CDATA[x &amp; <y>]]>');
+  assert.deepEqual(xmlDiff(cdata, await writeBpmn((await parseBpmn(cdata)).definitions)), []);
 });

@@ -71,6 +71,11 @@ see its `ATTRIBUTION.md`; `test/miwg/vendor-corpus.mjs --verify` checks the dige
    fails, per the G2 decision in ADR 0001. Today 25 of 39 processes compile; the 14 refusals are XPath, JUEL or DMN MODEL
    language expressions and empty timers or conditions.
 
+Every IR must also hash the same from a separate parse of the same bytes.
+
+`test/bpmn-corpus-compile.test.mjs` is the U05 acceptance on the owned execution corpus (`rice-flow-bpmn-corpus`): every
+model reads without warnings and every process compiles to a valid IR, with equal hashes from two parses.
+
 `node --import tsx test/miwg/update-manifest.mjs` rewrites the manifest. It keeps the recorded reasons; a new loss is
 marked `UNREVIEWED`, and the gate refuses it until someone writes the real reason.
 

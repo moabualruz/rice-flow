@@ -12,10 +12,10 @@ const path = join(dirname(fileURLToPath(import.meta.url)), 'manifest.json');
 const previous = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
 const manifest = {};
 for (const file of referenceModels()) {
-  const { losses, idempotent, secondReadWarnings, ...rest } = await observe(file);
+  const { losses, idempotent, hashStable, secondReadWarnings, ...rest } = await observe(file);
   const reasons = new Map((previous[file]?.knownLosses ?? []).map((entry) => [entry.diff, entry.reason]));
   manifest[file] = { ...rest, knownLosses: losses.map((diff) => ({ diff, reason: reasons.get(diff) ?? 'UNREVIEWED' })) };
-  if (!idempotent || secondReadWarnings.length > 0) console.error(`${file}: export is not a fixed point (${secondReadWarnings.length} second-read warnings)`);
+  if (!idempotent || !hashStable || secondReadWarnings.length > 0) console.error(`${file}: export is not a fixed point (${secondReadWarnings.length} second-read warnings)`);
 }
 writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(`wrote ${Object.keys(manifest).length} models`);

@@ -212,3 +212,20 @@ test('multi-instance behavior event definitions are refused with a stable code',
   const [result] = compileBpmn(await parseLenient(xml), options);
   assert.deepEqual(codesOf(result), ['bpmn.attribute.unsupported@t']);
 });
+
+test('an ISO 8601 timer literal is a static value even where FEEL is the declared language', async () => {
+  const xml = model(
+    '<startEvent id="a"><timerEventDefinition><timeDuration xsi:type="tFormalExpression">PT5M</timeDuration></timerEventDefinition></startEvent>' +
+      '<startEvent id="b"><timerEventDefinition><timeDate xsi:type="tFormalExpression">2026-03-01T09:00:00Z</timeDate></timerEventDefinition></startEvent>' +
+      '<startEvent id="c"><timerEventDefinition><timeCycle xsi:type="tFormalExpression">R3/PT10M</timeCycle></timerEventDefinition></startEvent>' +
+      '<startEvent id="e"><timerEventDefinition><timeDuration xsi:type="tFormalExpression">duration(delay)</timeDuration></timerEventDefinition></startEvent>',
+    FEEL_DEFS,
+  );
+  const [result] = compileBpmn(await parse(xml), options);
+  assert.deepEqual(result.diagnostics, []);
+  const timer = (id) => result.ir.elements.find((entry) => entry.id === id).event.timer;
+  assert.deepEqual(timer('a'), { kind: 'duration', value: 'PT5M' });
+  assert.deepEqual(timer('b'), { kind: 'date', value: '2026-03-01T09:00:00Z' });
+  assert.deepEqual(timer('c'), { kind: 'cycle', value: 'R3/PT10M' });
+  assert.equal(timer('e').value.source, 'duration(delay)');
+});

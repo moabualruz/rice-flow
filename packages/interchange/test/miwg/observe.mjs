@@ -19,11 +19,16 @@ export async function observe(file, root = CORPUS_DIR) {
   const second = await parseBpmn(exported);
   const reexported = await writeBpmn(second.definitions);
   const results = compileBpmn(first.definitions, { feel: standInFeel, resourceSha256: first.resourceSha256 });
+  // A separate parse of the same bytes must compile to the same IR hashes.
+  const fresh = await parseBpmn(bytes);
+  const again = compileBpmn(fresh.definitions, { feel: standInFeel, resourceSha256: fresh.resourceSha256 });
+  const hashStable = results.every((result, index) => result.ir?.sha256 === again[index]?.ir?.sha256);
   return {
     encoding: first.encoding,
     readerWarnings: first.warnings.map(diagnostic),
     losses: xmlDiff(decodeXml(bytes).text, exported),
     idempotent: reexported === exported,
+    hashStable,
     secondReadWarnings: second.warnings.map(diagnostic),
     processes: Object.fromEntries(
       results.map((result) => [

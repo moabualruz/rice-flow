@@ -11,13 +11,14 @@ import { XMLParser } from 'fast-xml-parser';
 const XSI = 'http://www.w3.org/2001/XMLSchema-instance';
 const BPMN = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
 
-// Attribute defaults of the BPMN 2.0.2 schema (Semantic.xsd), written down from the specification rather than read from
-// the moddle descriptors under test. An attribute equal to its default is semantically absent.
+// Attribute defaults of the BPMN 2.0.2 schemas (Semantic.xsd, BPMN20.xsd), written down here rather than read from the
+// moddle descriptors under test; bpmn-xsd-defaults.test.mjs checks every entry against the XSD. An attribute equal to its
+// default is semantically absent.
 const ACTIVITY = { isForCompensation: 'false', startQuantity: '1', completionQuantity: '1' };
 const CATCH = { parallelMultiple: 'false' };
 const GATEWAY = { gatewayDirection: 'Unspecified' };
 const ITEM_AWARE = { isCollection: 'false' };
-const BPMN_DEFAULTS = {
+export const BPMN_DEFAULTS = {
   definitions: { expressionLanguage: 'http://www.w3.org/1999/XPath', typeLanguage: 'http://www.w3.org/2001/XMLSchema' },
   process: { processType: 'None', isClosed: 'false' },
   task: ACTIVITY,
@@ -47,7 +48,6 @@ const BPMN_DEFAULTS = {
   dataStore: { isUnlimited: 'true' },
   multiInstanceLoopCharacteristics: { isSequential: 'false', behavior: 'All' },
   standardLoopCharacteristics: { testBefore: 'false' },
-  compensateEventDefinition: { waitForCompletion: 'true' },
   participantMultiplicity: { minimum: '0', maximum: '1' },
   association: { associationDirection: 'None' },
   textAnnotation: { textFormat: 'text/plain' },
@@ -61,6 +61,7 @@ const parser = new XMLParser({
   parseAttributeValue: false,
   trimValues: false,
   processEntities: false,
+  cdataPropName: '#cdata',
 });
 const QNAME = /^([A-Za-z_][\w.-]*):([A-Za-z_][\w.-]*)$/;
 const DI = 'http://www.omg.org/spec/DD/20100524/DI';
@@ -117,7 +118,7 @@ function canonical(entry, scope) {
       const childTag = Object.keys(child).find((key) => key !== ':@');
       if (childTag.startsWith('?') || childTag === '#comment') continue;
       if (childTag === '#cdata') {
-        node.text += (child[childTag] ?? []).map((part) => part['#text'] ?? '').join('');
+        node.text += (child[childTag] ?? []).map((part) => (part['#text'] ?? '').replace(/\r\n?/g, '\n')).join('');
         continue;
       }
       node.children.push(canonical(child, local));
