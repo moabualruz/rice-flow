@@ -1,88 +1,172 @@
-// Activities the process instance workflow calls by name. Runtime services (plan unit U12, contract C7) implement them;
-// this package only declares their shapes, so it never imports the store or runtime services at run time.
-import type { BpmnIr, ChildRequest, DecisionRequest, JobRequest, Json, KeyBlock, ProjectionRecord, Subscription } from './contracts.js';
+// Activities the process instance workflow calls by name: plan contract C8, implemented by runtime services (U12,
+// contract C7). The dependency points down (runtime services and the store build on this package), so these shapes live
+// here and the implementations import them; this package never imports the store or runtime services.
+import type {
+  BpmnIr,
+  ChildRequest,
+  DecisionRequest,
+  JobRequest,
+  Json,
+  JsonObject,
+  KeyBlock,
+  ProjectionRecord,
+  Subscription,
+} from '@moabualruz/rice-flow-bpmn-runtime';
+
+/** Camunda's default tenant id, used when an instance carries none. */
+export const DEFAULT_TENANT = '<default>';
 
 export interface LoadDefinitionInput {
   readonly definitionKey: string;
   readonly irSha256: string;
 }
 
-export interface JobActivityInput {
+/** The instance context every activity that writes rows needs. */
+export interface InstanceContext {
   readonly processInstanceKey: string;
-  readonly workflowId: string;
-  readonly tenantId?: string;
+  readonly tenantId: string;
+  readonly definitionKey: string;
+  readonly processDefinitionVersion?: number;
+  readonly rootProcessInstanceKey?: string | null;
+  readonly businessId?: string | null;
+}
+
+/** `rf.job`: the engine's job request plus the instance context. */
+export interface JobActivityInput extends InstanceContext {
   readonly job: JobRequest;
 }
 
 /**
- * How a job ended. `failed` carries the retries left after the failure: the reducer raises an incident at zero.
+ * How a job ended. `failed` carries the retries left after the failure: the engine raises an incident at zero.
  * `error` is a BPMN error thrown by the worker (`errorCode`, optional `errorMessage` and variables).
  */
 export type JobOutcome =
-  | { readonly outcome: 'completed'; readonly variables: Json }
-  | { readonly outcome: 'failed'; readonly retries: number; readonly errorMessage?: string; readonly variables?: Json }
-  | { readonly outcome: 'error'; readonly errorCode: string; readonly errorMessage?: string; readonly variables?: Json };
+  | { readonly outcome: 'completed'; readonly variables: JsonObject }
+  | { readonly outcome: 'failed'; readonly retries: number; readonly errorMessage?: string; readonly variables?: JsonObject }
+  | { readonly outcome: 'error'; readonly errorCode: string; readonly errorMessage?: string; readonly variables?: JsonObject };
 
+/** `rf.decision`: evaluate a deployed decision; `now` is workflow time. */
 export interface DecisionActivityInput {
-  readonly processInstanceKey: string;
-  readonly tenantId?: string;
-  readonly request: DecisionRequest;
+  readonly requestId: string;
+  readonly tenantId: string;
+  readonly decisionId: string;
+  /** A pinned decision definition key; omitted for the latest version. */
+  readonly decisionDefinitionKey?: string;
+  readonly variables: JsonObject;
+  readonly now: string;
+  readonly processInstanceKey?: string | null;
+  readonly processDefinitionKey?: string | null;
+  readonly elementInstanceKey?: string | null;
+  readonly rootProcessInstanceKey?: string | null;
+  readonly businessId?: string | null;
 }
 
+export interface DecisionActivityResult {
+  readonly decisionEvaluationKey: string;
+  readonly output: Json;
+  /** Set when evaluation failed; the engine raises a DECISION_EVALUATION_ERROR incident. */
+  readonly failure?: string;
+}
+
+/** The store's `ApplyContext` (contract C6): what one batch of records needs beyond the records. */
+export interface ProjectionContext {
+  /** Workflow time of the batch (ISO 8601). */
+  readonly at: string;
+  readonly tenantId: string;
+  readonly processDefinitionKey: string;
+  /** The definition's bpmnProcessId. */
+  readonly processDefinitionId: string;
+  readonly processDefinitionVersion: number;
+  readonly processDefinitionName?: string | null;
+  readonly processDefinitionVersionTag?: string | null;
+  readonly parentProcessInstanceKey?: string | null;
+  readonly parentElementInstanceKey?: string | null;
+  readonly rootProcessInstanceKey?: string | null;
+  readonly businessId?: string | null;
+}
+
+/** A subscription with the instance context the correlation table stores (contract C6 `Subscription`). */
+export interface ContextSubscription extends Subscription {
+  readonly tenantId: string;
+  readonly processDefinitionKey: string;
+  readonly bpmnProcessId: string;
+  readonly processDefinitionName?: string | null;
+  readonly processDefinitionVersion?: number | null;
+  readonly rootProcessInstanceKey?: string | null;
+  readonly businessId?: string | null;
+}
+
+/**
+ * `rf.project`: one loop turn's engine records (each with its own strictly increasing `sequence`, so the store's apply is
+ * idempotent per record), the subscriptions opened and closed in the turn.
+ */
 export interface ProjectionBatch {
-  readonly processInstanceKey: string;
-  readonly workflowId: string;
-  readonly tenantId?: string;
-  /** Strictly increasing per process instance across runs; the store ignores a sequence it has already applied. */
-  readonly sequence: number;
   readonly records: readonly ProjectionRecord[];
-  /** Subscriptions opened and closed since the previous batch; the router drains buffered messages for opened ones. */
-  readonly opened: readonly Subscription[];
-  readonly closed: readonly string[];
+  readonly context: ProjectionContext;
+  readonly opened?: readonly ContextSubscription[];
+  /** Subscription ids. */
+  readonly closed?: readonly string[];
+}
+
+/** A buffered message an opened subscription drained; the workflow applies it as a message event. */
+export interface DrainedMessage {
+  readonly subscriptionId: string;
+  readonly message: { readonly messageKey: string; readonly variables?: Json; readonly [field: string]: Json | undefined };
+}
+
+export interface ProjectionResult {
+  readonly applied: number;
+  readonly skipped: number;
+  readonly drained: readonly DrainedMessage[];
 }
 
 export interface PrepareChildInput {
-  readonly tenantId?: string;
+  readonly tenantId: string;
   readonly parentDefinitionKey: string;
   readonly child: ChildRequest;
 }
 
+/** The called definition and a key block for the child; the child's process instance key is `keyBlock.start`. */
 export interface PreparedChild {
   readonly definitionKey: string;
   readonly irSha256: string;
+  readonly bpmnProcessId: string;
+  readonly processDefinitionVersion: number;
   readonly keyBlock: KeyBlock;
 }
 
 export interface AllocateInstanceInput {
-  readonly tenantId?: string;
+  readonly tenantId: string;
   readonly definitionKey: string;
 }
 
-export interface AllocatedInstance {
+export interface AllocateKeysInput {
   readonly processInstanceKey: string;
-  readonly keyBlock: KeyBlock;
+  readonly count: number;
 }
 
 export interface BroadcastInput {
   readonly processInstanceKey: string;
-  readonly tenantId?: string;
+  readonly tenantId: string;
   readonly payload: Json;
 }
 
 /**
  * The activity names, as registered on the worker. Contract notes for implementers:
  * - `rf.loadDefinition` refuses an IR whose canonical hash differs from `irSha256`.
- * - `rf.job` completes asynchronously and is idempotent on `jobKey`: after the workflow continues as new it schedules
- *   every open job again, and the broker keeps the job row and its lease, replacing only the task token.
- * - `rf.project` runs as a local activity and is idempotent on `(processInstanceKey, sequence)`.
+ * - `rf.job` completes asynchronously and is idempotent on `jobKey`: a rescheduled job (retry, continue-as-new) keeps
+ *   its row and lease and rebinds only the task token.
+ * - `rf.project` runs as a local activity and must never call back into the calling workflow.
+ * - `rf.allocateInstance` and `rf.allocateKeys` return `{ start, end }`; for an instance, `start` is its key.
  */
 export interface BpmnInstanceActivities {
   'rf.loadDefinition'(input: LoadDefinitionInput): Promise<BpmnIr>;
   'rf.job'(input: JobActivityInput): Promise<JobOutcome>;
-  'rf.decision'(input: DecisionActivityInput): Promise<Json>;
-  'rf.project'(input: ProjectionBatch): Promise<void>;
+  'rf.decision'(input: DecisionActivityInput): Promise<DecisionActivityResult>;
+  'rf.project'(input: ProjectionBatch): Promise<ProjectionResult>;
   'rf.prepareChild'(input: PrepareChildInput): Promise<PreparedChild>;
-  'rf.allocateInstance'(input: AllocateInstanceInput): Promise<AllocatedInstance>;
+  'rf.allocateInstance'(input: AllocateInstanceInput): Promise<KeyBlock>;
+  'rf.allocateKeys'(input: AllocateKeysInput): Promise<KeyBlock>;
   'rf.broadcastSignal'(input: BroadcastInput): Promise<void>;
   'rf.publishMessage'(input: BroadcastInput): Promise<void>;
 }
@@ -92,5 +176,7 @@ export interface NativeJobInput {
   readonly jobKey: string;
   readonly processInstanceKey: string;
   readonly headers: Readonly<Record<string, string>>;
-  readonly variables: Json;
+  readonly variables: JsonObject;
 }
+
+export type { DecisionRequest };

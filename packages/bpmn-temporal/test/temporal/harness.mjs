@@ -1,38 +1,40 @@
-// A real Temporal dev server (the Temporal CLI dev server started by @temporalio/testing), one worker running the test
-// bundle, and in-memory fakes of the runtime services activities (plan unit U12). Fails closed: no server, no pass.
-import { createHash } from 'node:crypto';
+// A real Temporal server started by @temporalio/testing (the Temporal CLI dev server, or the time-skipping test server
+// for case-clock runs), one worker running the test bundle over the real token engine, and in-memory fakes of the
+// runtime services activities (plan unit U12). Fails closed: no server, no pass.
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CompleteAsyncError, Context } from '@temporalio/activity';
 import { defineSearchAttributeKey, SearchAttributeType } from '@temporalio/common';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
 import { DefaultLogger, Runtime, Worker } from '@temporalio/worker';
-import { SEARCH_ATTRIBUTES } from '../../dist/index.js';
+import { processInstanceStartOptions, SEARCH_ATTRIBUTES } from '../../dist/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const workflowsPath = resolve(here, '../fixtures/workflows.ts');
 export const TASK_QUEUE = 'rice-flow-bpmn-test';
 export const IDENTITY = 'rice-flow-bpmn-test';
-
-export function irOf(bpmnProcessId, elements) {
-  const body = { schema: 'rice-flow.bpmn-ir/1', bpmnProcessId, elements };
-  return { ...body, sha256: createHash('sha256').update(JSON.stringify(body)).digest('hex') };
-}
+const TRANSITIONS = new Set(['activated', 'completed', 'terminated', 'compensated', 'errorThrown', 'escalated']);
 
 export class FakeRuntime {
   definitions = new Map();
   latest = new Map();
+  /** processInstanceKey -> every projection batch, in arrival order. */
   projections = new Map();
   jobs = new Map();
   tokens = new Map();
   broadcasts = [];
-  children = [];
-  childBlocks = new Map();
-  nextKey = 1_000_000n;
+  /** Messages published before a subscription opened: `{ name, correlationKey, messageKey, variables }`. */
+  buffered = [];
+  /** With `manualDecisions`, decisions wait for `completeDecision` (the corpus answers them as inputs). */
+  manualDecisions = false;
+  decisions = new Map();
+  /** Children by the parent's childKey: { parentDefinitionKey, processInstanceKey }. */
+  children = new Map();
+  nextKey = 2_251_799_813_685_249n;
   client;
 
   deploy(ir) {
-    const definitionKey = this.allocate(1);
+    const definitionKey = this.allocate(1).start;
     this.definitions.set(definitionKey, ir);
     this.latest.set(ir.bpmnProcessId, definitionKey);
     return { definitionKey, irSha256: ir.sha256 };
@@ -41,24 +43,37 @@ export class FakeRuntime {
   allocate(count) {
     const start = this.nextKey;
     this.nextKey += BigInt(count);
-    return start.toString();
+    return { start: start.toString(), end: this.nextKey.toString() };
   }
 
-  keyBlock() {
-    return { start: this.allocate(10_000), count: 10_000 };
+  records(processInstanceKey) {
+    return (this.projections.get(processInstanceKey) ?? []).flatMap((batch) => batch.records);
   }
 
+  /** Element transitions as `<elementId>:<transition>`, in record order. */
   trace(processInstanceKey) {
-    const batches = [...(this.projections.get(processInstanceKey)?.values() ?? [])].sort((a, b) => a.sequence - b.sequence);
-    return batches.flatMap((batch) => batch.records.map((r) => `${r.element}:${r.transition}`));
+    return this.records(processInstanceKey)
+      .filter((r) => r.valueType === 'elementInstance' && TRANSITIONS.has(r.intent))
+      .map((r) => `${r.elementId}:${r.intent}`);
+  }
+
+  /** The newest record key of a value type for an element, e.g. a user task or incident to answer. */
+  keyOf(processInstanceKey, valueType, elementId, intent = 'created') {
+    return this.records(processInstanceKey)
+      .filter((r) => r.valueType === valueType && r.elementId === elementId && r.intent === intent)
+      .at(-1)?.key;
   }
 
   childrenOf(parentDefinitionKey) {
-    return this.children.filter((c) => c.parentDefinitionKey === parentDefinitionKey).map((c) => c.childKey);
+    return [...this.children.values()].filter((c) => c.parentDefinitionKey === parentDefinitionKey).map((c) => c.processInstanceKey);
   }
 
-  openJobs(type) {
-    return [...this.jobs.values()].filter((job) => job.open && (!type || job.job.type === type));
+  openJobs(processInstanceKey, elementId) {
+    return [...this.jobs.values()].filter((job) => job.open && job.processInstanceKey === processInstanceKey && (!elementId || job.job.elementId === elementId));
+  }
+
+  async completeDecision(requestId, result) {
+    await this.client.activity.complete(this.decisions.get(requestId), { decisionEvaluationKey: requestId, output: result?.value ?? null });
   }
 
   async completeJob(jobKey, outcome) {
@@ -81,37 +96,51 @@ export class FakeRuntime {
         this.jobs.set(job.jobKey, { processInstanceKey, job, taskToken, open: true, issued: (prior?.issued ?? 0) + 1 });
         throw new CompleteAsyncError();
       },
-      'rf.decision': async ({ request }) => ({ decided: request.decision }),
+      'rf.decision': async ({ decisionId, requestId }) => {
+        if (!this.manualDecisions) return { decisionEvaluationKey: requestId, output: { decided: decisionId } };
+        this.decisions.set(requestId, Context.current().info.taskToken);
+        throw new CompleteAsyncError();
+      },
       'rf.project': async (batch) => {
-        const byPi = this.projections.get(batch.processInstanceKey) ?? new Map();
-        byPi.set(batch.sequence, batch);
-        this.projections.set(batch.processInstanceKey, byPi);
+        const key = batch.records[0]?.processInstanceKey ?? batch.opened?.[0]?.processInstanceKey;
+        if (key) this.projections.set(key, [...(this.projections.get(key) ?? []), batch]);
+        const drained = (batch.opened ?? []).flatMap((sub) => {
+          const buffered = this.buffered.findIndex((m) => m.name === sub.name && (m.correlationKey ?? null) === (sub.correlationKey ?? null));
+          return buffered < 0 ? [] : [{ subscriptionId: sub.id, message: this.buffered.splice(buffered, 1)[0] }];
+        });
+        return { applied: batch.records.length, skipped: 0, drained };
       },
       'rf.prepareChild': async ({ parentDefinitionKey, child }) => {
         const definitionKey = this.latest.get(child.bpmnProcessId);
-        const keyBlock = this.keyBlock();
-        if (!this.childBlocks.has(child.childKey)) this.children.push({ parentDefinitionKey, childKey: child.childKey });
-        this.childBlocks.set(child.childKey, keyBlock.start);
-        return { definitionKey, irSha256: this.definitions.get(definitionKey).sha256, keyBlock };
+        if (!definitionKey) throw new Error(`no definition deployed for ${child.bpmnProcessId}`);
+        const prior = this.children.get(child.childKey);
+        const keyBlock = prior?.keyBlock ?? this.allocate(10_000);
+        this.children.set(child.childKey, { parentDefinitionKey, processInstanceKey: keyBlock.start, keyBlock });
+        const ir = this.definitions.get(definitionKey);
+        return { definitionKey, irSha256: ir.sha256, bpmnProcessId: ir.bpmnProcessId, processDefinitionVersion: 1, keyBlock };
       },
-      'rf.allocateInstance': async () => ({ processInstanceKey: this.allocate(1), keyBlock: this.keyBlock() }),
+      'rf.allocateInstance': async () => this.allocate(10_000),
+      'rf.allocateKeys': async ({ count }) => this.allocate(count),
       'rf.broadcastSignal': async (input) => {
         this.broadcasts.push(input);
       },
       'rf.publishMessage': async (input) => {
         this.broadcasts.push(input);
       },
-      tick: async () => ({}),
+      tick: async () => ({ ticked: true }),
     };
   }
 }
 
-export async function startHarness() {
+/** `timeSkipping`: the time-skipping test server, where workflow time jumps to the next timer when nothing runs. */
+export async function startHarness({ timeSkipping = false } = {}) {
   Runtime.install({ logger: new DefaultLogger('WARN') });
-  const env = await TestWorkflowEnvironment.createLocal({
-    server: { searchAttributes: SEARCH_ATTRIBUTES.map((name) => defineSearchAttributeKey(name, SearchAttributeType.KEYWORD)) },
-    client: { identity: IDENTITY },
-  });
+  const env = timeSkipping
+    ? await TestWorkflowEnvironment.createTimeSkipping({ client: { identity: IDENTITY } })
+    : await TestWorkflowEnvironment.createLocal({
+        server: { searchAttributes: SEARCH_ATTRIBUTES.map((name) => defineSearchAttributeKey(name, SearchAttributeType.KEYWORD)) },
+        client: { identity: IDENTITY },
+      });
   const runtime = new FakeRuntime();
   runtime.client = env.client;
   const worker = await Worker.create({
@@ -127,14 +156,14 @@ export async function startHarness() {
     client: env.client,
     runtime,
     worker,
-    async start(ir, variables = {}, extra = {}) {
-      const { definitionKey, irSha256 } = runtime.definitions.has(extra.definitionKey) ? extra : runtime.deploy(ir);
-      const processInstanceKey = runtime.allocate(1);
-      const input = { processInstanceKey, definitionKey, irSha256, variables, keyBlock: runtime.keyBlock() };
-      const { processInstanceStartOptions } = await import('../../dist/index.js');
-      const { workflowType, ...options } = processInstanceStartOptions(input, { taskQueue: TASK_QUEUE, bpmnProcessId: ir.bpmnProcessId });
+    /** Deploy `ir` (or reuse `deployed`), allocate a key block and start the instance. */
+    async start(ir, variables = {}, { deployed, startEvent, searchAttributes = !timeSkipping } = {}) {
+      const { definitionKey, irSha256 } = deployed ?? runtime.deploy(ir);
+      const keyBlock = runtime.allocate(10_000);
+      const input = { definitionKey, irSha256, processDefinitionVersion: 1, variables, keyBlock, ...(startEvent ? { startEvent } : {}) };
+      const { workflowType, ...options } = processInstanceStartOptions(input, { taskQueue: TASK_QUEUE, bpmnProcessId: ir.bpmnProcessId, searchAttributes });
       const handle = await env.client.workflow.start(workflowType, options);
-      return { handle, processInstanceKey, definitionKey };
+      return { handle, processInstanceKey: keyBlock.start, definitionKey };
     },
     async stop() {
       worker.shutdown();

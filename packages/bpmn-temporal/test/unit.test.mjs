@@ -40,7 +40,7 @@ test('process instance workflow ids are pi-<decimal key>', () => {
 test('start options carry the Rf search attributes within the self-hosted Keyword limit', () => {
   assert.ok(SEARCH_ATTRIBUTES.length <= 10);
   const options = processInstanceStartOptions(
-    { processInstanceKey: '7', definitionKey: '3', irSha256: 'x', variables: {}, keyBlock: { start: '100', count: 10 }, tenantId: 't1' },
+    { definitionKey: '3', irSha256: 'x', processDefinitionVersion: 1, variables: {}, keyBlock: { start: '7', end: '17' }, tenantId: 't1' },
     { taskQueue: 'q', bpmnProcessId: 'order' },
   );
   assert.equal(options.workflowId, 'pi-7');
@@ -87,10 +87,10 @@ test('timer start definitions map to schedule specs', () => {
 });
 
 test('timer start schedules start the launcher under a stable id', () => {
-  const input = { definitionKey: '5', irSha256: 'h', bpmnProcessId: 'order', startEvent: 'every-hour', taskQueue: 'q', timer: { timeCycle: 'R/PT1H' } };
+  const input = { definitionKey: '5', irSha256: 'h', processDefinitionVersion: 1, bpmnProcessId: 'order', startEvent: 'every-hour', taskQueue: 'q', timer: { timeCycle: 'R/PT1H' } };
   const options = timerStartScheduleOptions(input);
   assert.equal(options.scheduleId, timerStartScheduleId(input));
-  assert.equal(options.scheduleId, 'ts::order:every-hour');
+  assert.equal(options.scheduleId, 'ts:<default>:order:every-hour');
   assert.equal(options.action.workflowType, 'bpmnTimerStart');
-  assert.deepEqual(options.action.args, [{ definitionKey: '5', irSha256: 'h', bpmnProcessId: 'order', startEvent: 'every-hour' }]);
+  assert.deepEqual(options.action.args, [{ definitionKey: '5', irSha256: 'h', processDefinitionVersion: 1, bpmnProcessId: 'order', startEvent: 'every-hour' }]);
 });

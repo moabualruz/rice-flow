@@ -1,6 +1,28 @@
-// The process instance workflow (ADR 0001 sections 4 to 7, plan contract C8). One loop owns all state: handlers only
-// validate and enqueue engine events, the loop runs the pure reducer and turns its commands into Temporal calls whose
-// results come back as events. Portable: official workflow APIs and type-only imports.
+// The process instance workflow (ADR 0001 sections 4 to 7, plan contract C8) over the token engine of
+// `rice-flow-bpmn-runtime`. One loop owns all state: handlers validate against engine state and enqueue engine events,
+// the loop runs `step` and turns its commands into Temporal calls whose results come back as events. Portable: official
+// workflow APIs, the portable engine package and type-only imports.
+import {
+  canDeliver,
+  EngineFault,
+  elementInstances,
+  initialState,
+  migrationProblems,
+  step,
+  tokens,
+  visibleVariables,
+} from '@moabualruz/rice-flow-bpmn-runtime';
+import type {
+  BpmnIr,
+  ChildRequest,
+  EngineCommand,
+  EngineEvent,
+  EngineState,
+  ExpressionEvaluator,
+  JobRequest,
+  JsonObject,
+  ProjectionRecord,
+} from '@moabualruz/rice-flow-bpmn-runtime';
 import {
   type ActivityOptions,
   ApplicationFailure,
@@ -19,18 +41,27 @@ import {
   startChild,
   workflowInfo,
 } from '@temporalio/workflow';
-import type { BpmnInstanceActivities, JobOutcome, NativeJobInput } from '../activities.js';
-import type { BpmnIr, ChildRequest, EngineCommand, EngineEvent, EngineState, FeelEvaluator, JobRequest, Json, Step, Subscription } from '../contracts.js';
+import {
+  type BpmnInstanceActivities,
+  type ContextSubscription,
+  DEFAULT_TENANT,
+  type DecisionActivityResult,
+  type JobOutcome,
+  type NativeJobInput,
+  type ProjectionContext,
+} from '../activities.js';
 import {
   broadcastSignal,
   type CarriedState,
   cancel,
   childFinished,
+  commandLogQuery,
   completeUserTask,
   deliverMessage,
   elementInstancesQuery,
   migrate,
   modify,
+  type OpenChild,
   PROCESS_INSTANCE_WORKFLOW,
   type ProcessInstanceInput,
   type ProcessInstanceResult,
@@ -46,7 +77,7 @@ import {
 /**
  * Continue-as-new thresholds. The defaults are the `bpmn.execution.*` bounds of the `rice-flow-standard-v1` profile
  * (`packages/model/profile/rice-flow-standard-v1.json`); the run continues as new at the first one reached or when
- * Temporal sets `continueAsNewSuggested`.
+ * Temporal sets `continueAsNewSuggested`. Input deduplication is the engine's (its window travels in engine state).
  */
 export interface BpmnWorkflowLimits {
   /** Updates per run (`continueAsNewAtUpdates`, 1,500; Temporal allows 2,000). */
@@ -57,21 +88,13 @@ export interface BpmnWorkflowLimits {
   readonly maxHistoryEventsPerRun?: number;
   /** History bytes per run (`continueAsNewAtHistoryBytes`, 10 MiB; Temporal's hard limit is 50 MB). */
   readonly maxHistoryBytesPerRun?: number;
-  /** Input ids remembered for deduplication, carried across runs (`dedupeWindow`, 1,000). */
-  readonly dedupeWindow?: number;
-  /** Reducer steps per run; no profile bound, unbounded by default. Tests lower it to reach continue-as-new quickly. */
+  /** Engine steps per run; no profile bound, unbounded by default. Tests lower it to reach continue-as-new quickly. */
   readonly maxStepsPerRun?: number;
 }
 
 export interface BpmnWorkflowOptions {
-  readonly step: Step;
-  readonly feel: FeelEvaluator;
-  /** Read-only projections of reducer state for the operator queries; each defaults to `null`. */
-  readonly views?: {
-    readonly elementInstances?: (state: EngineState) => Json;
-    readonly variables?: (state: EngineState) => Json;
-    readonly tokens?: (state: EngineState) => Json;
-  };
+  /** The FEEL evaluator, pinned per worker build; the IR names the evaluator identity it was compiled for. */
+  readonly feel: ExpressionEvaluator;
   readonly limits?: BpmnWorkflowLimits;
   /** Task queue of the job broker's `rf.job` activity (default: the workflow's own task queue). */
   readonly jobTaskQueue?: string;
@@ -79,15 +102,16 @@ export interface BpmnWorkflowOptions {
   readonly jobTimeout?: ActivityOptions['startToCloseTimeout'];
   /** Set the `Rf*` search attributes on child instances; they must be registered in the namespace (default true). */
   readonly searchAttributes?: boolean;
+  /** Keep every engine command of the run for the `commandLog` query: conformance tests only, never production. */
+  readonly commandLog?: boolean;
 }
 
 type Deferred = { resolve: (ack: UpdateAck) => void; reject: (error: unknown) => void };
 interface QueueItem {
   readonly event: EngineEvent;
-  readonly inputId?: string;
   readonly deferred?: Deferred;
-  /** Set on a migrate event: the definition the instance continues on once the reducer accepted the plan. */
-  readonly definition?: { readonly definitionKey: string; readonly irSha256: string };
+  /** Set on a migrate event: the definition the instance continues on once the engine accepted the plan. */
+  readonly definition?: { readonly definitionKey: string; readonly irSha256: string; readonly processDefinitionVersion: number };
 }
 
 const finishedFailure = () => ApplicationFailure.nonRetryable('the process instance has finished', 'ProcessInstanceFinished');
@@ -98,7 +122,6 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     maxSignalsPerRun: options.limits?.maxSignalsPerRun ?? 8_000,
     maxHistoryEventsPerRun: options.limits?.maxHistoryEventsPerRun ?? 10_240,
     maxHistoryBytesPerRun: options.limits?.maxHistoryBytesPerRun ?? 10 * 1024 * 1024,
-    dedupeWindow: options.limits?.dedupeWindow ?? 1_000,
     maxStepsPerRun: options.limits?.maxStepsPerRun ?? Number.POSITIVE_INFINITY,
   };
   const setSearchAttributes = options.searchAttributes ?? true;
@@ -106,6 +129,10 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
   async function bpmnProcessInstance(input: ProcessInstanceInput): Promise<ProcessInstanceResult> {
     const info = workflowInfo();
     const workflowId = info.workflowId;
+    const processInstanceKey = input.keyBlock.start;
+    const tenantId = input.tenantId ?? DEFAULT_TENANT;
+    const rootProcessInstanceKey = input.parent?.rootProcessInstanceKey ?? processInstanceKey;
+    const businessId = input.businessId ?? null;
     const short = proxyActivities<BpmnInstanceActivities>({ startToCloseTimeout: '1 minute' });
     const jobs = proxyActivities<BpmnInstanceActivities>({
       taskQueue: options.jobTaskQueue ?? info.taskQueue,
@@ -115,59 +142,49 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     const local = proxyLocalActivities<BpmnInstanceActivities>({ startToCloseTimeout: '30 seconds' });
 
     const carried = input.resumed;
-    let engine: EngineState = carried?.engine ?? null;
-    let sequence = carried?.sequence ?? 0;
+    let engine: EngineState = carried?.engine ?? initialState();
     const runs = (carried?.runs ?? 0) + 1;
-    const seen = new Set(carried?.seenInputs ?? []);
-    const seenOrder = [...(carried?.seenInputs ?? [])];
-    const timers = new Map((carried?.timers ?? []).map((t) => [t.timerId, t.at]));
     const openJobs = new Map((carried?.jobs ?? []).map((j) => [j.jobKey, j]));
-    const children = new Map((carried?.children ?? []).map((c) => [c.childKey, c]));
-    const subscriptions = new Map((carried?.subscriptions ?? []).map((s) => [s.id, s]));
-    const userTasks = new Set(carried?.userTasks ?? []);
-    const incidents = new Set(carried?.incidents ?? []);
+    const children = new Map<string, OpenChild>((carried?.children ?? []).map((c) => [c.request.childKey, c]));
 
     const queue: QueueItem[] = [];
     const inFlight = new Map<string, Promise<UpdateAck>>();
     const scopes = new Map<string, CancellationScope>();
-    const records: Json[] = [];
-    const opened: Subscription[] = [];
+    const records: ProjectionRecord[] = [];
+    const opened: ContextSubscription[] = [];
     const closed: string[] = [];
-    let waiting: { item: QueueItem }[] = [];
+    let waiting: QueueItem[] = [];
     let shortOps = 0;
     let steps = 0;
     let updates = 0;
     let signals = 0;
     let cancelRequested = false;
     let finished: ProcessInstanceResult | undefined;
-    /** A failure of an effect the reducer has no event for; the loop rethrows it so it is never silently lost. */
+    /** A failure of an effect the engine has no event for; the loop rethrows it so it is never silently lost. */
     let fatal: unknown;
-    let definition = { definitionKey: input.definitionKey, irSha256: input.irSha256 };
+    let definition = { definitionKey: input.definitionKey, irSha256: input.irSha256, processDefinitionVersion: input.processDefinitionVersion };
     let rebase = false;
-
     // Handlers register before the first await, so a query or update never meets a run without them.
     let ir: BpmnIr | undefined;
+    const waitingStart: Deferred[] = [];
 
-    const remember = (inputId: string) => {
-      seen.add(inputId);
-      seenOrder.push(inputId);
-      while (seenOrder.length > limits.dedupeWindow) seen.delete(seenOrder.shift()!);
-    };
-    const enqueue = (event: EngineEvent, inputId?: string) => queue.push({ event, inputId });
-    const replay = (inputId: string): Promise<UpdateAck> | undefined => (seen.has(inputId) ? Promise.resolve({ accepted: true, sequence }) : inFlight.get(inputId));
-    const submit = (inputId: string, event: EngineEvent, extra: Pick<QueueItem, 'definition'> = {}): Promise<UpdateAck> => {
+    const seen = (inputId: string) => engine.dedupe.includes(inputId);
+    const enqueue = (event: EngineEvent) => queue.push({ event });
+    const replay = (inputId: string): Promise<UpdateAck> | undefined => (seen(inputId) ? Promise.resolve({ accepted: true, sequence: engine.sequence }) : inFlight.get(inputId));
+    const submit = (event: EngineEvent & { readonly inputId: string }, extra: Pick<QueueItem, 'definition'> = {}): Promise<UpdateAck> => {
       updates++;
-      const prior = replay(inputId);
+      const prior = replay(event.inputId);
       if (prior) return prior;
       // An async handler (migrate) can resume after the instance finished; the loop no longer drains the queue then.
       if (finished) return Promise.reject(finishedFailure());
-      const promise = new Promise<UpdateAck>((resolve, reject) => queue.push({ event, inputId, deferred: { resolve, reject }, ...extra }));
-      inFlight.set(inputId, promise);
+      const promise = new Promise<UpdateAck>((resolve, reject) => queue.push({ event, deferred: { resolve, reject }, ...extra }));
+      inFlight.set(event.inputId, promise);
       return promise;
     };
     const refuseWhenFinished = () => {
       if (finished) throw finishedFailure();
     };
+    const known = (inputId: string) => seen(inputId) || inFlight.has(inputId);
     const track = <T>(promise: Promise<T>): Promise<T> => {
       shortOps++;
       return promise.finally(() => {
@@ -178,58 +195,89 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       fatal ??= error;
     };
 
-    setHandler(deliverMessage, (u) => submit(u.inputId, { type: 'message', subscriptionId: u.subscriptionId, messageKey: u.messageKey, variables: u.variables }), {
-      validator: (u) => {
-        refuseWhenFinished();
-        if (!seen.has(u.inputId) && !inFlight.has(u.inputId) && !subscriptions.has(u.subscriptionId))
-          throw ApplicationFailure.nonRetryable(`subscription ${u.subscriptionId} is not open`, 'SubscriptionClosed');
+    // Update-with-start of a message start event: the message is the start. Its variables join the start event, and the
+    // update is acknowledged with the start event's step.
+    const startMessages: { readonly inputId: string; readonly variables: JsonObject; readonly deferred: Deferred }[] = [];
+    const awaitingStart = () => !carried && engine.status === 'new' && input.startEvent !== undefined;
+    setHandler(
+      deliverMessage,
+      (u) => {
+        if (!awaitingStart()) return submit({ type: 'message', inputId: u.inputId, subscriptionId: u.subscriptionId, messageKey: u.messageKey, variables: u.variables });
+        updates++;
+        // A repeated delivery of the same start message waits for the same start and adds no variables.
+        const variables = startMessages.some((m) => m.inputId === u.inputId) ? {} : u.variables;
+        return new Promise<UpdateAck>((resolve, reject) => startMessages.push({ inputId: u.inputId, variables, deferred: { resolve, reject } }));
       },
-    });
-    setHandler(completeUserTask, (u) => submit(u.inputId, { type: 'userTaskCompleted', userTaskKey: u.userTaskKey, variables: u.variables }), {
+      {
+        validator: (u) => {
+          refuseWhenFinished();
+          if (!awaitingStart() && !known(u.inputId) && !canDeliver(engine, u.subscriptionId))
+            throw ApplicationFailure.nonRetryable(`subscription ${u.subscriptionId} is not open`, 'SubscriptionClosed');
+        },
+      },
+    );
+    setHandler(completeUserTask, (u) => submit({ type: 'userTaskCompleted', inputId: u.inputId, userTaskKey: u.userTaskKey, variables: u.variables }), {
       validator: (u) => {
         refuseWhenFinished();
-        if (!seen.has(u.inputId) && !inFlight.has(u.inputId) && !userTasks.has(u.userTaskKey))
+        if (!known(u.inputId) && engine.userTasks[u.userTaskKey] === undefined)
           throw ApplicationFailure.nonRetryable(`user task ${u.userTaskKey} is not open`, 'UserTaskNotOpen');
       },
     });
-    setHandler(setVariables, (u) => submit(u.inputId, { type: 'setVariables', scopeKey: u.scopeKey, variables: u.variables }), { validator: (_u) => refuseWhenFinished() });
-    setHandler(modify, (u) => submit(u.inputId, { type: 'modify', plan: u.plan }), { validator: (_u) => refuseWhenFinished() });
+    setHandler(
+      setVariables,
+      (u) => submit({ type: 'setVariables', inputId: u.inputId, scopeKey: u.scopeKey, variables: u.variables, ...(u.local ? { local: true } : {}) }),
+      {
+        validator: (u) => {
+          refuseWhenFinished();
+          if (!known(u.inputId) && engine.instances[u.scopeKey] === undefined)
+            throw ApplicationFailure.nonRetryable(`scope ${u.scopeKey} is not an active element instance`, 'ScopeNotActive');
+        },
+      },
+    );
+    setHandler(modify, (u) => submit({ type: 'modify', inputId: u.inputId, plan: u.plan }), { validator: (_u) => refuseWhenFinished() });
     setHandler(
       migrate,
       async (u) => {
         const prior = replay(u.inputId);
         if (prior) return prior;
         const target = await track(short['rf.loadDefinition']({ definitionKey: u.targetDefinitionKey, irSha256: u.targetIrSha256 }));
-        if (target.sha256 !== u.targetIrSha256) throw ApplicationFailure.nonRetryable(`IR hash mismatch for ${u.targetDefinitionKey}`, 'IrHashMismatch');
-        return submit(u.inputId, { type: 'migrate', plan: u.plan, target }, { definition: { definitionKey: u.targetDefinitionKey, irSha256: u.targetIrSha256 } });
+        if (target.sha256 !== u.targetIrSha256 || u.plan.targetIrSha256 !== u.targetIrSha256)
+          throw ApplicationFailure.nonRetryable(`IR hash mismatch for ${u.targetDefinitionKey}`, 'IrHashMismatch');
+        return submit({ type: 'migrate', inputId: u.inputId, plan: u.plan, target }, { definition: { definitionKey: u.targetDefinitionKey, irSha256: u.targetIrSha256, processDefinitionVersion: u.targetProcessDefinitionVersion } });
       },
       { validator: (_u) => refuseWhenFinished() },
     );
-    setHandler(resolveIncident, (u) => submit(u.inputId, { type: 'resolveIncident', incidentKey: u.incidentKey }), {
+    setHandler(resolveIncident, (u) => submit({ type: 'resolveIncident', inputId: u.inputId, incidentKey: u.incidentKey }), {
       validator: (u) => {
         refuseWhenFinished();
-        if (!seen.has(u.inputId) && !inFlight.has(u.inputId) && !incidents.has(u.incidentKey))
+        if (!known(u.inputId) && engine.incidents[u.incidentKey] === undefined)
           throw ApplicationFailure.nonRetryable(`incident ${u.incidentKey} is not open`, 'IncidentNotOpen');
       },
     });
     setHandler(broadcastSignal, (s) => {
       signals++;
-      if (!finished && !seen.has(s.inputId)) enqueue({ type: 'signal', name: s.name, variables: s.variables }, s.inputId);
+      if (!finished && !seen(s.inputId)) enqueue({ type: 'signal', inputId: s.inputId, name: s.name, variables: s.variables });
     });
     setHandler(cancel, (s) => {
       signals++;
-      if (!finished && !seen.has(s.inputId)) enqueue({ type: 'cancel' }, s.inputId);
+      if (!finished && !seen(s.inputId)) enqueue({ type: 'cancel', inputId: s.inputId });
     });
     setHandler(childFinished, (s) => {
       signals++;
-      if (finished || seen.has(s.inputId) || !children.has(s.childKey)) return;
+      if (finished || seen(s.inputId) || !children.has(s.childKey)) return;
       children.delete(s.childKey);
-      enqueue({ type: s.outcome === 'completed' ? 'childCompleted' : 'childFailed', childKey: s.childKey, payload: s.payload }, s.inputId);
+      enqueue(
+        s.outcome === 'completed'
+          ? { type: 'childCompleted', inputId: s.inputId, childKey: s.childKey, payload: s.payload }
+          : { type: 'childFailed', inputId: s.inputId, childKey: s.childKey, payload: s.payload },
+      );
     });
-    setHandler(elementInstancesQuery, () => options.views?.elementInstances?.(engine) ?? null);
-    setHandler(variablesQuery, () => options.views?.variables?.(engine) ?? null);
-    setHandler(tokensQuery, () => options.views?.tokens?.(engine) ?? null);
-    setHandler(stateQuery, () => ({ engine, sequence, runs }));
+    setHandler(elementInstancesQuery, () => elementInstances(engine) as unknown as JsonObject[]);
+    setHandler(variablesQuery, () => visibleVariables(engine));
+    setHandler(tokensQuery, () => tokens(engine) as unknown as JsonObject[]);
+    setHandler(stateQuery, () => ({ engine, runs }));
+    const commandLog: EngineCommand[] = [];
+    if (options.commandLog) setHandler(commandLogQuery, () => commandLog);
 
     // A Temporal cancellation request is the BPMN cancel input; the loop itself never runs in a cancellable scope.
     CancellationScope.current().cancelRequested.catch(() => {
@@ -253,38 +301,47 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
 
     const runJob = (job: JobRequest) => {
       const key = `job:${job.jobKey}`;
+      cancelScope(key);
       const call: Promise<JobOutcome> =
         job.mode === 'native'
           ? inScope(key, () => {
-              const native = proxyActivities<Record<string, (input: NativeJobInput) => Promise<Json>>>({
+              const native = proxyActivities<Record<string, (input: NativeJobInput) => Promise<JsonObject>>>({
                 taskQueue: job.taskQueue ?? info.taskQueue,
                 startToCloseTimeout: options.jobTimeout ?? '365 days',
                 retry: { maximumAttempts: Math.max(1, job.retries) },
               });
-              const nativeInput: NativeJobInput = { jobKey: job.jobKey, processInstanceKey: input.processInstanceKey, headers: job.headers, variables: job.variables };
-              return native[job.type](nativeInput).then((variables): JobOutcome => ({ outcome: 'completed', variables }));
+              const nativeInput: NativeJobInput = { jobKey: job.jobKey, processInstanceKey, headers: job.headers, variables: job.variables };
+              return native[job.type](nativeInput).then((variables): JobOutcome => ({ outcome: 'completed', variables: variables ?? {} }));
             })
-          : inScope(key, () => jobs['rf.job']({ processInstanceKey: input.processInstanceKey, workflowId, tenantId: input.tenantId, job }));
+          : inScope(key, () =>
+              jobs['rf.job']({
+                processInstanceKey,
+                tenantId,
+                definitionKey: definition.definitionKey,
+                processDefinitionVersion: definition.processDefinitionVersion,
+                rootProcessInstanceKey,
+                businessId,
+                job,
+              }),
+            );
       call.then(
         (outcome) => {
-          if (!openJobs.delete(job.jobKey)) return;
-          if (outcome.outcome === 'completed') enqueue({ type: 'jobCompleted', jobKey: job.jobKey, payload: outcome.variables });
+          if (openJobs.get(job.jobKey) !== job) return;
+          openJobs.delete(job.jobKey);
+          if (outcome.outcome === 'completed') enqueue({ type: 'jobCompleted', jobKey: job.jobKey, payload: { variables: outcome.variables } });
           else if (outcome.outcome === 'failed')
-            enqueue({
-              type: 'jobFailed',
-              jobKey: job.jobKey,
-              payload: { retries: outcome.retries, errorMessage: outcome.errorMessage ?? null, variables: outcome.variables ?? null },
-            });
+            enqueue({ type: 'jobFailed', jobKey: job.jobKey, payload: { retries: outcome.retries, errorMessage: outcome.errorMessage ?? 'job failed' } });
           else
             enqueue({
               type: 'jobError',
               jobKey: job.jobKey,
-              payload: { errorCode: outcome.errorCode, errorMessage: outcome.errorMessage ?? null, variables: outcome.variables ?? null },
+              payload: { errorCode: outcome.errorCode, errorMessage: outcome.errorMessage ?? '', variables: outcome.variables ?? {} },
             });
         },
         (error: unknown) => {
-          if (isCancellation(error) || !openJobs.delete(job.jobKey)) return;
-          enqueue({ type: 'jobFailed', jobKey: job.jobKey, payload: { retries: 0, errorMessage: errorText(error), variables: null } });
+          if (isCancellation(error) || openJobs.get(job.jobKey) !== job) return;
+          openJobs.delete(job.jobKey);
+          enqueue({ type: 'jobFailed', jobKey: job.jobKey, payload: { retries: 0, errorMessage: errorText(error) } });
         },
       );
     };
@@ -293,39 +350,43 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       const delay = Math.max(0, Date.parse(at) - Date.now());
       inScope(`timer:${timerId}`, () => sleep(delay)).then(
         () => {
-          if (timers.delete(timerId)) enqueue({ type: 'timerFired', timerId });
+          // The engine ignores a timer whose trigger it no longer holds, so a late fire is harmless.
+          if (engine.triggers[timerId]?.kind === 'timer') enqueue({ type: 'timerFired', timerId });
         },
         (error: unknown) => {
-          if (!isCancellation(error)) throw error;
+          if (!isCancellation(error)) fail(error);
         },
       );
     };
 
-    const runChild = (child: ChildRequest) => {
+    const runChild = (request: ChildRequest) => {
       track(
-        inScope(`child:${child.childKey}`, async () => {
-          const prepared = await short['rf.prepareChild']({ tenantId: input.tenantId, parentDefinitionKey: input.definitionKey, child });
+        inScope(`child:${request.childKey}`, async () => {
+          const prepared = await short['rf.prepareChild']({ tenantId, parentDefinitionKey: definition.definitionKey, child: request });
           const childInput: ProcessInstanceInput = {
-            processInstanceKey: child.childKey,
             definitionKey: prepared.definitionKey,
             irSha256: prepared.irSha256,
-            variables: child.variables,
+            processDefinitionVersion: prepared.processDefinitionVersion,
+            variables: request.variables ?? {},
             keyBlock: prepared.keyBlock,
-            tenantId: input.tenantId,
-            parent: { workflowId, processInstanceKey: input.processInstanceKey, childKey: child.childKey },
+            tenantId,
+            businessId,
+            parent: { workflowId, processInstanceKey, childKey: request.childKey, elementInstanceKey: request.elementInstanceKey, rootProcessInstanceKey },
           };
+          const childWorkflowId = processInstanceWorkflowId(prepared.keyBlock.start);
+          if (children.has(request.childKey)) children.set(request.childKey, { request, workflowId: childWorkflowId });
           // ABANDON: the child outlives this run when the parent continues as new; BPMN cancellation is explicit.
           return startChild(PROCESS_INSTANCE_WORKFLOW, {
-            workflowId: processInstanceWorkflowId(child.childKey),
+            workflowId: childWorkflowId,
             args: [childInput],
             parentClosePolicy: ParentClosePolicy.ABANDON,
             ...(setSearchAttributes
               ? {
                   searchAttributes: {
                     RfProcessDefinitionKey: [prepared.definitionKey],
-                    RfBpmnProcessId: [child.bpmnProcessId],
-                    RfParentProcessInstanceKey: [input.processInstanceKey],
-                    ...(input.tenantId ? { RfTenantId: [input.tenantId] } : {}),
+                    RfBpmnProcessId: [prepared.bpmnProcessId],
+                    RfParentProcessInstanceKey: [processInstanceKey],
+                    RfTenantId: [tenantId],
                   },
                 }
               : {}),
@@ -333,21 +394,31 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         }),
       ).then(
         (handle) => {
+          const inputId = `child-${request.childKey}`;
           handle.result().then(
             (result: ProcessInstanceResult) => {
-              if (children.delete(child.childKey)) enqueue({ type: 'childCompleted', childKey: child.childKey, payload: result.variables }, `child-${child.childKey}`);
+              if (!children.delete(request.childKey)) return;
+              enqueue(
+                result.outcome === 'completed'
+                  ? { type: 'childCompleted', inputId, childKey: request.childKey, payload: { variables: result.variables } }
+                  : { type: 'childFailed', inputId, childKey: request.childKey, payload: { errorMessage: `child instance ${result.outcome}` } },
+              );
             },
             (error: unknown) => {
-              if (children.delete(child.childKey))
-                enqueue({ type: 'childFailed', childKey: child.childKey, payload: { errorMessage: errorText(error) } }, `child-${child.childKey}`);
+              if (children.delete(request.childKey)) enqueue({ type: 'childFailed', inputId, childKey: request.childKey, payload: { errorMessage: errorText(error) } });
             },
           );
         },
         (error: unknown) => {
-          if (isCancellation(error) || !children.delete(child.childKey)) return;
-          enqueue({ type: 'childFailed', childKey: child.childKey, payload: { errorMessage: errorText(error) } });
+          if (isCancellation(error) || !children.delete(request.childKey)) return;
+          enqueue({ type: 'childFailed', childKey: request.childKey, payload: { errorMessage: errorText(error) } });
         },
       );
+    };
+
+    const cancelChildWorkflow = (child: OpenChild) => {
+      cancelScope(`child:${child.request.childKey}`);
+      if (child.workflowId) track(getExternalWorkflowHandle(child.workflowId).cancel()).catch(() => undefined);
     };
 
     const execute = (command: EngineCommand) => {
@@ -361,112 +432,175 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
           cancelScope(`job:${command.jobKey}`);
           return;
         case 'startTimer':
-          timers.set(command.timerId, command.at);
           armTimer(command.timerId, command.at);
           return;
         case 'cancelTimer':
-          timers.delete(command.timerId);
           cancelScope(`timer:${command.timerId}`);
           return;
         case 'openSubscription':
-          subscriptions.set(command.subscription.id, command.subscription);
-          opened.push(command.subscription);
+          opened.push({
+            ...command.subscription,
+            tenantId,
+            processDefinitionKey: definition.definitionKey,
+            bpmnProcessId: ir!.bpmnProcessId,
+            processDefinitionName: ir!.name ?? null,
+            processDefinitionVersion: definition.processDefinitionVersion,
+            rootProcessInstanceKey,
+            businessId,
+          });
           return;
         case 'closeSubscription':
-          if (subscriptions.delete(command.subscription.id)) closed.push(command.subscription.id);
+          closed.push(command.subscription.id);
           return;
         case 'startChild':
-          children.set(command.child.childKey, command.child);
+          children.set(command.child.childKey, { request: command.child });
           runChild(command.child);
           return;
-        case 'cancelChild':
-          if (!children.delete(command.child.childKey)) return;
-          cancelScope(`child:${command.child.childKey}`);
-          track(getExternalWorkflowHandle(processInstanceWorkflowId(command.child.childKey)).cancel()).catch(() => undefined);
+        case 'cancelChild': {
+          const child = children.get(command.child.childKey);
+          if (!child) return;
+          children.delete(command.child.childKey);
+          cancelChildWorkflow(child);
           return;
+        }
         case 'evaluateDecision':
-          track(short['rf.decision']({ processInstanceKey: input.processInstanceKey, tenantId: input.tenantId, request: command.request })).then(
-            (result) => enqueue({ type: 'decisionEvaluated', requestId: command.request.requestId, result }),
-            fail,
-          );
+          track(
+            short['rf.decision']({
+              requestId: command.request.requestId,
+              tenantId,
+              decisionId: command.request.decisionId,
+              variables: command.request.variables,
+              now: new Date(Date.now()).toISOString(),
+              processInstanceKey,
+              processDefinitionKey: definition.definitionKey,
+              elementInstanceKey: command.request.elementInstanceKey,
+              rootProcessInstanceKey,
+              businessId,
+            }),
+          ).then((result) => enqueue({ type: 'decisionEvaluated', requestId: command.request.requestId, result: decisionResult(result) }), fail);
           return;
-        case 'createUserTask':
-          userTasks.add(command.task.userTaskKey);
-          return;
-        case 'cancelUserTask':
-          userTasks.delete(command.task.userTaskKey);
+        case 'requestKeys':
+          track(short['rf.allocateKeys']({ processInstanceKey, count: command.count })).then((key) => enqueue({ type: 'keys', key }), fail);
           return;
         case 'throwSignal':
-          track(short['rf.broadcastSignal']({ processInstanceKey: input.processInstanceKey, tenantId: input.tenantId, payload: command.payload })).catch(fail);
+          track(short['rf.broadcastSignal']({ processInstanceKey, tenantId, payload: command.payload })).catch(fail);
           return;
         case 'publishMessage':
-          track(short['rf.publishMessage']({ processInstanceKey: input.processInstanceKey, tenantId: input.tenantId, payload: command.payload })).catch(fail);
+          track(short['rf.publishMessage']({ processInstanceKey, tenantId, payload: command.payload })).catch(fail);
           return;
         case 'project':
           records.push(...command.records);
           return;
+        case 'createUserTask':
+        case 'cancelUserTask':
         case 'raiseIncident':
-          incidents.add(command.incident.incidentKey);
+          // Engine state and the projection records carry these; nothing to call.
           return;
         case 'complete':
-          finished ??= { processInstanceKey: input.processInstanceKey, outcome: cancelRequested ? 'cancelled' : 'completed', variables: command.variables };
+          finished ??= { processInstanceKey, outcome: cancelRequested ? 'cancelled' : 'completed', variables: command.variables };
           return;
         case 'terminate':
-          finished ??= { processInstanceKey: input.processInstanceKey, outcome: cancelRequested ? 'cancelled' : 'terminated', variables: null };
+          finished ??= { processInstanceKey, outcome: cancelRequested ? 'cancelled' : 'terminated', variables: null };
           return;
       }
     };
 
-    const apply = (item: QueueItem): boolean => {
-      const { event } = item;
-      // Two deliveries of one input id can both be queued before the first is applied; only the first reaches the reducer.
-      if (item.inputId && seen.has(item.inputId)) return true;
-      if (event.type === 'message' && !subscriptions.has(event.subscriptionId)) {
-        if (item.inputId) inFlight.delete(item.inputId);
-        item.deferred?.reject(ApplicationFailure.nonRetryable(`subscription ${event.subscriptionId} closed before delivery`, 'SubscriptionClosed'));
-        return false;
+    const reject = (item: QueueItem, error: unknown) => {
+      if (item.event.inputId) inFlight.delete(item.event.inputId);
+      item.deferred?.reject(error);
+    };
+
+    /** 'applied', 'rejected' (an update refused at apply time) or 'deferred' (wait for keys, then retry the event). */
+    const apply = (item: QueueItem): 'applied' | 'rejected' | 'deferred' => {
+      let { event } = item;
+      if (event.type === 'start') {
+        // Start messages that arrived before the start ran: their variables are the start variables; acknowledged with it.
+        const variables = Object.assign({}, isObjectJson(event.variables) ? event.variables : {}, ...startMessages.map((m) => m.variables));
+        event = { ...event, variables };
+        waitingStart.push(...startMessages.splice(0).map((m) => m.deferred));
       }
-      if (event.type === 'resolveIncident') incidents.delete(event.incidentKey);
-      if (event.type === 'userTaskCompleted') userTasks.delete(event.userTaskKey);
+      if (event.inputId && seen(event.inputId)) return 'applied';
+      if (event.type === 'message' && !canDeliver(engine, event.subscriptionId)) {
+        reject(item, ApplicationFailure.nonRetryable(`subscription ${event.subscriptionId} closed before delivery`, 'SubscriptionClosed'));
+        return 'rejected';
+      }
+      if (event.type === 'migrate') {
+        const problems = migrationProblems(engine, event.plan, event.target);
+        if (problems.length > 0) {
+          reject(item, ApplicationFailure.nonRetryable(`migration refused: ${problems.join('; ')}`, 'MigrationRefused', problems));
+          return 'rejected';
+        }
+      }
       if (event.type === 'cancel') cancelRequested = true;
-      const result = options.step(ir!, engine, event, { now: new Date(Date.now()).toISOString(), feel: options.feel });
+      let result: ReturnType<typeof step>;
+      try {
+        result = step(ir!, engine, event, { now: new Date(Date.now()).toISOString(), feel: options.feel });
+      } catch (error) {
+        if (error instanceof EngineFault && error.code === 'KEY_BLOCK_EXHAUSTED') {
+          // The step needs more keys than the block holds; nothing changed (step is pure). Refill and retry the event.
+          if (!engine.keys.requested) {
+            engine = { ...engine, keys: { ...engine.keys, requested: true } };
+            execute({ type: 'requestKeys', count: 4096 });
+          }
+          return 'deferred';
+        }
+        if (item.deferred) {
+          reject(item, ApplicationFailure.nonRetryable(errorText(error), error instanceof EngineFault ? error.code : 'EngineFault'));
+          return 'rejected';
+        }
+        // An engine defect on an event nobody waits for fails the workflow task: Temporal retries it, and a fixed build
+        // resumes the instance where it stopped. Nothing is lost.
+        throw error;
+      }
       engine = result.state;
       steps++;
-      if (item.inputId) remember(item.inputId);
+      if (options.commandLog) commandLog.push(...result.commands);
       for (const command of result.commands) execute(command);
       if (event.type === 'migrate' && item.definition) {
         ir = event.target;
         definition = item.definition;
         rebase = true;
       }
-      return true;
+      return 'applied';
     };
+
+    const context = (): ProjectionContext => ({
+      at: new Date(Date.now()).toISOString(),
+      tenantId,
+      processDefinitionKey: definition.definitionKey,
+      processDefinitionId: ir!.bpmnProcessId,
+      processDefinitionVersion: definition.processDefinitionVersion,
+      processDefinitionName: ir!.name ?? null,
+      processDefinitionVersionTag: ir!.versionTag ?? null,
+      parentProcessInstanceKey: input.parent?.processInstanceKey ?? null,
+      parentElementInstanceKey: input.parent?.elementInstanceKey ?? null,
+      rootProcessInstanceKey,
+      businessId,
+    });
 
     const flush = async () => {
       if (records.length > 0 || opened.length > 0 || closed.length > 0) {
-        sequence++;
-        const batch = { processInstanceKey: input.processInstanceKey, workflowId, tenantId: input.tenantId, sequence };
-        await local['rf.project']({ ...batch, records: records.splice(0), opened: opened.splice(0), closed: closed.splice(0) });
+        const result = await local['rf.project']({ records: records.splice(0), context: context(), opened: opened.splice(0), closed: closed.splice(0) });
+        // A buffered message an opened subscription drained: applied like a delivery, deduplicated by its message key.
+        for (const { subscriptionId, message } of result.drained) {
+          enqueue({
+            type: 'message',
+            inputId: `message-${message.messageKey}`,
+            subscriptionId,
+            messageKey: message.messageKey,
+            variables: isObjectJson(message.variables) ? message.variables : {},
+          });
+        }
       }
-      for (const { item } of waiting) {
-        if (item.inputId) inFlight.delete(item.inputId);
-        item.deferred?.resolve({ accepted: true, sequence });
+      for (const item of waiting) {
+        if (item.event.inputId) inFlight.delete(item.event.inputId);
+        item.deferred?.resolve({ accepted: true, sequence: engine.sequence });
       }
       waiting = [];
+      for (const deferred of waitingStart.splice(0)) deferred.resolve({ accepted: true, sequence: engine.sequence });
     };
 
-    const carry = (): CarriedState => ({
-      engine,
-      sequence,
-      runs,
-      seenInputs: seenOrder,
-      timers: [...timers].map(([timerId, at]) => ({ timerId, at })),
-      jobs: [...openJobs.values()],
-      children: [...children.values()],
-      subscriptions: [...subscriptions.values()],
-      userTasks: [...userTasks],
-      incidents: [...incidents],
-    });
+    const carry = (): CarriedState => ({ engine, runs, jobs: [...openJobs.values()], children: [...children.values()] });
 
     const wantsContinueAsNew = () => {
       const current = workflowInfo();
@@ -481,7 +615,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       );
     };
     const quiescent = () => queue.length === 0 && shortOps === 0 && records.length === 0 && allHandlersFinished();
-    const notifyParent = async (outcome: 'completed' | 'failed', payload: Json) => {
+    const notifyParent = async (outcome: 'completed' | 'failed', payload: JsonObject) => {
       if (!input.parent) return;
       await getExternalWorkflowHandle(input.parent.workflowId)
         .signal(childFinished, { inputId: `child-${input.parent.childKey}`, childKey: input.parent.childKey, outcome, payload })
@@ -495,43 +629,52 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         if (loaded.sha256 !== input.irSha256) throw ApplicationFailure.nonRetryable(`IR hash mismatch for ${input.definitionKey}`, 'IrHashMismatch');
         ir = loaded;
         if (carried) {
-          for (const [timerId, at] of timers) armTimer(timerId, at);
+          for (const trigger of Object.values(engine.triggers)) if (trigger.kind === 'timer' && trigger.at) armTimer(trigger.id, trigger.at);
           for (const job of openJobs.values()) runJob(job);
+          for (const child of children.values()) if (!child.workflowId) runChild(child.request);
         } else {
           // First in the queue: inputs that arrived while the definition loaded wait for the start event.
-          queue.unshift({ event: { type: 'start', variables: input.variables, startEvent: input.startEvent, key: input.keyBlock } });
+          queue.unshift({ event: { type: 'start', variables: input.variables, ...(input.startEvent ? { startEvent: input.startEvent } : {}), key: input.keyBlock } });
         }
+        // Blocked: an event needs more keys than the block holds; nothing else runs before the refill arrives.
+        let blocked = false;
+        const isKeys = (q: QueueItem) => q.event.type === 'keys';
         for (;;) {
           while (queue.length > 0 && !finished) {
-            const item = queue.shift()!;
-            if (apply(item)) waiting.push({ item });
+            const at = blocked ? queue.findIndex(isKeys) : 0;
+            if (at < 0) break;
+            const [item] = queue.splice(at, 1);
+            blocked = false;
+            const outcome = apply(item);
+            if (outcome === 'applied') waiting.push(item);
+            else if (outcome === 'deferred') {
+              queue.unshift(item);
+              blocked = true;
+            }
           }
           await flush();
           if (fatal) throw fatal;
           if (finished) break;
-          if (wantsContinueAsNew() && quiescent()) {
+          if (!blocked && wantsContinueAsNew() && quiescent()) {
             await continueAsNew<typeof bpmnProcessInstance>({ ...input, ...definition, resumed: carry() });
           }
-          await condition(() => queue.length > 0 || fatal !== undefined || (wantsContinueAsNew() && quiescent()));
+          await condition(() => fatal !== undefined || (blocked ? queue.some(isKeys) : queue.length > 0 || (wantsContinueAsNew() && quiescent())));
         }
         // Finished: refuse queued inputs, stop open work, let outbound effects (messages, signals) land, cancel children
         // still open (they are ABANDON children, so nothing else would), tell a parent instance, then drain handlers.
-        for (const item of queue.splice(0)) item.deferred?.reject(finishedFailure());
+        for (const item of queue.splice(0)) reject(item, finishedFailure());
         for (const key of [...scopes.keys()]) cancelScope(key);
         await condition(() => shortOps === 0);
         if (fatal) throw fatal;
-        for (const childKey of children.keys())
-          await getExternalWorkflowHandle(processInstanceWorkflowId(childKey))
-            .cancel()
-            .catch(() => undefined);
+        for (const child of children.values()) if (child.workflowId) await getExternalWorkflowHandle(child.workflowId).cancel().catch(() => undefined);
         children.clear();
         const result = finished;
-        await notifyParent(result.outcome === 'completed' ? 'completed' : 'failed', result.variables);
+        await notifyParent(result.outcome === 'completed' ? 'completed' : 'failed', result.outcome === 'completed' ? { variables: result.variables } : { errorMessage: `child instance ${result.outcome}` });
         await condition(allHandlersFinished);
         return result;
       } catch (error) {
         // Continue-as-new is not a failure; any other error ends this instance, and a parent must not wait forever.
-        if (!isContinueAsNew(error)) await notifyParent('failed', { errorMessage: errorText(error) });
+        if (!(error instanceof ContinueAsNew)) await notifyParent('failed', { errorMessage: errorText(error) });
         throw error;
       }
     });
@@ -540,8 +683,13 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
   return bpmnProcessInstance;
 }
 
-function isContinueAsNew(error: unknown): boolean {
-  return error instanceof ContinueAsNew;
+function isObjectJson(value: unknown): value is JsonObject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The engine reads `{ error }` as a DECISION_EVALUATION_ERROR incident and `{ value }` as the decision result. */
+function decisionResult(result: DecisionActivityResult): JsonObject {
+  return result.failure !== undefined ? { error: result.failure } : { value: result.output };
 }
 
 function errorText(error: unknown): string {
