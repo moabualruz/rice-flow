@@ -1,0 +1,27 @@
+{
+  "id": "10.5.6/error-end-to-subprocess-boundary",
+  "clause": "10.5.6",
+  "title": "An error end event inside a sub-process propagates to the matching boundary error event of that sub-process, which is interrupted",
+  "bpmn": "error-end-to-subprocess-boundary.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "sub", "transition": "activated", "instance": 1 },
+    { "element": "subStart", "transition": "activated", "instance": 1 },
+    { "element": "subStart", "transition": "completed", "instance": 1 },
+    { "element": "fail", "transition": "activated", "instance": 1 },
+    { "element": "fail", "transition": "errorThrown", "instance": 1 },
+    { "element": "fail", "transition": "completed", "instance": 1 },
+    { "element": "sub", "transition": "terminated", "instance": 1 },
+    { "element": "onStock", "transition": "activated", "instance": 1 },
+    { "element": "onStock", "transition": "completed", "instance": 1 },
+    { "element": "endStock", "transition": "activated", "instance": 1 },
+    { "element": "endStock", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

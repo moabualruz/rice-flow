@@ -1,0 +1,1154 @@
+{
+  "format": "rice-flow-temporal-http-routes/1",
+  "source": {
+    "repository": "https://github.com/temporalio/api",
+    "tag": "v1.64.3",
+    "commit": "7a01ad04a0220c824dca78b24896336aeb84622a",
+    "file": "openapi/openapiv2.json",
+    "sha256": "badd333f3c85903fa98cce18fb3d0acb7c7ad5638c352aa1b7bc22cb7cf4238a",
+    "license": "MIT",
+    "note": "Method, path and operationId of every google.api.http binding, extracted from the pinned OpenAPI document; used as the independent test oracle for gate G6."
+  },
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/v1/cluster-info",
+      "operationId": "GetClusterInfo2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activities-deprecated/pause",
+      "operationId": "PauseActivity2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activities-deprecated/reset",
+      "operationId": "ResetActivity2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activities-deprecated/unpause",
+      "operationId": "UnpauseActivity2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activities-deprecated/update-options",
+      "operationId": "UpdateActivityOptions2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activities/{activityId}/cancel",
+      "operationId": "RequestCancelActivityExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activities/{activityId}/complete",
+      "operationId": "RespondActivityTaskCompletedById2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activities/{activityId}/fail",
+      "operationId": "RespondActivityTaskFailedById2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activities/{activityId}/heartbeat",
+      "operationId": "RecordActivityTaskHeartbeatById2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/activities/{activityId}/outcome",
+      "operationId": "PollActivityExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activities/{activityId}/pause",
+      "operationId": "PauseActivityExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activities/{activityId}/reset",
+      "operationId": "ResetActivityExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activities/{activityId}/resolve-as-canceled",
+      "operationId": "RespondActivityTaskCanceledById2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activities/{activityId}/terminate",
+      "operationId": "TerminateActivityExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activities/{activityId}/unpause",
+      "operationId": "UnpauseActivityExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activities/{activityId}/update-options",
+      "operationId": "UpdateActivityExecutionOptions2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/activities/{activityId}",
+      "operationId": "DescribeActivityExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activities/{activityId}",
+      "operationId": "StartActivityExecution2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/activities",
+      "operationId": "ListActivityExecutions2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activity-complete",
+      "operationId": "RespondActivityTaskCompleted2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/activity-count",
+      "operationId": "CountActivityExecutions2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activity-fail",
+      "operationId": "RespondActivityTaskFailed2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activity-heartbeat",
+      "operationId": "RecordActivityTaskHeartbeat2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/activity-resolve-as-canceled",
+      "operationId": "RespondActivityTaskCanceled2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/archived-workflows",
+      "operationId": "ListArchivedWorkflowExecutions2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/batch-operations/{jobId}/stop",
+      "operationId": "StopBatchOperation2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/batch-operations/{jobId}",
+      "operationId": "DescribeBatchOperation2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/batch-operations/{jobId}",
+      "operationId": "StartBatchOperation2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/batch-operations",
+      "operationId": "ListBatchOperations2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/current-deployment/{deployment.seriesName}",
+      "operationId": "SetCurrentDeployment2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/current-deployment/{seriesName}",
+      "operationId": "GetCurrentDeployment2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/deployments/{deployment.seriesName}/{deployment.buildId}/reachability",
+      "operationId": "GetDeploymentReachability2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/deployments/{deployment.seriesName}/{deployment.buildId}",
+      "operationId": "DescribeDeployment2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/deployments",
+      "operationId": "ListDeployments2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/nexus-operation-count",
+      "operationId": "CountNexusOperationExecutions2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/nexus-operations/{operationId}/cancel",
+      "operationId": "RequestCancelNexusOperationExecution2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/nexus-operations/{operationId}/poll",
+      "operationId": "PollNexusOperationExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/nexus-operations/{operationId}/terminate",
+      "operationId": "TerminateNexusOperationExecution2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/nexus-operations/{operationId}",
+      "operationId": "DescribeNexusOperationExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/nexus-operations/{operationId}",
+      "operationId": "StartNexusOperationExecution2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/nexus-operations",
+      "operationId": "ListNexusOperationExecutions2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/schedule-count",
+      "operationId": "CountSchedules2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/schedules/{scheduleId}/matching-times",
+      "operationId": "ListScheduleMatchingTimes2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/schedules/{scheduleId}/patch",
+      "operationId": "PatchSchedule2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/schedules/{scheduleId}/update",
+      "operationId": "UpdateSchedule2"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/namespaces/{namespace}/schedules/{scheduleId}",
+      "operationId": "DeleteSchedule2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/schedules/{scheduleId}",
+      "operationId": "DescribeSchedule2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/schedules/{scheduleId}",
+      "operationId": "CreateSchedule2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/schedules",
+      "operationId": "ListSchedules2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/search-attributes",
+      "operationId": "ListSearchAttributes2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/task-queues/{taskQueue.name}",
+      "operationId": "DescribeTaskQueue2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/task-queues/{taskQueue}/update-config",
+      "operationId": "UpdateTaskQueueConfig2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/task-queues/{taskQueue}/worker-build-id-compatibility",
+      "operationId": "GetWorkerBuildIdCompatibility2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/task-queues/{taskQueue}/worker-versioning-rules",
+      "operationId": "GetWorkerVersioningRules2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/update",
+      "operationId": "UpdateNamespace2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/worker-count",
+      "operationId": "CountWorkers2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/worker-deployment-versions/{deploymentVersion.deploymentName}/{deploymentVersion.buildId}/update-compute-config",
+      "operationId": "UpdateWorkerDeploymentVersionComputeConfig2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/worker-deployment-versions/{deploymentVersion.deploymentName}/{deploymentVersion.buildId}/update-metadata",
+      "operationId": "UpdateWorkerDeploymentVersionMetadata2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/worker-deployment-versions/{deploymentVersion.deploymentName}/{deploymentVersion.buildId}/validate-compute-config",
+      "operationId": "ValidateWorkerDeploymentVersionComputeConfig2"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/namespaces/{namespace}/worker-deployment-versions/{deploymentVersion.deploymentName}/{deploymentVersion.buildId}",
+      "operationId": "DeleteWorkerDeploymentVersion2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/worker-deployment-versions/{deploymentVersion.deploymentName}/{deploymentVersion.buildId}",
+      "operationId": "DescribeWorkerDeploymentVersion2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/worker-deployment-versions/{deploymentVersion.deploymentName}",
+      "operationId": "CreateWorkerDeploymentVersion2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/worker-deployments/{deploymentName}/set-current-version",
+      "operationId": "SetWorkerDeploymentCurrentVersion2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/worker-deployments/{deploymentName}/set-manager",
+      "operationId": "SetWorkerDeploymentManager2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/worker-deployments/{deploymentName}/set-ramping-version",
+      "operationId": "SetWorkerDeploymentRampingVersion2"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/namespaces/{namespace}/worker-deployments/{deploymentName}",
+      "operationId": "DeleteWorkerDeployment2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/worker-deployments/{deploymentName}",
+      "operationId": "DescribeWorkerDeployment2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/worker-deployments/{deploymentName}",
+      "operationId": "CreateWorkerDeployment2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/worker-deployments",
+      "operationId": "ListWorkerDeployments2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/worker-task-reachability",
+      "operationId": "GetWorkerTaskReachability2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/workers/describe/{workerInstanceKey}",
+      "operationId": "DescribeWorker2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workers/fetch-config",
+      "operationId": "FetchWorkerConfig2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workers/heartbeat",
+      "operationId": "RecordWorkerHeartbeat2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workers/update-config",
+      "operationId": "UpdateWorkerConfig2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/workers",
+      "operationId": "ListWorkers2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/workflow-count",
+      "operationId": "CountWorkflowExecutions2"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/namespaces/{namespace}/workflow-rules/{ruleId}",
+      "operationId": "DeleteWorkflowRule2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/workflow-rules/{ruleId}",
+      "operationId": "DescribeWorkflowRule2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/workflow-rules",
+      "operationId": "ListWorkflowRules2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflow-rules",
+      "operationId": "CreateWorkflowRule2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{execution.workflowId}/history-reverse",
+      "operationId": "GetWorkflowExecutionHistoryReverse2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{execution.workflowId}/history",
+      "operationId": "GetWorkflowExecutionHistory2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{execution.workflowId}/query/{query.queryType}",
+      "operationId": "QueryWorkflow2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{execution.workflowId}/trigger-rule",
+      "operationId": "TriggerWorkflowRule2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{execution.workflowId}",
+      "operationId": "DescribeWorkflowExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowExecution.workflowId}/cancel",
+      "operationId": "RequestCancelWorkflowExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowExecution.workflowId}/reset",
+      "operationId": "ResetWorkflowExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowExecution.workflowId}/signal/{signalName}",
+      "operationId": "SignalWorkflowExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowExecution.workflowId}/terminate",
+      "operationId": "TerminateWorkflowExecution2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowExecution.workflowId}/time-skipping/poll",
+      "operationId": "PollWorkflowExecutionTimeSkipping2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowExecution.workflowId}/update-options",
+      "operationId": "UpdateWorkflowExecutionOptions2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowExecution.workflowId}/update/{request.input.name}",
+      "operationId": "UpdateWorkflowExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowId}/activities/{activityId}/complete",
+      "operationId": "RespondActivityTaskCompletedById4"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowId}/activities/{activityId}/fail",
+      "operationId": "RespondActivityTaskFailedById4"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowId}/activities/{activityId}/heartbeat",
+      "operationId": "RecordActivityTaskHeartbeatById4"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowId}/activities/{activityId}/pause",
+      "operationId": "PauseActivityExecution4"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowId}/activities/{activityId}/reset",
+      "operationId": "ResetActivityExecution4"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowId}/activities/{activityId}/resolve-as-canceled",
+      "operationId": "RespondActivityTaskCanceledById4"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowId}/activities/{activityId}/unpause",
+      "operationId": "UnpauseActivityExecution4"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowId}/activities/{activityId}/update-options",
+      "operationId": "UpdateActivityExecutionOptions4"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowId}/pause",
+      "operationId": "PauseWorkflowExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowId}/signal-with-start/{signalName}",
+      "operationId": "SignalWithStartWorkflowExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowId}/unpause",
+      "operationId": "UnpauseWorkflowExecution2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces/{namespace}/workflows/{workflowId}",
+      "operationId": "StartWorkflowExecution2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}/workflows",
+      "operationId": "ListWorkflowExecutions2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces/{namespace}",
+      "operationId": "DescribeNamespace2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/namespaces",
+      "operationId": "ListNamespaces2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/namespaces",
+      "operationId": "RegisterNamespace2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/nexus/endpoints/{id}/update",
+      "operationId": "UpdateNexusEndpoint2"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/nexus/endpoints/{id}",
+      "operationId": "DeleteNexusEndpoint2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/nexus/endpoints/{id}",
+      "operationId": "GetNexusEndpoint2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/nexus/endpoints",
+      "operationId": "ListNexusEndpoints2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/nexus/endpoints",
+      "operationId": "CreateNexusEndpoint2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system-info",
+      "operationId": "GetSystemInfo2"
+    },
+    {
+      "method": "GET",
+      "path": "/cluster/namespaces/{namespace}/search-attributes",
+      "operationId": "ListSearchAttributes"
+    },
+    {
+      "method": "POST",
+      "path": "/cluster/namespaces/{namespace}/update",
+      "operationId": "UpdateNamespace"
+    },
+    {
+      "method": "GET",
+      "path": "/cluster/namespaces/{namespace}",
+      "operationId": "DescribeNamespace"
+    },
+    {
+      "method": "GET",
+      "path": "/cluster/namespaces",
+      "operationId": "ListNamespaces"
+    },
+    {
+      "method": "POST",
+      "path": "/cluster/namespaces",
+      "operationId": "RegisterNamespace"
+    },
+    {
+      "method": "POST",
+      "path": "/cluster/nexus/endpoints/{id}/update",
+      "operationId": "UpdateNexusEndpoint"
+    },
+    {
+      "method": "DELETE",
+      "path": "/cluster/nexus/endpoints/{id}",
+      "operationId": "DeleteNexusEndpoint"
+    },
+    {
+      "method": "GET",
+      "path": "/cluster/nexus/endpoints/{id}",
+      "operationId": "GetNexusEndpoint"
+    },
+    {
+      "method": "GET",
+      "path": "/cluster/nexus/endpoints",
+      "operationId": "ListNexusEndpoints"
+    },
+    {
+      "method": "POST",
+      "path": "/cluster/nexus/endpoints",
+      "operationId": "CreateNexusEndpoint"
+    },
+    {
+      "method": "GET",
+      "path": "/cluster",
+      "operationId": "GetClusterInfo"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activities-deprecated/pause",
+      "operationId": "PauseActivity"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activities-deprecated/reset",
+      "operationId": "ResetActivity"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activities-deprecated/unpause",
+      "operationId": "UnpauseActivity"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activities-deprecated/update-options",
+      "operationId": "UpdateActivityOptions"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activities/{activityId}/cancel",
+      "operationId": "RequestCancelActivityExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activities/{activityId}/complete",
+      "operationId": "RespondActivityTaskCompletedById"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activities/{activityId}/fail",
+      "operationId": "RespondActivityTaskFailedById"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activities/{activityId}/heartbeat",
+      "operationId": "RecordActivityTaskHeartbeatById"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/activities/{activityId}/outcome",
+      "operationId": "PollActivityExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activities/{activityId}/pause",
+      "operationId": "PauseActivityExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activities/{activityId}/reset",
+      "operationId": "ResetActivityExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activities/{activityId}/resolve-as-canceled",
+      "operationId": "RespondActivityTaskCanceledById"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activities/{activityId}/terminate",
+      "operationId": "TerminateActivityExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activities/{activityId}/unpause",
+      "operationId": "UnpauseActivityExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activities/{activityId}/update-options",
+      "operationId": "UpdateActivityExecutionOptions"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/activities/{activityId}",
+      "operationId": "DescribeActivityExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activities/{activityId}",
+      "operationId": "StartActivityExecution"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/activities",
+      "operationId": "ListActivityExecutions"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activity-complete",
+      "operationId": "RespondActivityTaskCompleted"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/activity-count",
+      "operationId": "CountActivityExecutions"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activity-fail",
+      "operationId": "RespondActivityTaskFailed"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activity-heartbeat",
+      "operationId": "RecordActivityTaskHeartbeat"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/activity-resolve-as-canceled",
+      "operationId": "RespondActivityTaskCanceled"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/archived-workflows",
+      "operationId": "ListArchivedWorkflowExecutions"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/batch-operations/{jobId}/stop",
+      "operationId": "StopBatchOperation"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/batch-operations/{jobId}",
+      "operationId": "DescribeBatchOperation"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/batch-operations/{jobId}",
+      "operationId": "StartBatchOperation"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/batch-operations",
+      "operationId": "ListBatchOperations"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/current-deployment/{deployment.seriesName}",
+      "operationId": "SetCurrentDeployment"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/current-deployment/{seriesName}",
+      "operationId": "GetCurrentDeployment"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/deployments/{deployment.seriesName}/{deployment.buildId}/reachability",
+      "operationId": "GetDeploymentReachability"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/deployments/{deployment.seriesName}/{deployment.buildId}",
+      "operationId": "DescribeDeployment"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/deployments",
+      "operationId": "ListDeployments"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/nexus-operation-count",
+      "operationId": "CountNexusOperationExecutions"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/nexus-operations/{operationId}/cancel",
+      "operationId": "RequestCancelNexusOperationExecution"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/nexus-operations/{operationId}/poll",
+      "operationId": "PollNexusOperationExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/nexus-operations/{operationId}/terminate",
+      "operationId": "TerminateNexusOperationExecution"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/nexus-operations/{operationId}",
+      "operationId": "DescribeNexusOperationExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/nexus-operations/{operationId}",
+      "operationId": "StartNexusOperationExecution"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/nexus-operations",
+      "operationId": "ListNexusOperationExecutions"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/schedule-count",
+      "operationId": "CountSchedules"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/schedules/{scheduleId}/matching-times",
+      "operationId": "ListScheduleMatchingTimes"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/schedules/{scheduleId}/patch",
+      "operationId": "PatchSchedule"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/schedules/{scheduleId}/update",
+      "operationId": "UpdateSchedule"
+    },
+    {
+      "method": "DELETE",
+      "path": "/namespaces/{namespace}/schedules/{scheduleId}",
+      "operationId": "DeleteSchedule"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/schedules/{scheduleId}",
+      "operationId": "DescribeSchedule"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/schedules/{scheduleId}",
+      "operationId": "CreateSchedule"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/schedules",
+      "operationId": "ListSchedules"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/task-queues/{taskQueue.name}",
+      "operationId": "DescribeTaskQueue"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/task-queues/{taskQueue}/update-config",
+      "operationId": "UpdateTaskQueueConfig"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/task-queues/{taskQueue}/worker-build-id-compatibility",
+      "operationId": "GetWorkerBuildIdCompatibility"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/task-queues/{taskQueue}/worker-versioning-rules",
+      "operationId": "GetWorkerVersioningRules"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/worker-count",
+      "operationId": "CountWorkers"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/worker-deployment-versions/{deploymentVersion.deploymentName}/{deploymentVersion.buildId}/update-compute-config",
+      "operationId": "UpdateWorkerDeploymentVersionComputeConfig"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/worker-deployment-versions/{deploymentVersion.deploymentName}/{deploymentVersion.buildId}/update-metadata",
+      "operationId": "UpdateWorkerDeploymentVersionMetadata"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/worker-deployment-versions/{deploymentVersion.deploymentName}/{deploymentVersion.buildId}/validate-compute-config",
+      "operationId": "ValidateWorkerDeploymentVersionComputeConfig"
+    },
+    {
+      "method": "DELETE",
+      "path": "/namespaces/{namespace}/worker-deployment-versions/{deploymentVersion.deploymentName}/{deploymentVersion.buildId}",
+      "operationId": "DeleteWorkerDeploymentVersion"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/worker-deployment-versions/{deploymentVersion.deploymentName}/{deploymentVersion.buildId}",
+      "operationId": "DescribeWorkerDeploymentVersion"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/worker-deployment-versions/{deploymentVersion.deploymentName}",
+      "operationId": "CreateWorkerDeploymentVersion"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/worker-deployments/{deploymentName}/set-current-version",
+      "operationId": "SetWorkerDeploymentCurrentVersion"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/worker-deployments/{deploymentName}/set-manager",
+      "operationId": "SetWorkerDeploymentManager"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/worker-deployments/{deploymentName}/set-ramping-version",
+      "operationId": "SetWorkerDeploymentRampingVersion"
+    },
+    {
+      "method": "DELETE",
+      "path": "/namespaces/{namespace}/worker-deployments/{deploymentName}",
+      "operationId": "DeleteWorkerDeployment"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/worker-deployments/{deploymentName}",
+      "operationId": "DescribeWorkerDeployment"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/worker-deployments/{deploymentName}",
+      "operationId": "CreateWorkerDeployment"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/worker-deployments",
+      "operationId": "ListWorkerDeployments"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/worker-task-reachability",
+      "operationId": "GetWorkerTaskReachability"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/workers/describe/{workerInstanceKey}",
+      "operationId": "DescribeWorker"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workers/fetch-config",
+      "operationId": "FetchWorkerConfig"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workers/heartbeat",
+      "operationId": "RecordWorkerHeartbeat"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workers/update-config",
+      "operationId": "UpdateWorkerConfig"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/workers",
+      "operationId": "ListWorkers"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/workflow-count",
+      "operationId": "CountWorkflowExecutions"
+    },
+    {
+      "method": "DELETE",
+      "path": "/namespaces/{namespace}/workflow-rules/{ruleId}",
+      "operationId": "DeleteWorkflowRule"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/workflow-rules/{ruleId}",
+      "operationId": "DescribeWorkflowRule"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/workflow-rules",
+      "operationId": "ListWorkflowRules"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflow-rules",
+      "operationId": "CreateWorkflowRule"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/workflows/{execution.workflowId}/history-reverse",
+      "operationId": "GetWorkflowExecutionHistoryReverse"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/workflows/{execution.workflowId}/history",
+      "operationId": "GetWorkflowExecutionHistory"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{execution.workflowId}/query/{query.queryType}",
+      "operationId": "QueryWorkflow"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{execution.workflowId}/trigger-rule",
+      "operationId": "TriggerWorkflowRule"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/workflows/{execution.workflowId}",
+      "operationId": "DescribeWorkflowExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowExecution.workflowId}/cancel",
+      "operationId": "RequestCancelWorkflowExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowExecution.workflowId}/reset",
+      "operationId": "ResetWorkflowExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowExecution.workflowId}/signal/{signalName}",
+      "operationId": "SignalWorkflowExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowExecution.workflowId}/terminate",
+      "operationId": "TerminateWorkflowExecution"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/workflows/{workflowExecution.workflowId}/time-skipping/poll",
+      "operationId": "PollWorkflowExecutionTimeSkipping"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowExecution.workflowId}/update-options",
+      "operationId": "UpdateWorkflowExecutionOptions"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowExecution.workflowId}/update/{request.input.name}",
+      "operationId": "UpdateWorkflowExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowId}/activities/{activityId}/complete",
+      "operationId": "RespondActivityTaskCompletedById3"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowId}/activities/{activityId}/fail",
+      "operationId": "RespondActivityTaskFailedById3"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowId}/activities/{activityId}/heartbeat",
+      "operationId": "RecordActivityTaskHeartbeatById3"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowId}/activities/{activityId}/pause",
+      "operationId": "PauseActivityExecution3"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowId}/activities/{activityId}/reset",
+      "operationId": "ResetActivityExecution3"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowId}/activities/{activityId}/resolve-as-canceled",
+      "operationId": "RespondActivityTaskCanceledById3"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowId}/activities/{activityId}/unpause",
+      "operationId": "UnpauseActivityExecution3"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowId}/activities/{activityId}/update-options",
+      "operationId": "UpdateActivityExecutionOptions3"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowId}/pause",
+      "operationId": "PauseWorkflowExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowId}/signal-with-start/{signalName}",
+      "operationId": "SignalWithStartWorkflowExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowId}/unpause",
+      "operationId": "UnpauseWorkflowExecution"
+    },
+    {
+      "method": "POST",
+      "path": "/namespaces/{namespace}/workflows/{workflowId}",
+      "operationId": "StartWorkflowExecution"
+    },
+    {
+      "method": "GET",
+      "path": "/namespaces/{namespace}/workflows",
+      "operationId": "ListWorkflowExecutions"
+    },
+    {
+      "method": "GET",
+      "path": "/system-info",
+      "operationId": "GetSystemInfo"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "13.4.2/exclusive-no-match-incident",
+  "clause": "13.4.2",
+  "title": "With every condition false and no default flow the gateway raises an exception (an incident); after a data fix and resolution it routes",
+  "bpmn": "exclusive-no-match-incident.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "variables": { "x": 0 } }, { "type": "setVariables", "variables": { "x": 3 } }, { "type": "resolveIncident", "element": "gw" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "gw", "transition": "activated", "instance": 1 },
+    { "command": "raiseIncident", "match": { "element": "gw" } },
+    { "element": "gw", "transition": "completed", "instance": 1 },
+    { "element": "eb", "transition": "activated", "instance": 1 },
+    { "element": "eb", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "x": 3 } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

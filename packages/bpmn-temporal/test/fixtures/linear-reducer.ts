@@ -1,6 +1,7 @@
 // Test-only stand-in for the token engine (plan unit U07): a sequential process of the element kinds the adapter must
 // carry, written against contract C4 so the adapter is proven before the real reducer lands. Every transition is
 // emitted as a projection record, which the fake `rf.project` activity collects as the execution trace.
+import { ApplicationFailure } from '@temporalio/workflow';
 import type { BpmnIr, EngineCommand, EngineEvent, EngineState, Json, Step } from '../../dist/workflows.js';
 
 export type LinearElement =
@@ -11,7 +12,9 @@ export type LinearElement =
   | { kind: 'signal'; id: string; name: string; times?: number }
   | { kind: 'call'; id: string; bpmnProcessId: string }
   | { kind: 'decision'; id: string; decision: string }
-  | { kind: 'repeat'; id: string; times: number; type: string };
+  | { kind: 'repeat'; id: string; times: number; type: string }
+  | { kind: 'publish'; id: string; messageName: string }
+  | { kind: 'fail'; id: string };
 
 /** The stand-in reads its own element list; only the IR identity fields are real. */
 export type LinearIr = Pick<BpmnIr, 'schema' | 'sha256' | 'bpmnProcessId'> & { readonly elements: readonly LinearElement[] };
@@ -57,6 +60,9 @@ export const step: Step = (ir, prior, event, env) => {
       case 'cancel':
         mark(current?.id ?? 'process', 'terminated');
         commands.push({ type: 'terminate' });
+        return;
+      case 'migrate':
+        mark('process', 'migrated');
         return;
       case 'setVariables':
         merge(e.variables);
@@ -177,6 +183,11 @@ export const step: Step = (ir, prior, event, env) => {
       case 'decision':
         commands.push({ type: 'evaluateDecision', request: { requestId: k, decision: element.decision } });
         return;
+      case 'publish':
+        commands.push({ type: 'publishMessage', payload: { name: element.messageName, variables: state.variables } });
+        return done(element.id);
+      case 'fail':
+        throw ApplicationFailure.nonRetryable(`element ${element.id} fails on purpose`, 'TestFailure');
     }
   }
 };

@@ -167,3 +167,33 @@ export async function rejectsWith(promise, pattern, message) {
   const text = [error.message, error.cause?.message, error.cause?.cause?.message].filter(Boolean).join(' | ');
   if (!pattern.test(text)) throw new Error(`${message ?? 'unexpected failure'}: ${text}`);
 }
+
+export const HISTORIES_DIR = resolve(here, '../histories');
+const REPOSITORY_ROOT = resolve(here, '../../../..');
+
+/**
+ * With RF_RECORD_HISTORIES=1, write the history of every closed execution in the namespace to `test/histories`, the
+ * replay corpus `npm test` replays on every change (ADR 0001 section 9). Names follow the workflow type, the BPMN
+ * process id and the start order, so a re-recording replaces files instead of adding new ones.
+ */
+export async function recordHistories(client) {
+  if (process.env.RF_RECORD_HISTORIES !== '1') return 0;
+  const { mkdirSync, rmSync, writeFileSync } = await import('node:fs');
+  const { historyToJSON } = await import('@temporalio/common/lib/proto-utils.js');
+  const executions = [];
+  for await (const execution of client.workflow.list({ query: 'ExecutionStatus != "Running"' })) executions.push(execution);
+  executions.sort((a, b) => a.startTime - b.startTime || a.workflowId.localeCompare(b.workflowId));
+  rmSync(HISTORIES_DIR, { recursive: true, force: true });
+  mkdirSync(HISTORIES_DIR, { recursive: true });
+  const counts = new Map();
+  for (const execution of executions) {
+    const label = `${execution.type}-${execution.searchAttributes?.RfBpmnProcessId?.[0] ?? 'none'}`;
+    const n = (counts.get(label) ?? 0) + 1;
+    counts.set(label, n);
+    const history = await client.workflow.getHandle(execution.workflowId, execution.runId).fetchHistory();
+    // Failure stack traces carry checkout paths; replay ignores them, so they are made relative to the repository.
+    const json = historyToJSON(history).split(REPOSITORY_ROOT).join('<repository>');
+    writeFileSync(resolve(HISTORIES_DIR, `${label}-${String(n).padStart(2, '0')}.json`), `${json}\n`);
+  }
+  return executions.length;
+}

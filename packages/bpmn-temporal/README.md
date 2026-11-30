@@ -37,12 +37,22 @@ export const bpmnProcessInstance = createBpmnProcessInstance({ step, feel });
   subscriptions go to the `rf.project` local activity once per loop turn with a strictly increasing sequence.
 - Call activities and large multi-instance bodies are child workflows started with `ParentClosePolicy.ABANDON`: the
   child reports its end with the `childFinished` signal to the parent's current run, which survives the parent's
-  continue-as-new; BPMN cancellation of a child is an explicit cancel.
+  continue-as-new; BPMN cancellation of a child is an explicit cancel, and a parent that ends cancels the children still
+  open. A child that fails reports `failed` before it closes. Known gap: a child terminated from outside (`terminate`)
+  sends nothing, so a parent that continued as new since starting it keeps waiting; operators resolve that by
+  cancelling the parent or by modification.
+- A `migrate` Update loads and hash-checks the target IR; once the reducer accepted the plan the loop interprets the
+  target and continues as new on the target definition.
+- An effect with no failure event in contract C4 (`rf.decision`, `rf.publishMessage`, `rf.broadcastSignal`) retries
+  under the default activity policy; a non-retryable failure fails the workflow instead of being dropped. Before an
+  instance closes, those in-flight effects finish.
 - Continue-as-new happens when Temporal suggests it or a per-run bound is reached (steps, updates, history events), at
   a quiescent point: no queued event, no short activity in flight, every handler finished. The run carries the reducer
   state, the projection sequence, the dedupe window and the open timers, jobs, children, subscriptions, user tasks and
   incidents. The next run re-arms timers and schedules open jobs again; `rf.job` is idempotent on `jobKey` and only
-  replaces the task token.
+  replaces the task token. The server refuses to close a run while new events are buffered, so a producer that never
+  pauses (for example thousands of signals per second to one instance) delays continue-as-new until it pauses; the
+  profile bounds sit below Temporal's hard limits to leave that headroom.
 - Timer start events are Temporal Schedules whose action starts `bpmnTimerStart`, which allocates the key and starts
   `pi-<key>`; a Schedule cannot name the workflows it starts.
 - Workers use Worker Deployment Versioning with pinned workflows. A patch id under `rice-flow.bpmn.` is only for an
@@ -54,9 +64,13 @@ shapes of contracts C3 and C4 the adapter reads; it is replaced by imports from 
 ## Tests
 
 - `npm test`: unit tests (patch id registry, ids, start options, schedule specs). The root `scripts/portability.mjs` check covers the `./workflows` import closure (`riceFlow.portable` in `package.json`).
+- `npm test` also replays the recorded histories in `test/histories` (the replay gate); re-record them with
+  `RF_RECORD_HISTORIES=1 npm run test:temporal` after a deliberate workflow change.
 - `npm run test:temporal`: the adapter on a real Temporal dev server (the Temporal CLI dev server that
   `@temporalio/testing` starts), with a test-only linear reducer and in-memory fakes of the runtime services
   activities. It fails closed when the server cannot start. The root gate runs both.
+- `npm run test:temporal:long`: the plan acceptance run, a 100,000-step instance that must stay under the history limits
+  (last run: 219 runs, longest run 1,348 events, about 8 minutes). The gate runs the same test at 10,000 steps.
 
 ## Sources
 

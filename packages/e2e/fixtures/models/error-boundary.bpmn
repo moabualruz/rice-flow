@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="https://rice-flow.invalid/e2e">
+  <bpmn:error id="err" name="e2e failure" errorCode="E2E_FAIL" />
+  <bpmn:process id="e2e-error-boundary" name="e2e error boundary" isExecutable="true">
+    <bpmn:startEvent id="start"><bpmn:outgoing>f1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:serviceTask id="risky" name="risky">
+      <bpmn:extensionElements><zeebe:taskDefinition type="e2e-error" /></bpmn:extensionElements>
+      <bpmn:incoming>f1</bpmn:incoming><bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:boundaryEvent id="caught" attachedToRef="risky"><bpmn:outgoing>f3</bpmn:outgoing><bpmn:errorEventDefinition errorRef="err" /></bpmn:boundaryEvent>
+    <bpmn:endEvent id="normal-end"><bpmn:incoming>f2</bpmn:incoming></bpmn:endEvent>
+    <bpmn:endEvent id="handled-end"><bpmn:incoming>f3</bpmn:incoming></bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="risky" />
+    <bpmn:sequenceFlow id="f2" sourceRef="risky" targetRef="normal-end" />
+    <bpmn:sequenceFlow id="f3" sourceRef="caught" targetRef="handled-end" />
+  </bpmn:process>
+</bpmn:definitions>

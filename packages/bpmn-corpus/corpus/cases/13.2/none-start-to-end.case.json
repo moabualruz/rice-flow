@@ -1,0 +1,18 @@
+{
+  "id": "13.2/none-start-to-end",
+  "clause": "13.2",
+  "title": "A none start event instantiates the process; the token reaching a none end event completes it with the start variables",
+  "bpmn": "none-start-to-end.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "variables": { "a": 1 } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "a": 1 } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

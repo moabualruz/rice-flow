@@ -1,0 +1,30 @@
+{
+  "id": "13.3.7/sequential-cardinality-expression",
+  "clause": "13.3.7",
+  "title": "A sequential multi-instance activity evaluates its cardinality once and creates each inner instance only after the previous one completed",
+  "bpmn": "sequential-cardinality-expression.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [
+    { "type": "start", "variables": { "items": ["a", "b"] } },
+    { "type": "jobCompleted", "element": "t", "variables": { "items": ["a", "b", "c", "d"] } },
+    { "type": "jobCompleted", "element": "t" }
+  ],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "t", "transition": "activated", "instance": 1 },
+    { "element": "t", "transition": "activated", "instance": 2 },
+    { "command": "scheduleJob", "match": { "element": "t" } },
+    { "element": "t", "transition": "completed", "instance": 2 },
+    { "element": "t", "transition": "activated", "instance": 3 },
+    { "command": "scheduleJob", "match": { "element": "t" } },
+    { "element": "t", "transition": "completed", "instance": 3 },
+    { "element": "t", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

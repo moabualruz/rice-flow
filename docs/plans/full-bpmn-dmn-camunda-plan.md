@@ -147,7 +147,8 @@ Refinements: every task binding carries a `kind` discriminant (`job`, `userTask`
 narrows; `callActivity.binding` is a `ResourceBinding`; a multi-instance `LoopSpec` adds `body` (the id of its
 `multiInstanceBody` scope) and `behavior` (`all` for Camunda models); elements carry an optional `name`; events may carry
 `io` and a `JobBinding`; activities add `isForCompensation` (present only when true); subprocesses add `adHoc`, `io` and
-`async`; receive tasks add `message`; gateways add `eventGatewayType`; flows carry their `scope`; timers are
+`async`; activities add `startQuantity` and `completionQuantity` (omitted when 1); receive tasks add `message` and
+`instantiate`; gateways add `eventGatewayType`; flows carry their `scope`; timers are
 `{ kind, value: IrExpression }`; the IR adds `dataObjects`, `dataStores`, `name` and `versionTag`. Canonical form: every
 table and id list sorted by id, optional fields omitted, scope ids are the process id, the subprocess id or
 `<activityId>#body`. Producers seal with `sealIr` and check with `validateIr` (schema in
@@ -164,9 +165,9 @@ export type EngineEvent =
   | { type: 'timerFired'; timerId: string } | { type: 'message'; subscriptionId: string; messageKey: string; variables: Json }
   | { type: 'signal'; name: string; variables: Json } | { type: 'childCompleted' | 'childFailed'; childKey: string; payload: Json }
   | { type: 'decisionEvaluated'; requestId: string; result: Json } | { type: 'userTaskCompleted'; userTaskKey: string; variables: Json }
-  | { type: 'setVariables'; scopeKey: string; variables: Json } | { type: 'cancel' }
+  | { type: 'setVariables'; scopeKey: string; variables: Json; local?: boolean } | { type: 'cancel' }
   | { type: 'modify'; plan: ModificationPlan } | { type: 'migrate'; plan: MigrationPlan; target: BpmnIr }
-  | { type: 'resolveIncident'; incidentKey: string };
+  | { type: 'resolveIncident'; incidentKey: string } | { type: 'keys'; key: KeyBlock }; // every event may carry inputId?: string
 export type EngineCommand =
   | { type: 'scheduleJob'; job: JobRequest } | { type: 'cancelJob'; jobKey: string }
   | { type: 'startTimer'; timerId: string; at: string } | { type: 'cancelTimer'; timerId: string }
@@ -174,34 +175,87 @@ export type EngineCommand =
   | { type: 'startChild' | 'cancelChild'; child: ChildRequest } | { type: 'evaluateDecision'; request: DecisionRequest }
   | { type: 'createUserTask' | 'cancelUserTask'; task: UserTaskRequest } | { type: 'throwSignal' | 'publishMessage'; payload: Json }
   | { type: 'project'; records: readonly ProjectionRecord[] } | { type: 'raiseIncident'; incident: Incident }
-  | { type: 'complete'; variables: Json } | { type: 'terminate' };
-export function step(ir: BpmnIr, state: EngineState, event: EngineEvent, env: { now: string; feel: FeelEvaluator }):
+  | { type: 'complete'; variables: Json } | { type: 'terminate' } | { type: 'requestKeys'; count: number };
+export function step(ir: BpmnIr, state: EngineState, event: EngineEvent, env: { now: string; feel: ExpressionEvaluator }):
   { state: EngineState; commands: readonly EngineCommand[] };
 ```
+
+As built (U07): `env.feel` is an `ExpressionEvaluator` (JSON variables in, JSON value or failure out) that
+`fromFeelEvaluator(evaluator, codec)` builds from a C1 `FeelEvaluator`, so engine state never holds FEEL values. A seen
+`inputId` makes a step a no-op. The engine asks for keys with `requestKeys` and receives them as a `keys` event. Payload
+shapes and the full type definitions are in `packages/bpmn-runtime/src/types.ts` and its README.
 
 ### C5 Execution trace (conformance corpus)
 
 ```ts
-export interface ExecutionCase { id: string; clause: string; bpmn: string; dmn?: readonly string[];
-  inputs: readonly EngineEvent[]; expected: readonly TraceEntry[]; source: { origin: string; license: string } }
+export interface ExecutionCase { id: string; clause: string; title: string; bpmn: string; calledBpmn?: readonly string[];
+  dmn?: readonly string[]; clock: string; tags?: readonly string[]; inputs: readonly CorpusInput[];
+  expected: readonly TraceEntry[]; source: { origin: string; license: 'Apache-2.0' | 'MIT'; path?: string; modified?: string } }
 export type TraceEntry = { element: string; transition: 'activated' | 'completed' | 'terminated' | 'compensated'
-  | 'errorThrown' | 'escalated'; instance: number } | { command: EngineCommand['type']; match: Json };
+  | 'errorThrown' | 'escalated'; instance: number } | { command: EngineCommand['type']; match: Json }
+  | { unordered: readonly (readonly TraceEntry[])[] };
+export interface CorpusSubject { name: string; run(testCase: LoadedCase): SubjectResult | Promise<SubjectResult> }
 ```
+
+The corpus lives in its own package, `packages/bpmn-corpus` (`rice-flow-bpmn-corpus`), a test-only dependency of
+`bpmn-runtime`, `bpmn-temporal` and the end-to-end harness, so it gates the engine without depending on it. Inputs are
+`CorpusInput`, not raw `EngineEvent`: they name BPMN elements (and messages by name and correlation key) and each subject
+resolves the engine-generated job, timer and subscription ids from the commands it has seen. Subjects report element
+transitions and commands normalized to `{ command, element, ...fields }`. `instance` is a per-element label bound one to
+one to the engine's activation count; `unordered` marks orders the specification leaves open. Tags default from the clause
+registry (`core` U07; `scopes`, `compensation`, `transaction`, `multi-instance` U08). The package README holds the full
+matching rules, trace conventions and normalized command fields.
+
+Corpus models are plain BPMN 2.0 that the IR compiler (U05) and the reducer (U07, U08) must accept as follows:
+`definitions/@expressionLanguage` is FEEL and conditions are bare FEEL (no leading `=`); timer definitions are ISO 8601
+literals (`PT1H`, a date, `R/PT24H`); service, business rule and non-FEEL script tasks without a binding are jobs, a script
+task's job type being `script:<scriptFormat>`, and a send task with a message publishes it; loop and multi-instance
+expressions read `loopCounter` (1 based) and `numberOfInstances`, `numberOfActiveInstances`, `numberOfCompletedInstances`,
+`numberOfTerminatedInstances`; a complex gateway's activation condition reads each incoming flow id as its activation
+count plus `waitingForStart`; process variables are the data context for data objects and data associations. In traces,
+the process is an element, a loop or multi-instance activity reports its outer instance under the same id (activated
+first, completed last), converging gateways report only when they fire, boundary and event sub-process start events only
+when triggered, and link pairs add no entries.
 
 ### C6 Store (`rice-flow-store`)
 
+Settled in `packages/store/src` (types are the contract; this sketch summarizes them):
+
 ```ts
 export interface ProjectionStore {
-  apply(records: readonly ProjectionRecord[]): Promise<void>;   // idempotent on (processInstanceKey, sequence)
-  search<T extends Entity>(entity: T, query: SearchQuery<T>): Promise<SearchPage<T>>; // filter, sort, page (from/limit or after/before)
-  get<T extends Entity>(entity: T, key: string): Promise<EntityRow<T> | undefined>;
-  allocateKeys(count: number): Promise<KeyBlock>;
+  apply(records: readonly ProjectionRecord[]): Promise<ApplyResult>; // atomic; idempotent on (processInstanceKey, sequence)
+  search(entity: Entity, query: SearchQuery, options?: { text?: TextQuery; tenantIds?: string[] }): Promise<SearchPage>;
+  query<E extends Entity>(entity: E, query: NormalizedQuery): Promise<BackendPage<E>>; // rice-flow native surfaces
+  rank<E extends Entity>(entity: E, query: RankedTextQuery): Promise<RankedHit<E>[]>;  // relevance ranked text search
+  get<E extends Entity>(entity: E, key: string): Promise<EntityRow<E> | undefined>;
+  allocateKeys(count: number): Promise<KeyBlock>;                    // { start, count }, contiguous 64-bit decimal keys
 }
-export interface JobTable { insert(job: JobRow): Promise<void>; claim(type: string, worker: string, max: number, leaseMs: number,
-  waitMs: number): Promise<JobRow[]>; resolve(jobKey: string, outcome: JobOutcome): Promise<JobRow> }
-export interface CorrelationTable { publish(msg: MessageRow): Promise<Delivery | 'buffered'>;
-  subscribe(sub: Subscription): Promise<MessageRow | undefined>; unsubscribe(id: string): Promise<void> }
+export interface JobTable { insert(job: JobInsert): Promise<JobRow>; claim(type, worker, max, leaseMs, waitMs, options?): Promise<JobRow[]>;
+  resolve(jobKey, outcome: JobOutcome): Promise<JobRow>; get(jobKey); pendingOutcomes(limit); acknowledgeOutcome(jobKey) }
+export interface CorrelationTable { publish(message): Promise<PublishResult>; correlate(message): Promise<Delivery | undefined>;
+  subscribe(sub: Subscription): Promise<MessageRow | undefined>; unsubscribe(id); acknowledge(deliveryId);
+  reject(deliveryId): Promise<Delivery | undefined>; replaceStartSubscriptions(bpmnProcessId, tenantId, starts);
+  signalTargets(name, tenantId); releaseStart(processInstanceKey): Promise<Delivery | undefined>; sweep(): Promise<SweepResult> }
+export interface SearchBackend { search(entity, query: NormalizedQuery): Promise<BackendPage>; get(entity, key) }
 ```
+
+- `SearchQuery` is the Camunda `/v2` search body (`filter` with exact values, advanced operators and `$or`, `sort`, `page`
+  with `from`/`limit` or `after`/`before`); `SearchPage` is `{ items, page: { totalItems, hasMoreTotalItems, startCursor,
+  endCursor } }`. The store compiles Camunda filters (including `isLatestVersion`, variable filters, candidate group and
+  user, tags and the process instance element and incident filters) to one normalized query that every search backend
+  implements; `/v2` handlers pass the body through. Entity field schemas (`ENTITIES`) list the response fields in
+  Camunda order.
+- Search is pluggable: PostgreSQL is the default backend, OpenSearch an adapter, memory the reference; all pass one
+  contract suite. PostgreSQL uses tsvector and GIN with language configurations, pg_trgm, unaccent, fuzzystrmatch,
+  btree_gin and rum when available; ParadeDB `pg_search` is optional.
+- `ProjectionRecord` (`{ op: 'upsert', entity, row } | { op: 'delete', entity, key }` plus `processInstanceKey` and a strictly
+  increasing `sequence`) is the persisted shape; bpmn-runtime's record type must stay assignable to it. Jobs and message
+  subscriptions are written by their tables, never by `apply`.
+- Jobs keep Camunda pull semantics: leased claims (`SKIP LOCKED`), retries with back-off, the zero-retry incident state,
+  and pending outcomes the broker acknowledges after the Temporal async completion call.
+- Correlation follows Zeebe publish semantics: buffer while the time to live lasts, deliver at most once per process,
+  acknowledged deliveries with reject to re-route or re-buffer, message start uniqueness per correlation key, lease
+  based redelivery through `sweep`.
 
 Entities: process definition, decision definition, decision requirements, form, process instance, element instance,
 variable, job, user task, incident, message subscription, decision instance, deployment. Both a PostgreSQL and an
@@ -237,6 +291,13 @@ Routes: `/v2/*` Camunda-compatible, `/api/v1/*` Temporal HTTP generated from pin
 namespaces, tenants }`; one error shape per surface (Camunda problem detail for `/v2`, `google.rpc.Status` JSON for
 `/api/v1`); one composed OpenAPI 3.1 document served at `/openapi.json`.
 
+Launch contract: `startUnifiedServer` in `rice-flow-api` (`packages/api/src/serve.ts`, owned by U16). The U19 harness maps
+onto it and passes `store`, `search` (`postgres`, or `opensearch` with a URL) and `workers: true` alongside, which the `/v2`
+wiring (U15, U12) consumes; see `UnifiedServerOptions` in `packages/e2e/src/server.ts`.
+Golden fixtures for byte-level `/v2` compatibility use the `rice-flow-golden-exchange/1` format in
+`packages/e2e/src/golden.ts` and live in `packages/api/test/golden/camunda/`; the U19 harness replays them on both search
+backends.
+
 ### Shared types and their owners
 
 Types that cross units live in the owning unit's package from its first commit (as types only, before any behavior), so
@@ -248,7 +309,7 @@ dependents compile against them immediately.
 | `DmnDefinitions` | U03, `interchange`, type-only entry `@moabualruz/rice-flow-interchange/dmn/types` (types re-exported by `dmn`; `interchange` depends on no standards package) | U04, U12, U13, U14 |
 | `BpmnIr` and every `Ir*` type, `JobBinding`, `IoMapping`, `LoopSpec` | U05, `bpmn` | U06, U07, U08, U11, U13, U14, U17 |
 | `EngineState`, `EngineEvent`, `EngineCommand`, `KeyBlock`, `Subscription`, `JobRequest`, `ChildRequest`, `DecisionRequest`, `UserTaskRequest`, `ProjectionRecord`, `Incident`, `ModificationPlan`, `MigrationPlan` | U07, `bpmn-runtime` | U08, U09, U10, U11, U12, U17 |
-| `ExecutionCase`, `TraceEntry` | U09, corpus runner in `bpmn-runtime/test` | U07, U08, U11 |
+| `ExecutionCase`, `TraceEntry`, `CorpusInput`, `CorpusSubject` | U09, `bpmn-corpus` | U07, U08, U11, U19 |
 | `ProjectionStore`, `JobTable`, `CorrelationTable`, `SearchQuery`, `SearchPage` | U10, `store` | U11, U12, U15 |
 | `Principal`, route table, error mapping | U16, `api` | U15, U19 |
 
@@ -269,7 +330,7 @@ Start now means the unit can begin today against the contracts above with fakes;
 | U06 BPMN interchange and MIWG | `packages/interchange` BPMN half: moddle parse and write, MIWG corpus vendoring (CC-BY attribution), round-trip gate G2 | parse API | U05 | Yes |
 | U07 Token engine core | `packages/bpmn-runtime`: tokens, sequence flow, all five gateways (inclusive join reachability, complex activation), tasks, start and end events, timers, messages, signals, conditional and link events, IO mappings, data objects | C4 | U05 types | Yes |
 | U08 Token engine scopes | Same package: embedded, event and transaction subprocesses, boundary events (interrupting and not), error, escalation, cancel, terminate, compensation, multi-instance and standard loop, call activity commands | C4 extensions | U07 first milestone (state shape) | After U07 M1 |
-| U09 Execution corpus | Owned spec-clause corpus in the C5 format; license-cleared fixtures from `bpmn-elements` (MIT) and Camunda 7, Operaton, Flowable and Activiti tests (Apache-2.0) with provenance; runner against the reducer | C5 | none | Yes |
+| U09 Execution corpus | `packages/bpmn-corpus`: owned spec-clause corpus in the C5 format; license-cleared fixtures from `bpmn-elements` (MIT) and Camunda 7, Operaton, Flowable and Activiti tests (Apache-2.0) with provenance; runner against the reducer | C5 | none | Yes |
 | U10 Store | `packages/store`: PostgreSQL schema and migrations, in-memory implementation, shared contract tests, search query translation (filter, sort, from/limit and cursor paging), key allocation, job and correlation tables | C6 | none | Yes |
 | U11 Temporal adapter | `packages/bpmn-temporal`: workflow, handlers, command execution, child workflows, continue-as-new with handler drain, worker deployment versioning setup, replay corpus recording | C8 | U07 (C4), U10 and U12 interfaces | Yes (against a fake reducer) |
 | U12 Runtime services | `packages/runtime-services`: job broker with async completion, correlation router, signal broadcaster, deployment service, timer start Schedules, decision and projection activities | C7 | U10 interfaces, U04 and U05 for real deploys | Yes |

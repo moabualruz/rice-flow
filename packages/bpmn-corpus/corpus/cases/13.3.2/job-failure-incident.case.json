@@ -1,0 +1,28 @@
+{
+  "id": "13.3.2/job-failure-incident",
+  "clause": "13.3.2",
+  "title": "A job failing with no retries left raises an incident and keeps the activity active; resolving it schedules the work again",
+  "bpmn": "job-failure-incident.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [
+    { "type": "start" },
+    { "type": "jobFailed", "element": "t", "retries": 0, "errorMessage": "worker failed" },
+    { "type": "resolveIncident", "element": "t" },
+    { "type": "jobCompleted", "element": "t", "variables": { "done": true } }
+  ],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "t", "transition": "activated", "instance": 1 },
+    { "command": "scheduleJob", "match": { "element": "t" } },
+    { "command": "raiseIncident", "match": { "element": "t" } },
+    { "command": "scheduleJob", "match": { "element": "t" } },
+    { "element": "t", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "done": true } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

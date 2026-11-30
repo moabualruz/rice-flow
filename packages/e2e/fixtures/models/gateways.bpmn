@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="https://rice-flow.invalid/e2e">
+  <bpmn:process id="e2e-gateways" name="e2e gateways" isExecutable="true">
+    <bpmn:startEvent id="start"><bpmn:outgoing>f1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:parallelGateway id="fork"><bpmn:incoming>f1</bpmn:incoming><bpmn:outgoing>f2</bpmn:outgoing><bpmn:outgoing>f3</bpmn:outgoing></bpmn:parallelGateway>
+    <bpmn:task id="left" name="left">
+      <bpmn:extensionElements><zeebe:ioMapping><zeebe:output source="=&quot;left&quot;" target="leftDone" /></zeebe:ioMapping></bpmn:extensionElements>
+      <bpmn:incoming>f2</bpmn:incoming><bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="right" name="right">
+      <bpmn:extensionElements><zeebe:ioMapping><zeebe:output source="=&quot;right&quot;" target="rightDone" /></zeebe:ioMapping></bpmn:extensionElements>
+      <bpmn:incoming>f3</bpmn:incoming><bpmn:outgoing>f5</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:parallelGateway id="join"><bpmn:incoming>f4</bpmn:incoming><bpmn:incoming>f5</bpmn:incoming><bpmn:outgoing>f6</bpmn:outgoing></bpmn:parallelGateway>
+    <bpmn:exclusiveGateway id="choose" default="small"><bpmn:incoming>f6</bpmn:incoming><bpmn:outgoing>big</bpmn:outgoing><bpmn:outgoing>small</bpmn:outgoing></bpmn:exclusiveGateway>
+    <bpmn:endEvent id="big-end"><bpmn:incoming>big</bpmn:incoming></bpmn:endEvent>
+    <bpmn:endEvent id="small-end"><bpmn:incoming>small</bpmn:incoming></bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="fork" />
+    <bpmn:sequenceFlow id="f2" sourceRef="fork" targetRef="left" />
+    <bpmn:sequenceFlow id="f3" sourceRef="fork" targetRef="right" />
+    <bpmn:sequenceFlow id="f4" sourceRef="left" targetRef="join" />
+    <bpmn:sequenceFlow id="f5" sourceRef="right" targetRef="join" />
+    <bpmn:sequenceFlow id="f6" sourceRef="join" targetRef="choose" />
+    <bpmn:sequenceFlow id="big" sourceRef="choose" targetRef="big-end"><bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=amount &gt; 100</bpmn:conditionExpression></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="small" sourceRef="choose" targetRef="small-end" />
+  </bpmn:process>
+</bpmn:definitions>

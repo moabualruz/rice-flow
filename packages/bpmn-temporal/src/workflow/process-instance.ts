@@ -6,6 +6,7 @@ import {
   ApplicationFailure,
   allHandlersFinished,
   CancellationScope,
+  ContinueAsNew,
   condition,
   continueAsNew,
   getExternalWorkflowHandle,
@@ -85,6 +86,8 @@ interface QueueItem {
   readonly event: EngineEvent;
   readonly inputId?: string;
   readonly deferred?: Deferred;
+  /** Set on a migrate event: the definition the instance continues on once the reducer accepted the plan. */
+  readonly definition?: { readonly definitionKey: string; readonly irSha256: string };
 }
 
 const finishedFailure = () => ApplicationFailure.nonRetryable('the process instance has finished', 'ProcessInstanceFinished');
@@ -137,6 +140,10 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     let signals = 0;
     let cancelRequested = false;
     let finished: ProcessInstanceResult | undefined;
+    /** A failure of an effect the reducer has no event for; the loop rethrows it so it is never silently lost. */
+    let fatal: unknown;
+    let definition = { definitionKey: input.definitionKey, irSha256: input.irSha256 };
+    let rebase = false;
 
     // Handlers register before the first await, so a query or update never meets a run without them.
     let ir: BpmnIr | undefined;
@@ -148,11 +155,13 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     };
     const enqueue = (event: EngineEvent, inputId?: string) => queue.push({ event, inputId });
     const replay = (inputId: string): Promise<UpdateAck> | undefined => (seen.has(inputId) ? Promise.resolve({ accepted: true, sequence }) : inFlight.get(inputId));
-    const submit = (inputId: string, event: EngineEvent): Promise<UpdateAck> => {
+    const submit = (inputId: string, event: EngineEvent, extra: Pick<QueueItem, 'definition'> = {}): Promise<UpdateAck> => {
       updates++;
       const prior = replay(inputId);
       if (prior) return prior;
-      const promise = new Promise<UpdateAck>((resolve, reject) => queue.push({ event, inputId, deferred: { resolve, reject } }));
+      // An async handler (migrate) can resume after the instance finished; the loop no longer drains the queue then.
+      if (finished) return Promise.reject(finishedFailure());
+      const promise = new Promise<UpdateAck>((resolve, reject) => queue.push({ event, inputId, deferred: { resolve, reject }, ...extra }));
       inFlight.set(inputId, promise);
       return promise;
     };
@@ -164,6 +173,9 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       return promise.finally(() => {
         shortOps--;
       });
+    };
+    const fail = (error: unknown) => {
+      fatal ??= error;
     };
 
     setHandler(deliverMessage, (u) => submit(u.inputId, { type: 'message', subscriptionId: u.subscriptionId, messageKey: u.messageKey, variables: u.variables }), {
@@ -189,7 +201,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         if (prior) return prior;
         const target = await track(short['rf.loadDefinition']({ definitionKey: u.targetDefinitionKey, irSha256: u.targetIrSha256 }));
         if (target.sha256 !== u.targetIrSha256) throw ApplicationFailure.nonRetryable(`IR hash mismatch for ${u.targetDefinitionKey}`, 'IrHashMismatch');
-        return submit(u.inputId, { type: 'migrate', plan: u.plan, target });
+        return submit(u.inputId, { type: 'migrate', plan: u.plan, target }, { definition: { definitionKey: u.targetDefinitionKey, irSha256: u.targetIrSha256 } });
       },
       { validator: (_u) => refuseWhenFinished() },
     );
@@ -373,8 +385,9 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
           track(getExternalWorkflowHandle(processInstanceWorkflowId(command.child.childKey)).cancel()).catch(() => undefined);
           return;
         case 'evaluateDecision':
-          track(short['rf.decision']({ processInstanceKey: input.processInstanceKey, tenantId: input.tenantId, request: command.request })).then((result) =>
-            enqueue({ type: 'decisionEvaluated', requestId: command.request.requestId, result }),
+          track(short['rf.decision']({ processInstanceKey: input.processInstanceKey, tenantId: input.tenantId, request: command.request })).then(
+            (result) => enqueue({ type: 'decisionEvaluated', requestId: command.request.requestId, result }),
+            fail,
           );
           return;
         case 'createUserTask':
@@ -384,10 +397,10 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
           userTasks.delete(command.task.userTaskKey);
           return;
         case 'throwSignal':
-          track(short['rf.broadcastSignal']({ processInstanceKey: input.processInstanceKey, tenantId: input.tenantId, payload: command.payload }));
+          track(short['rf.broadcastSignal']({ processInstanceKey: input.processInstanceKey, tenantId: input.tenantId, payload: command.payload })).catch(fail);
           return;
         case 'publishMessage':
-          track(short['rf.publishMessage']({ processInstanceKey: input.processInstanceKey, tenantId: input.tenantId, payload: command.payload }));
+          track(short['rf.publishMessage']({ processInstanceKey: input.processInstanceKey, tenantId: input.tenantId, payload: command.payload })).catch(fail);
           return;
         case 'project':
           records.push(...command.records);
@@ -406,6 +419,8 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
 
     const apply = (item: QueueItem): boolean => {
       const { event } = item;
+      // Two deliveries of one input id can both be queued before the first is applied; only the first reaches the reducer.
+      if (item.inputId && seen.has(item.inputId)) return true;
       if (event.type === 'message' && !subscriptions.has(event.subscriptionId)) {
         if (item.inputId) inFlight.delete(item.inputId);
         item.deferred?.reject(ApplicationFailure.nonRetryable(`subscription ${event.subscriptionId} closed before delivery`, 'SubscriptionClosed'));
@@ -419,6 +434,11 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       steps++;
       if (item.inputId) remember(item.inputId);
       for (const command of result.commands) execute(command);
+      if (event.type === 'migrate' && item.definition) {
+        ir = event.target;
+        definition = item.definition;
+        rebase = true;
+      }
       return true;
     };
 
@@ -451,6 +471,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     const wantsContinueAsNew = () => {
       const current = workflowInfo();
       return (
+        rebase ||
         current.continueAsNewSuggested ||
         updates >= limits.maxUpdatesPerRun ||
         signals >= limits.maxSignalsPerRun ||
@@ -460,50 +481,67 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       );
     };
     const quiescent = () => queue.length === 0 && shortOps === 0 && records.length === 0 && allHandlersFinished();
+    const notifyParent = async (outcome: 'completed' | 'failed', payload: Json) => {
+      if (!input.parent) return;
+      await getExternalWorkflowHandle(input.parent.workflowId)
+        .signal(childFinished, { inputId: `child-${input.parent.childKey}`, childKey: input.parent.childKey, outcome, payload })
+        .catch(() => undefined);
+    };
 
-    const loaded = await short['rf.loadDefinition']({ definitionKey: input.definitionKey, irSha256: input.irSha256 });
-    if (loaded.sha256 !== input.irSha256) throw ApplicationFailure.nonRetryable(`IR hash mismatch for ${input.definitionKey}`, 'IrHashMismatch');
-    ir = loaded;
-
+    // Not cancellable: a cancellation request during the definition load is queued as the BPMN cancel instead.
     return CancellationScope.nonCancellable(async () => {
-      if (carried) {
-        for (const [timerId, at] of timers) armTimer(timerId, at);
-        for (const job of openJobs.values()) runJob(job);
-      } else {
-        enqueue({ type: 'start', variables: input.variables, startEvent: input.startEvent, key: input.keyBlock });
-      }
-      for (;;) {
-        while (queue.length > 0 && !finished) {
-          const item = queue.shift()!;
-          if (apply(item)) waiting.push({ item });
+      try {
+        const loaded = await short['rf.loadDefinition']({ definitionKey: input.definitionKey, irSha256: input.irSha256 });
+        if (loaded.sha256 !== input.irSha256) throw ApplicationFailure.nonRetryable(`IR hash mismatch for ${input.definitionKey}`, 'IrHashMismatch');
+        ir = loaded;
+        if (carried) {
+          for (const [timerId, at] of timers) armTimer(timerId, at);
+          for (const job of openJobs.values()) runJob(job);
+        } else {
+          // First in the queue: inputs that arrived while the definition loaded wait for the start event.
+          queue.unshift({ event: { type: 'start', variables: input.variables, startEvent: input.startEvent, key: input.keyBlock } });
         }
-        await flush();
-        if (finished) break;
-        if (wantsContinueAsNew() && quiescent()) {
-          await continueAsNew<typeof bpmnProcessInstance>({ ...input, resumed: carry() });
+        for (;;) {
+          while (queue.length > 0 && !finished) {
+            const item = queue.shift()!;
+            if (apply(item)) waiting.push({ item });
+          }
+          await flush();
+          if (fatal) throw fatal;
+          if (finished) break;
+          if (wantsContinueAsNew() && quiescent()) {
+            await continueAsNew<typeof bpmnProcessInstance>({ ...input, ...definition, resumed: carry() });
+          }
+          await condition(() => queue.length > 0 || fatal !== undefined || (wantsContinueAsNew() && quiescent()));
         }
-        await condition(() => queue.length > 0 || (wantsContinueAsNew() && quiescent()));
+        // Finished: refuse queued inputs, stop open work, let outbound effects (messages, signals) land, cancel children
+        // still open (they are ABANDON children, so nothing else would), tell a parent instance, then drain handlers.
+        for (const item of queue.splice(0)) item.deferred?.reject(finishedFailure());
+        for (const key of [...scopes.keys()]) cancelScope(key);
+        await condition(() => shortOps === 0);
+        if (fatal) throw fatal;
+        for (const childKey of children.keys())
+          await getExternalWorkflowHandle(processInstanceWorkflowId(childKey))
+            .cancel()
+            .catch(() => undefined);
+        children.clear();
+        const result = finished;
+        await notifyParent(result.outcome === 'completed' ? 'completed' : 'failed', result.variables);
+        await condition(allHandlersFinished);
+        return result;
+      } catch (error) {
+        // Continue-as-new is not a failure; any other error ends this instance, and a parent must not wait forever.
+        if (!isContinueAsNew(error)) await notifyParent('failed', { errorMessage: errorText(error) });
+        throw error;
       }
-      // Finished: refuse queued inputs, stop open work, tell a parent instance, then let handlers drain.
-      for (const item of queue.splice(0)) item.deferred?.reject(finishedFailure());
-      for (const key of [...scopes.keys()]) cancelScope(key);
-      const result = finished;
-      if (input.parent) {
-        await getExternalWorkflowHandle(input.parent.workflowId)
-          .signal(childFinished, {
-            inputId: `child-${input.parent.childKey}`,
-            childKey: input.parent.childKey,
-            outcome: result.outcome === 'completed' ? 'completed' : 'failed',
-            payload: result.variables,
-          })
-          .catch(() => undefined);
-      }
-      await condition(allHandlersFinished);
-      return result;
     });
   }
 
   return bpmnProcessInstance;
+}
+
+function isContinueAsNew(error: unknown): boolean {
+  return error instanceof ContinueAsNew;
 }
 
 function errorText(error: unknown): string {

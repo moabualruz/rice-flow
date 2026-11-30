@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <message id="m_paid" name="paid" />
+  <process id="p" isExecutable="true">
+    <startEvent id="start" />
+    <sequenceFlow id="f1" sourceRef="start" targetRef="gw" />
+    <eventBasedGateway id="gw" />
+    <sequenceFlow id="f2" sourceRef="gw" targetRef="msg" />
+    <sequenceFlow id="f3" sourceRef="gw" targetRef="timer" />
+    <intermediateCatchEvent id="msg">
+      <messageEventDefinition id="med" messageRef="m_paid" />
+    </intermediateCatchEvent>
+    <intermediateCatchEvent id="timer">
+      <timerEventDefinition id="ted">
+        <timeDuration xsi:type="tFormalExpression">PT1H</timeDuration>
+      </timerEventDefinition>
+    </intermediateCatchEvent>
+    <sequenceFlow id="f4" sourceRef="msg" targetRef="endPaid" />
+    <sequenceFlow id="f5" sourceRef="timer" targetRef="endTimeout" />
+    <endEvent id="endPaid" />
+    <endEvent id="endTimeout" />
+  </process>
+</definitions>

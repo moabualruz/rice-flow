@@ -1,0 +1,24 @@
+{
+  "repository": "https://github.com/temporalio/api",
+  "tag": "v1.64.3",
+  "commit": "7a01ad04a0220c824dca78b24896336aeb84622a",
+  "license": "MIT",
+  "files": {
+    "LICENSE": "dfab09792f0b0df7b589581f87654f7da8f6c191145c4d3e994f35027a85e193",
+    "temporal/api/workflowservice/v1/service.proto": "5209e9c4cc6af7ad540d1c0780919b78eb6e3e90e71b607f519a99d3a21e6ba2",
+    "temporal/api/workflowservice/v1/request_response.proto": "52a172bff4f9833eff24799eb9638f0288434adc153a669c9bae4e5fc5f52dd8",
+    "temporal/api/operatorservice/v1/service.proto": "f783f93d0466cbcdd2e08d4d47a3f1a6afc2c0a18ed01c645af3607a4d0e872f",
+    "temporal/api/operatorservice/v1/request_response.proto": "dd9bb2823110af16b141e40570ad37ea6511374211bf9c57aaa1916ec66814ec"
+  },
+  "openapi": {
+    "url": "https://raw.githubusercontent.com/temporalio/api/7a01ad04a0220c824dca78b24896336aeb84622a/openapi/openapiv3.yaml",
+    "sha256": "966e8c4366b99506f071492764e028449501c926759f41ca3f38042008f0cff1"
+  },
+  "serverAccess": {
+    "repository": "https://github.com/temporalio/temporal",
+    "commit": "7b43b87af0c18090ca33faa344c68e0f3d47b960",
+    "license": "MIT",
+    "url": "https://raw.githubusercontent.com/temporalio/temporal/7b43b87af0c18090ca33faa344c68e0f3d47b960/common/api/metadata.go",
+    "sha256": "3125ae3fecdd28a0dc333040f30be25ef38449346a553659ca3c932023eda321"
+  }
+}

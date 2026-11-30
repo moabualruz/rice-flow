@@ -6,6 +6,7 @@ import {
   completeUserTask,
   deleteTimerStartSchedule,
   deliverMessage,
+  migrate,
   resolveIncident,
   setVariables,
   stateQuery,
@@ -13,13 +14,14 @@ import {
   upsertTimerStartSchedule,
   variablesQuery,
 } from '../../dist/index.js';
-import { irOf, rejectsWith, startHarness, TASK_QUEUE, until } from './harness.mjs';
+import { irOf, recordHistories, rejectsWith, startHarness, TASK_QUEUE, until } from './harness.mjs';
 
 let h;
 before(async () => {
   h = await startHarness();
 });
 after(async () => {
+  if (h) await recordHistories(h.client);
   await h?.stop();
 });
 
@@ -235,4 +237,74 @@ test('a timer start Schedule starts pi-<key> through the launcher; a redeploy re
   } finally {
     await deleteTimerStartSchedule(h.client, scheduleId);
   }
+});
+
+test('a repeated signal input id reaches the reducer once, even when both deliveries are queued together', async () => {
+  const ir = irOf('dedupe', [{ kind: 'signal', id: 'twice', name: 'go', times: 2 }]);
+  const { handle, processInstanceKey } = await h.start(ir, {});
+  await until(() => h.runtime.trace(processInstanceKey).includes('twice:activated'));
+  await Promise.all([1, 2, 3].map(() => handle.signal(broadcastSignal, { inputId: 'same', name: 'go', variables: {} })));
+  await handle.executeUpdate(setVariables, { args: [{ inputId: 'barrier', scopeKey: processInstanceKey, variables: {} }] });
+  assert.equal((await handle.query(stateQuery)).engine.iteration, 1);
+  await handle.signal(broadcastSignal, { inputId: 'other', name: 'go', variables: {} });
+  assert.equal((await handle.result()).outcome, 'completed');
+});
+
+test('a message published as the last step lands before the instance closes', async () => {
+  const ir = irOf('publisher', [{ kind: 'publish', id: 'notify', messageName: 'done' }]);
+  const before = h.runtime.broadcasts.length;
+  const { handle, processInstanceKey } = await h.start(ir, { x: 1 });
+  await handle.result();
+  const published = h.runtime.broadcasts.slice(before).filter((b) => b.processInstanceKey === processInstanceKey);
+  assert.deepEqual(
+    published.map((b) => b.payload),
+    [{ name: 'done', variables: { x: 1 } }],
+  );
+});
+
+test('a failing child instance reports to its parent', async () => {
+  h.runtime.deploy(irOf('failing-child', [{ kind: 'fail', id: 'explode' }]));
+  const { handle, processInstanceKey } = await h.start(irOf('waits-for-failure', [{ kind: 'call', id: 'call-bad', bpmnProcessId: 'failing-child' }]), {});
+  await until(() => h.runtime.trace(processInstanceKey).includes('call-bad:childFailed'));
+  await handle.signal(cancel, { inputId: 'done' });
+  assert.equal((await handle.result()).outcome, 'cancelled');
+});
+
+test('migration applies the target definition and continues as new on it', async () => {
+  const source = irOf('versioned', [{ kind: 'userTask', id: 'v1-task' }]);
+  const target = irOf('versioned', [
+    { kind: 'userTask', id: 'v1-task' },
+    { kind: 'userTask', id: 'v2-extra' },
+  ]);
+  const { handle, processInstanceKey } = await h.start(source, {});
+  const deployed = h.runtime.deploy(target);
+  await until(() => h.runtime.trace(processInstanceKey).includes('v1-task:activated'));
+  await handle.executeUpdate(migrate, {
+    args: [
+      {
+        inputId: 'mig-1',
+        plan: { mappings: [{ sourceElementId: 'v1-task', targetElementId: 'v1-task' }] },
+        targetDefinitionKey: deployed.definitionKey,
+        targetIrSha256: deployed.irSha256,
+      },
+    ],
+  });
+  await until(async () => (await handle.query(stateQuery)).runs >= 2);
+  const firstTask = (await handle.query(stateQuery)).engine.waitingFor;
+  await handle.executeUpdate(completeUserTask, { args: [{ inputId: 'mt-1', userTaskKey: firstTask, variables: {} }] });
+  const secondTask = await until(async () => {
+    const engine = (await handle.query(stateQuery)).engine;
+    return engine.waitingFor !== firstTask && engine.waitingFor;
+  });
+  await handle.executeUpdate(completeUserTask, { args: [{ inputId: 'mt-2', userTaskKey: secondTask, variables: {} }] });
+  assert.equal((await handle.result()).outcome, 'completed');
+  assert.deepEqual(h.runtime.trace(processInstanceKey), [
+    'start:completed',
+    'v1-task:activated',
+    'process:migrated',
+    'v1-task:completed',
+    'v2-extra:activated',
+    'v2-extra:completed',
+    'end:completed',
+  ]);
 });

@@ -24,6 +24,61 @@ The Temporal gRPC services are served on a separate port with the same authentic
   explicit entry or `<prefix><tenantId>`.
 - Every response carries `x-rice-flow-gateway-version`.
 
+## rice-flow native surface
+
+`riceFlowModule(options)` serves `/rice-flow/v1`: `GET gateway`, `POST ir/validation` (validates a `rice-flow.bpmn-ir/1`
+document with rice-flow-bpmn and returns its canonical sha256), `GET process-definitions/{processDefinitionKey}/ir`,
+`POST conversions`, `POST migration-plans/validation` and `GET conformance`. The last four delegate to ports
+(`IrSource`, `ModelConverter`, `MigrationPlanner`, `ConformanceSource`) that the deployment service, the Camunda converter,
+the migration planner and the gate reports implement; an endpoint without its port answers 501 with a problem detail.
+
+## Temporal surfaces
+
+The Temporal part follows the pinned `temporalio/api` revision `v1.64.3` (`7a01ad04a0220c824dca78b24896336aeb84622a`, MIT),
+vendored under `vendor/temporalio-api` with its license and per-file sha256 in `PIN.json`.
+
+- **gRPC** (`createTemporalGrpcProxy`): every WorkflowService (123) and OperatorService (15) RPC plus
+  `grpc.health.v1.Health/Check`, proxied as opaque bytes. Headers, trailers, status codes and `grpc-status-details-bin`
+  pass through, so SDK typed errors work; deadlines and cancellation propagate; methods outside the inventory are
+  `UNIMPLEMENTED`. Worker RPCs (polls and responses) exist only here, exactly as upstream.
+- **HTTP** (`temporalHttpModule`): an authenticated reverse proxy to the Temporal frontend HTTP API. Only the `/api/v1`
+  bindings of the pinned protos are routed (114 bindings over 106 RPCs); the bare `/namespaces/...` and `/cluster/...`
+  twins and every other path are refused with a `google.rpc.Status` 404. Raw path and query are forwarded byte for byte.
+- **Authorization** (`src/temporal/access.ts`): each RPC starts at the scope and access level the Temporal server itself
+  assigns (`common/api/metadata.go` at `7b43b87af0c18090ca33faa344c68e0f3d47b960`, MIT, generated into
+  `src/generated/temporal-server-access.ts`); ADR 0001 raises terminate, reset, batch, deletions, search attribute removal
+  and remote clusters to admin, never lowering a level. Cluster reads (`GetSystemInfo`, `GetClusterInfo`,
+  `ListNamespaces`, `GetSearchAttributes`) need only authentication. The namespace is read from the request message
+  itself (the generated field number of its top-level `namespace`, not always field 1), never from the client-settable
+  `temporal-namespace` header; for HTTP it is the `{namespace}` path parameter, or the body for `RegisterNamespace`. A
+  request without a namespace reaches upstream (which refuses it) only for a principal with access to every namespace.
+- **OpenAPI**: the `/api/v1` operations of the pinned `openapi/openapiv3.yaml` become `generated/temporal-openapi.json`,
+  with `Temporal` component and `Temporal_` operation id prefixes. The YAML and `metadata.go` are pinned by sha256 but not
+  vendored, because they contain em dashes, which this repository refuses; the generator replaces them with hyphens.
+- `startUnifiedServer` starts the HTTP port and the gRPC port with one authenticator.
+
+### Regenerating and bumping the pin
+
+1. `npx tsx tools/temporal-proto-diff.ts --candidate <temporalio/api checkout>`; put its output in the change description.
+2. Replace the vendored files and update `PIN.json` (tag, commit, URLs, sha256 of `openapiv3.yaml` and `metadata.go`).
+3. `npm run generate:temporal -w @moabualruz/rice-flow-api -- --fetch` regenerates every table and the file hashes.
+4. The package test fails until every RPC has an access level and the OpenAPI operations equal the proto bindings.
+
+### Live verification
+
+`npm run smoke:temporal -w @moabualruz/rice-flow-api -- --out report.json` needs Docker and the `temporal` CLI on PATH
+(`mise exec temporal@1.10.1 -- ...` works) and fails, never skips, without them. It starts `temporalio/temporal:1.10.1`
+`server start-dev` in a uniquely named container (removed at the end), then checks: HTTP parity of every `/api/v1` binding
+(identical status and body through the gateway and direct), the CLI through the gRPC proxy (namespace, workflow start,
+describe, signal, history, list, count, terminate refused for a writer and allowed for an admin, schedules, task queue,
+search attributes, cluster health, no credential refused), and the TypeScript SDK client and worker (activity, query,
+update, signal, visibility, and `WorkflowExecutionAlreadyStartedError` on a duplicate start). It is not part of
+`npm run gate`, which stays hermetic with in-process fake upstreams.
+
+Last run (2026-11-30, server 1.32.2): every check passed; 158 parity requests were identical; the server answers
+`UNIMPLEMENTED` for 7 bindings it does not serve yet (deployment series and workflow rule reads, the time-skipping poll),
+identically through the gateway.
+
 ## Sources
 
 Accessed 2026-11-30.
@@ -33,3 +88,8 @@ Accessed 2026-11-30.
 - google.rpc.Status and codes: https://github.com/googleapis/googleapis/blob/master/google/rpc/code.proto
 - jose (JWS verification and JWKS): https://github.com/panva/jose
 - Camunda tenant ids: https://docs.camunda.io/docs/components/concepts/multi-tenancy/
+- temporalio/api v1.64.3: https://github.com/temporalio/api/tree/7a01ad04a0220c824dca78b24896336aeb84622a
+- Temporal server API metadata table: https://github.com/temporalio/temporal/blob/7b43b87af0c18090ca33faa344c68e0f3d47b960/common/api/metadata.go
+- Temporal frontend HTTP API server: https://github.com/temporalio/temporal/blob/6d085822273f4336796e6959c73ab1d14a23eb77/service/frontend/http_api_server.go
+- grpc-js generic clients and services: https://github.com/grpc/grpc-node/tree/master/packages/grpc-js
+- Temporal CLI: https://docs.temporal.io/cli ; TypeScript SDK API keys: https://docs.temporal.io/develop/typescript/temporal-client

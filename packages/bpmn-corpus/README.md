@@ -1,0 +1,164 @@
+# @moabualruz/rice-flow-bpmn-corpus
+
+The owned BPMN 2.0.2 execution conformance corpus (plan unit U09, contract C5 in
+[the plan](../../docs/plans/full-bpmn-dmn-camunda-plan.md)). No vendor-neutral BPMN execution suite exists (ADR 0001
+section 12), so each case is a BPMN model, a list of inputs and the expected element and command trace, filed under the
+BPMN 2.0.2 clause it exercises. The package also holds the trace matcher and a runner that reports per clause for any
+engine: the pure reducer (U07, U08), the Temporal adapter (U11) and the end-to-end harness (U19) each plug in a subject.
+
+The corpus is a test fixture. It has no runtime dependency and no dependency on the engine it gates.
+
+## Layout
+
+| Path | Content |
+| --- | --- |
+| `corpus/clauses.json` | Clause registry: id (BPMN 2.0.2 clause number), title, tags, `required` or `owner-question` |
+| `corpus/cases/<clause>/<slug>.case.json` | One case (`ExecutionCase`); its model sits beside it |
+| `corpus/PROVENANCE.json` | Upstream sources of adapted cases: repository, pinned commit, license, license text, sha256 per vendored file |
+| `corpus/upstream/<source>/` | Vendored upstream files, byte for byte, checked against their digests |
+| `corpus/licenses/` | License texts of upstream sources |
+| `src/` | Types (`ExecutionCase`, `TraceEntry`, `CorpusInput`, `CorpusSubject`), loader, matcher, runner |
+
+## Running an engine against the corpus
+
+```ts
+import { formatReport, runCorpus, type CorpusSubject } from '@moabualruz/rice-flow-bpmn-corpus';
+
+const subject: CorpusSubject = {
+  name: 'bpmn-runtime reducer',
+  run(testCase) {
+    // compile testCase.bpmnPath (and calledBpmnPaths), feed testCase.inputs through step(), translate what happened
+    // into observations: element transitions and normalized commands, in emission order.
+    return { status: 'ran', observations };
+  },
+};
+const report = await runCorpus(subject, { tags: ['core'] });
+if (!report.ok) throw new Error(formatReport(report));
+```
+
+Selections take `tags`, `clauses` or `ids`. A selection that matches no case throws. `unsupported`, `error` and a thrown
+exception count as failures, so an engine cannot pass by skipping. Tags select the unit that owns the behavior: `core`
+(U07), `scopes`, `compensation`, `transaction`, `multi-instance` (U08), and `adhoc` (owner question, see below). A case
+inherits its clause's tags unless it sets its own, as the terminate end event case under 13.5.6 does (`scopes`, U08).
+
+`npm run coverage -w @moabualruz/rice-flow-bpmn-corpus` prints case counts per clause and fails when a required clause
+has no case. `tools/validate-xsd.sh <xsd-dir>` validates every model against the OMG BPMN 2.0 XML schema (fetched, not
+vendored); the gated tests parse every model with `bpmn-moddle` and refuse warnings, unresolved references and
+attributes outside the metamodel.
+
+## Subject contract
+
+### Inputs
+
+Case inputs never contain engine-generated ids. They name BPMN elements and the subject resolves them:
+
+- `start` (always first): `variables`, optional `startEvent` (default: the none start event).
+- `jobCompleted`, `jobFailed` (`retries`), `jobError` (`errorCode`), `timerFired`, `userTaskCompleted`, `decisionEvaluated`,
+  `childCompleted`, `childFailed`, `resolveIncident`: name the `element` whose open job, timer, user task, child or incident
+  is meant. `instance` picks among that element's open items in creation order (default 1, the oldest open).
+- `message`: by `name` and optional `correlationKey`, delivered to the matching open subscription. With
+  `expectDelivery: false` the case asserts that no open subscription matches.
+- `signal` (`name`), `setVariables` (optional `element` scope, default the process), `cancel`.
+- `now` on any input moves the subject clock first. The clock starts at the case `clock`.
+- An input the subject cannot resolve is a failure, never a skip: an element with no matching open item, a message with
+  no matching subscription, or an `expectDelivery: false` message that does match makes the subject report `error`.
+
+### Observations
+
+A subject reports, in emission order:
+
+- element transitions `{ element, transition, instance }`, where `instance` is the 1-based activation count of that
+  element in the case;
+- commands normalized to `{ command, element?, ...fields }`. `project` commands are ignored.
+
+| Command | Normalized fields |
+| --- | --- |
+| `scheduleJob` | `element`, `jobType`, `retries`, `headers`, `variables` (the job's input variables) |
+| `cancelJob`, `cancelTimer`, `createUserTask`, `cancelUserTask` | `element` |
+| `startTimer` | `element`, `at` (ISO 8601 UTC) |
+| `openSubscription`, `closeSubscription` | `element`, `kind` (`message`, `signal`), `name`, `correlationKey` |
+| `startChild`, `cancelChild` | `element`, `processId` |
+| `evaluateDecision` | `element`, `decisionId` |
+| `throwSignal` | `element`, `name` |
+| `publishMessage` | `element`, `name`, `correlationKey` |
+| `raiseIncident` | `element`, `errorType` |
+| `complete` | `variables` (the process variables at completion) |
+| `terminate` | none |
+
+## Matching rules
+
+1. The expected trace is split into an element stream and a command stream. Each stream must match in order and in full:
+   no missing and no extra entry. The order between a command and an element transition is not compared, because the
+   reducer returns state and commands together.
+2. `{ "unordered": [[...], [...]] }` lets its branches interleave freely while each branch keeps its order. It marks
+   orders the specification leaves open (parallel branches, non-interrupting handlers), never a causal order.
+3. A command entry's `match` is a deep subset of the observation: named fields must be equal, others are ignored; arrays
+   match element by element.
+4. An expected `instance` is a label. The matcher binds each label to one observed instance number per element, one to
+   one, so concurrent branches can name instances without fixing which branch reached an element first.
+
+## Trace conventions
+
+These fix the observable behavior every engine reports. They follow BPMN 2.0.2 chapter 13 where it is explicit and pick
+one reading where it is not; a reading that turns out wrong is fixed in the corpus, not worked around in an engine.
+
+- The process itself is an element: `activated` first, then `completed` (or `terminated` after a terminate end event, with
+  the `terminate` command instead of `complete`).
+- Every flow node reports `activated` and `completed`. A converging gateway reports `activated` only when it fires, once
+  per firing. A complex gateway's reset (clause 13.4.5) is a firing.
+- Boundary events and event sub-process start events appear only when triggered. Subscriptions and timers they need are
+  opened (`openSubscription`, `startTimer`, attributed to the catch event) when the attached activity or enclosing scope
+  is activated, and closed or cancelled when it ends. Event-based gateway targets are armed the same way when the gateway
+  is activated; the gateway completes when one fires, then the winning catch event is activated and completed.
+- A consumed subscription is closed (`closeSubscription`); a fired timer needs no `cancelTimer`; a completed job needs no
+  `cancelJob`. Conditional events need no command: the engine re-evaluates them after variable changes.
+- An interrupted activity reports `terminated` after its children, then the interrupting handler runs. An interrupting
+  boundary event: attached activity `terminated`, then the boundary event `activated` and `completed`.
+- A BPMN error reported by a job: the task reports `errorThrown`, then `terminated`. Throw events (error, escalation,
+  compensation, cancel, signal and message end or intermediate events) report `activated`, their effect (`errorThrown`,
+  `escalated`, or a command), then `completed`.
+- Compensation: the compensation boundary event is `activated` and `completed`, the handler runs, then the compensated
+  activity reports `compensated`; a waiting throw event completes after its handlers.
+- Loops and multi-instance activities report the outer instance and each inner instance under the same element id; the
+  outer instance is activated first and completed last.
+- With every condition false and no default flow, an exclusive or inclusive gateway raises an incident
+  (`raiseIncident`) and stays active; `resolveIncident` re-evaluates it.
+- A job failing with no retries left raises an incident on its activity; `resolveIncident` schedules the job again.
+
+### Model conventions
+
+- Plain BPMN 2.0 with no vendor extensions. `definitions/@expressionLanguage` is FEEL
+  (`https://www.omg.org/spec/DMN/20191111/FEEL/`); conditions and other expressions are bare FEEL.
+- Timer definitions are ISO 8601 literals (`PT1H`, `2026-03-01T09:00:00Z`, `R/PT24H`), as Camunda 7 and 8 read them.
+- Loop and multi-instance expressions use the BPMN instance attribute names `loopCounter`, `numberOfInstances`,
+  `numberOfActiveInstances`, `numberOfCompletedInstances` and `numberOfTerminatedInstances` (tables 10.27 and 10.30).
+  `loopCounter` is 1 based: it is 1 during and right after the first iteration or inner instance, so a post-tested
+  `loopCounter < 3` runs three iterations.
+- Link throw and catch pairs are compile-time edges (ADR 0001 section 4) and add no trace entries.
+- A complex gateway activation condition reads each incoming sequence flow id as that gate's `activationCount`, plus
+  `waitingForStart` (clause 13.4.5).
+- Process variables are the data context: data objects and data inputs and outputs are names in their scope.
+- Plain service, script (non-FEEL) and business rule tasks without a binding are jobs; a script task's job type is
+  `script:<scriptFormat>` (ADR 0001 section 11). A send task with a message publishes it.
+
+## Provenance and licenses
+
+Owned cases are Apache-2.0 (`"origin": "owned"`). Adapted cases name a `PROVENANCE.json` source key, the upstream `path`
+and a `modified` note; the upstream file is vendored under `corpus/upstream/<source>/` and must match its sha256. Allowed
+upstream licenses are MIT and Apache-2.0 only. Camunda 8 (Zeebe) test models are under the Camunda License and are never
+copied (ADR 0001 sections 10 and 12). Clause numbers and titles are cited; specification text is not copied.
+
+## Owner question
+
+Clause 13.3.5 (ad-hoc sub-process) has status `owner-question`: no unit owns it in the plan, and clause 13.1 lists the
+Ad-Hoc Process as non-operational. Its cases, when written, carry the `adhoc` tag so they do not turn G3 red before the
+owner rules.
+
+## Sources
+
+Accessed 2026-11-30.
+
+- OMG BPMN 2.0.2, chapter 13 (execution semantics) and chapter 10 (process, events, compensation, data):
+  https://www.omg.org/spec/BPMN/2.0.2
+- ADR 0001 and the plan in `docs/`.
+- `bpmn-moddle` 10.3.1 (MIT), used by the tests to parse every model: https://github.com/bpmn-io/bpmn-moddle

@@ -1,0 +1,41 @@
+{
+  "name": "@moabualruz/rice-flow-bpmn-runtime",
+  "version": "0.1.0",
+  "description": "Deterministic BPMN 2.0 token engine: a pure reducer from engine state and event to engine state and commands, safe for the Temporal workflow sandbox.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.mjs",
+    "prepublishOnly": "node ../../scripts/publish.mjs guard"
+  },
+  "dependencies": {
+    "@moabualruz/rice-flow-bpmn": "0.1.0",
+    "@moabualruz/rice-flow-feel": "0.1.0"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  },
+  "riceFlow": {
+    "portable": {
+      "entries": [
+        "src/index.ts"
+      ],
+      "allowedModules": []
+    }
+  }
+}

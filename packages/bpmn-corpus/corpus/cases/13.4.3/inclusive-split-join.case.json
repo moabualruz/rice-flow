@@ -1,0 +1,30 @@
+{
+  "id": "13.4.3/inclusive-split-join",
+  "clause": "13.4.3",
+  "title": "Every true condition of an inclusive split gets a token (the default does not); the inclusive join waits for each token that can still reach it",
+  "bpmn": "inclusive-split-join.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "variables": { "x": 10 } }, { "type": "jobCompleted", "element": "a" }, { "type": "jobCompleted", "element": "b" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "split", "transition": "activated", "instance": 1 },
+    { "element": "split", "transition": "completed", "instance": 1 },
+    {
+      "unordered": [
+        [{ "element": "a", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "a" } }],
+        [{ "element": "b", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "b" } }]
+      ]
+    },
+    { "element": "a", "transition": "completed", "instance": 1 },
+    { "element": "b", "transition": "completed", "instance": 1 },
+    { "element": "join", "transition": "activated", "instance": 1 },
+    { "element": "join", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "x": 10 } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

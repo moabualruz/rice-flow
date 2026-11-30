@@ -1,0 +1,27 @@
+{
+  "id": "13.5.4/subscription-closes-with-scope",
+  "clause": "13.5.4",
+  "title": "An event sub-process can only start while its parent runs: completing the parent closes its subscription and a later message is not delivered",
+  "bpmn": "subscription-closes-with-scope.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "jobCompleted", "element": "t" }, { "type": "message", "name": "abort", "expectDelivery": false }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "t", "transition": "activated", "instance": 1 },
+    {
+      "unordered": [
+        [{ "command": "openSubscription", "match": { "element": "abortStart", "kind": "message", "name": "abort" } }],
+        [{ "command": "scheduleJob", "match": { "element": "t" } }]
+      ]
+    },
+    { "element": "t", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "command": "closeSubscription", "match": { "element": "abortStart" } },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}
