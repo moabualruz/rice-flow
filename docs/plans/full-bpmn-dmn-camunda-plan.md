@@ -175,8 +175,8 @@ parse, convert, compile, hash, version, store, create or update timer start Sche
 ### C8 Workflow surface (`rice-flow-bpmn-temporal`)
 
 Workflow type `bpmnProcessInstance(input: { definitionKey, irSha256, variables, startEvent?, keyBlock, resumed?: EngineState })`.
-Updates: `completeUserTask`, `correlateMessage`, `setVariables`, `modify`, `migrate`, `resolveIncident`. Signals:
-`deliverMessage`, `broadcastSignal`, `cancel`. Queries: `elementInstances`, `variables`, `tokens`, `state`. Patch ids
+Updates: `deliverMessage` (rejects when the subscription is closed, so the router re-buffers), `completeUserTask`,
+`setVariables`, `modify`, `migrate`, `resolveIncident`. Signals: `broadcastSignal`, `cancel`. Queries: `elementInstances`, `variables`, `tokens`, `state`. Patch ids
 under `rice-flow.bpmn.*`. Search attributes (within the self-hosted SQL limit of 10 Keyword): `RfProcessDefinitionKey`,
 `RfBpmnProcessId`, `RfTenantId`, `RfParentProcessInstanceKey`.
 
@@ -186,6 +186,24 @@ Routes: `/v2/*` Camunda-compatible, `/api/v1/*` Temporal HTTP generated from pin
 `WorkflowService` and `OperatorService`, `/rice-flow/v1/*`. One auth middleware producing `Principal { subject, roles,
 namespaces, tenants }`; one error shape per surface (Camunda problem detail for `/v2`, `google.rpc.Status` JSON for
 `/api/v1`); one composed OpenAPI 3.1 document served at `/openapi.json`.
+
+### Shared types and their owners
+
+Types that cross units live in the owning unit's package from its first commit (as types only, before any behavior), so
+dependents compile against them immediately.
+
+| Type | Owning unit and package | Used by |
+| --- | --- | --- |
+| `FeelValue`, `FeelProgram`, `FeelEvaluator`, `EvaluatorIdentity` | U01, `feel` | U04, U05, U07, U13, U14 |
+| `DmnDefinitions` | U03, `interchange` (types re-exported by `dmn`) | U04, U12, U13, U14 |
+| `BpmnIr` and every `Ir*` type, `JobBinding`, `IoMapping`, `LoopSpec` | U05, `bpmn` | U06, U07, U08, U11, U13, U14, U17 |
+| `EngineState`, `EngineEvent`, `EngineCommand`, `KeyBlock`, `Subscription`, `JobRequest`, `ChildRequest`, `DecisionRequest`, `UserTaskRequest`, `ProjectionRecord`, `Incident`, `ModificationPlan`, `MigrationPlan` | U07, `bpmn-runtime` | U08, U09, U10, U11, U12, U17 |
+| `ExecutionCase`, `TraceEntry` | U09, corpus runner in `bpmn-runtime/test` | U07, U08, U11 |
+| `ProjectionStore`, `JobTable`, `CorrelationTable`, `SearchQuery`, `SearchPage` | U10, `store` | U11, U12, U15 |
+| `Principal`, route table, error mapping | U16, `api` | U15, U19 |
+
+Shared package scaffolding: U03 creates `packages/interchange` (U06 adds the BPMN half); U13 creates `packages/camunda`
+(U14 adds the Camunda 7 half); U16 creates `packages/api` and its gateway core (U15 adds `/v2`).
 
 ## Work units
 
@@ -207,14 +225,15 @@ Start now means the unit can begin today against the contracts above with fakes;
 | U12 Runtime services | `packages/runtime-services`: job broker with async completion, correlation router, signal broadcaster, deployment service, timer start Schedules, decision and projection activities | C7 | U10 interfaces, U04 and U05 for real deploys | Yes |
 | U13 Camunda 8 ingest and export | `packages/camunda` zeebe half: every `zeebe:*` element to IR, FEEL `=` expressions, forms and deployment bundle, export to Camunda 8 BPMN | C3 producer | U05 | Yes |
 | U14 Camunda 7 ingest and export | `packages/camunda` camunda half: every `camunda:*` element, JUEL to FEEL translator, delegate and script conversion to jobs, `processes.xml` archives, export where equivalent | C3 producer | U05 | Yes |
-| U15 Camunda-compatible API | `packages/api` `/v2`: clean-room OpenAPI from docs; deployments, process definitions and instances (create, cancel, migrate, modify), jobs, messages, signals, user tasks, variables, incidents, decisions, expression evaluation, search, clock, topology | C9 `/v2` | U10, U12 interfaces | Yes (against fakes) |
-| U16 Temporal-native API and gateway core | `packages/api` core: auth and roles, namespace and tenant mapping, gRPC proxy for both services, `/api/v1` routes generated from pinned `temporalio/api` bindings, error mapping, composed OpenAPI, proto bump diff tool | C9 core | none | Yes |
+| U15 Camunda-compatible API | `packages/api` `/v2`: clean-room OpenAPI from docs; deployments, process definitions and instances (create, cancel, migrate, modify), jobs, messages, signals, user tasks, variables, incidents, decisions, expression evaluation, search, clock, topology | C9 `/v2` | U16 M1 (gateway skeleton: package, auth middleware, route registration), U10, U12 interfaces | Route inventory and handlers against fakes now; wiring after U16 M1 |
+| U16 Temporal-native API and gateway core | `packages/api` core: auth and roles, namespace and tenant mapping, gRPC proxy for both services, authenticated `/api/v1` proxy to the Temporal frontend HTTP API with a route and role table generated from pinned `temporalio/api` bindings, error mapping, composed OpenAPI, proto bump diff tool; M1 is the gateway skeleton U15 builds on | C9 core | none | Yes |
 | U17 Versioning and migration | Definition versioning rules, instance migration and modification plans (validation and application), replay gate G7, upgrade runbook for worker deployments | migration plan types | U08, U11 | After U11 M1 |
 | U18 Profile coexistence | New `rice-flow-standard-v1` profile document and tests; portability test extension; guard that bounded identity strings and outputs are unchanged (G8); optional exporter from the bounded canonical model to the IR | profile | none | Yes |
 | U19 End-to-end compatibility | Harness running Apache-licensed Camunda 8 clients, Temporal CLI, SDK and UI against the server on a Temporal dev server and PostgreSQL; G5 and G6 | e2e harness | U11, U12, U15, U16 for green | Yes (harness and scenarios) |
 
-Start now: U01, U02, U03, U04, U05, U06, U07, U09, U10, U11, U12, U13, U14, U15, U16, U18, U19 (17 units). Start after a
-milestone: U08 (after U07 M1, the state shape) and U17 (after U11 M1, the workflow running a linear process).
+Start now: U01, U02, U03, U04, U05, U06, U07, U09, U10, U11, U12, U13, U14, U15, U16, U18, U19 (17 units; U15 wires into
+the gateway after U16 M1). Start after a milestone: U08 (after U07 M1, the state shape) and U17 (after U11 M1, the workflow
+running a linear process).
 
 ### Dependency graph
 

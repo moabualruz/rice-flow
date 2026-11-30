@@ -36,6 +36,10 @@ repository, not public), which rejected adopting a whole BPMN engine and measure
 
 ## Decision
 
+Status `accepted` covers the scope (set by the owner directive) and the architecture below. The decisions listed under
+[Open owner decisions](#open-owner-decisions-defaults-in-force-until-ruled) run on their stated defaults until the owner
+rules; a ruling that differs amends this record.
+
 ### 1. Build a standards engine family beside the bounded engines; never change the bounded ones
 
 New packages join the npm workspace. The three existing packages, the bounded profile, its schema ids, evaluator identity,
@@ -78,7 +82,7 @@ as they are.
 | `bpmn-elements` 18.1.2 (MIT, isomorphic) | Reference and differential oracle for token semantics; not adopted as the runtime | Its event-emitter and broker execution model does not map cleanly to a pure reducer whose commands become Temporal commands; its tests are a licensed MIT fixture source |
 | `bpmn-engine` 26.0.6 (MIT) | Not adopted | Imports `node:vm`, `node:events`, `node:module`; cannot run in the Temporal workflow sandbox |
 | `bpmn-server` (MIT) | Not adopted | Runs model scripts through `Function(...)` and a Python child process; bundled DMN mishandles PRIORITY and other policies (origin survey) |
-| Temporal TypeScript SDK 1.27.0 and `temporalio/api` v1.64.3 (MIT) | Adopt | The execution substrate and the source of truth for the native API surface |
+| Temporal TypeScript SDK and `temporalio/api` v1.64.3 (MIT) | Adopt | The execution substrate and the source of truth for the native API surface. The new packages use the repository's single SDK pin (`@temporalio/workflow` 1.24.0 today, as in the workflow engine); moving to the current 1.27.0 is its own change that replays both engines' history corpora. The two engines register on separate task queues and may run in separate workers |
 | Existing BPMN-on-Temporal projects | Design references only (see [Sources](#sources)) | None found that is a maintained, permissively licensed, full-coverage TypeScript engine |
 
 ### 3. Parse at deploy time, interpret a hash-pinned IR in the workflow
@@ -98,8 +102,11 @@ anything unexecutable with a stable diagnostic code.
   feeds results back as events. The reducer is tested without Temporal.
 - **Signals, updates and queries.** External inputs that need an answer (complete job, correlate message with result,
   complete user task, modify, migrate, resolve incident, set variables) are Temporal Updates with a validator, so the caller
-  learns acceptance or rejection. Fire-and-forget inputs (published message delivery, BPMN signal broadcast, cancel) are
-  Signals, deduplicated by an input id kept in workflow state. Queries return the element instance tree, variables and
+  learns acceptance or rejection. Message delivery is also an Update, so the workflow can reject a message whose
+  subscription closed concurrently (for example an event-based gateway whose timer won) and the router re-buffers it
+  instead of losing it. Fire-and-forget inputs (BPMN signal broadcast, cancel) are Signals. Every input is deduplicated by
+  an input id kept in workflow state. Because a run allows 2,000 updates in total, the update count is one of the
+  continue-as-new triggers. Queries return the element instance tree, variables and
   tokens for operators.
 - **Gateways and events.** Inclusive gateway joins use the standard upstream-token reachability rule computed over the IR
   graph. Complex gateway activation conditions are FEEL. Event-based gateways race the armed catch events inside one
@@ -145,10 +152,11 @@ the reducer.
 BPMN correlates by message name and correlation key with time-to-live buffering; Temporal needs a workflow id. The
 workflow registers and removes subscriptions (name, key, element instance) through its projection writes; the router
 holds subscriptions and buffered messages in one transactional store and serializes per `(name, correlationKey)`.
-Publishing either delivers to a subscriber (Signal, or Update for `/v2/messages/correlation`) or buffers until the TTL
-expires; opening a subscription drains a matching buffered message in the same transaction. Message start events use
-signal-with-start or update-with-start with a deterministic workflow id per `(process, correlationKey)`, giving Camunda's
-one-active-instance-per-key rule. BPMN signal broadcast reads the open signal subscriptions from the same store, signals
+Publishing either delivers to a subscriber through the acknowledged `deliverMessage` Update (a rejection puts the message
+back in the buffer) or buffers until the TTL expires; opening a subscription drains a matching buffered message in the same
+transaction. Message start events keep the `pi-<processInstanceKey>` workflow id: the router enforces Camunda's
+one-active-instance-per-correlation-key rule with an active-key row written in the same store transaction that allocates the
+new key, then starts the instance with update-with-start so the start message is delivered atomically. BPMN signal broadcast reads the open signal subscriptions from the same store, signals
 each subscribed instance (a Temporal batch signal operation when the set is large), and starts every process with a
 matching signal start event. A single correlation workflow (the bpmn-lean-experiment population ingress) was considered
 and rejected: it serializes all correlation through one execution and its history limits, while the store already needs
@@ -180,7 +188,7 @@ derives element instance, job and user task keys deterministically from a key bl
 | Surface | Path or port | Source of truth | Implementation |
 | --- | --- | --- | --- |
 | Camunda-compatible orchestration | `/v2/...` | Camunda 8.10 Orchestration Cluster REST API docs (clean-room; see below) | Mapped onto Temporal, the store and runtime services |
-| Temporal HTTP API | `/api/v1/...` | `google.api.http` bindings in `temporalio/api` `workflowservice/v1/service.proto` and `operatorservice/v1/service.proto`, and its `openapi/openapiv3.yaml` (MIT) | Generated from the pinned protos: each HTTP route is translated to the matching gRPC call |
+| Temporal HTTP API | `/api/v1/...` | `google.api.http` bindings in `temporalio/api` `workflowservice/v1/service.proto` and `operatorservice/v1/service.proto`, and its `openapi/openapiv3.yaml` (MIT); served upstream by the Temporal frontend's grpc-gateway HTTP API server (`service/frontend/http_api_server.go`) | Authenticated reverse proxy to the Temporal frontend's own HTTP API, so payload JSON shorthand (`openapi/payload_description.txt`, `noPayloadShorthand`) and error shapes are upstream's exactly; the route and role table is generated from the pinned protos and refuses routes outside it |
 | Temporal gRPC | separate port | `temporal.api.workflowservice.v1.WorkflowService` (123 RPCs at v1.64.3) and `temporal.api.operatorservice.v1.OperatorService` (15 RPCs) | Transparent gRPC proxy with an auth interceptor, so Temporal SDK clients and workers, `temporal` CLI and Temporal UI work unchanged |
 | rice-flow native | `/rice-flow/v1/...` | Owned OpenAPI | IR inspection, conformance reports, migration plan validation, conversion (Camunda 7 to 8, export) |
 
@@ -271,6 +279,8 @@ in-process.
 | Fork `feelin` or depend on it | Depend behind `FeelEvaluator`; fork if U01 finds architectural gaps |
 | Camunda API target version | 8.10 (current stable); the clean-room surface tracks the documented stable line |
 | Exposure of Temporal worker RPCs and admin RPCs through the gateway | Worker RPCs on the gRPC port only; admin RPCs require the admin role |
+| A Camunda 7 compatible REST surface (`/engine-rest`: deployment, process definition start, external task fetch and lock, message, signal, task, history). Its OpenAPI is Apache-2.0 and could be vendored, unlike the Camunda 8 spec | Not in this plan: Camunda 7 models are ingested and run, and their clients move to `/v2`. Adding it later is a fourth surface on the same gateway core |
+| Byte-level Camunda 8 compatibility versus a documented subset of behavior differences (for example element instance key values, error detail text, eventual consistency of search) | Wire-compatible paths, fields and status codes; documented differences allowed where Temporal semantics differ, each listed in the API reference |
 
 ## Links
 
@@ -324,10 +334,13 @@ Camunda APIs and licensing:
 
 Temporal:
 - temporalio/api (MIT; pinned `v1.64.3`, `7a01ad04a0220c824dca78b24896336aeb84622a`): https://github.com/temporalio/api ;
-  WorkflowService: https://github.com/temporalio/api/blob/master/temporal/api/workflowservice/v1/service.proto ;
-  OperatorService: https://github.com/temporalio/api/blob/master/temporal/api/operatorservice/v1/service.proto ;
-  OpenAPI: https://github.com/temporalio/api/tree/master/openapi
-- Temporal server (MIT): https://github.com/temporalio/temporal
+  WorkflowService: https://github.com/temporalio/api/blob/7a01ad04a0220c824dca78b24896336aeb84622a/temporal/api/workflowservice/v1/service.proto ;
+  OperatorService: https://github.com/temporalio/api/blob/7a01ad04a0220c824dca78b24896336aeb84622a/temporal/api/operatorservice/v1/service.proto ;
+  OpenAPI: https://github.com/temporalio/api/tree/7a01ad04a0220c824dca78b24896336aeb84622a/openapi
+- Temporal server (MIT; latest v1.32.2): https://github.com/temporalio/temporal ; its HTTP API server (grpc-gateway forwarding
+  through the gRPC interceptors, payload shorthand and `noPayloadShorthand`):
+  https://github.com/temporalio/temporal/blob/6d085822273f4336796e6959c73ab1d14a23eb77/service/frontend/http_api_server.go ;
+  payload JSON description: https://github.com/temporalio/api/blob/7a01ad04a0220c824dca78b24896336aeb84622a/openapi/payload_description.txt
 - TypeScript SDK releases (1.27.0, 2026-11-25): https://github.com/temporalio/sdk-typescript/releases
 - Execution limits (51,200 events or 50 MB history; 10,000 signals; 10 in-flight and 2,000 total updates; 2,000 pending
   activities, children and signals; 2 MB payload): https://docs.temporal.io/workflow-execution/limits
