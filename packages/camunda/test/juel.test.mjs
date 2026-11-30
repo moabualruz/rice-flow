@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { evaluate } from 'feelin';
-import { juelForFeel, translateJuel } from '../dist/index.js';
+import { isJuelExpression, juelConstant, juelForFeel, translateJuel } from '../dist/index.js';
 import { feel } from './feel-compiler.mjs';
 
 const E = (feelText) => ({ ok: true, kind: 'expression', feel: feelText });
@@ -114,7 +114,21 @@ test('translated FEEL evaluates like the JUEL it came from on sample variables',
 test('FEEL back to JUEL only for paths and literals', () => {
   assert.equal(juelForFeel('order.total'), '${order.total}');
   assert.equal(juelForFeel('42'), '${42}');
-  assert.equal(juelForFeel('"EUR"'), 'EUR');
+  assert.equal(juelForFeel('"EUR"'), '${"EUR"}');
+  assert.equal(juelForFeel('"a\\"b"'), '${"a\\"b"}');
   assert.equal(juelForFeel('a + b'), undefined);
   assert.equal(juelForFeel('"${x}"'), undefined);
+});
+
+test('only a single literal is a JUEL constant; plain text is not an expression', () => {
+  assert.equal(juelConstant('${42}'), '42');
+  assert.equal(juelConstant("${ 'b' }"), '"b"');
+  assert.equal(juelConstant('${false}'), 'false');
+  assert.equal(juelConstant('${null}'), 'null');
+  assert.equal(juelConstant('${x}'), undefined);
+  assert.equal(juelConstant('${1 + 2}'), undefined);
+  assert.equal(juelConstant('a${1}'), undefined);
+  assert.equal(isJuelExpression('plain'), false);
+  assert.equal(isJuelExpression('a \\${b}'), false);
+  assert.equal(isJuelExpression('#{b}'), true);
 });

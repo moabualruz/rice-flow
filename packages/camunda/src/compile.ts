@@ -25,6 +25,10 @@ import { child, many } from './moddle-util.js';
 
 const NO_IO: IoMapping = { inputs: [], outputs: [] };
 
+/** Base BPMN expression sites whose text a carried JUEL program replaces. */
+const JUEL_BASE_SITES: ReadonlySet<string> = new Set(['condition', 'activationCondition', 'timeDate', 'timeDuration', 'timeCycle', 'loopCardinality', 'completionCondition']);
+const JUEL_STAND_IN = { kind: 'expression', source: 'null', ast: null, evaluator: { id: 'stand-in', version: '0', implementationDigest: '' } } as unknown as IrExpression;
+
 /** Compiles an ingested Camunda resource to sealed, validated IRs, one per process. */
 export const compileCamunda: BpmnCompile = async (input: CompileInput): Promise<CompileOutput> => {
   const { elementsById, definitions } = await parseBpmn(input.xml, input.format === 'bpmn' ? 'bpmn' : input.format);
@@ -69,7 +73,13 @@ function normalize(elementsById: Readonly<Record<string, ModdleElement>>, fragme
   for (const [id, fragment] of fragments) {
     const element = elementsById[id];
     if (!element) continue;
-    const ex = fragment.expressions ?? {};
+    const ex: Partial<Record<ExpressionSite, IrExpression>> = { ...fragment.expressions };
+    // A site carried as JUEL (Camunda 7) compiles from a FEEL null stand-in; `withholdJuel` (convert.ts) then withholds the
+    // process, so the stand-in never runs.
+    const juel = fragment.extensions?.juel;
+    if (juel && typeof juel === 'object' && !Array.isArray(juel)) {
+      for (const site of Object.keys(juel)) if (JUEL_BASE_SITES.has(site) && ex[site as ExpressionSite] === undefined) ex[site as ExpressionSite] = JUEL_STAND_IN;
+    }
     for (const [site, value] of Object.entries(ex) as [ExpressionSite, NonNullable<(typeof ex)[ExpressionSite]>][]) {
       switch (site) {
         case 'condition':
@@ -91,8 +101,8 @@ function normalize(elementsById: Readonly<Record<string, ModdleElement>>, fragme
     // Loops and ad hoc completion conditions: the fragment holds the compiled programs; the base text must compile too.
     const loop = child(element, 'loopCharacteristics');
     if (loop && fragment.loop?.kind === 'multiInstance') {
-      if (fragment.loop.cardinality) setText(child(loop, 'loopCardinality'), fragment.loop.cardinality);
-      if (fragment.loop.completionCondition) setText(child(loop, 'completionCondition'), fragment.loop.completionCondition);
+      setText(child(loop, 'loopCardinality'), fragment.loop.cardinality ?? ex.loopCardinality);
+      setText(child(loop, 'completionCondition'), fragment.loop.completionCondition ?? ex.completionCondition);
     }
     if (fragment.adHoc?.completionCondition) setText(child(element, 'completionCondition'), fragment.adHoc.completionCondition);
     // A Camunda call activity names its process in an extension; the base attribute only has to be present.

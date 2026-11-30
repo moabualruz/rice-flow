@@ -23,7 +23,8 @@ import type { FeelCompiler } from '../feel.js';
 import type { ElementFragment, ExpressionSite, IngestResult } from '../fragment.js';
 import { CAMUNDA_NS, type ModdleElement, parseBpmn } from '../moddle.js';
 import { body, child, extensionValues, localType, many, prefixOf, str, toJson } from '../moddle-util.js';
-import { translateJuel } from './juel.js';
+import { isJuelExpression, juelConstant, translateJuel } from './juel.js';
+import { definitionFeel, definitionTexts, exactText } from './parameter.js';
 
 /** Camunda 7 has no per-task retry count; a job without `failedJobRetryTimeCycle` gets the engine default of 3. */
 export const CAMUNDA7_DEFAULT_RETRIES = 3;
@@ -80,8 +81,29 @@ const TASK_EVENTS: Readonly<Record<string, IrListener['event']>> = {
   delete: 'canceling',
 };
 
+/** The type a JUEL value is coerced to (rice-flow-juel C10 `JuelExpectedType`). */
+export type JuelExpectedType = 'object' | 'string' | 'boolean' | 'long' | 'double';
+
+/**
+ * The compile half of the C10 `JuelEvaluator` (rice-flow-juel), typed structurally until that package is on main. A
+ * program is JSON with `kind: 'juel'`, its `source` and `expectedType`.
+ */
+export interface JuelCompiler {
+  compileExpression(
+    source: string,
+    options?: { readonly expectedType?: JuelExpectedType },
+  ): { readonly kind: 'juel'; readonly source: string } | { readonly kind: 'diagnostics'; readonly diagnostics: readonly { readonly code: string; readonly message: string }[] };
+}
+
 export interface Camunda7IngestOptions {
   readonly feel: FeelCompiler;
+  /** Compiles carried JUEL to programs; without it a carried program holds its source and expected type only. */
+  readonly juel?: JuelCompiler;
+  /**
+   * `carry` (default) keeps JUEL as JUEL under `extensions.juel`. `translate` translates it to FEEL with an approximate
+   * warning; only the Camunda 8 conversion uses it, because a Camunda 8 model has no JUEL.
+   */
+  readonly juelMode?: 'carry' | 'translate';
 }
 
 /** Throws when the XML cannot be read at all; recoverable problems are diagnostics. */
@@ -89,7 +111,13 @@ export async function ingestCamunda7(xml: string, options: Camunda7IngestOptions
   const parsed = await parseBpmn(xml, 'camunda7');
   const diagnostics = new Diagnostics();
   for (const warning of parsed.warnings) diagnostics.error('camunda7.xml-invalid', warning);
-  const reader = new Camunda7Reader(new ExpressionReader(options.feel, diagnostics, 'camunda7'), diagnostics, camundaPrefixes(parsed.definitions));
+  const reader = new Camunda7Reader(
+    new ExpressionReader(options.feel, diagnostics, 'camunda7'),
+    diagnostics,
+    camundaPrefixes(parsed.definitions),
+    options.juelMode ?? 'carry',
+    options.juel,
+  );
   const fragments = new Map<string, ElementFragment>();
   for (const [id, element] of Object.entries(parsed.elementsById)) {
     const fragment = reader.element(id, element);
@@ -123,39 +151,75 @@ class Camunda7Reader {
     private readonly expr: ExpressionReader,
     private readonly diagnostics: Diagnostics,
     private readonly prefixes: Set<string>,
+    private readonly juelMode: 'carry' | 'translate',
+    private readonly juelCompiler: JuelCompiler | undefined,
   ) {}
+
+  /** JUEL programs carried for the element being read, by site. */
+  private juelSites: Record<string, Json> = {};
 
   // ---- JUEL ------------------------------------------------------------------------------------
 
-  /** JUEL or literal text to an IR expression; `refused` carries the translator's code. */
-  private juel(raw: string | undefined, id: string, field: string): IrExpression | { refused: string; message: string } | undefined {
+  /**
+   * The one reading of JUEL text at an engine-evaluated site. Plain text is a literal and a JUEL constant is its exact
+   * FEEL literal. Any other JUEL is carried as a JUEL program under `extensions.juel[site]` (an info diagnostic, never an
+   * error); a `string` slot also keeps the raw text so export writes it back. In `translate` mode (Camunda 8 conversion)
+   * it is translated to FEEL instead and reported approximate. `slot` says what the IR field accepts: `string` and
+   * `literal` take a static string, `program` only FEEL.
+   */
+  private read(raw: string | undefined, id: string, site: string, expectedType: JuelExpectedType, slot: 'string' | 'literal' | 'program'): IrExpression | undefined {
     if (raw === undefined) return undefined;
-    const t = translateJuel(raw);
-    if (!t.ok) return { refused: t.code, message: t.message };
-    if (t.kind === 'literal') return t.value;
-    return this.expr.compile(t.feel, id, field);
+    if (!isJuelExpression(raw)) {
+      const t = translateJuel(raw);
+      const text = t.ok && t.kind === 'literal' ? t.value : raw;
+      return slot === 'program' ? (text.trim() === '' ? undefined : this.expr.compile(JSON.stringify(text), id, site)) : text;
+    }
+    const constant = juelConstant(raw);
+    if (constant !== undefined) {
+      if (slot !== 'program' && expectedType === 'string' && constant.startsWith('"')) return JSON.parse(constant) as string;
+      return this.expr.compile(constant, id, site);
+    }
+    if (this.juelMode === 'translate') {
+      const t = translateJuel(raw);
+      if (!t.ok) {
+        this.diagnostics.warning('camunda7.juel-untranslatable', `${site}: JUEL ${raw} has no FEEL translation (${t.code}: ${t.message}); removed`, id, true);
+        return undefined;
+      }
+      this.diagnostics.warning('camunda7.juel-approximate', `${site}: JUEL ${raw} is translated to FEEL, which coerces operands and nulls differently`, id, true);
+      return t.kind === 'literal' ? t.value : this.expr.compile(t.feel, id, site);
+    }
+    this.carry(raw, id, site, expectedType);
+    return slot === 'string' ? raw : undefined;
   }
 
-  /** JUEL to an IR expression, or an error diagnostic when the subset cannot express it. */
-  private value(raw: string | undefined, id: string, field: string): IrExpression | undefined {
-    const v = this.juel(raw, id, field);
-    if (v && typeof v === 'object' && 'refused' in v) {
-      this.diagnostics.error('camunda7.juel-untranslatable', `${field}: ${v.refused}: ${v.message}: ${raw}`, id);
-      return undefined;
+  /** Records a JUEL program for the current element: compiled when a JUEL compiler is injected, else its source. */
+  private carry(raw: string, id: string, site: string, expectedType: JuelExpectedType): void {
+    let program: Json = { kind: 'juel', source: raw, expectedType };
+    if (this.juelCompiler) {
+      const compiled = this.juelCompiler.compileExpression(raw, { expectedType });
+      if (compiled.kind === 'diagnostics') {
+        this.diagnostics.error('camunda7.juel-invalid', `${site}: JUEL does not parse (${compiled.diagnostics.map((d) => `${d.code}: ${d.message}`).join('; ')}): ${raw}`, id);
+        return;
+      }
+      program = compiled as unknown as Json;
     }
-    return v;
+    this.juelSites[site] = program;
+    this.diagnostics.info('camunda7.juel-program', `${site}: JUEL ${raw} is carried as a JUEL program`, id);
+  }
+
+  /** JUEL or literal text where the IR takes a static string or a program. */
+  private value(raw: string | undefined, id: string, field: string, expectedType: JuelExpectedType = 'string'): IrExpression | undefined {
+    return this.read(raw, id, field, expectedType, 'string');
   }
 
   /** JUEL that must be an expression (conditions, collections): a literal is read as a FEEL literal. */
-  private feel(raw: string | undefined, id: string, field: string): FeelProgram | undefined {
+  private feel(raw: string | undefined, id: string, field: string, expectedType: JuelExpectedType = 'object'): FeelProgram | undefined {
     if (raw === undefined || raw.trim() === '') return undefined;
-    const v = this.value(raw, id, field);
-    if (v === undefined) return undefined;
-    return typeof v === 'string' ? this.expr.compile(JSON.stringify(v), id, field) : v;
+    return this.read(raw, id, field, expectedType, 'program') as FeelProgram | undefined;
   }
 
   /** A base FormalExpression: JUEL unless it declares a script language or an external resource. */
-  private formal(expression: ModdleElement | undefined, id: string, field: string): FeelProgram | undefined {
+  private formal(expression: ModdleElement | undefined, id: string, field: string, expectedType: JuelExpectedType = 'object'): FeelProgram | undefined {
     if (!expression) return undefined;
     const language = str(expression, 'language');
     const resource = str(expression, 'camunda:resource');
@@ -169,7 +233,7 @@ class Camunda7Reader {
       this.diagnostics.error('camunda7.script-expression', `${field}: a ${language} script expression cannot run in rice-flow; rewrite it in FEEL`, id);
       return undefined;
     }
-    return this.feel(text?.trim(), id, field);
+    return this.feel(text?.trim(), id, field, expectedType);
   }
 
   // ---- Elements --------------------------------------------------------------------------------
@@ -186,6 +250,7 @@ class Camunda7Reader {
     }
     const fragment: ElementFragment = { element: id, bpmnType: element.$type };
     const extensions: Record<string, Json> = {};
+    this.juelSites = {};
     const read = new Set<string>();
     const attr = (name: string): string | undefined => {
       read.add(name);
@@ -304,6 +369,7 @@ class Camunda7Reader {
       if (!consumed.has(type)) this.diagnostics.warning('camunda7.extension-ignored', `camunda:${type} has no effect on ${element.$type}; dropped`, id, true);
     }
     this.unreadAttributes(id, element, read);
+    if (Object.keys(this.juelSites).length) extensions.juel = this.juelSites;
     if (Object.keys(extensions).length) fragment.extensions = extensions;
     return Object.keys(fragment).length > 2 ? fragment : undefined;
   }
@@ -337,10 +403,10 @@ class Camunda7Reader {
     };
     switch (element.$type) {
       case 'bpmn:SequenceFlow':
-        set('condition', this.formal(child(element, 'conditionExpression'), id, 'condition'));
+        set('condition', this.formal(child(element, 'conditionExpression'), id, 'condition', 'boolean'));
         break;
       case 'bpmn:ComplexGateway':
-        set('activationCondition', this.formal(child(element, 'activationCondition'), id, 'activationCondition'));
+        set('activationCondition', this.formal(child(element, 'activationCondition'), id, 'activationCondition', 'boolean'));
         break;
       case 'bpmn:Message':
       case 'bpmn:Signal': {
@@ -353,10 +419,10 @@ class Camunda7Reader {
       if (definition.$type === 'bpmn:TimerEventDefinition') {
         for (const site of ['timeDate', 'timeDuration', 'timeCycle'] as const) {
           const raw = body(child(definition, site))?.trim();
-          if (raw !== undefined) set(site, this.value(raw, id, site));
+          if (raw !== undefined) set(site, this.read(raw, id, site, 'string', 'literal'));
         }
       } else if (definition.$type === 'bpmn:ConditionalEventDefinition') {
-        set('condition', this.formal(child(definition, 'condition'), id, 'condition'));
+        set('condition', this.formal(child(definition, 'condition'), id, 'condition', 'boolean'));
         const variable = definition.get('camunda:variableName');
         const events = definition.get('camunda:variableEvents');
         const variables = typeof variable === 'string' && variable ? [variable] : undefined;
@@ -416,14 +482,17 @@ class Camunda7Reader {
       return { binding: job(expressionName(delegate), fields) };
     }
     if (expression !== undefined) {
-      const t = translateJuel(expression);
-      if (t.ok && t.kind === 'expression' && resultVariable) {
-        const program = this.expr.compile(t.feel, id, 'camunda:expression');
-        if (program) return { binding: { kind: 'feelScript', expression: program, resultVariable } };
-        return undefined;
-      }
       extensions.implementation = { kind: 'expression', value: expression, ...(resultVariable ? { resultVariable } : {}) };
-      const why = t.ok ? 'it has no result variable, so it runs only for its side effects' : `${t.code}: ${t.message}`;
+      if (resultVariable) {
+        // A value expression: a constant is a FEEL script, other JUEL is carried and the process waits for the evaluator.
+        const program = this.feel(expression, id, 'camunda:expression');
+        if (program) {
+          delete extensions.implementation;
+          return { binding: { kind: 'feelScript', expression: program, resultVariable } };
+        }
+        if (this.juelSites['camunda:expression']) return undefined;
+      }
+      const why = resultVariable ? 'it has no FEEL translation' : 'it has no result variable, so it runs only for its side effects';
       this.diagnostics.warning('camunda7.expression-job', `expression ${expression} becomes job type ${expressionName(expression)} (${why})`, id);
       return { binding: job(expressionName(expression), { ...fields, ...(resultVariable ? { resultVariable } : {}) }) };
     }
@@ -447,10 +516,17 @@ class Camunda7Reader {
         this.diagnostics.error('camunda7.connector-id-missing', 'a camunda:connector needs a connectorId', id);
         return undefined;
       }
-      extensions.implementation = { kind: 'connector', value: connectorId };
       this.diagnostics.warning('camunda7.connector-job', `connector ${connectorId} becomes job type connector:${connectorId}; its input and output mappings join the activity mappings`, id);
       const io = child(connector, 'inputOutput');
-      return { binding: job(`connector:${connectorId}`, fields), ...(io ? { connectorIo: this.io(id, io) } : {}) };
+      const connectorIo = io ? this.io(id, io, 'connector') : undefined;
+      // The counts let export split the joined mappings back: connector inputs come last, connector outputs first.
+      extensions.implementation = {
+        kind: 'connector',
+        value: connectorId,
+        ...(connectorIo?.inputs.length ? { inputs: connectorIo.inputs.length } : {}),
+        ...(connectorIo?.outputs.length ? { outputs: connectorIo.outputs.length } : {}),
+      };
+      return { binding: job(`connector:${connectorId}`, fields), ...(connectorIo ? { connectorIo } : {}) };
     }
     if (resultVariable !== undefined) this.diagnostics.warning('camunda7.result-without-expression', 'camunda:resultVariable needs camunda:expression or a decision; dropped', id, true);
     return undefined;
@@ -608,69 +684,56 @@ class Camunda7Reader {
     }
   }
 
-  private io(id: string, mapping: ModdleElement): IoMapping {
-    const read = (list: ModdleElement[], direction: string): IoParameter[] =>
+  /** Activity (or, with `scope` connector, connector) input and output mappings. Sites are `input <name>`, `output <name>`. */
+  private io(id: string, mapping: ModdleElement, scope: 'activity' | 'connector' = 'activity'): IoMapping {
+    const read = (list: ModdleElement[], direction: 'input' | 'output'): IoParameter[] =>
       list.flatMap((parameter) => {
         const target = str(parameter, 'name');
         if (!target) {
           this.diagnostics.error('camunda7.io-name-missing', `a camunda:${direction}Parameter needs a name`, id);
           return [];
         }
-        const source = this.parameterValue(id, parameter, `camunda:${direction}Parameter ${target}`);
+        const source = this.parameterValue(id, parameter, `${scope === 'connector' ? 'connector ' : ''}${direction} ${target}`);
         if (source === 'refused') return [];
         return [source === undefined ? { target } : { target, source }];
       });
     return { inputs: read(many(mapping, 'inputParameters'), 'input'), outputs: read(many(mapping, 'outputParameters'), 'output') };
   }
 
-  /** A parameter's text, list, map or script value. */
-  private parameterValue(id: string, parameter: ModdleElement, field: string): IrExpression | undefined | 'refused' {
+  /** A parameter's text, list, map or script value; a list or map with non-constant JUEL is carried whole. */
+  private parameterValue(id: string, parameter: ModdleElement, site: string): IrExpression | undefined | 'refused' {
     const definition = child(parameter, 'definition');
     if (!definition) {
       const text = str(parameter, 'value');
       if (text === undefined || text === '') return undefined;
-      const value = this.value(text, id, field);
-      return value === undefined ? 'refused' : value;
+      return this.value(text, id, site, 'object') ?? 'refused';
     }
-    const feel = this.definitionFeel(id, definition, field);
-    if (feel === undefined) return 'refused';
-    return this.expr.compile(feel, id, field) ?? 'refused';
-  }
-
-  /** FEEL text for a list, map or value definition; undefined (with an error) for scripts and untranslatable entries. */
-  private definitionFeel(id: string, definition: ModdleElement, field: string): string | undefined {
-    switch (localType(definition)) {
-      case 'Script':
-        this.diagnostics.error('camunda7.script-parameter', `${field}: a ${str(definition, 'scriptFormat') ?? ''} script parameter cannot run in rice-flow; rewrite it in FEEL`, id);
-        return undefined;
-      case 'List': {
-        const items = many(definition, 'items').map((item) => this.definitionFeel(id, item, field));
-        return items.every((i) => i !== undefined) ? `[${items.join(', ')}]` : undefined;
-      }
-      case 'Map': {
-        const entries = many(definition, 'entries').map((entry) => {
-          const key = str(entry, 'key') ?? '';
-          const inner = child(entry, 'definition');
-          const value = inner ? this.definitionFeel(id, inner, field) : this.textFeel(id, str(entry, 'value'), field);
-          return value === undefined ? undefined : `${JSON.stringify(key)}: ${value}`;
-        });
-        return entries.every((e) => e !== undefined) ? `{${entries.join(', ')}}` : undefined;
-      }
-      case 'Value':
-        return this.textFeel(id, str(definition, 'value'), field);
-      default:
-        this.diagnostics.error('camunda7.parameter-unsupported', `${field}: ${definition.$type} is not a supported parameter value`, id);
-        return undefined;
+    if (localType(definition) === 'Script') {
+      this.diagnostics.error('camunda7.script-parameter', `${site}: a ${str(definition, 'scriptFormat') ?? ''} script parameter cannot run in rice-flow; rewrite it in FEEL`, id);
+      return 'refused';
     }
-  }
-
-  private textFeel(id: string, text: string | undefined, field: string): string | undefined {
-    if (text === undefined) return 'null';
-    const t = translateJuel(text);
-    if (!t.ok) {
-      this.diagnostics.error('camunda7.juel-untranslatable', `${field}: ${t.code}: ${t.message}: ${text}`, id);
+    const translate = this.juelMode === 'translate';
+    const feel = definitionFeel(definition, translate ? (text) => this.translatedText(id, site, text) : exactText);
+    if (feel !== undefined) return this.expr.compile(feel, id, site) ?? 'refused';
+    if (!translate && definitionTexts(definition).some((text) => text !== undefined && isJuelExpression(text) && juelConstant(text) === undefined)) {
+      this.juelSites[site] = { kind: 'juel', definition: toJson(definition), expectedType: 'object' };
+      this.diagnostics.info('camunda7.juel-program', `${site}: a ${localType(definition).toLowerCase()} with JUEL entries is carried as JUEL`, id);
       return undefined;
     }
+    if (!translate) this.diagnostics.error('camunda7.parameter-unsupported', `${site}: ${definition.$type} is not a supported parameter value`, id);
+    return 'refused';
+  }
+
+  /** An entry text translated to FEEL for the Camunda 8 conversion, reported approximate. */
+  private translatedText(id: string, site: string, text: string | undefined): string | undefined {
+    const exact = exactText(text);
+    if (exact !== undefined || text === undefined) return exact;
+    const t = translateJuel(text);
+    if (!t.ok) {
+      this.diagnostics.warning('camunda7.juel-untranslatable', `${site}: JUEL ${text} has no FEEL translation (${t.code}: ${t.message}); removed`, id, true);
+      return undefined;
+    }
+    this.diagnostics.warning('camunda7.juel-approximate', `${site}: JUEL ${text} is translated to FEEL, which coerces operands and nulls differently`, id, true);
     return t.kind === 'literal' ? JSON.stringify(t.value) : t.feel;
   }
 
@@ -714,7 +777,7 @@ class Camunda7Reader {
         this.diagnostics.warning('camunda7.in-out-local', `camunda:${direction} local reads only local variables; mapped from the visible scope`, id, true);
       }
       if (sourceExpression !== undefined) {
-        const value = this.feel(sourceExpression, id, `camunda:${direction} ${target}`);
+        const value = this.value(sourceExpression, id, `camunda:${direction} ${target}`, 'object');
         return value === undefined ? undefined : { target, source: value };
       }
       if (!source) {
@@ -727,8 +790,9 @@ class Camunda7Reader {
     for (const b of take('In')) {
       const businessKey = str(b, 'businessKey');
       if (businessKey !== undefined) {
-        const value = this.feel(businessKey, id, 'camunda:in businessKey');
-        if (value) extensions.businessId = `=${value.source}`;
+        // The IR keeps a business id the Camunda 8 way: `=` and FEEL, or a literal; carried JUEL keeps its raw text.
+        const value = this.value(businessKey, id, 'camunda:in businessKey');
+        if (value !== undefined) extensions.businessId = typeof value !== 'string' ? `=${value.source}` : this.juelSites['camunda:in businessKey'] ? value : `=${JSON.stringify(value)}`;
         continue;
       }
       if (str(b, 'variables') === 'all') {
@@ -768,9 +832,9 @@ class Camunda7Reader {
       body: `${id}#body`,
       behavior: ({ All: 'all', One: 'one', Complex: 'complex', None: 'none' } as const)[(str(loop, 'behavior') ?? 'All') as 'All'] ?? 'all',
     };
-    const cardinality = this.formal(child(loop, 'loopCardinality'), id, 'loopCardinality');
+    const cardinality = this.formal(child(loop, 'loopCardinality'), id, 'loopCardinality', 'long');
     if (cardinality) spec.cardinality = cardinality;
-    const completion = this.formal(child(loop, 'completionCondition'), id, 'completionCondition');
+    const completion = this.formal(child(loop, 'completionCondition'), id, 'completionCondition', 'boolean');
     if (completion) spec.completionCondition = completion;
     const collection = loop.get('camunda:collection');
     if (typeof collection === 'string' && collection) {
@@ -780,7 +844,7 @@ class Camunda7Reader {
     }
     const element = loop.get('camunda:elementVariable');
     if (typeof element === 'string' && element) spec.inputElement = element;
-    if (!spec.inputCollection && !spec.cardinality) this.diagnostics.error('camunda7.multi-instance-input-missing', 'a multi-instance activity needs camunda:collection or a loop cardinality', id);
+    if (!spec.inputCollection && !spec.cardinality && !this.juelSites['camunda:collection'] && !this.juelSites.loopCardinality) this.diagnostics.error('camunda7.multi-instance-input-missing', 'a multi-instance activity needs camunda:collection or a loop cardinality', id);
     const before = loop.get('camunda:asyncBefore') === true || loop.get('camunda:async') === true;
     const after = loop.get('camunda:asyncAfter') === true;
     if (before || after) {
@@ -869,11 +933,26 @@ class Camunda7Reader {
             continue;
           }
           const target = str(b, 'target');
-          const source = str(b, 'sourceExpression') ?? (str(b, 'source') !== undefined ? `\${${str(b, 'source')}}` : undefined);
-          const value = target ? this.feel(source, id, `signal payload ${target}`) : undefined;
-          if (target && value) inputs.push({ target, source: value });
+          if (!target) {
+            this.diagnostics.error('camunda7.in-out-target-missing', 'a camunda:in needs a target', id);
+            continue;
+          }
+          const expression = str(b, 'sourceExpression');
+          const name = str(b, 'source');
+          const site = `signal payload ${target}`;
+          const value =
+            expression !== undefined
+              ? this.value(expression, id, site, 'object')
+              : name
+                ? this.expr.compile(/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : `get value({}, ${JSON.stringify(name)})`, id, site)
+                : undefined;
+          if (value !== undefined) inputs.push({ target, source: value });
         }
-        if (inputs.length) fragment.io = { inputs: [...(fragment.io?.inputs ?? []), ...inputs], outputs: fragment.io?.outputs ?? [] };
+        if (inputs.length) {
+          // The payload joins the activity inputs last; the count lets export write it back on the signal definition.
+          fragment.io = { inputs: [...(fragment.io?.inputs ?? []), ...inputs], outputs: fragment.io?.outputs ?? [] };
+          extensions.signalPayload = inputs.length;
+        }
       }
       for (const value of extensionValues(definition)) {
         const type = localType(value);

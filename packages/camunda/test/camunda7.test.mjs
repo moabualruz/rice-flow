@@ -1,11 +1,12 @@
 // U14 acceptance: every camunda extension element and attribute is read (each has a check against the owned fixture),
-// JUEL translates to FEEL, delegates and scripts become jobs, refusals are errors with stable codes, and export round
-// trips to Camunda 7 and converts to Camunda 8.
+// JUEL is carried as JUEL (constants are exact FEEL), delegates and scripts become jobs, refusals are errors with stable
+// codes, and export round trips to Camunda 7 and converts to Camunda 8.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { CAMUNDA7_COVERAGE, convertCamunda7ToCamunda8, exportCamunda7, ingestCamunda7, ingestCamunda8 } from '../dist/index.js';
+import { validateIr } from '@moabualruz/rice-flow-bpmn';
+import { CAMUNDA7_COVERAGE, compileCamunda, compileIngest, convertCamunda7ToCamunda8, exportCamunda7, ingestCamunda7, ingestCamunda8 } from '../dist/index.js';
 import { feel, strip } from './feel-compiler.mjs';
 
 const require = createRequire(import.meta.url);
@@ -26,10 +27,10 @@ const checks = {
   In: () => {
     assert.deepEqual(f('child').io.inputs, [
       { target: 'items', source: { feel: 'items' } },
-      { target: 'doubled', source: { feel: 'order.total * 2' } },
+      { target: 'doubled', source: '${order.total * 2}' },
     ]);
     assert.equal(f('child').called.propagate.toChild, true);
-    assert.equal(f('child').extensions.businessId, '=orderId');
+    assert.equal(f('child').extensions.businessId, '#{orderId}');
     assert.deepEqual(f('raise').io.inputs, [{ target: 'orderId', source: { feel: 'orderId' } }]);
   },
   Out: () => {
@@ -81,10 +82,10 @@ const checks = {
   Assignable: () => {
     const b = f('approve').binding;
     assert.deepEqual([b.assignee, b.candidateUsers, b.candidateGroups, b.dueDate, b.followUpDate, b.priority], [
-      { feel: 'initiator' },
+      '${initiator}',
       'ann, bob',
-      { feel: 'groups' },
-      { feel: 'due' },
+      '${groups}',
+      '${due}',
       '2026-12-01T10:00:00',
       '75',
     ]);
@@ -94,7 +95,9 @@ const checks = {
     assert.deepEqual(f('charge').binding, job('org.example.ChargeDelegate', { currency: 'EUR', mode: 'sync', amountExpr: '${order.total}' }, 5));
     assert.deepEqual(f('charge').extensions.implementation, { kind: 'class', value: 'org.example.ChargeDelegate' });
     assert.deepEqual(f('delegate').binding, job('paymentDelegate'));
-    assert.deepEqual(f('compute').binding, { kind: 'feelScript', expression: { feel: 'a + b' }, resultVariable: 'sum' });
+    assert.equal(f('compute').binding, undefined);
+    assert.deepEqual(f('compute').extensions.implementation, { kind: 'expression', value: '${a + b}', resultVariable: 'sum' });
+    assert.deepEqual(f('compute').extensions.juel, { 'camunda:expression': { kind: 'juel', source: '${a + b}', expectedType: 'object' } });
     assert.deepEqual(f('bean').binding, job('mailer.send(order)'));
     assert.ok(codes('bean').includes('camunda7.expression-job'));
     assert.deepEqual(f('notify').binding, job('org.example.SendMail'));
@@ -109,12 +112,16 @@ const checks = {
   Property: () => assert.equal(f('all-extensions-7').extensions.properties.owner, 'ops'),
   Connector: () => {
     assert.deepEqual(f('rest').binding, job('connector:http-connector'));
-    assert.deepEqual(f('rest').io, { inputs: [{ target: 'url', source: 'https://api.example/orders' }], outputs: [{ target: 'status', source: { feel: 'statusCode' } }] });
+    assert.deepEqual(f('rest').io, { inputs: [{ target: 'url', source: 'https://api.example/orders' }], outputs: [{ target: 'status', source: '${statusCode}' }] });
+    assert.deepEqual(f('rest').extensions.implementation, { kind: 'connector', value: 'http-connector', inputs: 1, outputs: 1 });
   },
   InputOutput: () => assert.equal(f('charge').io.inputs.length, 5),
   InputOutputParameter: () => assert.deepEqual(f('charge').io.inputs[2], { target: 'nothing' }),
-  InputOutputParameterDefinition: () => assert.ok(f('charge').io.inputs[3].source.feel),
-  List: () => assert.deepEqual(f('charge').io.inputs[3], { target: 'tags', source: { feel: '["a", tag]' } }),
+  InputOutputParameterDefinition: () => assert.ok(f('charge').io.inputs[4].source.feel),
+  List: () => {
+    assert.deepEqual(f('charge').io.inputs[3], { target: 'tags' });
+    assert.equal(f('charge').extensions.juel['input tags'].definition.$type, 'camunda:List');
+  },
   Map: () => assert.deepEqual(f('charge').io.inputs[4], { target: 'meta', source: { feel: '{"k": "v", "n": ["1"]}' } }),
   Entry: () => assert.match(f('charge').io.inputs[4].source.feel, /"k": "v"/),
   Value: () => assert.equal(f('start').extensions.formData[0].fields[1].values[0].name, 'A'),
@@ -129,15 +136,15 @@ const checks = {
     assert.deepEqual(f('approve').listeners[2].job, job('script:javascript', { script: 'print(1)' }));
   },
   Field: () => assert.deepEqual(f('charge').listeners[0].job.headers, { level: 'info' }),
-  InputParameter: () => assert.deepEqual(f('charge').io.inputs[0], { target: 'amount', source: { feel: 'order.total' } }),
-  OutputParameter: () => assert.deepEqual(f('charge').io.outputs, [{ target: 'receipt', source: { feel: 'result' } }]),
+  InputParameter: () => assert.deepEqual(f('charge').io.inputs[0], { target: 'amount', source: '${order.total}' }),
+  OutputParameter: () => assert.deepEqual(f('charge').io.outputs, [{ target: 'receipt', source: '${result}' }]),
   Collectable: () => {
     const loop = f('each').loop;
     assert.deepEqual([loop.inputCollection, loop.inputElement, loop.sequential, loop.completionCondition], [
-      { feel: 'items' },
+      undefined,
       'item',
       true,
-      { feel: 'nrOfCompletedInstances >= 3' },
+      undefined,
     ]);
     assert.deepEqual(f('each').extensions.multiInstanceAsync, { before: true, after: false });
   },
@@ -188,24 +195,47 @@ test('the owned fixture ingests without errors', () => {
   );
 });
 
-test('base BPMN expressions translate from JUEL', () => {
-  assert.deepEqual(f('toApprove').expressions, { condition: { feel: '(amount > 1000) and (not(approved))' } });
-  assert.deepEqual(f('wait').expressions, { timeDuration: { feel: 'delay' } });
+test('base BPMN expressions carry JUEL as JUEL; literals and constants stay exact', () => {
+  const juel = (source, expectedType) => ({ kind: 'juel', source, expectedType });
+  assert.equal(f('toApprove').expressions, undefined);
+  assert.deepEqual(f('toApprove').extensions.juel, { condition: juel('${amount > 1000 && !approved}', 'boolean') });
+  assert.deepEqual(f('wait').extensions.juel, { timeDuration: juel('${delay}', 'string') });
   assert.deepEqual(f('waitStatic').expressions, { timeCycle: 'R3/PT10M' });
-  assert.deepEqual(f('cond').expressions, { condition: { feel: 'total > 100' } });
-  assert.deepEqual(f('msgDyn').expressions, { name: { feel: '"paid-" + string(region)' } });
+  assert.deepEqual(f('cond').extensions.juel, { condition: juel('${total > 100}', 'boolean') });
+  assert.deepEqual(f('msgDyn').expressions, { name: 'paid-${region}' });
+  assert.ok(result.diagnostics.some((d) => d.code === 'camunda7.juel-program' && d.severity === 'info' && d.element === 'toApprove'));
+  assert.ok(!result.diagnostics.some((d) => d.code === 'camunda7.juel-program' && d.severity !== 'info'));
+});
+
+test('a JUEL constant is its exact FEEL literal', async () => {
+  const r = await ingestCamunda7(
+    wrap(
+      '<bpmn:exclusiveGateway id="g" /><bpmn:endEvent id="e" /><bpmn:sequenceFlow id="t" sourceRef="g" targetRef="e"><bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${true}</bpmn:conditionExpression></bpmn:sequenceFlow>' +
+        '<bpmn:task id="k"><bpmn:extensionElements><camunda:inputOutput><camunda:inputParameter name="n">${42}</camunda:inputParameter><camunda:inputParameter name="s">${"USA"}</camunda:inputParameter></camunda:inputOutput></bpmn:extensionElements></bpmn:task>',
+    ),
+    { feel },
+  );
+  assert.deepEqual(strip(r.fragments.get('t')).expressions, { condition: { feel: 'true' } });
+  assert.deepEqual(strip(r.fragments.get('k')).io.inputs, [
+    { target: 'n', source: { feel: '42' } },
+    { target: 's', source: { feel: '"USA"' } },
+  ]);
+  assert.equal(r.fragments.get('k').extensions, undefined);
 });
 
 test('export to Camunda 7 then re-ingest gives the same fragments', async () => {
   const exported = await exportCamunda7(result.definitions, 'camunda7', result.fragments);
   assert.deepEqual(exported.diagnostics, []);
   assert.match(exported.xml, /modeler:executionPlatform="Camunda Platform"/);
+  // Connector mappings go back inside the connector, list parameters with JUEL entries are written back whole.
+  assert.match(exported.xml, /<camunda:connector>[\s\S]*<camunda:inputOutput>[\s\S]*name="url"[\s\S]*<\/camunda:connector>/);
+  assert.match(exported.xml, /<camunda:inputParameter name="tags">\s*<camunda:list>/);
   const again = await ingestCamunda7(exported.xml, { feel });
   assert.deepEqual(strip(again.fragments), strip(result.fragments));
 });
 
 test('Camunda 7 converts to Camunda 8 that re-ingests without errors, every loss reported', async () => {
-  const converted = await convertCamunda7ToCamunda8(result);
+  const converted = await convertCamunda7ToCamunda8(result, { feel });
   assert.ok(converted.diagnostics.every((d) => d.severity !== 'error'));
   assert.ok(converted.diagnostics.every((d) => d.lossy));
   const c8 = await ingestCamunda8(converted.xml, { feel });
@@ -215,24 +245,57 @@ test('Camunda 7 converts to Camunda 8 that re-ingests without errors, every loss
   );
   const g = (id) => strip(c8.fragments.get(id));
   assert.deepEqual(g('charge').binding, job('org.example.ChargeDelegate', { currency: 'EUR', mode: 'sync', amountExpr: '${order.total}' }, 5));
-  assert.deepEqual(g('toApprove').expressions, f('toApprove').expressions);
+  // JUEL is translated for Camunda 8, and every translation is reported approximate.
+  assert.deepEqual(g('toApprove').expressions, { condition: { feel: '(amount > 1000) and (not(approved))' } });
+  assert.ok(converted.diagnostics.some((d) => d.code === 'camunda7.juel-approximate' && d.element === 'toApprove'));
   assert.deepEqual(g('child').called, f('child').called);
   assert.equal(g('child').extensions.businessId, '=orderId');
   assert.deepEqual(g('approve').binding.form, f('approve').binding.form.binding.mode === 'version' ? g('approve').binding.form : undefined);
   assert.ok(converted.diagnostics.some((d) => d.code === 'camunda8.export-version-binding'));
 });
 
-test('JUEL the subset cannot translate is an error, or a job where an implementation is involved', async () => {
-  const r = await ingestCamunda7(
-    wrap(
-      '<bpmn:exclusiveGateway id="g" /><bpmn:endEvent id="e" /><bpmn:sequenceFlow id="t" sourceRef="g" targetRef="e"><bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${execution.getVariable("x")}</bpmn:conditionExpression></bpmn:sequenceFlow>',
-    ),
-    { feel },
+test('JUEL the translator cannot express is carried, never refused, and dropped only for Camunda 8', async () => {
+  const xml = wrap(
+    '<bpmn:startEvent id="s" /><bpmn:sequenceFlow id="f0" sourceRef="s" targetRef="g" /><bpmn:exclusiveGateway id="g" /><bpmn:endEvent id="e" /><bpmn:sequenceFlow id="t" sourceRef="g" targetRef="e"><bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${execution.getVariable("x")}</bpmn:conditionExpression></bpmn:sequenceFlow>',
   );
-  assert.ok(r.diagnostics.some((d) => d.code === 'camunda7.juel-untranslatable' && d.element === 't' && d.severity === 'error'));
-  const converted = await convertCamunda7ToCamunda8(r);
-  assert.ok(converted.diagnostics.some((d) => d.code === 'camunda7.export-expression-dropped' && d.element === 't'));
-  assert.doesNotMatch(converted.xml, /execution\.getVariable/);
+  const r = await ingestCamunda7(xml, { feel });
+  assert.deepEqual(
+    r.diagnostics.filter((d) => d.severity === 'error'),
+    [],
+  );
+  assert.deepEqual(r.fragments.get('t').extensions.juel, { condition: { kind: 'juel', source: '${execution.getVariable("x")}', expectedType: 'boolean' } });
+  // The process is withheld (a warning) until the IR can carry the program; nothing runs without its guard.
+  const converted = await compileIngest(xml, r, feel, compileCamunda);
+  assert.deepEqual(converted.irs, []);
+  assert.ok(converted.diagnostics.some((d) => d.code === 'camunda.juel-evaluator-pending' && d.element === 'p' && d.severity === 'warning'));
+  assert.ok(!converted.diagnostics.some((d) => d.severity === 'error'), JSON.stringify(converted.diagnostics));
+  const exported = await exportCamunda7(r.definitions, 'camunda7', r.fragments);
+  assert.match(exported.xml, /execution\.getVariable/);
+  const c8 = await convertCamunda7ToCamunda8(r, { feel });
+  assert.ok(c8.diagnostics.some((d) => d.code === 'camunda7.export-expression-dropped' && d.element === 't'));
+  assert.ok(c8.diagnostics.some((d) => d.code === 'camunda7.juel-untranslatable' && d.element === 't' && d.lossy));
+  assert.doesNotMatch(c8.xml, /execution\.getVariable/);
+});
+
+test('an injected JUEL compiler compiles carried programs; a syntax error is an error', async () => {
+  const juel = {
+    compileExpression: (source, options) =>
+      source.includes('((') ? { kind: 'diagnostics', diagnostics: [{ code: 'juel.syntax', message: 'bad' }] } : { kind: 'juel', source, expectedType: options?.expectedType ?? 'object', ast: { k: 'test' } },
+  };
+  const ok = await ingestCamunda7(wrap('<bpmn:userTask id="u" camunda:assignee="${owner.name}" />'), { feel, juel });
+  assert.deepEqual(ok.fragments.get('u').extensions.juel['camunda:assignee'], { kind: 'juel', source: '${owner.name}', expectedType: 'string', ast: { k: 'test' } });
+  const bad = await ingestCamunda7(wrap('<bpmn:userTask id="u" camunda:assignee="${((}" />'), { feel, juel });
+  assert.ok(bad.diagnostics.some((d) => d.code === 'camunda7.juel-invalid' && d.severity === 'error'));
+});
+
+test('the owned fixture compiles: processes reading JUEL are withheld, and nothing else is dropped', async () => {
+  const converted = await compileIngest(owned, result, feel, compileCamunda);
+  assert.deepEqual(
+    converted.diagnostics.filter((d) => d.severity === 'error'),
+    [],
+  );
+  assert.ok(converted.diagnostics.some((d) => d.code === 'camunda.juel-evaluator-pending' && d.element === 'all-extensions-7'));
+  for (const ir of converted.irs) assert.deepEqual(validateIr(ir), [], ir.bpmnProcessId);
 });
 
 test('invalid and misplaced extensions are errors or reported with stable codes', async () => {

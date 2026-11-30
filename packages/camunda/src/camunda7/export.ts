@@ -1,18 +1,19 @@
 // Camunda 7 export: write fragments back as `camunda:*` extensions and JUEL onto a base BPMN tree, where Camunda 7 has an
-// equivalent. A FEEL program is written as JUEL when it is a name path or a literal, or when the base tree (a Camunda 7
-// source) holds JUEL that translates to exactly that program; anything else is reported lossy, never dropped silently.
-// `convertCamunda7ToCamunda8` is the Camunda 7 to 8 path: it removes JUEL the ingest could not translate, then writes
-// Camunda 8.
+// equivalent. Carried JUEL (`extensions.juel`) is written back verbatim; a FEEL program is written as JUEL when it is a
+// name path or a literal, or when the base tree holds a JUEL constant with exactly that value; anything else is reported
+// lossy, never dropped silently. `convertCamunda7ToCamunda8` is the Camunda 7 to 8 path: it translates JUEL to FEEL
+// (approximate, reported), removes what has no translation, then writes Camunda 8.
 import type { DecisionBinding, FeelScript, FormReference, IoParameter, IrExpression, IrListener, JobBinding, ResourceBinding, UserTaskBinding } from '@moabualruz/rice-flow-bpmn';
 import type { Json } from '@moabualruz/rice-flow-feel';
 import { type ExportResult, exportCamunda8 } from '../camunda8/export.js';
 import { type ConversionDiagnostic, Diagnostics } from '../diagnostics.js';
-import { isFeelProgram } from '../feel.js';
+import { type FeelCompiler, isFeelProgram } from '../feel.js';
 import { bindingKind, type ElementFragment, type ExpressionSite, type IngestResult } from '../fragment.js';
 import { CAMUNDA_NS, type CamundaModdle, createModdle, type Dialect, MODELER_NS, type ModdleElement, writeBpmn, ZEEBE_NS } from '../moddle.js';
 import { child, many, str } from '../moddle-util.js';
-import { CAMUNDA7_ATTRIBUTES, CAMUNDA7_DEFAULT_RETRIES } from './ingest.js';
-import { juelForFeel, translateJuel } from './juel.js';
+import { CAMUNDA7_ATTRIBUTES, CAMUNDA7_DEFAULT_RETRIES, ingestCamunda7 } from './ingest.js';
+import { juelConstant, juelForFeel } from './juel.js';
+import { definitionFeel, exactText } from './parameter.js';
 
 export const CAMUNDA7_PLATFORM_VERSION = '7.24.0';
 
@@ -42,6 +43,8 @@ const KNOWN_EXTENSIONS = new Set([
   'decisionRefTenantId',
   'variableMappingClass',
   'variableMappingDelegateExpression',
+  'juel',
+  'signalPayload',
 ]);
 const TASK_EVENTS: Readonly<Record<string, string>> = { creating: 'create', assigning: 'assignment', updating: 'update', completing: 'complete', canceling: 'delete' };
 const JAVA_CLASS = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)+$/;
@@ -57,14 +60,18 @@ export async function exportCamunda7(definitions: ModdleElement, sourceDialect: 
   const prefixes = new Set(['camunda', 'zeebe']);
   for (const [key, value] of Object.entries(rootElement.$attrs ?? {})) if (key.startsWith('xmlns:') && (value === CAMUNDA_NS || value === ZEEBE_NS)) prefixes.add(key.slice(6));
   const originals: Originals = new Map();
+  const definitions = new Map<string, Map<string, ModdleElement>>();
   for (const [id, element] of Object.entries(elementsById)) {
-    if (sourceDialect === 'camunda7') originals.set(id, originalTexts(element));
+    if (sourceDialect === 'camunda7') {
+      originals.set(id, originalTexts(element));
+      definitions.set(id, originalDefinitions(element));
+    }
     strip(element, prefixes);
     const loop = child(element, 'loopCharacteristics');
     if (loop) strip(loop, prefixes);
     for (const d of many(element, 'eventDefinitions')) strip(d, prefixes);
   }
-  const writer = new Camunda7Writer(moddle, diagnostics, originals);
+  const writer = new Camunda7Writer(moddle, diagnostics, originals, definitions);
   for (const [id, fragment] of fragments) {
     const element = elementsById[id];
     if (!element) {
@@ -84,11 +91,14 @@ export async function exportCamunda7(definitions: ModdleElement, sourceDialect: 
 }
 
 /** Camunda 7 to Camunda 8: base expressions whose JUEL the ingest could not translate are removed and reported. */
-export async function convertCamunda7ToCamunda8(ingest: IngestResult): Promise<ExportResult> {
-  if (ingest.dialect !== 'camunda7') throw new Error('convertCamunda7ToCamunda8: the ingest result is not Camunda 7');
+export async function convertCamunda7ToCamunda8(source: IngestResult, options: { readonly feel: FeelCompiler }): Promise<ExportResult> {
+  if (source.dialect !== 'camunda7') throw new Error('convertCamunda7ToCamunda8: the ingest result is not Camunda 7');
+  // Camunda 8 has no JUEL: read the model again translating JUEL to FEEL, each translation reported approximate.
+  const xml = await writeBpmn(source.definitions, 'camunda7');
+  const ingest = await ingestCamunda7(xml, { feel: options.feel, juelMode: 'translate' });
   const moddle = createModdle('camunda7');
-  const { rootElement, elementsById } = await moddle.fromXML(await writeBpmn(ingest.definitions, 'camunda7'), 'bpmn:Definitions');
-  const diagnostics: ConversionDiagnostic[] = [];
+  const { rootElement, elementsById } = await moddle.fromXML(xml, 'bpmn:Definitions');
+  const diagnostics: ConversionDiagnostic[] = ingest.diagnostics.filter((d) => d.code === 'camunda7.juel-approximate' || d.code === 'camunda7.juel-untranslatable');
   const drop = (id: string, site: string) =>
     diagnostics.push({ code: 'camunda7.export-expression-dropped', severity: 'warning', lossy: true, element: id, message: `${site} has no FEEL translation; removed` });
   for (const [id, element] of Object.entries(elementsById)) {
@@ -121,9 +131,12 @@ export async function convertCamunda7ToCamunda8(ingest: IngestResult): Promise<E
       }
     }
   }
-  // Camunda 7 extension data with a Camunda 8 form: the start form reference.
+  // Camunda 7 extension data with a Camunda 8 form: the start form reference. The signal payload count is bookkeeping for
+  // Camunda 7 export only: the payload itself is the throw event inputs, which Camunda 8 writes as input mappings.
   const fragments = new Map<string, ElementFragment>();
-  for (const [id, fragment] of ingest.fragments) {
+  for (const [id, original] of ingest.fragments) {
+    const { signalPayload: _p, ...kept } = original.extensions ?? {};
+    const fragment: ElementFragment = original.extensions && 'signalPayload' in original.extensions ? { ...original, extensions: kept } : original;
     const startForm = fragment.extensions?.startForm as unknown as FormReference | undefined;
     if (!startForm || !('kind' in startForm)) {
       fragments.set(id, fragment);
@@ -137,6 +150,27 @@ export async function convertCamunda7ToCamunda8(ingest: IngestResult): Promise<E
   return { xml: result.xml, diagnostics: [...diagnostics, ...result.diagnostics] };
 }
 
+/** The list, map and value parameter definitions of an element, by ingest site (`input x`, `connector output y`). */
+function originalDefinitions(element: ModdleElement): Map<string, ModdleElement> {
+  const out = new Map<string, ModdleElement>();
+  const read = (io: ModdleElement | undefined, scope: string) => {
+    for (const [list, direction] of [
+      ['inputParameters', 'input'],
+      ['outputParameters', 'output'],
+    ] as const) {
+      for (const p of many(io, list)) {
+        const definition = child(p, 'definition');
+        if (definition) out.set(`${scope}${direction} ${str(p, 'name')}`, definition);
+      }
+    }
+  };
+  for (const value of many(child(element, 'extensionElements'), 'values')) {
+    if (value.$type === 'camunda:InputOutput') read(value, '');
+    if (value.$type === 'camunda:Connector') read(child(value, 'inputOutput'), 'connector ');
+  }
+  return out;
+}
+
 function originalTexts(element: ModdleElement): Map<string, string> {
   const out = new Map<string, string>();
   for (const name of CAMUNDA7_ATTRIBUTES) {
@@ -144,10 +178,6 @@ function originalTexts(element: ModdleElement): Map<string, string> {
     if (typeof value === 'string') out.set(name, value);
   }
   for (const value of many(child(element, 'extensionElements'), 'values')) {
-    if (value.$type === 'camunda:InputOutput') {
-      for (const p of many(value, 'inputParameters')) if (!child(p, 'definition') && str(p, 'value') !== undefined) out.set(`in:${str(p, 'name')}`, str(p, 'value') as string);
-      for (const p of many(value, 'outputParameters')) if (!child(p, 'definition') && str(p, 'value') !== undefined) out.set(`out:${str(p, 'name')}`, str(p, 'value') as string);
-    }
     if ((value.$type === 'camunda:In' || value.$type === 'camunda:Out') && str(value, 'sourceExpression') !== undefined) {
       out.set(`${value.$type}:${str(value, 'target')}`, str(value, 'sourceExpression') as string);
     }
@@ -188,7 +218,15 @@ class Camunda7Writer {
     private readonly moddle: CamundaModdle,
     private readonly diagnostics: Diagnostics,
     private readonly originals: Originals,
+    private readonly definitions: Map<string, Map<string, ModdleElement>>,
   ) {}
+
+  /** The JUEL programs the fragment being written carries, by ingest site. */
+  private carried: Record<string, { readonly source?: string; readonly definition?: Json }> = {};
+
+  private carriedSource(site: string): string | undefined {
+    return this.carried[site]?.source;
+  }
 
   private lossy(id: string, code: string, message: string): void {
     this.diagnostics.warning(`camunda7.export-${code}`, message, id, true);
@@ -199,13 +237,12 @@ class Camunda7Writer {
     if (!isFeelProgram(value)) {
       if (!/[$#]\{/.test(value)) return value;
       if (original !== undefined && original === value) return value;
+      // Carried JUEL keeps its raw text in a string slot: write it back verbatim.
+      if (Object.values(this.carried).some((c) => c.source === value)) return value;
       this.lossy(id, 'literal', `${field}: a literal containing \${ cannot be written as JUEL`);
       return undefined;
     }
-    if (original !== undefined) {
-      const t = translateJuel(original);
-      if (t.ok && t.kind === 'expression' && t.feel === value.source) return original;
-    }
+    if (original !== undefined && juelConstant(original) === value.source) return original;
     const text = juelForFeel(value.source);
     if (text === undefined) this.lossy(id, 'feel', `${field}: FEEL ${value.source} has no JUEL form`);
     return text;
@@ -220,26 +257,40 @@ class Camunda7Writer {
     const orig = this.originals.get(id) ?? new Map<string, string>();
     const values: ModdleElement[] = [];
     const ext = fragment.extensions ?? {};
+    this.carried = (ext.juel ?? {}) as typeof this.carried;
     const set = (name: string, value: unknown) => {
       if (value !== undefined) element.set(`camunda:${name}`, value);
+    };
+
+    // Ingest joins connector and signal payload mappings into io; the recorded counts split them back.
+    const implementation = ext.implementation as { kind?: string; value?: string; resultVariable?: string; inputs?: number; outputs?: number } | undefined;
+    const io = fragment.called ? undefined : fragment.io;
+    const signalCount = typeof ext.signalPayload === 'number' ? ext.signalPayload : 0;
+    const connectorIn = implementation?.kind === 'connector' ? (implementation.inputs ?? 0) : 0;
+    const connectorOut = implementation?.kind === 'connector' ? (implementation.outputs ?? 0) : 0;
+    const inputs = io?.inputs ?? [];
+    const outputs = io?.outputs ?? [];
+    const ownInputEnd = inputs.length - signalCount - connectorIn;
+    const split = {
+      activity: { inputs: inputs.slice(0, ownInputEnd), outputs: outputs.slice(connectorOut) },
+      connector: { inputs: inputs.slice(ownInputEnd, inputs.length - signalCount), outputs: outputs.slice(0, connectorOut) },
+      signal: inputs.slice(inputs.length - signalCount),
     };
 
     const binding = fragment.binding;
     if (binding) {
       const kind = bindingKind(binding);
-      if (kind === 'job') this.job(id, element, binding as JobBinding, ext, values, orig);
+      if (kind === 'job') this.job(id, element, binding as JobBinding, ext, values, orig, split.connector);
       else if (kind === 'script') this.script(id, element, binding as FeelScript, ext, orig);
       else if (kind === 'decision') this.decision(id, element, binding as DecisionBinding, ext, orig);
       else this.userTask(id, element, binding as UserTaskBinding, orig);
+    } else if (implementation?.kind === 'expression' && implementation.value !== undefined) {
+      // A value expression carried as JUEL has no binding yet; write the implementation back as it was.
+      set('expression', implementation.value);
+      set('resultVariable', implementation.resultVariable);
     }
 
-    if (fragment.io && !fragment.called) {
-      const param = (direction: 'in' | 'out') => (p: IoParameter) => {
-        const value = p.source === undefined ? undefined : this.juel(id, p.source, orig.get(`${direction}:${p.target}`), `${direction}put ${p.target}`);
-        return this.moddle.create(direction === 'in' ? 'camunda:InputParameter' : 'camunda:OutputParameter', { name: p.target, ...(value !== undefined ? { value } : {}) });
-      };
-      values.push(this.c('InputOutput', { inputParameters: fragment.io.inputs.map(param('in')), outputParameters: fragment.io.outputs.map(param('out')) }));
-    }
+    if (split.activity.inputs.length || split.activity.outputs.length) values.push(this.inputOutput(id, split.activity, ''));
 
     if (fragment.called) this.call(id, element, fragment, ext, values, orig);
 
@@ -289,8 +340,8 @@ class Camunda7Writer {
     for (const name of ['calledElementTenantId', 'decisionRefTenantId', 'variableMappingClass', 'variableMappingDelegateExpression'] as const) {
       if (typeof ext[name] === 'string') set(name, ext[name]);
     }
-    if (ext.signalPayloadAll === true || (fragment.io && many(element, 'eventDefinitions').some((d) => d.$type === 'bpmn:SignalEventDefinition'))) {
-      this.signalPayload(id, element, fragment, ext);
+    if (ext.signalPayloadAll === true || split.signal.length) {
+      this.signalPayload(id, element, split.signal, ext);
     }
     for (const key of Object.keys(ext)) if (!KNOWN_EXTENSIONS.has(key)) this.lossy(id, 'extension-dropped', `extension data ${key} has no Camunda 7 form; not written`);
 
@@ -301,7 +352,34 @@ class Camunda7Writer {
     }
   }
 
-  private job(id: string, element: ModdleElement, job: JobBinding, ext: Record<string, Json>, values: ModdleElement[], orig: Map<string, string>): void {
+  /** A camunda:inputOutput; `scope` is the ingest site prefix (`connector ` inside a connector). */
+  private inputOutput(id: string, io: { readonly inputs: readonly IoParameter[]; readonly outputs: readonly IoParameter[] }, scope: string): ModdleElement {
+    const sites = this.definitions.get(id) ?? new Map<string, ModdleElement>();
+    const param = (direction: 'input' | 'output') => (p: IoParameter) => {
+      const site = `${scope}${direction} ${p.target}`;
+      const type = direction === 'input' ? 'camunda:InputParameter' : 'camunda:OutputParameter';
+      const carried = this.carried[site]?.definition;
+      if (carried !== undefined) return this.moddle.create(type, { name: p.target, definition: this.fromJson(carried) });
+      // A list or map still translating to the same FEEL is written back as the original definition (parameter.ts).
+      const original = sites.get(site);
+      if (original && p.source !== undefined && isFeelProgram(p.source) && definitionFeel(original, exactText) === p.source.source) {
+        return this.moddle.create(type, { name: p.target, definition: original });
+      }
+      const value = p.source === undefined ? undefined : this.juel(id, p.source, undefined, site);
+      return this.moddle.create(type, { name: p.target, ...(value !== undefined ? { value } : {}) });
+    };
+    return this.c('InputOutput', { inputParameters: io.inputs.map(param('input')), outputParameters: io.outputs.map(param('output')) });
+  }
+
+  private job(
+    id: string,
+    element: ModdleElement,
+    job: JobBinding,
+    ext: Record<string, Json>,
+    values: ModdleElement[],
+    orig: Map<string, string>,
+    connectorIo: { readonly inputs: readonly IoParameter[]; readonly outputs: readonly IoParameter[] },
+  ): void {
     const implementation = ext.implementation as { kind: string; value: string; resultVariable?: string } | undefined;
     const isScriptTask = element.$type === 'bpmn:ScriptTask';
     // A message throw event's implementation sits on its message event definition.
@@ -331,8 +409,8 @@ class Camunda7Writer {
       delete headers.resultVariable;
       if (implementation.resultVariable) set('resultVariable', implementation.resultVariable);
     } else if (implementation?.kind === 'connector') {
-      values.push(this.c('Connector', { connectorId: implementation.value }));
-      this.lossy(id, 'connector-io', 'connector input and output mappings are written as activity mappings');
+      const io = connectorIo.inputs.length || connectorIo.outputs.length ? { inputOutput: this.inputOutput(id, connectorIo, 'connector ') } : {};
+      values.push(this.c('Connector', { connectorId: implementation.value, ...io }));
     } else {
       set('type', 'external');
       const topic = type ?? this.juel(id, job.type, orig.get('topic'), 'topic');
@@ -404,7 +482,8 @@ class Camunda7Writer {
     const text = this.juel(id, called.element, orig.get('calledElement'), 'calledElement');
     if (text !== undefined) element.set('calledElement', text);
     this.binding(element, 'calledElement', called.binding);
-    if (typeof ext.businessId === 'string') {
+    if (typeof ext.businessId === 'string' && this.carriedSource('camunda:in businessKey') === ext.businessId) values.push(this.c('In', { businessKey: ext.businessId }));
+    else if (typeof ext.businessId === 'string') {
       const feel = ext.businessId.startsWith('=') ? ext.businessId.slice(1) : JSON.stringify(ext.businessId);
       const key = juelForFeel(feel);
       if (key !== undefined) values.push(this.c('In', { businessKey: key }));
@@ -433,7 +512,7 @@ class Camunda7Writer {
       const source = loop.inputCollection.source;
       const text = /^[A-Za-z_][A-Za-z0-9_]*$/.test(source) && orig.get('collection') !== `\${${source}}` ? source : this.juel(id, loop.inputCollection, orig.get('collection'), 'collection');
       if (text !== undefined) characteristics.set('camunda:collection', text);
-    }
+    } else if (this.carriedSource('camunda:collection') !== undefined) characteristics.set('camunda:collection', this.carriedSource('camunda:collection'));
     if (loop.inputElement) characteristics.set('camunda:elementVariable', loop.inputElement);
     for (const [site, program] of [
       ['loopCardinality', loop.cardinality],
@@ -520,11 +599,11 @@ class Camunda7Writer {
     });
   }
 
-  private signalPayload(id: string, element: ModdleElement, fragment: ElementFragment, ext: Record<string, Json>): void {
+  private signalPayload(id: string, element: ModdleElement, payload: readonly IoParameter[], ext: Record<string, Json>): void {
     const definition = many(element, 'eventDefinitions').find((d) => d.$type === 'bpmn:SignalEventDefinition');
     if (!definition) return;
     const ins: ModdleElement[] = [];
-    for (const p of fragment.io?.inputs ?? []) {
+    for (const p of payload) {
       if (p.source === undefined) continue;
       if (isFeelProgram(p.source) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(p.source.source)) ins.push(this.c('In', { source: p.source.source, target: p.target }));
       else {

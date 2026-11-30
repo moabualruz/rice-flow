@@ -1,0 +1,58 @@
+// The one translation of a Camunda 7 `camunda:list`, `camunda:map` or `camunda:value` parameter definition to FEEL, shared
+// by ingest (which compiles it) and export (which writes the original definition back only when it still translates to
+// the same FEEL). An entry text goes through `text`, which answers FEEL source or undefined when the entry has no exact
+// FEEL form; the whole definition then has none.
+import type { ModdleElement } from '../moddle.js';
+import { child, localType, many, str } from '../moddle-util.js';
+import { isJuelExpression, juelConstant, translateJuel } from './juel.js';
+
+export type ParameterText = (text: string | undefined) => string | undefined;
+
+/** The exact FEEL of an entry text: null when absent, a string for plain text, the literal of a JUEL constant. */
+export const exactText: ParameterText = (text) => {
+  if (text === undefined) return 'null';
+  if (!isJuelExpression(text)) {
+    const t = translateJuel(text);
+    return t.ok && t.kind === 'literal' ? JSON.stringify(t.value) : undefined;
+  }
+  return juelConstant(text);
+};
+
+/** FEEL source for a list, map or value definition; undefined for scripts, unknown types and entries `text` refuses. */
+export function definitionFeel(definition: ModdleElement, text: ParameterText): string | undefined {
+  switch (localType(definition)) {
+    case 'List': {
+      const items = many(definition, 'items').map((item) => definitionFeel(item, text));
+      return items.every((i) => i !== undefined) ? `[${items.join(', ')}]` : undefined;
+    }
+    case 'Map': {
+      const entries = many(definition, 'entries').map((entry) => {
+        const inner = child(entry, 'definition');
+        const value = inner ? definitionFeel(inner, text) : text(str(entry, 'value'));
+        return value === undefined ? undefined : `${JSON.stringify(str(entry, 'key') ?? '')}: ${value}`;
+      });
+      return entries.every((e) => e !== undefined) ? `{${entries.join(', ')}}` : undefined;
+    }
+    case 'Value':
+      return text(str(definition, 'value'));
+    default:
+      return undefined;
+  }
+}
+
+/** Every entry text of a definition, depth first (map keys excluded). */
+export function definitionTexts(definition: ModdleElement): (string | undefined)[] {
+  switch (localType(definition)) {
+    case 'List':
+      return many(definition, 'items').flatMap(definitionTexts);
+    case 'Map':
+      return many(definition, 'entries').flatMap((entry) => {
+        const inner = child(entry, 'definition');
+        return inner ? definitionTexts(inner) : [str(entry, 'value')];
+      });
+    case 'Value':
+      return [str(definition, 'value')];
+    default:
+      return [];
+  }
+}

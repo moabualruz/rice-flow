@@ -1,7 +1,9 @@
-// An owned translator from the documented JUEL subset Camunda 7 models use to FEEL. It parses `${...}` and `#{...}`
-// expressions and composite text, and refuses (with a stable code) anything that needs the Java runtime: bean and
-// arbitrary method calls, engine context objects (`execution`, `task`, ...), functions and ambiguous indexing. Callers turn
-// a refused element into a job for an external worker or report an error; nothing is executed in-process.
+// An owned translator from a JUEL subset to FEEL, used only where a translation is the point: converting a Camunda 7 model
+// to Camunda 8, where every translation is reported as approximate (EL coerces operands and treats null differently from
+// FEEL, so even `a + b` and `a == b` differ for some inputs). Ingest never executes these translations: it carries JUEL
+// as JUEL (ingest.ts) and uses FEEL only for exact constants (`juelConstant`). The translator refuses, with a stable code,
+// anything that needs the Java runtime: bean and arbitrary method calls, engine context objects (`execution`, `task`,
+// ...), functions and ambiguous indexing.
 
 export type JuelTranslation =
   | { readonly ok: true; readonly kind: 'literal'; readonly value: string }
@@ -332,14 +334,39 @@ export function translateJuel(text: string): JuelTranslation {
   }
 }
 
+/** True when the text holds a `${` or `#{` expression; plain text is a JUEL literal. */
+export function isJuelExpression(text: string): boolean {
+  try {
+    return split(text).some((p) => 'expr' in p);
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * The FEEL literal of a JUEL text that is one `${...}` holding a single string, number, boolean or null literal: the only
+ * JUEL whose FEEL form is exact for every input. Undefined for anything else.
+ */
+export function juelConstant(text: string): string | undefined {
+  try {
+    const parts = split(text);
+    if (parts.length !== 1 || !('expr' in parts[0])) return undefined;
+    const node = parse(parts[0].expr);
+    return node.k === 'lit' ? node.feel : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** A JUEL text for a FEEL source, when the FEEL is a plain name path or a literal; undefined otherwise. */
 export function juelForFeel(feel: string): string | undefined {
   const text = feel.trim();
   if (/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(text) && !FEEL_RESERVED.has(text)) return `\${${text}}`;
   if (/^-?\d+(\.\d+)?$/.test(text) || text === 'true' || text === 'false' || text === 'null') return `\${${text}}`;
   if (/^"(?:[^"\\]|\\.)*"$/.test(text)) {
+    // A FEEL string is a program, not literal text: `${"..."}` keeps it a JUEL constant, so it reads back as the same program.
     const value = JSON.parse(text) as string;
-    return value.includes('${') || value.includes('#{') ? undefined : value;
+    return value.includes('${') || value.includes('#{') ? undefined : `\${"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"}`;
   }
   return undefined;
 }

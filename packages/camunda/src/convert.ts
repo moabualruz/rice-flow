@@ -41,14 +41,45 @@ export async function compileIngest(xml: string, ingest: IngestResult, feel: Fee
   if (ingest.diagnostics.some((d) => d.severity === 'error')) return { ingest, irs: [], diagnostics: ingest.diagnostics };
   if (ingest.dialect === 'bpmn') throw new Error('compileIngest: plain BPMN goes to the bpmn compiler directly');
   const output = await compile({ xml, definitions: ingest.definitions, format: ingest.dialect, resourceSha256: resourceSha256(xml), fragments: ingest.fragments, feel });
-  return { ingest, irs: output.irs, diagnostics: [...ingest.diagnostics, ...output.diagnostics, ...droppedByCompile(ingest.fragments, output.irs)] };
+  const { irs, withheld, diagnostics } = withholdJuel(output.irs, ingest.fragments);
+  return { ingest, irs, diagnostics: [...ingest.diagnostics, ...output.diagnostics, ...diagnostics, ...droppedByCompile(ingest.fragments, irs, withheld)] };
+}
+
+/**
+ * A process that reads any carried JUEL program (`extensions.juel`, Camunda 7) is withheld: the IR has no slot for a JUEL
+ * program until the expression language field lands (plan C3), and a sealed IR must never run with a guard, mapping or
+ * assignee missing. Each withheld process is a warning, never an error: the model is valid and its JUEL is kept.
+ */
+export function withholdJuel(
+  irs: readonly BpmnIr[],
+  fragments: ReadonlyMap<string, ElementFragment>,
+): { irs: BpmnIr[]; withheld: Set<string>; diagnostics: ConversionDiagnostic[] } {
+  const kept: BpmnIr[] = [];
+  const withheld = new Set<string>();
+  const diagnostics: ConversionDiagnostic[] = [];
+  for (const ir of irs) {
+    const ids = [ir.bpmnProcessId, ...[...ir.elements, ...ir.flows, ...ir.messages, ...ir.signals, ...ir.errors, ...ir.escalations].map((x) => x.id)];
+    const carrying = ids.filter((id) => fragments.get(id)?.extensions?.juel !== undefined);
+    if (!carrying.length) {
+      kept.push(ir);
+      continue;
+    }
+    for (const id of ids) withheld.add(id);
+    diagnostics.push({
+      code: 'camunda.juel-evaluator-pending',
+      severity: 'warning',
+      element: ir.bpmnProcessId,
+      message: `process ${ir.bpmnProcessId} reads JUEL at ${carrying.join(', ')}; it is withheld until the IR carries JUEL programs`,
+    });
+  }
+  return { irs: kept, withheld, diagnostics };
 }
 
 /**
  * Every fragment field the IR does not carry back, as a lossy diagnostic: the compiler must never drop ingest data
  * silently. Extension data and expression sites are compared entry by entry.
  */
-export function droppedByCompile(fragments: ReadonlyMap<string, ElementFragment>, irs: readonly BpmnIr[]): ConversionDiagnostic[] {
+export function droppedByCompile(fragments: ReadonlyMap<string, ElementFragment>, irs: readonly BpmnIr[], withheld: ReadonlySet<string> = new Set()): ConversionDiagnostic[] {
   const back = new Map<string, ElementFragment>();
   for (const ir of irs) for (const [id, fragment] of fragmentsFromIr(ir)) back.set(id, fragment);
   const out: ConversionDiagnostic[] = [];
@@ -56,6 +87,7 @@ export function droppedByCompile(fragments: ReadonlyMap<string, ElementFragment>
     out.push({ code: 'ir.fragment-dropped', severity: 'warning', lossy: true, element: id, message: `${field} has no form in the compiled IR; it is not executed or exported` });
   const roots = new Set(irs.flatMap((ir) => [...ir.messages, ...ir.signals, ...ir.errors, ...ir.escalations].map((r) => r.id)));
   for (const [id, fragment] of fragments) {
+    if (withheld.has(id)) continue;
     if (ROOT_TYPES.has(fragment.bpmnType) && !roots.has(id)) {
       out.push({
         code: 'ir.unreferenced-root',
