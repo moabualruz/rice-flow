@@ -97,10 +97,11 @@ message and signal names, value expressions) through one reader:
   C10 compiler is injected (`options.juel`), otherwise `{ kind: 'juel', source, expectedType }`. A list or map parameter
   with a non-constant entry is carried whole as `{ kind: 'juel', definition, expectedType }`.
 - Delegate expressions, listener expressions and field values stay job data for external workers.
-- Until the IR records an expression's language (plan C3, the expression languages follow-up) and rice-flow-juel ships its
-  evaluator, `compileIngest` withholds every process that reads a carried program (warning
+- Temporary, and never a refusal: until the IR records an expression's language (plan C3, the expression languages
+  follow-up) and rice-flow-juel ships its evaluator, `compileIngest` withholds every process that reads a carried program (warning
   `camunda.juel-evaluator-pending`), so no IR runs with a guard, mapping or assignee missing. `test/camunda7-run.test.mjs`
-  pins which vendored models run today and which wait for the evaluator.
+  pins which vendored models run today and which wait for the evaluator. Withholding lifts in the follow-up that moves
+  carried programs into their IR slots.
 
 ### JUEL to FEEL for Camunda 8 conversion (`translateJuel`)
 
