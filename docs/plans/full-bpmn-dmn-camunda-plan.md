@@ -296,9 +296,17 @@ parse, convert, compile, hash, version, store, create or update timer start Sche
 
 Workflow type `bpmnProcessInstance(input: { definitionKey, irSha256, variables, startEvent?, keyBlock, resumed?: EngineState })`.
 Updates: `deliverMessage` (rejects when the subscription is closed, so the router re-buffers), `completeUserTask`,
-`setVariables`, `modify`, `migrate`, `resolveIncident`. Signals: `broadcastSignal`, `cancel`. Queries: `elementInstances`, `variables`, `tokens`, `state`. Patch ids
+`setVariables`, `modify`, `migrate`, `resolveIncident`. Signals: `broadcastSignal`, `cancel`, and `childFinished` (a child
+instance reports its end to the parent's current run, which survives the parent's continue-as-new). Queries: `elementInstances`, `variables`, `tokens`, `state`. Patch ids
 under `rice-flow.bpmn.*`. Search attributes (within the self-hosted SQL limit of 10 Keyword): `RfProcessDefinitionKey`,
-`RfBpmnProcessId`, `RfTenantId`, `RfParentProcessInstanceKey`.
+`RfBpmnProcessId`, `RfTenantId`, `RfParentProcessInstanceKey`. Timer start Schedules start the launcher workflow
+`bpmnTimerStart`, which allocates the key and starts `pi-<key>`.
+
+Activities the workflow calls by name, implemented by U12 (`BpmnInstanceActivities` in `bpmn-temporal`): `rf.loadDefinition`
+(refuses a hash mismatch), `rf.job` (async completion, idempotent on `jobKey`: after continue-as-new the workflow schedules
+open jobs again and the broker replaces only the task token), `rf.decision`, `rf.project` (local activity, idempotent on
+`(processInstanceKey, sequence)`, also carries opened and closed subscriptions), `rf.prepareChild` (resolves the called
+definition and allocates the child's key block), `rf.allocateInstance`, `rf.broadcastSignal`, `rf.publishMessage`.
 
 ### C9 API (`rice-flow-api`)
 
