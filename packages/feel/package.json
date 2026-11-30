@@ -25,5 +25,13 @@
   },
   "publishConfig": {
     "access": "restricted"
+  },
+  "riceFlow": {
+    "portable": {
+      "entries": [
+        "src/index.ts"
+      ],
+      "allowedModules": []
+    }
   }
 }
