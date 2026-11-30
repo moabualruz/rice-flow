@@ -226,7 +226,7 @@ dependents compile against them immediately.
 | Type | Owning unit and package | Used by |
 | --- | --- | --- |
 | `FeelValue`, `FeelProgram`, `FeelEvaluator`, `EvaluatorIdentity` | U01, `feel` | U04, U05, U07, U13, U14 |
-| `DmnDefinitions` | U03, `interchange` (types re-exported by `dmn`) | U04, U12, U13, U14 |
+| `DmnDefinitions` | U03, `interchange`, type-only entry `@moabualruz/rice-flow-interchange/dmn/types` (types re-exported by `dmn`; `interchange` depends on no standards package) | U04, U12, U13, U14 |
 | `BpmnIr` and every `Ir*` type, `JobBinding`, `IoMapping`, `LoopSpec` | U05, `bpmn` | U06, U07, U08, U11, U13, U14, U17 |
 | `EngineState`, `EngineEvent`, `EngineCommand`, `KeyBlock`, `Subscription`, `JobRequest`, `ChildRequest`, `DecisionRequest`, `UserTaskRequest`, `ProjectionRecord`, `Incident`, `ModificationPlan`, `MigrationPlan` | U07, `bpmn-runtime` | U08, U09, U10, U11, U12, U17 |
 | `ExecutionCase`, `TraceEntry` | U09, corpus runner in `bpmn-runtime/test` | U07, U08, U11 |
