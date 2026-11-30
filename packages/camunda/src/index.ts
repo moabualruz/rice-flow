@@ -12,6 +12,7 @@ export {
 export { CAMUNDA8_COVERAGE, type Disposition } from './camunda8/coverage.js';
 export { CAMUNDA8_PLATFORM_VERSION, type ExportResult, exportCamunda8 } from './camunda8/export.js';
 export { type Camunda8IngestOptions, ingestCamunda8, readCamunda8, ZEEBE_DEFAULT_RETRIES } from './camunda8/ingest.js';
+export { compileCamunda } from './compile.js';
 export { type BpmnCompile, type CompileInput, type CompileOutput, type ConvertResult, compileIngest, fragmentsFromIr, resourceSha256 } from './convert.js';
 export { type ConversionDiagnostic, Diagnostics, type Severity } from './diagnostics.js';
 export { ExpressionReader, writeCamunda8 } from './expression.js';

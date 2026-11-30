@@ -40,8 +40,11 @@ time.
 
 ## Status against the plan acceptance
 
-- Convert: IR types come from `@moabualruz/rice-flow-bpmn`. The `BpmnCompile` seam is tested with a stand-in compiler
-  (`test/fake-compiler.mjs`) whose output passes the bpmn package `validateIr`, until the bpmn compiler lands.
+- Convert: `compileCamunda` is the `BpmnCompile` implementation. The packages/bpmn compiler reads standard BPMN only, so it
+  rewrites the base expression sites of a fresh copy of the tree to the fragment text (FEEL source, or a literal marked
+  non-FEEL), compiles it with `compileBpmn`, overlays every fragment field onto the IR, then seals and validates it. Every
+  vendored model converts through it and passes `validateIr`. A message, signal, error or escalation that no process
+  references is not in the IR and is reported as info (`ir.unreferenced-root`).
 - Known IR gaps: process level listeners and extension data (other than the version tag), extension data on messages,
   signals, errors and escalations, and a job binding on an ad hoc subprocess have no IR field. `compileIngest` diffs the
   compiled IR against the fragments (`droppedByCompile`) and reports each such field as `ir.fragment-dropped`.
@@ -49,7 +52,12 @@ time.
   reader does not use on an element is reported (`camunda8.extension-ignored`); empty `taskHeaders` and key-less
   `subscription` elements are reported and not written back. A corpus test counts zeebe elements in the source and the
   export independently of the reader and requires a diagnostic for every one that is missing.
-- Run: waits for the token engine (`packages/bpmn-runtime`, U07).
+- Run: `test/run.test.mjs` runs ten vendored models to completion on the U07 token engine (`rice-flow-bpmn-runtime`)
+  through `test/engine-driver.mjs`, which answers jobs, user tasks, decisions, timers and messages the way the Temporal
+  adapter would and evaluates FEEL with `feelin` until rice-flow-feel has an evaluator. Four models with subprocesses or
+  call activities wait for U08 and are pinned to the engine refusal; the editor test models without a none start event
+  are not runnable by design.
+- Camunda accepts ISO 8601 designators in lower case (`PT30s`); ingest reads them upper case (info `camunda8.timer-case`).
 - Export: round trip (ingest, export, re-ingest gives the same fragments) on the owned fixture and the vendored corpus.
 
 ## Fixtures
