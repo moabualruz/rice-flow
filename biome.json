@@ -53,6 +53,16 @@
   },
   "overrides": [
     {
+      "includes": ["packages/juel/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noTemplateCurlyInString": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["packages/workflow-engine/src/**"],
       "linter": {
         "rules": {
