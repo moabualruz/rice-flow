@@ -13,5 +13,5 @@
     "types": []
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["dist", "node_modules"]
+  "exclude": ["dist", "node_modules", "src/feelin", "src/lezer-feel"]
 }
