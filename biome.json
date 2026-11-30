@@ -19,7 +19,9 @@
       "!packages/api/src/generated",
       "!packages/dmn-tck/corpus",
       "!packages/camunda/test/fixtures",
-      "!packages/bpmn-corpus/corpus/upstream"
+      "!packages/bpmn-corpus/corpus/upstream",
+      "!packages/feel/src/feelin",
+      "!packages/feel/src/lezer-feel"
     ]
   },
   "formatter": {
