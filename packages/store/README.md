@@ -51,9 +51,12 @@ test suite proves the BM25 path against the upstream ParadeDB image without redi
 
 `postgres/Dockerfile` builds the server image the tests use: the official PostgreSQL 17 image plus `postgresql-17-rum`
 from the PGDG repository, with an init script that creates the extensions in `template1` (rum is not a trusted
-extension). The tests start uniquely named containers on loopback ports (`test/support/containers.mjs`), fail when no
-Docker engine is reachable, and remove the containers on exit; `RICE_FLOW_DOCKER_CONTEXT` selects the Docker context and
-`RICE_FLOW_TEST_PG_URL` reuses an existing server.
+extension). The backend suites (`npm run test:store-backends` at the root; `test/postgres.test.mjs`, `test/opensearch.test.mjs`)
+start uniquely named containers (`test/support/containers.mjs`), fail when no Docker engine is reachable, and remove the
+containers on exit. They are separate from `npm test`, so a gate on a workstation never starts containers; run them for
+every change to this package. `RICE_FLOW_DOCKER_SSH` runs the containers on another host over ssh with
+`RICE_FLOW_DOCKER_BIND` as the published address, `RICE_FLOW_DOCKER_CONTEXT` selects the Docker context, and
+`RICE_FLOW_TEST_PG_URL` and `RICE_FLOW_TEST_OPENSEARCH_URL` reuse existing servers.
 
 ## OpenSearch
 
