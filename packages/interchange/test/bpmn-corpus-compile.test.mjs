@@ -10,7 +10,8 @@ import { compileBpmn } from '@moabualruz/rice-flow-bpmn';
 import { standInFeel } from '../../bpmn/test/support/feelin-compiler.mjs';
 import { parseBpmn } from '../src/bpmn/index.ts';
 
-const corpus = fileURLToPath(new URL('../../bpmn-corpus/corpus', import.meta.url));
+// Only the cases the corpus runner executes; corpus/upstream keeps third-party originals byte for byte.
+const corpus = fileURLToPath(new URL('../../bpmn-corpus/corpus/cases', import.meta.url));
 const walk = (dir) => readdirSync(dir).flatMap((name) => (statSync(join(dir, name)).isDirectory() ? walk(join(dir, name)) : name.endsWith('.bpmn') ? [join(dir, name)] : []));
 const files = walk(corpus).sort();
 
