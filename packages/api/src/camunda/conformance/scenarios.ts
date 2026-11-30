@@ -77,10 +77,8 @@ export function decisionTable(id: string): string {
 `;
 }
 
-/** A filter value of the field's type that matches nothing. */
+/** A filter value of the field's store type that matches nothing; enum fields get a value outside every enum, so the recording lists the enum. */
 function probeValue(resource: ResourceSpec, field: string): unknown {
-  const enumValues = resource.filterEnums?.[field];
-  if (enumValues) return enumValues[0];
   if (resource.keyFields.includes(field)) return '1';
   switch (entitySpec(resource.entity).fields[field]?.type) {
     case 'int':
