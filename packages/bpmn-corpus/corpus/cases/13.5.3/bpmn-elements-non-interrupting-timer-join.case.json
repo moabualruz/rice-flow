@@ -1,0 +1,35 @@
+{
+  "id": "13.5.3/bpmn-elements-non-interrupting-timer-join",
+  "clause": "13.5.3",
+  "title": "A non-interrupting boundary timer's token and the activity's own token meet at a parallel join, which fires once both arrived (adapted from the bpmn-elements tests)",
+  "bpmn": "bpmn-elements-non-interrupting-timer-join.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "timerFired", "element": "boundaryEvent", "now": "2026-01-01T00:00:00.010Z" }, { "type": "userTaskCompleted", "element": "userTask" }],
+  "expected": [
+    { "element": "Process_1", "transition": "activated", "instance": 1 },
+    { "element": "StartEvent_1", "transition": "activated", "instance": 1 },
+    { "element": "StartEvent_1", "transition": "completed", "instance": 1 },
+    { "element": "userTask", "transition": "activated", "instance": 1 },
+    {
+      "unordered": [
+        [{ "command": "createUserTask", "match": { "element": "userTask" } }],
+        [{ "command": "startTimer", "match": { "element": "boundaryEvent", "at": "2026-01-01T00:00:00.010Z" } }]
+      ]
+    },
+    { "element": "boundaryEvent", "transition": "activated", "instance": 1 },
+    { "element": "boundaryEvent", "transition": "completed", "instance": 1 },
+    { "element": "userTask", "transition": "completed", "instance": 1 },
+    { "element": "join", "transition": "activated", "instance": 1 },
+    { "element": "join", "transition": "completed", "instance": 1 },
+    { "element": "EndEvent_04z4jtj", "transition": "activated", "instance": 1 },
+    { "element": "EndEvent_04z4jtj", "transition": "completed", "instance": 1 },
+    { "element": "Process_1", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": {
+    "origin": "bpmn-elements",
+    "license": "MIT",
+    "path": "test/resources/boundary-non-interupting-timer.bpmn",
+    "modified": "id added to the timer definition; diagram interchange and incoming and outgoing references removed; FEEL expression language declared"
+  }
+}

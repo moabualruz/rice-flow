@@ -1,0 +1,50 @@
+{
+  "id": "10.5.6/bpmn-elements-escalation-monitor",
+  "clause": "10.5.6",
+  "title": "An escalation thrown inside a sub-process reaches a non-interrupting boundary escalation that signals, while the sub-process runs to its end (adapted from the bpmn-elements tests)",
+  "bpmn": "bpmn-elements-escalation-monitor.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "userTaskCompleted", "element": "order", "variables": { "amount": 20 } }],
+  "expected": [
+    { "element": "Process_0", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "orderProcess", "transition": "activated", "instance": 1 },
+    { "element": "orderStart", "transition": "activated", "instance": 1 },
+    { "element": "orderStart", "transition": "completed", "instance": 1 },
+    { "element": "order", "transition": "activated", "instance": 1 },
+    { "command": "createUserTask", "match": { "element": "order" } },
+    { "element": "order", "transition": "completed", "instance": 1 },
+    { "element": "isAmountTooBig", "transition": "activated", "instance": 1 },
+    { "element": "isAmountTooBig", "transition": "completed", "instance": 1 },
+    { "element": "escalate", "transition": "activated", "instance": 1 },
+    { "element": "escalate", "transition": "escalated", "instance": 1 },
+    {
+      "unordered": [
+        [
+          { "element": "escalated", "transition": "activated", "instance": 1 },
+          { "element": "escalated", "transition": "completed", "instance": 1 },
+          { "element": "endWithSignal", "transition": "activated", "instance": 1 },
+          { "command": "throwSignal", "match": { "element": "endWithSignal", "name": "Too big signal" } },
+          { "element": "endWithSignal", "transition": "completed", "instance": 1 }
+        ],
+        [
+          { "element": "escalate", "transition": "completed", "instance": 1 },
+          { "element": "orderEnd", "transition": "activated", "instance": 1 },
+          { "element": "orderEnd", "transition": "completed", "instance": 1 },
+          { "element": "orderProcess", "transition": "completed", "instance": 1 },
+          { "element": "end", "transition": "activated", "instance": 1 },
+          { "element": "end", "transition": "completed", "instance": 1 }
+        ]
+      ]
+    },
+    { "element": "Process_0", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "amount": 20 } } }
+  ],
+  "source": {
+    "origin": "bpmn-elements",
+    "license": "MIT",
+    "path": "test/resources/escalation.bpmn",
+    "modified": "JavaScript condition rewritten as FEEL; Camunda 7 form and IO extensions removed (the amount arrives as a user task variable); ids added to event definitions; diagram interchange and incoming and outgoing references removed; FEEL expression language declared"
+  }
+}

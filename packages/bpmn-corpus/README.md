@@ -6,7 +6,8 @@ section 12), so each case is a BPMN model, a list of inputs and the expected ele
 BPMN 2.0.2 clause it exercises. The package also holds the trace matcher and a runner that reports per clause for any
 engine: the pure reducer (U07, U08), the Temporal adapter (U11) and the end-to-end harness (U19) each plug in a subject.
 
-The corpus is a test fixture. It has no runtime dependency and no dependency on the engine it gates.
+The corpus is a test fixture in a private workspace package (never published). It has no runtime dependency and no
+dependency on the engine it gates.
 
 ## Layout
 
@@ -124,6 +125,11 @@ one reading where it is not; a reading that turns out wrong is fixed in the corp
 - With every condition false and no default flow, an exclusive or inclusive gateway raises an incident
   (`raiseIncident`) and stays active; `resolveIncident` re-evaluates it.
 - A job failing with no retries left raises an incident on its activity; `resolveIncident` schedules the job again.
+- `cancel` terminates the active work innermost first, then the process (`terminated`, `terminate` command). Interrupting
+  a call activity cancels its child (`cancelChild`); a child failing with an error code reports `errorThrown` on the call
+  activity, then `terminated`, and the error propagates from there.
+- Decision evaluation (`evaluateDecision`, `decisionEvaluated`) has no case yet: plain BPMN cannot bind a business rule
+  task to a DMN decision, so it arrives with the Camunda 8 cases (`zeebe:calledDecision`).
 
 ### Model conventions
 
@@ -148,6 +154,21 @@ and a `modified` note; the upstream file is vendored under `corpus/upstream/<sou
 upstream licenses are MIT and Apache-2.0 only. Camunda 8 (Zeebe) test models are under the Camunda License and are never
 copied (ADR 0001 sections 10 and 12). Clause numbers and titles are cited; specification text is not copied.
 
+Adapted sources so far (the root `NOTICE` carries their attribution):
+
+| Source key | Repository and pinned commit | License | Cases |
+| --- | --- | --- | --- |
+| `bpmn-elements` | https://github.com/paed01/bpmn-elements at `b4cfa1eaaeb055d8cdd94f636dbabd0ab759c784` | MIT | 4 |
+| `operaton` | https://github.com/operaton/operaton at `5785c1d6b527060a8ef65ec52180b628461f6f62` | Apache-2.0 (with NOTICE) | 7 |
+
+To add one: record the source in `PROVENANCE.json` (repository, commit, license, license text, NOTICE when the project
+has one), fetch the pinned commit into an empty temporary directory, run
+`node --import tsx tools/vendor-upstream.mjs --source <key> --from <checkout> <path>...`, then write the adapted model
+and case beside the owned ones with `origin`, `path` and `modified`. Adaptation keeps element ids and structure, rewrites
+JUEL or JavaScript expressions as FEEL, removes vendor extensions and diagram interchange, and changes semantics only
+where the note says so. Fixtures that the specification forbids are not adapted: for example the Operaton inclusive
+gateway merge tests put conditions on start event outgoing flows, which BPMN 2.0.2 does not allow.
+
 ## Owner question
 
 Clause 13.3.5 (ad-hoc sub-process) has status `owner-question`: no unit owns it in the plan, and clause 13.1 lists the
@@ -162,3 +183,7 @@ Accessed 2026-11-30.
   https://www.omg.org/spec/BPMN/2.0.2
 - ADR 0001 and the plan in `docs/`.
 - `bpmn-moddle` 10.3.1 (MIT), used by the tests to parse every model: https://github.com/bpmn-io/bpmn-moddle
+- bpmn-elements tests (MIT): https://github.com/paed01/bpmn-elements/tree/b4cfa1eaaeb055d8cdd94f636dbabd0ab759c784/test/resources
+- Operaton engine tests (Apache-2.0):
+  https://github.com/operaton/operaton/tree/5785c1d6b527060a8ef65ec52180b628461f6f62/engine/src/test/resources/org/operaton/bpm/engine/test/bpmn
+- OMG BPMN 2.0 XML schema (for `tools/validate-xsd.sh`): https://www.omg.org/spec/BPMN/20100501/

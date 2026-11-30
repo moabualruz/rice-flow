@@ -1,0 +1,28 @@
+{
+  "id": "13.4.2/operaton-multiple-valid-conditions",
+  "clause": "13.4.2",
+  "title": "With several true conditions the exclusive gateway takes only the first in order (adapted from the Operaton engine tests)",
+  "bpmn": "operaton-multiple-valid-conditions.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "variables": { "input": 3 } }, { "type": "userTaskCompleted", "element": "theTask2" }],
+  "expected": [
+    { "element": "exclusiveGwMultipleValidConditions", "transition": "activated", "instance": 1 },
+    { "element": "theStart", "transition": "activated", "instance": 1 },
+    { "element": "theStart", "transition": "completed", "instance": 1 },
+    { "element": "exclusiveGw", "transition": "activated", "instance": 1 },
+    { "element": "exclusiveGw", "transition": "completed", "instance": 1 },
+    { "element": "theTask2", "transition": "activated", "instance": 1 },
+    { "command": "createUserTask", "match": { "element": "theTask2" } },
+    { "element": "theTask2", "transition": "completed", "instance": 1 },
+    { "element": "theEnd", "transition": "activated", "instance": 1 },
+    { "element": "theEnd", "transition": "completed", "instance": 1 },
+    { "element": "exclusiveGwMultipleValidConditions", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "input": 3 } } }
+  ],
+  "source": {
+    "origin": "operaton",
+    "license": "Apache-2.0",
+    "path": "engine/src/test/resources/org/operaton/bpm/engine/test/bpmn/gateway/ExclusiveGatewayTest.testMultipleValidConditions.bpmn20.xml",
+    "modified": "JUEL conditions rewritten as FEEL; vendor namespace removed; FEEL expression language declared"
+  }
+}

@@ -38,11 +38,21 @@ export interface TckEngine<M = unknown> {
   evaluate(model: M, testCase: TckTestCase): TckEvaluation | Promise<TckEvaluation>;
 }
 
+/**
+ * 'strict' (default) checks the error flag both ways: an errorResult node needs a reported error and any other node none.
+ * 'expected' needs a reported error on errorResult nodes only, so an error on another node whose value matches still
+ * passes; the corpus holds pairs that no engine can satisfy under 'strict' (`10+null` with no errorResult in 0105 and
+ * `10 + null` with one in 0100), and every full published vendor result passes both sides of them.
+ * 'ignore' compares values only.
+ */
+export type ErrorFlag = 'strict' | 'expected' | 'ignore';
+export const ERROR_FLAGS: readonly ErrorFlag[] = ['strict', 'expected', 'ignore'];
+
 export interface RunOptions {
   /** Restricts which test cases run. Anything filtered out is scored `skipped`, so a filtered run never passes the gate. */
   readonly select?: (testCase: TckTestCase) => boolean;
-  /** 'strict' (default) checks the error flag both ways, as the jDMN runner does; 'ignore' compares values only. */
-  readonly errorFlag?: 'strict' | 'ignore';
+  /** How reported errors are checked; see ErrorFlag. */
+  readonly errorFlag?: ErrorFlag;
 }
 
 export interface TckReport {
@@ -50,19 +60,19 @@ export interface TckReport {
   readonly formatVersion: 1;
   readonly engine: { readonly name: string; readonly version: string };
   readonly corpus: { readonly commit: string; readonly filesDigest: string };
-  readonly comparison: { readonly numberTolerance: string; readonly errorFlag: 'strict' | 'ignore' };
+  readonly comparison: { readonly numberTolerance: string; readonly errorFlag: ErrorFlag };
   readonly selected: number;
   /** True when every selected test case passed (the FEEL slice gate); the G1 gate is `score.gatePassed`. */
   readonly selectionPassed: boolean;
   readonly score: TckScore;
 }
 
-function checkNode(node: TckResultNode, result: TckResultValue | undefined, errorFlag: 'strict' | 'ignore'): Comparison {
+function checkNode(node: TckResultNode, result: TckResultValue | undefined, errorFlag: ErrorFlag): Comparison {
   if (result === undefined) return { equal: false, exact: false, reason: `no result for '${node.name}'` };
   const value = compareValues(node.expected, result.value);
   if (!value.equal) return { ...value, reason: `'${node.name}': ${value.reason}` };
   const reported = (result.errors?.length ?? 0) > 0;
-  if (errorFlag === 'strict' && reported !== node.errorResult) {
+  if ((errorFlag === 'strict' && reported !== node.errorResult) || (errorFlag === 'expected' && node.errorResult && !reported)) {
     return {
       equal: false,
       exact: false,
@@ -75,7 +85,7 @@ function checkNode(node: TckResultNode, result: TckResultValue | undefined, erro
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** Evaluates one test case against a loaded model. */
-export async function runCase<M>(engine: TckEngine<M>, model: M, testCase: TckTestCase, errorFlag: 'strict' | 'ignore' = 'strict'): Promise<TckCaseOutcome> {
+export async function runCase<M>(engine: TckEngine<M>, model: M, testCase: TckTestCase, errorFlag: ErrorFlag = 'strict'): Promise<TckCaseOutcome> {
   let evaluation: TckEvaluation;
   try {
     evaluation = await engine.evaluate(model, testCase);
