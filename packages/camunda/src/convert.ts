@@ -144,9 +144,10 @@ function elementFragment(element: IrElement): ElementFragment | undefined {
       if (element.io && (element.io.inputs.length || element.io.outputs.length)) fragment.io = element.io;
       const definitions = element.event.type === 'multiple' ? element.event.definitions : [element.event];
       for (const event of definitions) {
-        if (event.type === 'timer') fragment.expressions = { ...fragment.expressions, [timerSite(event.timer.kind)]: event.timer.value };
+        if (event.type === 'timer' && event.timer.kind !== undefined && event.timer.value !== undefined)
+          fragment.expressions = { ...fragment.expressions, [timerSite(event.timer.kind)]: event.timer.value };
         if (event.type === 'conditional') {
-          fragment.expressions = { ...fragment.expressions, condition: event.condition };
+          if (event.condition !== undefined) fragment.expressions = { ...fragment.expressions, condition: event.condition };
           if (event.variableNames || event.variableEvents)
             fragment.conditionalFilter = { ...(event.variableNames ? { variables: event.variableNames } : {}), ...(event.variableEvents ? { events: event.variableEvents } : {}) };
         }
