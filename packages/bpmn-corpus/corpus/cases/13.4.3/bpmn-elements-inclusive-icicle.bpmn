@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <process id="Process_1" isExecutable="true">
+    <startEvent id="Event_Start" />
+    <inclusiveGateway id="Gateway_1" />
+    <task id="Activity_1" name="1" />
+    <endEvent id="Event_End1" />
+    <inclusiveGateway id="Gateway_2" />
+    <serviceTask id="Activity_2" name="2" />
+    <endEvent id="Event_End2" />
+    <inclusiveGateway id="Gateway_3" />
+    <task id="Activity_3" name="3" />
+    <serviceTask id="Activity_4" name="4" />
+    <endEvent id="Event_End3" />
+    <endEvent id="Event_End4" />
+    <sequenceFlow id="Flow_StartTo1" sourceRef="Event_Start" targetRef="Gateway_1" />
+    <sequenceFlow id="Flow_1ToTask1" sourceRef="Gateway_1" targetRef="Activity_1" />
+    <sequenceFlow id="Flow_Task1ToEnd1" sourceRef="Activity_1" targetRef="Event_End1" />
+    <sequenceFlow id="Flow_1To2" sourceRef="Gateway_1" targetRef="Gateway_2" />
+    <sequenceFlow id="Flow_2ToTask2" sourceRef="Gateway_2" targetRef="Activity_2">
+      <conditionExpression xsi:type="tFormalExpression">take2</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="Flow_Task2ToEnd2" sourceRef="Activity_2" targetRef="Event_End2" />
+    <sequenceFlow id="Flow_2To3" sourceRef="Gateway_2" targetRef="Gateway_3" />
+    <sequenceFlow id="Flow_3ToTask3" sourceRef="Gateway_3" targetRef="Activity_3" />
+    <sequenceFlow id="Flow_3ToTask4" sourceRef="Gateway_3" targetRef="Activity_4">
+      <conditionExpression xsi:type="tFormalExpression">take4</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="Flow_Task3ToEnd3" sourceRef="Activity_3" targetRef="Event_End3" />
+    <sequenceFlow id="Flow_Task4ToEnd4" sourceRef="Activity_4" targetRef="Event_End4" />
+    <endEvent id="end" />
+    <sequenceFlow id="Flow_0596vdo" sourceRef="Gateway_3" targetRef="end" />
+  </process>
+</definitions>

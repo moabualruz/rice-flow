@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <message id="m_paid" name="paid" />
+  <correlationProperty id="cp_order" name="orderId">
+    <correlationPropertyRetrievalExpression messageRef="m_paid">
+      <messagePath xsi:type="tFormalExpression">orderId</messagePath>
+    </correlationPropertyRetrievalExpression>
+  </correlationProperty>
+  <collaboration id="collab">
+    <participant id="shop" processRef="p" />
+    <correlationKey id="ck_order" name="order">
+      <correlationPropertyRef>cp_order</correlationPropertyRef>
+    </correlationKey>
+  </collaboration>
+  <process id="p" isExecutable="true">
+    <startEvent id="start" />
+    <sequenceFlow id="f1" sourceRef="start" targetRef="receive" />
+    <receiveTask id="receive" messageRef="m_paid" />
+    <sequenceFlow id="f2" sourceRef="receive" targetRef="end" />
+    <endEvent id="end" />
+    <correlationSubscription id="cs" correlationKeyRef="ck_order">
+      <correlationPropertyBinding correlationPropertyRef="cp_order">
+        <dataPath xsi:type="tFormalExpression">orderId</dataPath>
+      </correlationPropertyBinding>
+    </correlationSubscription>
+  </process>
+</definitions>

@@ -45,7 +45,13 @@ runTck(engine, loadCorpus(), { select?, errorFlag?: 'strict' | 'ignore' }): Prom
   decimal string, temporal values in their FEEL `string()` form). Numbers match within an absolute 1e-8, the rule of the
   Drools, Camunda and DMN-Scala runners; the report also counts exact passes. Temporal values compare lexically after
   normalizing fractional seconds and a zero offset; durations compare by value (months, seconds); contexts by entry name.
-- Error flag (default strict, as the jDMN runner): an `errorResult` node needs a reported error, any other node none.
+- Error flag (default strict): an `errorResult` node needs a reported error, any other node none. `expected` needs the
+  error on `errorResult` nodes only, so a matching value that also reports an error passes; `ignore` compares values
+  only. Strict cannot be satisfied in full: the corpus asks for no error on `10+null` and `(10+20)/0` (0105-feel-math
+  023 to 030 and 016, 0077-feel-nan and 0078-feel-infinity) and for an error on `10 + null` and `100 / 0`
+  (0100-arithmetic), and every full published result (Trisotech, Drools, jDMN, DecisionToolkit, QuantumDMN, IBM BAMOE,
+  Camunda) passes both sides, so the published runners do not fail a node for an extra error. The FEEL slice and G1 gate
+  on `expected` at 100 percent (owner ruling in ADR 0001); `test/error-flag.test.mjs` pins the pairs.
 - Scoring covers the whole corpus: a test case not run is `skipped`. Only `pass` counts; `fail`, `error`, `unsupported`
   and `skipped` are failures. A filtered run never passes the gate.
 - `reportRows` and `writeResultsCsv` emit the TCK results format; `parseResultsCsv` and `score` read published ones.

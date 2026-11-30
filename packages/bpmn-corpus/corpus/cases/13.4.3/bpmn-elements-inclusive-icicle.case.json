@@ -1,0 +1,60 @@
+{
+  "id": "13.4.3/bpmn-elements-inclusive-icicle",
+  "clause": "13.4.3",
+  "title": "Chained inclusive splits: unconditional flows always take a token, conditional ones only when true (adapted from the bpmn-elements tests)",
+  "bpmn": "bpmn-elements-inclusive-icicle.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "variables": { "take2": true, "take4": false } }, { "type": "jobCompleted", "element": "Activity_2" }],
+  "expected": [
+    { "element": "Process_1", "transition": "activated", "instance": 1 },
+    { "element": "Event_Start", "transition": "activated", "instance": 1 },
+    { "element": "Event_Start", "transition": "completed", "instance": 1 },
+    { "element": "Gateway_1", "transition": "activated", "instance": 1 },
+    { "element": "Gateway_1", "transition": "completed", "instance": 1 },
+    {
+      "unordered": [
+        [
+          { "element": "Activity_1", "transition": "activated", "instance": 1 },
+          { "element": "Activity_1", "transition": "completed", "instance": 1 },
+          { "element": "Event_End1", "transition": "activated", "instance": 1 },
+          { "element": "Event_End1", "transition": "completed", "instance": 1 }
+        ],
+        [
+          { "element": "Gateway_2", "transition": "activated", "instance": 1 },
+          { "element": "Gateway_2", "transition": "completed", "instance": 1 },
+          {
+            "unordered": [
+              [{ "element": "Activity_2", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "Activity_2" } }],
+              [
+                { "element": "Gateway_3", "transition": "activated", "instance": 1 },
+                { "element": "Gateway_3", "transition": "completed", "instance": 1 },
+                {
+                  "unordered": [
+                    [
+                      { "element": "Activity_3", "transition": "activated", "instance": 1 },
+                      { "element": "Activity_3", "transition": "completed", "instance": 1 },
+                      { "element": "Event_End3", "transition": "activated", "instance": 1 },
+                      { "element": "Event_End3", "transition": "completed", "instance": 1 }
+                    ],
+                    [{ "element": "end", "transition": "activated", "instance": 1 }, { "element": "end", "transition": "completed", "instance": 1 }]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      ]
+    },
+    { "element": "Activity_2", "transition": "completed", "instance": 1 },
+    { "element": "Event_End2", "transition": "activated", "instance": 1 },
+    { "element": "Event_End2", "transition": "completed", "instance": 1 },
+    { "element": "Process_1", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": {
+    "origin": "bpmn-elements",
+    "license": "MIT",
+    "path": "test/resources/inclusive-gateway-icicle.bpmn",
+    "modified": "JavaScript conditions rewritten as FEEL; service task implementation expressions removed (plain tasks become jobs); diagram interchange and incoming and outgoing references removed; FEEL expression language declared"
+  }
+}

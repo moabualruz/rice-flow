@@ -1,0 +1,49 @@
+{
+  "id": "13.4.4/operaton-signal-message-timer",
+  "clause": "13.4.4",
+  "title": "An event-based gateway over a signal, a message and a timer: the signal wins, the message subscription and the timer are withdrawn (adapted from the Operaton engine tests)",
+  "bpmn": "operaton-signal-message-timer.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [
+    { "type": "start" },
+    { "type": "signal", "name": "alert", "now": "2026-01-01T00:20:00Z" },
+    { "type": "message", "name": "newInvoice", "expectDelivery": false },
+    { "type": "userTaskCompleted", "element": "task2" }
+  ],
+  "expected": [
+    { "element": "catchSignal", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "gw1", "transition": "activated", "instance": 1 },
+    {
+      "unordered": [
+        [{ "command": "openSubscription", "match": { "element": "signalEvent", "kind": "signal", "name": "alert" } }],
+        [{ "command": "openSubscription", "match": { "element": "messageEvent", "kind": "message", "name": "newInvoice" } }],
+        [{ "command": "startTimer", "match": { "element": "timerEvent", "at": "2026-01-01T01:00:00Z" } }]
+      ]
+    },
+    { "element": "gw1", "transition": "completed", "instance": 1 },
+    { "element": "signalEvent", "transition": "activated", "instance": 1 },
+    { "element": "signalEvent", "transition": "completed", "instance": 1 },
+    {
+      "unordered": [
+        [{ "command": "closeSubscription", "match": { "element": "signalEvent" } }],
+        [{ "command": "closeSubscription", "match": { "element": "messageEvent" } }],
+        [{ "command": "cancelTimer", "match": { "element": "timerEvent" } }]
+      ]
+    },
+    { "element": "task2", "transition": "activated", "instance": 1 },
+    { "command": "createUserTask", "match": { "element": "task2" } },
+    { "element": "task2", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "catchSignal", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": {
+    "origin": "operaton",
+    "license": "Apache-2.0",
+    "path": "engine/src/test/resources/org/operaton/bpm/engine/test/bpmn/gateway/EventBasedGatewayTest.testCatchSignalAndMessageAndTimer.bpmn20.xml",
+    "modified": "timer duration PT0S changed to PT1H so the signal can win; ids added to sequence flows and event definitions; assignee extension and vendor namespace removed; FEEL expression language declared"
+  }
+}

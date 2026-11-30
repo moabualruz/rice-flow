@@ -5,7 +5,7 @@ import type { Entity, EntityRow } from './entities.js';
 import type { JobTable } from './jobs.js';
 import type { KeyBlock } from './keys.js';
 import type { BackendPage, NormalizedQuery, TextQuery } from './query.js';
-import type { ApplyResult, ProjectionRecord } from './records.js';
+import type { ApplyContext, ApplyResult, ProjectionRecord, RowWrite } from './records.js';
 
 export type SearchQuery = CamundaSearchBody;
 export type SearchPage = CamundaSearchResult;
@@ -23,8 +23,10 @@ export interface RankedHit<E extends Entity> {
 }
 
 export interface ProjectionStore {
-  /** Idempotent on (processInstanceKey, sequence); atomic per call. */
-  apply(records: readonly ProjectionRecord[]): Promise<ApplyResult>;
+  /** One instance's engine records with their batch context; idempotent on (processInstanceKey, sequence), atomic. */
+  apply(records: readonly ProjectionRecord[], context: ApplyContext): Promise<ApplyResult>;
+  /** Rows no workflow projects (definitions, forms, deployments, decision instances); idempotent by key, atomic. */
+  write(rows: readonly RowWrite[]): Promise<void>;
   /** Camunda `/v2` search: filter, sort, from/limit or after/before paging. */
   search(entity: Entity, query: SearchQuery, options?: CompileOptions): Promise<SearchPage>;
   /** A normalized query straight to the search backend (rice-flow native surfaces). */

@@ -15,6 +15,7 @@ function valid(field: FieldSpec, value: unknown): boolean {
     case 'key':
       return isKey(value);
     case 'string':
+    case 'value':
       return typeof value === 'string';
     case 'int':
       return typeof value === 'number' && Number.isSafeInteger(value);

@@ -10,15 +10,20 @@
       "**",
       "!**/dist",
       "!**/coverage",
+      "!**/.zvec-grep",
       "!packages/model/generated",
       "!packages/bpmn/generated",
       "!packages/model/profile",
       "!packages/model/test/fixtures",
       "!packages/decision-engine/test/tck/corpus",
+      "!packages/interchange/test/miwg/corpus",
+      "!packages/interchange/test/miwg/manifest.json",
       "!packages/api/generated",
       "!packages/api/src/generated",
       "!packages/dmn-tck/corpus",
-      "!packages/camunda/test/fixtures"
+      "!packages/bpmn-temporal/test/histories",
+      "!packages/camunda/test/fixtures",
+      "!packages/bpmn-corpus/corpus/upstream"
     ]
   },
   "formatter": {
@@ -52,7 +57,7 @@
   },
   "overrides": [
     {
-      "includes": ["packages/workflow-engine/src/**"],
+      "includes": ["packages/workflow-engine/src/**", "packages/bpmn-temporal/src/**"],
       "linter": {
         "rules": {
           "style": {
