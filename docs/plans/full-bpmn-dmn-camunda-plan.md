@@ -107,6 +107,37 @@ export interface JobBinding { readonly mode: 'job' | 'native'; readonly type: Fe
   readonly headers: Readonly<Record<string, string>>; readonly taskQueue?: string }
 ```
 
+The supporting types the Camunda units (U13, U14) produce and the engines consume. An `IrExpression` is a precompiled FEEL
+program or a static literal; Camunda 8 writes FEEL with a leading `=`, anything else is a static value.
+
+```ts
+export type IrExpression = FeelProgram | string;
+export interface IoMapping { readonly inputs: readonly IoParameter[]; readonly outputs: readonly IoParameter[];
+  readonly propagateAll?: { readonly toChild: boolean; readonly toParent: boolean } } // call activity variable propagation
+export interface IoParameter { readonly target: string; readonly source?: IrExpression } // no source maps null
+export type ResourceBinding = { readonly mode: 'latest' | 'deployment' } | { readonly mode: 'versionTag'; readonly versionTag: string }
+  | { readonly mode: 'version'; readonly version: number };
+export interface FormReference { readonly kind: 'formId' | 'formKey' | 'externalReference'; readonly value: IrExpression;
+  readonly binding?: ResourceBinding }
+export interface UserTaskBinding { readonly form?: FormReference; readonly assignee?: IrExpression;
+  readonly candidateUsers?: IrExpression; readonly candidateGroups?: IrExpression; readonly dueDate?: IrExpression;
+  readonly followUpDate?: IrExpression; readonly priority?: IrExpression; readonly headers: Readonly<Record<string, string>> }
+export interface DecisionBinding { readonly decisionId: IrExpression; readonly resultVariable: string; readonly binding: ResourceBinding }
+export interface FeelScript { readonly expression: FeelProgram; readonly resultVariable: string }
+export type LoopSpec =
+  | { readonly kind: 'multiInstance'; readonly sequential: boolean; readonly cardinality?: FeelProgram;
+      readonly inputCollection?: FeelProgram; readonly inputElement?: string; readonly outputCollection?: string;
+      readonly outputElement?: FeelProgram; readonly completionCondition?: FeelProgram }
+  | { readonly kind: 'standard'; readonly condition?: FeelProgram; readonly testBefore: boolean; readonly maximum?: number };
+export interface IrListener { readonly event: 'start' | 'end' | 'creating' | 'assigning' | 'updating' | 'completing' | 'canceling';
+  readonly job: JobBinding }
+```
+
+Every `IrElement` may also carry `listeners?: readonly IrListener[]` (execution and user task listeners, run as jobs) and
+`extensions?: Readonly<Record<string, Json>>` (vendor data the engine does not execute, such as `zeebe:properties` or a
+version tag, kept so export is lossless). `JobBinding.retries` accepts `number | FeelProgram` (Camunda 8 allows a FEEL
+retries expression). A `callActivity` binding also accepts `{ mode: 'versionTag'; versionTag }` as in `ResourceBinding`.
+
 `IrEventDefinition` covers none, message (name, correlation key program), signal, timer (date, duration or cycle program),
 error (code), escalation (code), compensation (activity ref, waitForCompletion), conditional (condition program, variable
 filter), link (name), cancel and terminate, plus multiple and parallel multiple sets.
