@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="e2e-discount-defs" name="e2e discount" namespace="https://rice-flow.invalid/e2e/dmn">
+  <decision id="e2e-discount" name="e2e discount">
+    <decisionTable id="table" hitPolicy="UNIQUE">
+      <input id="in-type" label="customer type"><inputExpression id="in-type-expr" typeRef="string"><text>customerType</text></inputExpression></input>
+      <input id="in-amount" label="amount"><inputExpression id="in-amount-expr" typeRef="number"><text>amount</text></inputExpression></input>
+      <output id="out-discount" name="discount" typeRef="number" />
+      <rule id="r1"><inputEntry id="r1-t"><text>"gold"</text></inputEntry><inputEntry id="r1-a"><text>&gt;= 100</text></inputEntry><outputEntry id="r1-o"><text>0.15</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="r2-t"><text>"gold"</text></inputEntry><inputEntry id="r2-a"><text>&lt; 100</text></inputEntry><outputEntry id="r2-o"><text>0.1</text></outputEntry></rule>
+      <rule id="r3"><inputEntry id="r3-t"><text>not("gold")</text></inputEntry><inputEntry id="r3-a"><text>-</text></inputEntry><outputEntry id="r3-o"><text>0</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>

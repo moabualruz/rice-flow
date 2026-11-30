@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="defs" targetNamespace="https://rice-flow.invalid/e2e">
+  <bpmn:process id="e2e-camunda7-external" name="e2e Camunda 7 external task" isExecutable="true" camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="start"><bpmn:outgoing>f1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:serviceTask id="external" name="external work" camunda:type="external" camunda:topic="e2e-c7-topic">
+      <bpmn:extensionElements>
+        <camunda:inputOutput><camunda:inputParameter name="total">${amount * 2}</camunda:inputParameter></camunda:inputOutput>
+      </bpmn:extensionElements>
+      <bpmn:incoming>f1</bpmn:incoming><bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end"><bpmn:incoming>f2</bpmn:incoming></bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="external" />
+    <bpmn:sequenceFlow id="f2" sourceRef="external" targetRef="end" />
+  </bpmn:process>
+</bpmn:definitions>
