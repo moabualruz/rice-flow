@@ -38,6 +38,72 @@ time.
   JSON) and other resources; checks unique process, decision and form ids and that `deployment` bindings and embedded form
   keys resolve inside the bundle.
 
+## Camunda 7
+
+- `ingestCamunda7(xml, { feel })` reads every type of the pinned `camunda-bpmn-moddle` descriptor into the same fragments,
+  as listed in `CAMUNDA7_COVERAGE` (a test fails when the descriptor gains a type the table does not list). Placement
+  follows the descriptor's `allowedIn` (`camunda7.extension-misplaced`); an extension element or attribute the reader does
+  not use is reported (`camunda7.extension-ignored`, `camunda7.attribute-ignored`, `camunda7.attribute-misplaced`).
+- Jobs for external workers (ADR 0001 owner defaults; rice-flow never runs model-embedded code):
+  - `camunda:class="C"`: job type `C`.
+  - `camunda:delegateExpression="${d}"`: job type `d`, the text inside the expression.
+  - `camunda:expression`: a FEEL script when the JUEL subset translates it and it has a `resultVariable`; otherwise
+    (a bean or method call, or no result variable) a job named by the text inside the expression.
+  - `camunda:type="external"` with `camunda:topic="T"`: job type `T`.
+  - `camunda:connector` with id `X`: job type `connector:X`; the connector's mappings join the activity mappings.
+  - Script tasks in any language other than FEEL: job type `script:<language>` with `script`, `resource` and
+    `resultVariable` headers. A FEEL script task is a FEEL script.
+  - Execution and task listeners follow the same naming (class, expression text, `script:<language>`).
+  - `camunda:field` values become job headers. The original implementation kind is kept as `extensions.implementation`,
+    so Camunda 7 export restores it.
+  - Retries come from the `failedJobRetryTimeCycle` count (`R5/PT5M` gives 5), or the Camunda 7 default of 3.
+- Mapped to IR fields: `inputOutput` (text, list and map parameters as FEEL), `asyncBefore` and `asyncAfter`,
+  `formKey` and `formRef` with binding and version, assignee, candidate users and groups, due and follow up dates,
+  priority, `decisionRef` (with its binding), `in` and `out` (source, sourceExpression, `variables="all"`, and
+  `businessKey` as the Camunda 8.10 business id), the called element binding, `collection` and `elementVariable`, and the
+  conditional event variable filter. Signal `in` mappings become the throw event payload.
+- Refused with an error: script parameters, script or resource conditions, CMMN case calls, Java variable mapping
+  delegates, and JUEL outside the subset in a mapping, condition or assignment.
+- Kept and reported lossy: generated forms (`formData`, `formProperty`), form handler classes, `initiator`, external task
+  error mappings, error and escalation variables, tenant references, `taskPriority` and `jobPriority`, process settings,
+  multi-instance body async flags, `exclusive="false"`, and the `take` and `timeout` listener events.
+- `exportCamunda7(definitions, sourceDialect, fragments)` writes `camunda:*` with `modeler:executionPlatform="Camunda
+  Platform"` 7.24.0. FEEL is written as JUEL when it is a name path or a literal, or when the base tree holds JUEL that
+  translates to exactly that program; anything else is reported (`camunda7.export-*`).
+- `convertCamunda7ToCamunda8(ingest)` removes JUEL the ingest could not translate (`camunda7.export-expression-dropped`)
+  and writes Camunda 8 with `exportCamunda8`; Camunda 7 only extension data is reported by that writer.
+- Deployments: `readCamunda7Deployment(resources)` (the `/engine-rest/deployment/create` parts) and
+  `readCamunda7Archive(bytes)` (`.jar`, `.war`, `.zip` with `META-INF/processes.xml`; declared resources plus a classpath
+  scan unless `isScanForProcessDefinitions` is false) run the shared bundle checks (`readBundle`). `readZip` reads stored
+  and deflated entries; zip64 and encrypted archives are refused.
+
+### JUEL subset (`translateJuel`)
+
+| JUEL | FEEL |
+| --- | --- |
+| `${a}`, `#{a}`, `${a.b}`, `${a['b']}` | `a`, `a.b`, `get value(a, "b-c")` for a key that is not a name |
+| `${xs[0]}` (a number literal index) | `xs[1]` (FEEL lists start at 1) |
+| `'text'`, `"text"`, numbers, `true`, `false`, `null` | the same literals |
+| `+ - * /`, `div`, `%`, `mod`, unary `-` | `+ - * /`, `/`, `modulo(a, b)`, `-` |
+| `==` `eq`, `!=` `ne`, `<` `lt`, `>` `gt`, `<=` `le`, `>=` `ge` | `=`, `!=`, `<`, `>`, `<=`, `>=` |
+| `&&` `and`, `\|\|` `or`, `!` `not` | `and`, `or`, `not(x)` |
+| `empty x` | null, empty string, empty list or empty context |
+| `c ? a : b` | `if c then a else b` |
+| `.size()`, `.isEmpty()`, `.length()`, `.contains(x)`, `.equals(x)` | `count`, empty check, `string length`, `contains` or `list contains`, `=` |
+| `.toUpperCase()`, `.toLowerCase()`, `.startsWith(x)`, `.endsWith(x)`, `.toString()`, `.substring(a[, b])` | `upper case`, `lower case`, `starts with`, `ends with`, `string`, `substring` (positions shifted to 1 based) |
+| `now()` | `now()` |
+| `Hello ${name}` (composite text) | `"Hello " + string(name)` |
+
+Refused, with a stable code: engine objects (`execution`, `task`, `authenticatedUserId` and the like,
+`juel.engine-context`), any other method or call chain (`juel.method-unsupported`), functions (`juel.function-unsupported`),
+a computed index that may be a list position or a map key (`juel.index-ambiguous`), names FEEL reserves
+(`juel.name-unsupported`) and malformed text (`juel.syntax`).
+
+Semantic notes: JUEL compares `null == null` as true and coerces operands (a string compared with a number becomes a
+number); FEEL `=` on values of different types gives null, so a translated condition on mixed types can evaluate to
+null where JUEL gave false. JUEL `empty` is true for null, an empty string, an empty collection and an empty map; the
+translation tests each case. JUEL `+` is numeric only, while FEEL `+` also joins strings.
+
 ## Status against the plan acceptance
 
 - Convert: IR types come from `@moabualruz/rice-flow-bpmn`. The `BpmnCompile` seam is tested with a stand-in compiler
@@ -65,6 +131,15 @@ from `camunda/camunda` are under the Camunda License and are not used.
   https://github.com/bpmn-io/bpmn-moddle , https://github.com/camunda/zeebe-bpmn-moddle ,
   https://github.com/camunda/camunda-bpmn-moddle
 - `feelin` 8.2.2 (MIT), development only: the test FEEL compiler checks syntax with it. https://github.com/nikku/feelin
+- Camunda 7 semantics, from the public documentation (accessed 2026-12-01):
+  https://docs.camunda.org/manual/7.24/reference/bpmn20/custom-extensions/extension-elements/ ,
+  https://docs.camunda.org/manual/7.24/reference/bpmn20/custom-extensions/extension-attributes/ ,
+  https://docs.camunda.org/manual/7.24/user-guide/process-engine/expression-language/ ,
+  https://docs.camunda.org/manual/7.24/user-guide/process-engine/external-tasks/ ,
+  https://docs.camunda.org/manual/7.24/reference/deployment-descriptors/descriptors/processes-xml/ ,
+  https://docs.camunda.org/manual/7.24/reference/rest/deployment/post-deployment/ ,
+  https://docs.camunda.io/docs/guides/migrating-from-camunda-7/ ; JUEL is Jakarta Expression Language:
+  https://jakarta.ee/specifications/expression-language/
 - Camunda 8 extension semantics, from the public documentation (accessed 2026-11-30):
   https://docs.camunda.io/docs/components/modeler/bpmn/service-tasks/ ,
   https://docs.camunda.io/docs/components/modeler/bpmn/user-tasks/ ,

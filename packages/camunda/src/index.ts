@@ -21,3 +21,18 @@ export type { CalledElementFragment, ElementFragment, ExpressionSite, IngestResu
 export { type BindingKind, bindingKind } from './fragment.js';
 export type { CamundaModdle, Dialect, ModdleElement, ParseResult } from './moddle.js';
 export { CAMUNDA_NS, createModdle, detectDialect, MODELER_NS, parseBpmn, writeBpmn, ZEEBE_NS } from './moddle.js';
+export { ENGINE_CONTEXT, JUEL_CODES, type JuelCode, type JuelTranslation, juelForFeel, translateJuel } from './camunda7/juel.js';
+export { CAMUNDA7_ATTRIBUTES, CAMUNDA7_DEFAULT_RETRIES, type Camunda7IngestOptions, expressionName, ingestCamunda7, retriesFromCycle } from './camunda7/ingest.js';
+export {
+  type Camunda7ArchiveResult,
+  type ProcessArchive,
+  type ProcessArchiveDeclaration,
+  parseProcessesXml,
+  readCamunda7Archive,
+  readCamunda7Deployment,
+  readZip,
+  type ZipEntry,
+} from './camunda7/archive.js';
+export { CAMUNDA7_COVERAGE, type Camunda7Disposition } from './camunda7/coverage.js';
+export { CAMUNDA7_PLATFORM_VERSION, convertCamunda7ToCamunda8, exportCamunda7 } from './camunda7/export.js';
+export { readBundle } from './camunda8/bundle.js';
