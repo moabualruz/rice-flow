@@ -17,7 +17,8 @@
       "!packages/decision-engine/test/tck/corpus",
       "!packages/api/generated",
       "!packages/api/src/generated",
-      "!packages/dmn-tck/corpus"
+      "!packages/dmn-tck/corpus",
+      "!packages/bpmn-corpus/corpus/upstream"
     ]
   },
   "formatter": {

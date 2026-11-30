@@ -24,3 +24,16 @@ vendor results, the published scoreboard and schemas, licensed under the Apache
 License 2.0 (corpus/LICENSE-ASL-2.0.txt). Copyright the DMN TCK contributors.
 Its README and PROVENANCE.json record the source, selection and per-file
 digests. The corpus is a test fixture and is not part of any published package.
+
+packages/bpmn-corpus/corpus holds BPMN models adapted from the test suites of
+two engines, each recorded with its pinned commit, upstream path, sha256 and
+modification note in corpus/PROVENANCE.json, the upstream files kept byte for
+byte under corpus/upstream and the license texts under corpus/licenses. The
+corpus is a test fixture in a private package and is not published.
+- bpmn-elements (https://github.com/paed01/bpmn-elements), MIT License,
+  Copyright (c) 2020 Pal Edman (corpus/licenses/bpmn-elements-LICENSE.txt).
+- Operaton (https://github.com/operaton/operaton), Apache License 2.0
+  (corpus/licenses/operaton-LICENSE.txt). Its NOTICE
+  (corpus/licenses/operaton-NOTICE.txt) reads in part: "Operaton. Copyright
+  Andreas Klein, Andreas Zill, Tim Zoller. Camunda. Copyright 2013-2024
+  Camunda Services GmbH."

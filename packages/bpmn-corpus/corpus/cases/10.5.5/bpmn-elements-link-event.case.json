@@ -1,0 +1,29 @@
+{
+  "id": "10.5.5/bpmn-elements-link-event",
+  "clause": "10.5.5",
+  "title": "Work before a link throw event continues after the matching link catch event; script tasks become external script jobs (adapted from the bpmn-elements tests)",
+  "bpmn": "bpmn-elements-link-event.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "jobCompleted", "element": "task1" }, { "type": "jobCompleted", "element": "task2" }],
+  "expected": [
+    { "element": "link-event", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "task1", "transition": "activated", "instance": 1 },
+    { "command": "scheduleJob", "match": { "element": "task1", "jobType": "script:js" } },
+    { "element": "task1", "transition": "completed", "instance": 1 },
+    { "element": "task2", "transition": "activated", "instance": 1 },
+    { "command": "scheduleJob", "match": { "element": "task2", "jobType": "script:js" } },
+    { "element": "task2", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "link-event", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": {
+    "origin": "bpmn-elements",
+    "license": "MIT",
+    "path": "test/resources/link-event.bpmn",
+    "modified": "script bodies replaced by a neutral placeholder (scripts never run in-process); diagram interchange, modeler attributes and incoming and outgoing references removed; FEEL expression language declared"
+  }
+}

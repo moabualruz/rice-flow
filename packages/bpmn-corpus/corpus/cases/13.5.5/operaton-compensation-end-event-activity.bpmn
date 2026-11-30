@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <process id="compensateProcess" isExecutable="true">
+    <startEvent id="start" />
+    <sequenceFlow id="toFork" sourceRef="start" targetRef="fork" />
+    <parallelGateway id="fork" />
+    <sequenceFlow id="toHotel" sourceRef="fork" targetRef="bookHotel" />
+    <sequenceFlow id="toFlight" sourceRef="fork" targetRef="bookFlight" />
+    <serviceTask id="bookHotel" />
+    <boundaryEvent id="compensateBookHotelEvt" name="Boundary event" attachedToRef="bookHotel">
+      <compensateEventDefinition id="cedHotel" />
+    </boundaryEvent>
+    <userTask id="undoBookHotel" isForCompensation="true" />
+    <serviceTask id="bookFlight" />
+    <boundaryEvent id="compensateBookFlightEvt" name="Boundary event" attachedToRef="bookFlight">
+      <compensateEventDefinition id="cedFlight" />
+    </boundaryEvent>
+    <userTask id="undoBookFlight" isForCompensation="true" />
+    <parallelGateway id="join" />
+    <sequenceFlow id="fromHotel" sourceRef="bookHotel" targetRef="join" />
+    <sequenceFlow id="fromFlight" sourceRef="bookFlight" targetRef="join" />
+    <sequenceFlow id="toEnd" sourceRef="join" targetRef="end" />
+    <endEvent id="end">
+      <compensateEventDefinition id="cedEnd" activityRef="bookHotel" />
+    </endEvent>
+    <association id="asHotel" associationDirection="One" sourceRef="compensateBookHotelEvt" targetRef="undoBookHotel" />
+    <association id="asFlight" associationDirection="One" sourceRef="compensateBookFlightEvt" targetRef="undoBookFlight" />
+  </process>
+</definitions>
