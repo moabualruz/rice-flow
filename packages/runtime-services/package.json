@@ -1,0 +1,44 @@
+{
+  "name": "@moabualruz/rice-flow-runtime-services",
+  "version": "0.1.0",
+  "description": "Runtime services of the rice-flow BPMN engine on Temporal: job broker with async completion, message correlation router, signal broadcaster, deployment service, decision and projection activities.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./temporal": {
+      "types": "./dist/temporal.d.ts",
+      "import": "./dist/temporal.js",
+      "default": "./dist/temporal.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.mjs",
+    "test:temporal": "node --import tsx --test test/temporal/*.test.mjs",
+    "prepublishOnly": "node ../../scripts/publish.mjs guard"
+  },
+  "dependencies": {
+    "@moabualruz/rice-flow-bpmn": "0.1.0",
+    "@moabualruz/rice-flow-bpmn-runtime": "0.1.0",
+    "@moabualruz/rice-flow-camunda": "0.1.0",
+    "@moabualruz/rice-flow-interchange": "0.1.0",
+    "@moabualruz/rice-flow-store": "0.1.0",
+    "@temporalio/activity": "1.24.0",
+    "@temporalio/client": "1.24.0"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  }
+}

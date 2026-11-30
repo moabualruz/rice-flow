@@ -1,0 +1,28 @@
+// One call wires every runtime service over a store and the ports.
+import type { RiceFlowStore } from '@moabualruz/rice-flow-store';
+import { createDecisionActivity } from './decision.js';
+import { type BpmnResourceCompiler, createDeploymentService, type DmnResourceReader } from './deployment.js';
+import { createJobBroker } from './jobs.js';
+import { createMessageRouter } from './messages.js';
+import type { AsyncCompletion, DecisionEvaluator, ProcessInstanceGateway, TimerSchedules } from './ports.js';
+import { createProjectionActivity } from './projection.js';
+
+export interface RuntimeServicesOptions {
+  readonly store: RiceFlowStore;
+  readonly gateway: ProcessInstanceGateway;
+  readonly completion: AsyncCompletion;
+  readonly schedules: TimerSchedules;
+  readonly bpmn: BpmnResourceCompiler;
+  readonly dmn?: DmnResourceReader;
+  readonly evaluator?: DecisionEvaluator;
+  readonly onError?: (error: unknown) => void;
+}
+
+export function createRuntimeServices(options: RuntimeServicesOptions) {
+  const deployments = createDeploymentService({ store: options.store, bpmn: options.bpmn, ...(options.dmn ? { dmn: options.dmn } : {}), schedules: options.schedules });
+  const router = createMessageRouter({ store: options.store, gateway: options.gateway, starts: deployments, ...(options.onError ? { onError: options.onError } : {}) });
+  const jobs = createJobBroker({ store: options.store, completion: options.completion });
+  const project = createProjectionActivity({ store: options.store, router, ...(options.onError ? { onError: options.onError } : {}) });
+  const decide = createDecisionActivity({ store: options.store, ...(options.evaluator ? { evaluator: options.evaluator } : {}) });
+  return { deployments, router, jobs, project, decide };
+}
