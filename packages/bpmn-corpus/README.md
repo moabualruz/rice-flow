@@ -194,7 +194,7 @@ owner rules.
 
 After `npm run build`, `npm run reducer-report -w @moabualruz/rice-flow-bpmn-corpus` runs the whole corpus against the
 pure reducer through the BPMN compiler (`tools/reducer-subject.mjs`, FEEL from feelin until `rice-flow-feel` ships) and
-prints the per-clause report. `-- --tags core` narrows it; `-- --default-bindings` adds the plain-task bindings the
+prints the per-clause report. `-- --pin` adds the passing cases of a full run to `corpus/reducer-passing.json`. `-- --tags core` narrows it; `-- --default-bindings` adds the plain-task bindings the
 compiler does not apply yet, to show the engine's behavior beyond them.
 
 The gate is the ratchet `test/reducer-ratchet.test.mjs`, run by `npm run gate`: every case id in
