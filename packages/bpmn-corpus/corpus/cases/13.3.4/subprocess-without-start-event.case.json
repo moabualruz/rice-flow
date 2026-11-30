@@ -1,0 +1,28 @@
+{
+  "id": "13.3.4/subprocess-without-start-event",
+  "clause": "13.3.4",
+  "title": "A sub-process without a start event gives a token to every activity without incoming flows and completes when all finish",
+  "bpmn": "subprocess-without-start-event.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "jobCompleted", "element": "b" }, { "type": "jobCompleted", "element": "a" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "sub", "transition": "activated", "instance": 1 },
+    {
+      "unordered": [
+        [{ "element": "a", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "a" } }],
+        [{ "element": "b", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "b" } }]
+      ]
+    },
+    { "element": "b", "transition": "completed", "instance": 1 },
+    { "element": "a", "transition": "completed", "instance": 1 },
+    { "element": "sub", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

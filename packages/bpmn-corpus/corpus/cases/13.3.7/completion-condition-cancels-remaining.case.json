@@ -1,0 +1,30 @@
+{
+  "id": "13.3.7/completion-condition-cancels-remaining",
+  "clause": "13.3.7",
+  "title": "The completion condition is evaluated after each inner completion; once true the remaining instances are cancelled and the activity completes",
+  "bpmn": "completion-condition-cancels-remaining.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "jobCompleted", "element": "t" }, { "type": "jobCompleted", "element": "t" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "t", "transition": "activated", "instance": 1 },
+    { "element": "t", "transition": "activated", "instance": 2 },
+    { "element": "t", "transition": "activated", "instance": 3 },
+    { "element": "t", "transition": "activated", "instance": 4 },
+    { "command": "scheduleJob", "match": { "element": "t" } },
+    { "command": "scheduleJob", "match": { "element": "t" } },
+    { "command": "scheduleJob", "match": { "element": "t" } },
+    { "element": "t", "transition": "completed", "instance": 2 },
+    { "element": "t", "transition": "completed", "instance": 3 },
+    { "command": "cancelJob", "match": { "element": "t" } },
+    { "element": "t", "transition": "terminated", "instance": 4 },
+    { "element": "t", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

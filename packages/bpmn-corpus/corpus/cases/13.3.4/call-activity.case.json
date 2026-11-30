@@ -1,0 +1,22 @@
+{
+  "id": "13.3.4/call-activity",
+  "clause": "13.3.4",
+  "title": "A call activity starts the called global process as a child and completes when the child completes, taking its result",
+  "bpmn": "call-activity.bpmn",
+  "calledBpmn": ["call-activity-child.bpmn"],
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "variables": { "order": 7 } }, { "type": "childCompleted", "element": "call", "variables": { "shipped": true } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "call", "transition": "activated", "instance": 1 },
+    { "command": "startChild", "match": { "element": "call", "processId": "child" } },
+    { "element": "call", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "order": 7, "shipped": true } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

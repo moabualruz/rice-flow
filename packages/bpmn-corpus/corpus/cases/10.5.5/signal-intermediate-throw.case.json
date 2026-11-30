@@ -1,0 +1,21 @@
+{
+  "id": "10.5.5/signal-intermediate-throw",
+  "clause": "10.5.5",
+  "title": "An intermediate signal throw event broadcasts its signal by name and continues at once",
+  "bpmn": "signal-intermediate-throw.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "announce", "transition": "activated", "instance": 1 },
+    { "command": "throwSignal", "match": { "element": "announce", "name": "ready" } },
+    { "element": "announce", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

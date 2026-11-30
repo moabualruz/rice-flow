@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <message id="m_ping" name="ping" />
+  <process id="p" isExecutable="true">
+    <startEvent id="start" />
+    <sequenceFlow id="f1" sourceRef="start" targetRef="review" />
+    <userTask id="review" />
+    <sequenceFlow id="f2" sourceRef="review" targetRef="end" />
+    <endEvent id="end" />
+    <boundaryEvent id="reminder" attachedToRef="review" cancelActivity="false">
+      <messageEventDefinition id="med" messageRef="m_ping" />
+    </boundaryEvent>
+    <sequenceFlow id="f3" sourceRef="reminder" targetRef="endReminder" />
+    <endEvent id="endReminder" />
+  </process>
+</definitions>

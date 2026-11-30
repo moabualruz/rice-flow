@@ -1,0 +1,24 @@
+{
+  "id": "13.5.3/boundary-timer-not-reached",
+  "clause": "13.5.3",
+  "title": "When the activity completes first its boundary timer is cancelled and never appears in the trace",
+  "bpmn": "boundary-timer-not-reached.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "jobCompleted", "element": "t", "now": "2026-01-01T00:05:00Z" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "t", "transition": "activated", "instance": 1 },
+    {
+      "unordered": [[{ "command": "scheduleJob", "match": { "element": "t" } }], [{ "command": "startTimer", "match": { "element": "timeout", "at": "2026-01-01T00:10:00Z" } }]]
+    },
+    { "command": "cancelTimer", "match": { "element": "timeout" } },
+    { "element": "t", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

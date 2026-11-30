@@ -187,11 +187,34 @@ shapes and the full type definitions are in `packages/bpmn-runtime/src/types.ts`
 ### C5 Execution trace (conformance corpus)
 
 ```ts
-export interface ExecutionCase { id: string; clause: string; bpmn: string; dmn?: readonly string[];
-  inputs: readonly EngineEvent[]; expected: readonly TraceEntry[]; source: { origin: string; license: string } }
+export interface ExecutionCase { id: string; clause: string; title: string; bpmn: string; calledBpmn?: readonly string[];
+  dmn?: readonly string[]; clock: string; tags?: readonly string[]; inputs: readonly CorpusInput[];
+  expected: readonly TraceEntry[]; source: { origin: string; license: 'Apache-2.0' | 'MIT'; path?: string; modified?: string } }
 export type TraceEntry = { element: string; transition: 'activated' | 'completed' | 'terminated' | 'compensated'
-  | 'errorThrown' | 'escalated'; instance: number } | { command: EngineCommand['type']; match: Json };
+  | 'errorThrown' | 'escalated'; instance: number } | { command: EngineCommand['type']; match: Json }
+  | { unordered: readonly (readonly TraceEntry[])[] };
+export interface CorpusSubject { name: string; run(testCase: LoadedCase): SubjectResult | Promise<SubjectResult> }
 ```
+
+The corpus lives in its own package, `packages/bpmn-corpus` (`rice-flow-bpmn-corpus`), a test-only dependency of
+`bpmn-runtime`, `bpmn-temporal` and the end-to-end harness, so it gates the engine without depending on it. Inputs are
+`CorpusInput`, not raw `EngineEvent`: they name BPMN elements (and messages by name and correlation key) and each subject
+resolves the engine-generated job, timer and subscription ids from the commands it has seen. Subjects report element
+transitions and commands normalized to `{ command, element, ...fields }`. `instance` is a per-element label bound one to
+one to the engine's activation count; `unordered` marks orders the specification leaves open. Tags default from the clause
+registry (`core` U07; `scopes`, `compensation`, `transaction`, `multi-instance` U08). The package README holds the full
+matching rules, trace conventions and normalized command fields.
+
+Corpus models are plain BPMN 2.0 that the IR compiler (U05) and the reducer (U07, U08) must accept as follows:
+`definitions/@expressionLanguage` is FEEL and conditions are bare FEEL (no leading `=`); timer definitions are ISO 8601
+literals (`PT1H`, a date, `R/PT24H`); service, business rule and non-FEEL script tasks without a binding are jobs, a script
+task's job type being `script:<scriptFormat>`, and a send task with a message publishes it; loop and multi-instance
+expressions read `loopCounter` (1 based) and `numberOfInstances`, `numberOfActiveInstances`, `numberOfCompletedInstances`,
+`numberOfTerminatedInstances`; a complex gateway's activation condition reads each incoming flow id as its activation
+count plus `waitingForStart`; process variables are the data context for data objects and data associations. In traces,
+the process is an element, a loop or multi-instance activity reports its outer instance under the same id (activated
+first, completed last), converging gateways report only when they fire, boundary and event sub-process start events only
+when triggered, and link pairs add no entries.
 
 ### C6 Store (`rice-flow-store`)
 
@@ -270,7 +293,7 @@ dependents compile against them immediately.
 | `DmnDefinitions` | U03, `interchange`, type-only entry `@moabualruz/rice-flow-interchange/dmn/types` (types re-exported by `dmn`; `interchange` depends on no standards package) | U04, U12, U13, U14 |
 | `BpmnIr` and every `Ir*` type, `JobBinding`, `IoMapping`, `LoopSpec` | U05, `bpmn` | U06, U07, U08, U11, U13, U14, U17 |
 | `EngineState`, `EngineEvent`, `EngineCommand`, `KeyBlock`, `Subscription`, `JobRequest`, `ChildRequest`, `DecisionRequest`, `UserTaskRequest`, `ProjectionRecord`, `Incident`, `ModificationPlan`, `MigrationPlan` | U07, `bpmn-runtime` | U08, U09, U10, U11, U12, U17 |
-| `ExecutionCase`, `TraceEntry` | U09, corpus runner in `bpmn-runtime/test` | U07, U08, U11 |
+| `ExecutionCase`, `TraceEntry`, `CorpusInput`, `CorpusSubject` | U09, `bpmn-corpus` | U07, U08, U11, U19 |
 | `ProjectionStore`, `JobTable`, `CorrelationTable`, `SearchQuery`, `SearchPage` | U10, `store` | U11, U12, U15 |
 | `Principal`, route table, error mapping | U16, `api` | U15, U19 |
 
@@ -291,7 +314,7 @@ Start now means the unit can begin today against the contracts above with fakes;
 | U06 BPMN interchange and MIWG | `packages/interchange` BPMN half: moddle parse and write, MIWG corpus vendoring (CC-BY attribution), round-trip gate G2 | parse API | U05 | Yes |
 | U07 Token engine core | `packages/bpmn-runtime`: tokens, sequence flow, all five gateways (inclusive join reachability, complex activation), tasks, start and end events, timers, messages, signals, conditional and link events, IO mappings, data objects | C4 | U05 types | Yes |
 | U08 Token engine scopes | Same package: embedded, event and transaction subprocesses, boundary events (interrupting and not), error, escalation, cancel, terminate, compensation, multi-instance and standard loop, call activity commands | C4 extensions | U07 first milestone (state shape) | After U07 M1 |
-| U09 Execution corpus | Owned spec-clause corpus in the C5 format; license-cleared fixtures from `bpmn-elements` (MIT) and Camunda 7, Operaton, Flowable and Activiti tests (Apache-2.0) with provenance; runner against the reducer | C5 | none | Yes |
+| U09 Execution corpus | `packages/bpmn-corpus`: owned spec-clause corpus in the C5 format; license-cleared fixtures from `bpmn-elements` (MIT) and Camunda 7, Operaton, Flowable and Activiti tests (Apache-2.0) with provenance; runner against the reducer | C5 | none | Yes |
 | U10 Store | `packages/store`: PostgreSQL schema and migrations, in-memory implementation, shared contract tests, search query translation (filter, sort, from/limit and cursor paging), key allocation, job and correlation tables | C6 | none | Yes |
 | U11 Temporal adapter | `packages/bpmn-temporal`: workflow, handlers, command execution, child workflows, continue-as-new with handler drain, worker deployment versioning setup, replay corpus recording | C8 | U07 (C4), U10 and U12 interfaces | Yes (against a fake reducer) |
 | U12 Runtime services | `packages/runtime-services`: job broker with async completion, correlation router, signal broadcaster, deployment service, timer start Schedules, decision and projection activities | C7 | U10 interfaces, U04 and U05 for real deploys | Yes |

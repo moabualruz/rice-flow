@@ -1,0 +1,22 @@
+{
+  "id": "13.3.3/abstract-and-manual-pass-through",
+  "clause": "13.3.3",
+  "title": "An abstract task completes upon activation; a manual task is non-operational and passes through the same way",
+  "bpmn": "abstract-and-manual-pass-through.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "abstract", "transition": "activated", "instance": 1 },
+    { "element": "abstract", "transition": "completed", "instance": 1 },
+    { "element": "manual", "transition": "activated", "instance": 1 },
+    { "element": "manual", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

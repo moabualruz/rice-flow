@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <process id="p" isExecutable="true">
+    <startEvent id="start" />
+    <sequenceFlow id="f1" sourceRef="start" targetRef="gw" />
+    <exclusiveGateway id="gw" />
+    <sequenceFlow id="c1" sourceRef="gw" targetRef="ea">
+      <conditionExpression xsi:type="tFormalExpression">x &gt; 5</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="c2" sourceRef="gw" targetRef="eb">
+      <conditionExpression xsi:type="tFormalExpression">x &gt; 1</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="d" sourceRef="gw" targetRef="ec">
+      <conditionExpression xsi:type="tFormalExpression">x &lt; 0</conditionExpression>
+    </sequenceFlow>
+    <endEvent id="ea" />
+    <endEvent id="eb" />
+    <endEvent id="ec" />
+  </process>
+</definitions>
