@@ -239,7 +239,10 @@ in-process.
 
 - **DMN and FEEL.** The official DMN TCK (Apache-2.0 file at the repository root) is vendored at a pinned commit with its
   license and the existing `vendor-corpus --verify` pattern. Target: every compliance level 2 and 3 test passes; the
-  runner counts unsupported, skipped and erroring tests as failures and never treats a missing corpus as a pass. The only
+  runner counts unsupported, skipped and erroring tests as failures and never treats a missing corpus as a pass. Both TCK
+  gates (the FEEL slice and G1) use the harness `expected` error flag at 100 percent: an `errorResult` node must report an
+  error, and an extra error on another node with the right value does not fail it (owner ruling 2026-12-01; the corpus
+  pins opposite error flags on the same expressions, so the `strict` flag cannot reach 100 percent). The only
   non-TypeScript dependency is `0076-feel-external-java`: by default rice-flow implements the FEEL `java` external function
   kind through a fixed registry of the `java.lang` static methods that test uses, so the whole corpus runs. The
   `non-compliant` folder is run and reported, not gated.
@@ -283,6 +286,7 @@ Rows marked Ruled record the owner ruling, which replaces the default.
 | Gate G2 wording ("every MIWG reference model imports, compiles and exports"). The MIWG reference models are interchange models: 14 of their 39 processes carry XPath, JUEL or DMN MODEL language expressions, empty timers or empty conditions (some in processes marked executable), which the strict compiler refuses so a sealed IR never loses a guard or a timer | Keep the compiler strict. G2 means: every reference model imports and exports round trip with no semantic diff, and compiles either to a valid IR or to a pinned list of expression-class and value-class diagnostics (`BPMN_COMPILE_CODES`); any structure-class code fails the gate. Owned FEEL fixtures cover every element and event kind on the IR path |
 | Exposure of Temporal worker RPCs and admin RPCs through the gateway | Worker RPCs on the gRPC port only; admin RPCs require the admin role |
 | A Camunda 7 compatible REST surface (`/engine-rest`: deployment, process definition start, external task fetch and lock, message, signal, task, history). Its OpenAPI is Apache-2.0 and could be vendored, unlike the Camunda 8 spec | Ruled 2026-11-30: no Camunda 7 REST API. Camunda 7 models are ingested and run; their clients move to `/v2` |
+| TCK error flag for the FEEL slice and G1 | Ruled 2026-12-01: the `expected` mode at 100 percent; `strict` stays reported, not gated (`packages/dmn-tck/test/error-flag.test.mjs` pins the contradictory pairs) |
 | Byte-level Camunda 8 compatibility versus a documented subset of behavior differences (for example element instance key values, error detail text, eventual consistency of search) | Ruled 2026-11-30: byte-level compatibility. Responses are identical down to field names and order, error codes and texts, problem detail shapes, key formats, pagination and search semantics and HTTP status codes. The surface stays a clean-room rebuild from the public docs; where the docs are silent, behavior observed on a real Camunda 8.10 run (a disposable non-production container) is recorded as golden fixtures, and a byte-level conformance harness compares responses against them |
 
 ## Links

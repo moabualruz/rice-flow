@@ -78,7 +78,7 @@ the package is an owned implementation (a hand-written recursive descent parser 
 U02): all 2404 slice test cases pass (58 level 2, 2309 level 3, 37 non-compliant) with the `expected` error flag. Under
 the `strict` flag 12 fail, exactly the slice sides of corpus pairs that pin opposite error flags on the same expression
 (`10+null` against `10 + null`, `(10+20)/0` against `100 / 0`); no engine can pass both sides, and the test pins that
-set. Which flag gates G1 is an open ruling (see the harness README). `test/edge.test.mjs` is the owned edge suite
+set. The gates use the `expected` flag (owner ruling in ADR 0001). `test/edge.test.mjs` is the owned edge suite
 (decimal, temporal and DST, ranges, names, null and error propagation, unary tests, limits, serialization).
 
 Run the slice by hand: `npm run tck -w @moabualruz/rice-flow-dmn-tck -- run --engine ../feel/test/tck-slice-engine.mjs
