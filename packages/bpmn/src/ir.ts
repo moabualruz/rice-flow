@@ -39,6 +39,8 @@ export interface IrXPathProgram {
 export interface IrJuelProgram {
   readonly kind: 'juel';
   readonly source: string;
+  /** The type the result is coerced to, as Camunda 7 coerces `${x}`: `boolean` for conditions, `string` for names and timers. */
+  readonly expectedType?: string;
   readonly ast: Json;
   readonly evaluator: EvaluatorIdentity;
 }

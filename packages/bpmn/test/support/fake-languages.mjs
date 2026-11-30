@@ -12,5 +12,6 @@ export const fakeXPath = {
 
 export const fakeJuel = {
   identity: identity('test-juel'),
-  compile: (source) => (/^[$#]\{[\s\S]*\}$/.test(source) ? { kind: 'juel', source, ast: null, evaluator: identity('test-juel') } : refuse('juel')),
+  compile: (source, expectedType) =>
+    /^[$#]\{[\s\S]*\}$/.test(source) ? { kind: 'juel', source, ...(expectedType ? { expectedType } : {}), ast: null, evaluator: identity('test-juel') } : refuse('juel'),
 };

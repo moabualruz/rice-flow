@@ -164,6 +164,8 @@ for (const [label, xml, kind, expected] of warnings) {
     assert.deepEqual(codesOf(result), expected);
     for (const entry of result.diagnostics) assert.equal(entry.severity, 'warning');
     assert.equal(conditionOf(result).kind, kind);
+    // Camunda 7 coerces a JUEL condition to boolean.
+    if (kind === 'juel') assert.equal(conditionOf(result).expectedType, 'boolean');
   });
 }
 

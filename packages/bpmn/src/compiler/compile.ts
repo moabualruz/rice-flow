@@ -55,8 +55,12 @@ export interface XPathCompiler {
 /** Compiles JUEL (rice-flow-juel provides one). */
 export interface JuelCompiler {
   readonly identity: EvaluatorIdentity;
-  compile(source: string): IrJuelProgram | FeelDiagnostics;
+  /** `expectedType` coerces the result as Camunda 7 does: `boolean` for conditions, `string` for names and timers. */
+  compile(source: string, expectedType?: 'boolean' | 'string'): IrJuelProgram | FeelDiagnostics;
 }
+
+/** What an expression site expects: a condition, a string (names, timer values) or any value. */
+type ExpectedResult = 'boolean' | 'string' | 'value';
 
 export interface CompileOptions {
   readonly feel: FeelCompiler;
@@ -470,7 +474,7 @@ class ProcessCompiler {
     const spec = node(element, 'loopCharacteristics');
     if (spec === undefined) return undefined;
     const id = element.id ?? '';
-    const program = (key: string, result: 'boolean' | 'value' = 'value') => {
+    const program = (key: string, result: ExpectedResult = 'value') => {
       const value = node(spec, key);
       return value === undefined ? undefined : this.expression(value, id, result);
     };
@@ -662,7 +666,7 @@ class ProcessCompiler {
     const literal = kind === 'date' ? ISO_DATE_TIME : kind === 'duration' ? ISO_DURATION : ISO_CYCLE;
     // An ISO 8601 literal is a static value in every expression language, as Camunda 7 and 8 read timer definitions.
     if (literal.test(body)) return { kind, value: body };
-    const value = this.expression(expression, at, 'value');
+    const value = this.expression(expression, at, 'string');
     return value === undefined ? undefined : { kind, value };
   }
 
@@ -784,7 +788,7 @@ class ProcessCompiler {
    * `#{...}`, and, when no language was declared, as plain FEEL; each such reading is a warning. A body valid in no
    * language becomes an unevaluable program (a warning, an incident when evaluated), unless the producer asked for errors.
    */
-  private expression(expression: ModdleNode, at: string, result: 'boolean' | 'value'): IrProgram | undefined {
+  private expression(expression: ModdleNode, at: string, result: ExpectedResult): IrProgram | undefined {
     const body = (text(expression, 'body') ?? '').trim();
     if (body === '') {
       this.error(C.expressionEmptyIgnored, `${expression.$type} is empty; compiled as absent`, at);
@@ -795,14 +799,7 @@ class ProcessCompiler {
     return this.compileIn(body, own ?? this.language.uri, own !== undefined || this.language.declared, namespaces, at, result);
   }
 
-  private compileIn(
-    body: string,
-    language: string,
-    declared: boolean,
-    namespaces: Readonly<Record<string, string>>,
-    at: string,
-    result: 'boolean' | 'value',
-  ): IrProgram | undefined {
+  private compileIn(body: string, language: string, declared: boolean, namespaces: Readonly<Record<string, string>>, at: string, result: ExpectedResult): IrProgram | undefined {
     const failures: string[] = [];
     if (isDmnModelLanguage(language)) {
       const literal = unwrapDmnLiteralExpression(body);
@@ -849,7 +846,7 @@ class ProcessCompiler {
     return program;
   }
 
-  private tryLanguage(body: string, language: string, namespaces: Readonly<Record<string, string>>, result: 'boolean' | 'value'): { program?: IrProgram; failure: string } {
+  private tryLanguage(body: string, language: string, namespaces: Readonly<Record<string, string>>, result: ExpectedResult): { program?: IrProgram; failure: string } {
     const diagnostics = (result: FeelDiagnostics) => result.diagnostics.map((entry) => entry.message).join(', ');
     if (isFeelLanguage(language)) {
       const result = this.options.feel.compileExpression(body, []);
@@ -858,7 +855,7 @@ class ProcessCompiler {
     if (isXPathLanguage(language)) {
       const compiler = this.options.languages?.xpath;
       if (compiler === undefined) return { failure: 'XPath: no XPath compiler is configured' };
-      const compiled = compiler.compile(body, namespaces, result);
+      const compiled = compiler.compile(body, namespaces, result === 'boolean' ? 'boolean' : 'value');
       if (compiled.kind === 'diagnostics') return { failure: `XPath: ${diagnostics(compiled)}` };
       this.usedLanguages.add('xpath');
       return { program: compiled, failure: '' };
@@ -866,10 +863,10 @@ class ProcessCompiler {
     if (isJuelLanguage(language)) {
       const compiler = this.options.languages?.juel;
       if (compiler === undefined) return { failure: 'JUEL: no JUEL compiler is configured' };
-      const result = compiler.compile(body);
-      if (result.kind === 'diagnostics') return { failure: `JUEL: ${diagnostics(result)}` };
+      const compiled = compiler.compile(body, result === 'value' ? undefined : result);
+      if (compiled.kind === 'diagnostics') return { failure: `JUEL: ${diagnostics(compiled)}` };
       this.usedLanguages.add('juel');
-      return { program: result, failure: '' };
+      return { program: compiled, failure: '' };
     }
     return { failure: `${language}: not a supported expression language` };
   }

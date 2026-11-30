@@ -1184,6 +1184,9 @@
         "source": {
           "type": "string"
         },
+        "expectedType": {
+          "type": "string"
+        },
         "ast": true,
         "evaluator": {
           "$ref": "#/definitions/EvaluatorIdentity"
