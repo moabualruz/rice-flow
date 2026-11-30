@@ -1,7 +1,7 @@
 {
   "name": "@moabualruz/rice-flow-interchange",
   "version": "0.1.0",
-  "description": "Standards XML interchange for rice-flow: DMN 1.3, 1.4 and 1.5 read and write to a typed model over dmn-moddle (the BPMN half follows).",
+  "description": "Standards XML interchange for rice-flow: DMN 1.3, 1.4 and 1.5 read and write to a typed model over dmn-moddle; BPMN 2.0 read and write over bpmn-moddle with the MIWG round trip gate.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -22,6 +22,11 @@
       "types": "./dist/dmn/types.d.ts",
       "import": "./dist/dmn/types.js",
       "default": "./dist/dmn/types.js"
+    },
+    "./bpmn": {
+      "types": "./dist/bpmn/index.d.ts",
+      "import": "./dist/bpmn/index.js",
+      "default": "./dist/bpmn/index.js"
     }
   },
   "files": [
@@ -35,5 +40,13 @@
   },
   "publishConfig": {
     "access": "restricted"
+  },
+  "dependencies": {
+    "@moabualruz/rice-flow-model": "0.2.0",
+    "bpmn-moddle": "10.3.1"
+  },
+  "devDependencies": {
+    "@moabualruz/rice-flow-bpmn": "0.1.0",
+    "fast-xml-parser": "5.11.2"
   }
 }
