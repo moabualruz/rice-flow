@@ -17,6 +17,11 @@
       "types": "./dist/memory/index.d.ts",
       "import": "./dist/memory/index.js",
       "default": "./dist/memory/index.js"
+    },
+    "./postgres": {
+      "types": "./dist/postgres/index.d.ts",
+      "import": "./dist/postgres/index.js",
+      "default": "./dist/postgres/index.js"
     }
   },
   "files": [
@@ -32,6 +37,10 @@
     "access": "restricted"
   },
   "dependencies": {
-    "@moabualruz/rice-flow-bpmn-runtime": "0.1.0"
+    "@moabualruz/rice-flow-bpmn-runtime": "0.1.0",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
   }
 }

@@ -332,7 +332,11 @@ export function compileTextPredicate(entity: Entity, text: TextQuery): Predicate
   const fields = text.fields ?? spec.text;
   if (fields.length === 0) invalid(`${entity} has no text fields`);
   for (const f of fields) if (!spec.text.includes(f)) invalid(`${entity}.${f} is not a text field`);
-  return { kind: 'text', query: text.query, mode, fields };
+  if (text.language !== undefined && (typeof text.language !== 'string' || !/^[a-z_]+$/.test(text.language))) invalid('text language must be a configuration name');
+  if (text.language !== undefined && text.language !== 'simple' && mode !== 'match' && mode !== 'prefix') invalid('a text language applies to match and prefix only');
+  return text.language === undefined || text.language === 'simple'
+    ? { kind: 'text', query: text.query, mode, fields }
+    : { kind: 'text', query: text.query, mode, fields, language: text.language };
 }
 
 export function compileCamundaQuery(entity: Entity, body: CamundaSearchBody | undefined, options: CompileOptions = {}): NormalizedQuery {

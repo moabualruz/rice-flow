@@ -1,0 +1,126 @@
+// Disposable containers for the backend contract runs. Each run starts uniquely named containers on loopback ports and
+// removes them when the process ends. The harness fails closed: without a reachable Docker engine the tests fail, they
+// never skip. `RICE_FLOW_DOCKER_CONTEXT` picks the Docker context (default: `desktop-linux` when it exists).
+// `RICE_FLOW_TEST_PG_URL` points the PostgreSQL runs at an existing server instead (each run uses its own schemas).
+import { execFileSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import pg from 'pg';
+
+const started = new Set();
+
+function contextArgs() {
+  if (process.env.RICE_FLOW_DOCKER_CONTEXT) return ['--context', process.env.RICE_FLOW_DOCKER_CONTEXT];
+  try {
+    const contexts = execFileSync('docker', ['context', 'ls', '--format', '{{.Name}}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return contexts.split('\n').includes('desktop-linux') ? ['--context', 'desktop-linux'] : [];
+  } catch {
+    return [];
+  }
+}
+
+const CONTEXT = contextArgs();
+
+export function docker(args, options = {}) {
+  return execFileSync('docker', [...CONTEXT, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...options }).trim();
+}
+
+function removeAll() {
+  for (const name of started) {
+    try {
+      docker(['rm', '-f', '-v', name]);
+    } catch {
+      // already gone
+    }
+  }
+  started.clear();
+}
+process.on('exit', removeAll);
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(130));
+
+export function uniqueName(prefix) {
+  return `${prefix}-${process.pid}-${randomBytes(4).toString('hex')}`;
+}
+
+/** Build an image from a directory once per content hash; returns its tag. */
+export function buildImage(name, dir) {
+  const hash = createHash('sha256');
+  const walk = (d) => {
+    for (const entry of readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const p = join(d, entry.name);
+      if (entry.isDirectory()) walk(p);
+      else hash.update(entry.name).update(readFileSync(p));
+    }
+  };
+  walk(dir);
+  const tag = `${name}:${hash.digest('hex').slice(0, 12)}`;
+  try {
+    docker(['image', 'inspect', tag]);
+  } catch {
+    docker(['build', '-q', '-t', tag, dir], { stdio: ['ignore', 'pipe', 'inherit'] });
+  }
+  return tag;
+}
+
+/** Run a container publishing `port` on a random loopback port; returns the host port and a stop function. */
+export function run(image, port, { env = {}, prefix = 'rice-flow-store-test', args = [] } = {}) {
+  const name = uniqueName(prefix);
+  const envArgs = Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
+  docker(['run', '-d', '--rm', '--name', name, '-p', `127.0.0.1::${port}`, ...envArgs, image, ...args]);
+  started.add(name);
+  const mapping = docker(['port', name, `${port}/tcp`]).split('\n')[0];
+  const hostPort = Number(mapping.slice(mapping.lastIndexOf(':') + 1));
+  return {
+    name,
+    hostPort,
+    stop() {
+      started.delete(name);
+      try {
+        docker(['rm', '-f', '-v', name]);
+      } catch {
+        // already gone
+      }
+    },
+  };
+}
+
+export async function waitFor(check, { timeoutMs = 120_000, intervalMs = 500, what = 'service' } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let last;
+  while (Date.now() < deadline) {
+    try {
+      if (await check()) return;
+    } catch (error) {
+      last = error;
+    }
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+  throw new Error(`${what} did not become ready in ${timeoutMs} ms${last ? `: ${last.message}` : ''}`);
+}
+
+const POSTGRES_DIR = fileURLToPath(new URL('../../postgres', import.meta.url));
+
+/** A PostgreSQL server with the store's extensions: the store image by default, or `image` (for example ParadeDB). */
+export async function startPostgres({ image } = {}) {
+  if (process.env.RICE_FLOW_TEST_PG_URL && !image) return { url: process.env.RICE_FLOW_TEST_PG_URL, stop() {} };
+  const password = randomBytes(12).toString('hex');
+  const tag = image ?? buildImage('rice-flow-store-postgres', POSTGRES_DIR);
+  const container = run(tag, 5432, { env: { POSTGRES_PASSWORD: password }, prefix: 'rice-flow-store-pg' });
+  const url = `postgres://postgres:${password}@127.0.0.1:${container.hostPort}/postgres`;
+  await waitFor(
+    async () => {
+      const client = new pg.Client({ connectionString: url });
+      await client.connect();
+      try {
+        await client.query('SELECT 1');
+        return true;
+      } finally {
+        await client.end();
+      }
+    },
+    { what: `PostgreSQL ${tag}` },
+  );
+  return { url, stop: () => container.stop() };
+}

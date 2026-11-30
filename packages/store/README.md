@@ -21,8 +21,38 @@ workflow sandbox.
 - `SearchBackend`: the pluggable search interface. Entity field schemas (`ENTITIES`) are the single source for every
   backend and list Camunda response fields in documented order (`toCamundaItem`).
 
-Implementations: `./memory` (`createMemoryStore`, the reference). The PostgreSQL store and the OpenSearch search adapter
-follow and run the same contract suite (`test/contract.mjs`).
+Implementations: `./memory` (`createMemoryStore`, the reference) and `./postgres` (`createPostgresStore`, the default).
+The OpenSearch search adapter follows. All run the same contract suite (`test/contract.mjs`).
+
+## PostgreSQL
+
+`createPostgresStore({ connectionString | pool, schema, textLanguage, ranking, clock })` migrates its schema (default
+`rice_flow`) under an advisory lock and keeps every table in it. Rows live in one `rf_entity` table (JSONB plus generated
+text columns); jobs, messages, subscriptions, deliveries and start rows have their own tables. Correlation is serialized
+per `(tenant, name, correlationKey)` with transaction-scoped advisory locks, job claims use `FOR UPDATE SKIP LOCKED`, and
+keys come from a one-row counter on a separate connection pool.
+
+Search extensions, each proven used by `test/postgres.test.mjs` (EXPLAIN plans on a disposable server):
+
+| Extension | License | Use |
+| --- | --- | --- |
+| built-in text search | PostgreSQL | `search_tsv` (simple) and `search_tsv_lang` (stemming, `textLanguage`, default `english`) with GIN indexes; `match`, `prefix` |
+| unaccent | PostgreSQL | `rf_fold` folds every stored text column and query |
+| pg_trgm | PostgreSQL | `substring` through a trigram GIN index; similarity scoring for `rank` in fuzzy and substring modes |
+| fuzzystrmatch | PostgreSQL | `fuzzy` (Levenshtein, OpenSearch AUTO edit budget) and `phonetic` (Soundex codes in an indexed array) |
+| btree_gin | PostgreSQL | the entity column shares each GIN index with the text columns |
+| rum | PostgreSQL License | optional, enabled when present: `rank` orders by distance through the RUM index |
+| pg_search (ParadeDB) | AGPL-3.0 | optional, enabled when present: `rank` uses BM25. Not bundled |
+
+ParadeDB `pg_search` is AGPL-3.0. Distributing it with this Apache-2.0 package or its image would put the combined work
+under AGPL terms, so the store never bundles it: the migrations enable it only when an operator has installed it, and the
+test suite proves the BM25 path against the upstream ParadeDB image without redistributing it.
+
+`postgres/Dockerfile` builds the server image the tests use: the official PostgreSQL 17 image plus `postgresql-17-rum`
+from the PGDG repository, with an init script that creates the extensions in `template1` (rum is not a trusted
+extension). The tests start uniquely named containers on loopback ports (`test/support/containers.mjs`), fail when no
+Docker engine is reachable, and remove the containers on exit; `RICE_FLOW_DOCKER_CONTEXT` selects the Docker context and
+`RICE_FLOW_TEST_PG_URL` reuses an existing server.
 
 ## Camunda search semantics
 
@@ -42,6 +72,7 @@ module and follow the golden fixtures recorded against Camunda 8.10 (ADR 0001 by
 - Camunda 8 job workers (activation, timeouts, retries, back-off, BPMN errors):
   https://docs.camunda.io/docs/components/concepts/job-workers/
 - PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED`: https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE
+- RUM: https://github.com/postgrespro/rum ; ParadeDB pg_search (AGPL-3.0): https://github.com/paradedb/paradedb
 - PostgreSQL text search, pg_trgm, unaccent, fuzzystrmatch, btree_gin: https://www.postgresql.org/docs/current/textsearch.html ,
   https://www.postgresql.org/docs/current/pgtrgm.html , https://www.postgresql.org/docs/current/unaccent.html ,
   https://www.postgresql.org/docs/current/fuzzystrmatch.html , https://www.postgresql.org/docs/current/btree-gin.html
