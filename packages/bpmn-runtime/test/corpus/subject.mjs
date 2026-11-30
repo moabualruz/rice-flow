@@ -11,6 +11,8 @@ import { standInFeel } from '../../../bpmn/test/support/feelin-compiler.mjs';
 import { initialState, step } from '../../src/index.ts';
 
 const KEY = { start: '2251799813685248', end: '2251799814685248' };
+// The corpus fixes BPMN 2.0.2 readings (README trace conventions): a terminate end event terminates the instance.
+const CORPUS_OPTIONS = { terminateEndEvent: 'terminate' };
 
 // feelin evaluates FEEL source; temporal and other FEEL values are rendered to JSON by their string form.
 function toJson(value) {
@@ -142,7 +144,7 @@ export function toEngineEvent(state, input) {
   };
   switch (input.type) {
     case 'start':
-      return { type: 'start', variables: input.variables ?? {}, key: KEY, ...(input.startEvent ? { startEvent: input.startEvent } : {}) };
+      return { type: 'start', variables: input.variables ?? {}, key: KEY, options: CORPUS_OPTIONS, ...(input.startEvent ? { startEvent: input.startEvent } : {}) };
     case 'jobCompleted':
       return { type: 'jobCompleted', jobKey: pick('job'), payload: { variables: input.variables ?? {} } };
     case 'jobFailed':

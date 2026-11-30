@@ -69,6 +69,7 @@ export class Run {
       return;
     }
     if (event.type === 'start') {
+      if (event.options && this.state.status === 'new') this.state.options = { ...event.options };
       this.startProcess(event.variables, event.startEvent, event.key, event.processInstanceKey);
     } else {
       if (this.state.status !== 'active') return;
@@ -1436,14 +1437,21 @@ export class Run {
     if (scopeKey === null) return;
     const element = this.graph.element(instance.elementId);
     if (element.kind === 'endEvent' && element.event.type === 'terminate') {
-      // A terminate end event ends every other token of its scope; at the process level it terminates the instance.
+      // A terminate end event ends every other token of its scope. The scope then completes (Camunda 8, the default) or,
+      // under `terminateEndEvent: 'terminate'`, is abnormally terminated (BPMN 2.0.2 clause 13.5.6).
       const scope = this.instance(scopeKey);
       if (scope) {
         for (const sibling of this.childrenOf(scopeKey).reverse()) this.terminate(sibling);
         delete scope.joins;
         delete scope.complexReset;
-        if (scope.role === 'process') {
-          this.cancelProcess();
+        if (this.state.options.terminateEndEvent === 'terminate') {
+          if (scope.role === 'process') {
+            this.cancelProcess();
+            return;
+          }
+          const parentKey = scope.parentKey;
+          this.terminate(scope);
+          if (parentKey !== null) this.queue.push({ op: 'scopeCheck', key: parentKey });
           return;
         }
       }

@@ -508,13 +508,34 @@ export const coreCases = [
     ],
   }),
   core({
-    id: 'core-terminate-end',
-    clause: '13.5.6 terminate end event terminates every other token of its scope',
+    id: 'core-terminate-end-default-completes',
+    clause: '13.5.6 terminate end event, Camunda 8 mode (default): other tokens end and the instance completes',
     ir: process({
       elements: [start('s'), and('f'), serviceTask('long'), end('stop', terminateDef())],
       flows: [flow('s', 'f'), flow('f', 'long'), flow('f', 'stop')],
     }),
-    inputs: [{ type: 'start', variables: {} }],
+    inputs: [{ type: 'start', variables: { a: 1 } }],
+    expected: [
+      ...andThen('p', 's'),
+      el('f', 'activated'),
+      el('f', 'completed'),
+      el('long', 'activated'),
+      el('stop', 'activated'),
+      el('stop', 'completed'),
+      el('long', 'terminated'),
+      cmd('cancelJob', {}),
+      el('p', 'completed'),
+      cmd('complete', { variables: { a: 1 } }),
+    ],
+  }),
+  core({
+    id: 'core-terminate-end-bpmn-mode',
+    clause: '13.5.6 terminate end event, BPMN mode (terminateEndEvent: terminate): the instance is abnormally terminated',
+    ir: process({
+      elements: [start('s'), and('f'), serviceTask('long'), end('stop', terminateDef())],
+      flows: [flow('s', 'f'), flow('f', 'long'), flow('f', 'stop')],
+    }),
+    inputs: [{ type: 'start', variables: {}, options: { terminateEndEvent: 'terminate' } }],
     expected: [
       ...andThen('p', 's'),
       el('f', 'activated'),

@@ -180,3 +180,11 @@ test('a child instance keeps the process instance key its parent allocated', () 
   assert.equal(state.instances['42'].role, 'process');
   assert.ok(Object.keys(state.jobs).every((k) => BigInt(k) >= 500n && BigInt(k) < 600n));
 });
+
+test('engine options are fixed at start: a later start cannot change them', () => {
+  const first = step(oneJob, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY, options: { terminateEndEvent: 'terminate' } }, env).state;
+  assert.deepEqual(first.options, { terminateEndEvent: 'terminate' });
+  const again = step(oneJob, first, { type: 'start', variables: {}, key: DEFAULT_KEY, options: { terminateEndEvent: 'complete' } }, env).state;
+  assert.deepEqual(again.options, { terminateEndEvent: 'terminate' });
+  assert.deepEqual(initialState().options, {});
+});

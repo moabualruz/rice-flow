@@ -53,7 +53,7 @@ Additions to the plan's C4 sketch, recorded in the plan:
 | Jobs | `scheduleJob`; failure with retries left schedules again; at zero an incident; resolution schedules again with at least one retry; a BPMN error is thrown at the task |
 | Incidents | Every expression or binding failure becomes an incident carrying a retry action, never a thrown step |
 | Unbound tasks | A plain BPMN service, send, script or business rule task without a binding is a job typed by its element id; a send task with a message publishes it |
-| Terminate end | Ends every other token of its scope after it completes; at the process level the instance is `terminated` (`terminate` command) |
+| Terminate end | Ends every other token of its scope after it completes. Default (Camunda 8): the scope then completes, so at the process level the instance ends `completed`. With `options.terminateEndEvent: 'terminate'` on `start` (per deployment, fixed for the instance; BPMN 2.0.2 clause 13.5.6): the scope is `terminated`, at the process level with the `terminate` command (ADR 0001 ruling) |
 | Link events | Compile-time edges: the token continues on the catch event's outgoing flows with no trace entry |
 
 ### Scopes (`src/scopes.ts`, unit U08)

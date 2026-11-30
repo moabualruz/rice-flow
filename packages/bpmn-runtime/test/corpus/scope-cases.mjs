@@ -1,5 +1,7 @@
 // Owned execution cases for the scopes unit (U08) beyond the shared corpus, in the contract C5 format with inline IR.
 import {
+  and,
+  terminateDef,
   boundary,
   callActivity,
   cancelDef,
@@ -471,3 +473,30 @@ export const scopeCases = [
     ],
   }),
 ];
+const terminatingSub = process({
+  elements: [
+    start('s'),
+    subProcess('sub'),
+    ...inside('sub', start('ss'), and('sf'), serviceTask('slow'), end('stop', terminateDef())),
+    end('e'),
+  ],
+  flows: [...chain('s', 'sub', 'e'), flow('ss', 'sf'), flow('sf', 'slow'), flow('sf', 'stop')],
+});
+const subOpening = [...andThen('p', 's'), el('sub', 'activated'), el('ss', 'activated'), el('ss', 'completed'), el('sf', 'activated'), el('sf', 'completed'), el('slow', 'activated'), el('stop', 'activated'), el('stop', 'completed'), el('slow', 'terminated')];
+
+scopeCases.push(
+  scoped('scopes', {
+    id: 'terminate-end-in-subprocess-default',
+    clause: '13.5.6 terminate end event in a subprocess, Camunda 8 mode (default): the subprocess completes and the flow continues',
+    ir: terminatingSub,
+    inputs: [{ type: 'start', variables: {} }],
+    expected: [...subOpening, cmd('cancelJob', {}), el('sub', 'completed'), el('e', 'activated'), el('e', 'completed'), el('p', 'completed'), cmd('complete', {})],
+  }),
+  scoped('scopes', {
+    id: 'terminate-end-in-subprocess-bpmn-mode',
+    clause: '13.5.6 terminate end event in a subprocess, BPMN mode: the subprocess is abnormally terminated and takes no outgoing flow',
+    ir: terminatingSub,
+    inputs: [{ type: 'start', variables: {}, options: { terminateEndEvent: 'terminate' } }],
+    expected: [...subOpening, cmd('cancelJob', {}), el('sub', 'terminated'), el('p', 'completed'), cmd('complete', {})],
+  }),
+);
