@@ -212,3 +212,30 @@ test('multi-instance behavior event definitions are refused with a stable code',
   const [result] = compileBpmn(await parseLenient(xml), options);
   assert.deepEqual(codesOf(result), ['bpmn.attribute.unsupported@t']);
 });
+
+test('ISO 8601 timer literals stay static values in FEEL definitions; other bodies compile as FEEL', async () => {
+  const timers = [
+    ['td', 'timeDate', '2026-03-01T09:00:00Z', 'date'],
+    ['u', 'timeDuration', 'PT1H30M', 'duration'],
+    ['c', 'timeCycle', 'R3/PT10M', 'cycle'],
+  ];
+  const body = timers
+    .map(
+      ([id, key, value]) =>
+        `<intermediateCatchEvent id="${id}"><timerEventDefinition><${key} xsi:type="tFormalExpression">${value}</${key}></timerEventDefinition></intermediateCatchEvent>`,
+    )
+    .join('');
+  const [result] = compileBpmn(
+    await parse(
+      model(
+        `${body}<intermediateCatchEvent id="x"><timerEventDefinition><timeDuration xsi:type="tFormalExpression">delay</timeDuration></timerEventDefinition></intermediateCatchEvent>`,
+        FEEL_DEFS,
+      ),
+    ),
+    options,
+  );
+  assert.deepEqual(result.diagnostics, []);
+  const event = (id) => result.ir.elements.find((entry) => entry.id === id).event;
+  for (const [id, , value, kind] of timers) assert.deepEqual(event(id), { type: 'timer', timer: { kind, value } });
+  assert.equal(event('x').timer.value.kind, 'expression');
+});

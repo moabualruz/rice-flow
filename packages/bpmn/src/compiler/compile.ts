@@ -584,16 +584,15 @@ class ProcessCompiler {
       return undefined;
     }
     const language = text(expression, 'language') ?? this.definitionsLanguage;
+    const literal = kind === 'date' ? ISO_DATE_TIME : kind === 'duration' ? ISO_DURATION : ISO_CYCLE;
+    // An ISO 8601 literal is a static value in every expression language, as Camunda 7 and 8 read timer definitions.
+    if (literal.test(body)) return { kind, value: body };
     if (isFeelLanguage(language)) {
       const value = this.compileFeel(body, at, []);
       return value === undefined ? undefined : { kind, value };
     }
-    const literal = kind === 'date' ? ISO_DATE_TIME : kind === 'duration' ? ISO_DURATION : ISO_CYCLE;
-    if (!literal.test(body)) {
-      this.error(C.timerValue, `timer ${key} ${JSON.stringify(body)} is neither FEEL nor an ISO 8601 literal`, at);
-      return undefined;
-    }
-    return { kind, value: body };
+    this.error(C.timerValue, `timer ${key} ${JSON.stringify(body)} is neither FEEL nor an ISO 8601 literal`, at);
+    return undefined;
   }
 
   // ---- Root definitions -----------------------------------------------------------------------------
