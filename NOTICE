@@ -70,3 +70,12 @@ npm) and @floken-io/dmn (Apache License 2.0) as development-only differential
 oracles (packages/dmn/test/oracles.mjs, whose dmn-elements adapter follows that
 project's scripts/tck/run.js); neither is part of any published package or
 runtime closure.
+
+packages/api (the Camunda-compatible /v2 surface) takes request and response
+field names and shapes from the Camunda 8 Orchestration Cluster API TypeScript
+SDK, @camunda8/orchestration-cluster-api 10.4.2
+(https://github.com/camunda/orchestration-cluster-api-js), copyright Camunda
+Services GmbH, licensed under the Apache License 2.0. No SDK code is copied or
+bundled. The Camunda REST specification itself (Camunda License 1.0) is not
+used. Byte-level behavior is matched to responses recorded from a Camunda
+8.10.12 container.

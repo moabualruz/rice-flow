@@ -42,7 +42,7 @@ not read.
   resolution, element variables, decision evaluation, the clock, and the definition XML reads. A refused command throws
   `CamundaRejection`; `reasons` holds the engine sentences so every implementation emits identical texts. Without a
   runtime, command endpoints answer 503.
-- **Provenance of shapes:** request and response field names, order and texts come only from the HTML docs prose and examples and from the golden recordings. Every optional request property and filter property the gateway binds is backed by a recording (`request-fields`, `request-fields-engine`, `search-filter-fields`), which also supplies the filter enum lists and the filter properties Camunda refuses.
+- **Provenance of shapes:** request and response field names, order and texts come from the HTML docs prose and examples, the Apache-2.0 Camunda SDK types (`@camunda8/orchestration-cluster-api` 10.4.2, attributed in NOTICE; owner ruling 2026-12-01) and the golden recordings, which are the byte-level authority. The Camunda REST spec stays unused. Every optional request property and filter property the gateway binds is backed by a recording (`request-fields`, `request-fields-engine`, `search-filter-fields`), which also supplies the filter enum lists and the filter properties Camunda refuses.
 - **Binding** (`src/camunda/body.ts`) reproduces the recorded request binding: strict properties, strict scalar types (no coercion), case-insensitive enums and the
   texts `Failed to read request`, `Request property [x] cannot be parsed` and the enum error that lists the allowed values.
   Validation errors carry the rejection code as the problem title (`INVALID_ARGUMENT`), binding errors the reason phrase

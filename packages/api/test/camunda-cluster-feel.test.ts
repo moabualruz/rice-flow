@@ -99,7 +99,10 @@ describe('/v2 topology, status and expression evaluation', () => {
     const unknown = await evaluate({ expression: '=missing + 1' });
     assert.equal(unknown.status, 200);
     assert.equal(unknown.body.result, null);
-    assert.ok((unknown.body.warnings as string[]).length > 0);
+    assert.ok((unknown.body.warnings as { message: string }[]).length > 0);
+    assert.equal(typeof (unknown.body.warnings as { message: string }[])[0]?.message, 'string');
+    assert.deepEqual(unknown.body.referencedSecrets, []);
+    assert.deepEqual(Object.keys(unknown.body), ['expression', 'result', 'warnings', 'referencedSecrets']);
     assert.equal((await evaluate({ expression: '=1 +' })).status, 400);
     assert.equal((await evaluate({})).status, 400);
     assert.equal((await evaluate({ expression: '=1', scopeKey: 'abc' })).status, 400);

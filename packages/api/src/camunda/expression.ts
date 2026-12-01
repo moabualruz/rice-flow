@@ -2,8 +2,10 @@
 // Camunda models. Variables come from the request, and from the variable scope of `scopeKey` (a process or element
 // instance) read from the projection store; request variables win on a name clash.
 //
-// PROVISIONAL until the golden recording (expression-evaluation) exists: the response field names and order, the text of
-// evaluation errors and whether a missing `=` means a string literal. Each of these lives in one place below.
+// Request and response fields follow the Apache-2.0 Camunda SDK types (ExpressionEvaluationRequest and Result, see
+// NOTICE). PROVISIONAL until the golden recording (expression-evaluation) exists: the wire order of the response, the text
+// of evaluation errors and whether a missing `=` means a string literal. rice-flow has no secret stores, so
+// referencedSecrets is always empty.
 import { context, createFeelEvaluator, DEFAULT_LIMITS, type FeelValue, fromJson, isDiagnostics, parseDateTime, toJson } from '@moabualruz/rice-flow-feel';
 import type { ProjectionStore } from '@moabualruz/rice-flow-store';
 import { invalidArgument } from './problem.js';
@@ -18,7 +20,8 @@ export interface ExpressionRequest {
 export interface ExpressionResult {
   readonly expression: string;
   readonly result: unknown;
-  readonly warnings: readonly string[];
+  readonly warnings: readonly { readonly message: string }[];
+  readonly referencedSecrets: readonly { readonly storeId: string; readonly secretName: string }[];
 }
 
 const feel = createFeelEvaluator();
@@ -61,5 +64,5 @@ export async function evaluateExpression(
   };
   const evaluated = feel.evaluate(program, env as never);
   if (evaluated.failure) throw invalidArgument(`Failed to evaluate expression '${request.expression}': ${evaluated.failure.message}`);
-  return { expression: request.expression, result: toJson(evaluated.value), warnings: evaluated.warnings.map((w) => w.message) };
+  return { expression: request.expression, result: toJson(evaluated.value), warnings: evaluated.warnings.map((w) => ({ message: w.message })), referencedSecrets: [] };
 }
