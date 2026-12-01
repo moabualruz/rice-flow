@@ -8,6 +8,7 @@ import { compileBpmn, FEEL_LANGUAGE } from '@moabualruz/rice-flow-bpmn';
 import { BpmnModdle } from 'bpmn-moddle';
 import { evaluate as feelEvaluate } from 'feelin';
 import { standInFeel } from '../../../bpmn/test/support/feelin-compiler.mjs';
+import { compileCamunda, compileIngest, ingestCamunda8 } from '../../../camunda/src/index.ts';
 import { adHocProblems, initialState, step } from '../../src/index.ts';
 
 const KEY = { start: '2251799813685248', end: '2251799814685248' };
@@ -35,8 +36,17 @@ export const feelinEvaluator = {
 
 const moddle = new BpmnModdle();
 
-export async function compileFile(path) {
+// Plain BPMN compiles directly; a Camunda 8 case goes through the Camunda ingest and the compiler with its fragment overlay
+// (rice-flow-camunda, U13). Relative imports: rice-flow-camunda depends on this package, so it is no dev dependency here.
+export async function compileFile(path, format = 'bpmn') {
   const xml = readFileSync(path, 'utf8');
+  if (format === 'camunda8') {
+    const ingest = await ingestCamunda8(xml, { feel: standInFeel });
+    const { irs, diagnostics } = await compileIngest(xml, ingest, standInFeel, compileCamunda);
+    const errors = diagnostics.filter((d) => d.severity === 'error');
+    if (irs.length === 0 || errors.length > 0) throw new Error(`${path}: ${errors.map((d) => `${d.code} ${d.message}`).join('; ')}`);
+    return [...irs];
+  }
   const { rootElement, warnings } = await moddle.fromXML(xml);
   if (warnings.length > 0) throw new Error(`${path}: ${warnings.map((w) => w.message).join('; ')}`);
   const resourceSha256 = createHash('sha256').update(xml).digest('hex');
@@ -211,8 +221,8 @@ export function toEngineEvent(state, input, options = {}, ir = undefined) {
 }
 
 export async function runOnReducer(testCase) {
-  const irs = await compileFile(testCase.bpmnPath);
-  for (const called of testCase.calledBpmnPaths) irs.push(...(await compileFile(called)));
+  const irs = await compileFile(testCase.bpmnPath, testCase.format);
+  for (const called of testCase.calledBpmnPaths) irs.push(...(await compileFile(called, testCase.format)));
   const ir = irs[0];
   let state = initialState();
   let now = testCase.clock;

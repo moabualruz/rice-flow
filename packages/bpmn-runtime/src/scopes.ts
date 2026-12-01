@@ -646,6 +646,7 @@ export class Engine extends Run {
       this.raise(instance, 'EXTRACT_VALUE_ERROR', problems.join('; '), { kind: 'activate', key: instance.key });
       return;
     }
+    if (initial.length > 0) instance.attrs = { ...(instance.attrs ?? {}), activated: true };
     for (const id of initial) this.enter(id, instance.key);
     this.queue.push({ op: 'scopeCheck', key: instance.key });
   }
@@ -653,12 +654,14 @@ export class Engine extends Run {
   override onActivateElements(elementInstanceKey: string, elements: readonly string[], variables: JsonObject): void {
     if (adHocProblems(this.ir, this.state, elementInstanceKey, elements).length > 0) return;
     for (const [name, value] of Object.entries(variables)) this.setLocal(elementInstanceKey, name, value);
+    const scope = this.instance(elementInstanceKey);
+    if (scope) scope.attrs = { ...(scope.attrs ?? {}), activated: true };
     for (const id of elements) this.enter(id, elementInstanceKey);
   }
 
   // After each inner completion: the completion condition, then (with `cancelRemainingInstances`) the rest is cancelled.
-  // Without a condition the subprocess completes when nothing inside runs (Camunda 8); with one, it waits for more
-  // selections until the condition holds.
+  // Without a condition the subprocess completes once something was activated and nothing inside runs (Camunda 8); with
+  // one, it waits for more selections until the condition holds.
   adHocCheck(scope: ElementInstanceState, element: IrSubProcess): void {
     const adHoc = element.adHoc;
     if (!adHoc) return;
@@ -678,7 +681,7 @@ export class Engine extends Run {
       this.completeSoon(scope);
       return;
     }
-    if (children.length === 0) this.completeSoon(scope);
+    if (children.length === 0 && scope.attrs?.activated === true) this.completeSoon(scope);
   }
 
   override scopeCheck(key: string): void {
