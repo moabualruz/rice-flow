@@ -104,7 +104,7 @@ export function process({ id = 'p', elements: input, flows = [], messages = [], 
   const scopes = [{ id, kind: 'process' }];
   for (const e of elements) {
     if (e.kind === 'subProcess')
-      scopes.push({ id: e.inner, kind: e.triggeredByEvent ? 'eventSubProcess' : e.transaction ? 'transaction' : 'subProcess', parent: e.scope, owner: e.id });
+      scopes.push({ id: e.inner, kind: e.triggeredByEvent ? 'eventSubProcess' : e.transaction ? 'transaction' : e.adHoc ? 'adHocSubProcess' : 'subProcess', parent: e.scope, owner: e.id });
     if (e.loop?.kind === 'multiInstance') scopes.push({ id: e.loop.body, kind: 'multiInstanceBody', parent: e.scope, owner: e.id });
   }
   const members = (scopeId) => elements.filter((e) => e.scope === scopeId);
@@ -138,3 +138,15 @@ export function process({ id = 'p', elements: input, flows = [], messages = [], 
   if (problems.length > 0) throw new Error(`test IR ${id} is invalid: ${JSON.stringify(problems)}`);
   return sealed;
 }
+
+// An ad hoc subprocess: ordering, completion condition, cancelRemainingInstances and the initial active elements.
+export const adHocSubProcess = (id, { ordering = 'parallel', completionCondition, cancelRemainingInstances = false, activeElements } = {}, extra = {}) =>
+  subProcess(id, {
+    adHoc: {
+      ordering,
+      cancelRemainingInstances,
+      ...(completionCondition !== undefined ? { completionCondition: feel(completionCondition) } : {}),
+      ...(activeElements !== undefined ? { activeElements: feel(activeElements) } : {}),
+    },
+    ...extra,
+  });

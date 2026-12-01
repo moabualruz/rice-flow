@@ -3,6 +3,7 @@ export type { ExpressionEvaluator, ExpressionResult, FeelCodec } from './express
 export { DEFAULT_LIMITS, fromFeelEvaluator } from './expressions.js';
 export type { ElementInstanceView, TokenView } from './state.js';
 export { canDeliver, compareKeys, EngineFault, elementInstances, initialState, KEY_LOW_WATERMARK, KEY_REQUEST_COUNT, remainingKeys, tokens, visibleVariables } from './state.js';
+export { adHocProblems } from './scopes.js';
 export { start, step } from './step.js';
 export type { Duration, TimerResult, TimerSchedule } from './time.js';
 export { addDuration, nextCycle, parseDuration, parseInstant, scheduleTimer } from './time.js';

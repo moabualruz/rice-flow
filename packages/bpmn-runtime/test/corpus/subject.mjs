@@ -8,7 +8,7 @@ import { compileBpmn, FEEL_LANGUAGE } from '@moabualruz/rice-flow-bpmn';
 import { BpmnModdle } from 'bpmn-moddle';
 import { evaluate as feelEvaluate } from 'feelin';
 import { standInFeel } from '../../../bpmn/test/support/feelin-compiler.mjs';
-import { initialState, step } from '../../src/index.ts';
+import { adHocProblems, initialState, step } from '../../src/index.ts';
 
 const KEY = { start: '2251799813685248', end: '2251799814685248' };
 
@@ -133,7 +133,7 @@ function openItems(state, kind, element) {
   return [];
 }
 
-export function toEngineEvent(state, input, options = {}) {
+export function toEngineEvent(state, input, options = {}, ir = undefined) {
   const pick = (kind) => {
     const items = openItems(state, kind, input.element);
     const key = items[(input.instance ?? 1) - 1];
@@ -188,6 +188,22 @@ export function toEngineEvent(state, input, options = {}) {
     }
     case 'resolveIncident':
       return { type: 'resolveIncident', incidentKey: pick('incident') };
+    case 'activateElements': {
+      // Selects activities of the named ad hoc subprocess; with expectRejected the case asserts the engine refuses it.
+      const keys = Object.values(state.instances)
+        .filter((i) => i.elementId === input.element)
+        .map((i) => i.key)
+        .sort(byKey);
+      const key = keys[(input.instance ?? 1) - 1];
+      if (key === undefined) throw new Error(`activateElements names ${input.element}, which has no live instance`);
+      const refused = adHocProblems(ir, state, key, input.elements ?? []).length > 0;
+      if (input.expectRejected === true) {
+        if (!refused) throw new Error(`activateElements ${JSON.stringify(input.elements)} was expected to be refused`);
+        return undefined;
+      }
+      if (refused) throw new Error(`activateElements ${JSON.stringify(input.elements)} was refused: ${adHocProblems(ir, state, key, input.elements ?? []).join('; ')}`);
+      return { type: 'activateElements', elementInstanceKey: key, elements: input.elements, ...(input.variables ? { variables: input.variables } : {}) };
+    }
     case 'cancel':
       return { type: 'cancel' };
   }
@@ -205,7 +221,7 @@ export async function runOnReducer(testCase) {
   const elementOf = new Map();
   for (const input of testCase.inputs) {
     if (input.now) now = input.now;
-    const event = toEngineEvent(state, input, testCase.options ?? {});
+    const event = toEngineEvent(state, input, testCase.options ?? {}, ir);
     if (!event) continue;
     const before = state;
     const { state: next, commands } = step(ir, state, event, { now: new Date(Date.parse(now)).toISOString(), feel: feelinEvaluator });

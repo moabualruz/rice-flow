@@ -234,7 +234,9 @@ As built (U07): `env.feel` is an `ExpressionEvaluator` (JSON variables in, JSON 
 `fromFeelEvaluator(evaluator, codec)` builds from a C1 `FeelEvaluator`, so engine state never holds FEEL values. A seen
 `inputId` makes a step a no-op. The engine asks for keys with `requestKeys` and receives them as a `keys` event. As built
 (U08): `start` takes an optional `processInstanceKey`, so a call activity child keeps the key its parent allocated. `start` also takes per-deployment `options`
-(`terminateEndEvent`, ADR 0001 ruling), kept in state for the life of the instance. Payload
+(`terminateEndEvent`, ADR 0001 ruling), kept in state for the life of the instance. The `activateElements` event
+(`{ elementInstanceKey, elements, variables? }`) selects activities of a running ad hoc subprocess; `adHocProblems` gives
+the refusal reasons for the update validator. Payload
 shapes and the full type definitions are in `packages/bpmn-runtime/src/types.ts` and its README.
 
 ### C5 Execution trace (conformance corpus)
