@@ -1,5 +1,5 @@
 export { DEDUPE_WINDOW, migrationProblems } from './engine.js';
-export type { ExpressionEvaluator, ExpressionResult, FeelCodec } from './expressions.js';
+export type { ExpressionContext, ExpressionEvaluator, ExpressionResult, FeelCodec } from './expressions.js';
 export { DEFAULT_LIMITS, fromFeelEvaluator } from './expressions.js';
 export type { ElementInstanceView, TokenView } from './state.js';
 export { canDeliver, compareKeys, EngineFault, elementInstances, initialState, KEY_LOW_WATERMARK, KEY_REQUEST_COUNT, remainingKeys, tokens, visibleVariables } from './state.js';
