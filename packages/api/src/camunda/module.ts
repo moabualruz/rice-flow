@@ -10,7 +10,9 @@ import { readBody } from '../http.js';
 import { ALL, type Principal } from '../principal.js';
 import type { HandlerResult, HttpMethod, RouteContext, RouteDefinition } from '../router.js';
 import { any, arr, bind, bool, enumOf, filterOf, int, map, obj, parseJson, type Schema, str } from './body.js';
+import { type ClusterInfoSource, topologyBody } from './cluster.js';
 import { project, RESOURCES, type ResourceSpec } from './entities.js';
+import { evaluateExpression } from './expression.js';
 import inventory from './inventory.json' with { type: 'json' };
 import { bindingError, commandRejection, invalidArgument, invalidKey, notFoundProblem, rejection, renderCamundaProblem } from './problem.js';
 import { CamundaRejection, type CamundaRuntime, type DeploymentItem, type DeploymentResource } from './runtime.js';
@@ -21,6 +23,10 @@ export interface CamundaModuleOptions {
   readonly runtime?: CamundaRuntime;
   /** Maximum multipart deployment size. Defaults to 4 MiB, the documented request limit. */
   readonly maxDeploymentBytes?: number;
+  /** Cluster facts for topology and status. Absent: both answer 503. */
+  readonly cluster?: ClusterInfoSource;
+  /** Clock for FEEL now() in expression evaluation. Default host time. */
+  readonly now?: () => Date;
 }
 
 const DEFAULT_TENANT = '<default>';
@@ -713,6 +719,53 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
       },
       'writer',
     );
+    add(
+      'POST',
+      '/expression/evaluation',
+      'evaluateExpression',
+      async (c) => {
+        const body = bind<{ expression?: string; variables?: Record<string, unknown>; scopeKey?: string; tenantId?: string }>(
+          obj({ expression: str, variables: map, scopeKey: str, tenantId: str }),
+          await bodyOf(c.req),
+        );
+        if (body.expression === undefined) throw invalidArgument('No expression provided.');
+        if (body.scopeKey !== undefined && !KEY_VALUE.test(body.scopeKey)) throw invalidKey('scopeKey', body.scopeKey);
+        const result = await evaluateExpression(
+          store,
+          {
+            expression: body.expression,
+            tenantId: tenantOf(c, body.tenantId),
+            ...(body.variables !== undefined ? { variables: body.variables } : {}),
+            ...(body.scopeKey !== undefined ? { scopeKey: body.scopeKey } : {}),
+          },
+          { now: options.now ?? (() => new Date()), tenants: tenantsOf(c.principal) },
+        );
+        return json(200, result);
+      },
+      'reader',
+    );
+    const cluster = () => {
+      if (!options.cluster) throw rejection('UNAVAILABLE', 'The cluster description is not configured on this gateway.');
+      return options.cluster;
+    };
+    out.push({
+      surface: 'camunda',
+      method: 'GET',
+      path: '/v2/topology',
+      operationId: 'camunda_getTopology',
+      auth: 'required',
+      handler: async () => json(200, topologyBody(await cluster().describe(), context.version)),
+      openapi: camundaOperation('GET', '/v2/topology'),
+    });
+    out.push({
+      surface: 'camunda',
+      method: 'GET',
+      path: '/v2/status',
+      operationId: 'camunda_getStatus',
+      auth: 'required',
+      handler: async () => ((await cluster().describe()).healthy ? noContent : { status: 503 }),
+      openapi: camundaOperation('GET', '/v2/status'),
+    });
     add(
       'PUT',
       '/clock',

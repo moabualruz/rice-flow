@@ -554,7 +554,13 @@ export const SCENARIOS: readonly Scenario[] = [
     requires: ['engine', 'feel', 'store'],
     steps: [
       deploy('deploy', 'rf-expr.bpmn', serviceTaskProcess('rf-expr', 'rf-expr-work'), {}),
-      { name: 'create instance', method: 'POST', path: '/v2/process-instances', body: { processDefinitionId: 'rf-expr', variables: { n: 20, s: 'hi' } }, capture: { processInstanceKey: '/processInstanceKey' } },
+      {
+        name: 'create instance',
+        method: 'POST',
+        path: '/v2/process-instances',
+        body: { processDefinitionId: 'rf-expr', variables: { n: 20, s: 'hi' } },
+        capture: { processInstanceKey: '/processInstanceKey' },
+      },
       { name: 'instance visible', method: 'GET', path: '/v2/process-instances/{{processInstanceKey}}', until: { pointer: '/state', equals: 'ACTIVE' } },
       { name: 'scoped evaluation', method: 'POST', path: '/v2/expression/evaluation', body: { expression: '=n + 1', scopeKey: '{{processInstanceKey}}' } },
       { name: 'scoped string', method: 'POST', path: '/v2/expression/evaluation', body: { expression: '=s + "!"', scopeKey: '{{processInstanceKey}}' } },
