@@ -687,7 +687,9 @@ export class Run {
         return ok('armed');
       }
       case 'message': {
-        const resolved = this.messageOf(def.message ?? '', conditionScope);
+        // A catch that names no message (an interchange model) subscribes to nothing and never fires, like an empty timer.
+        if (def.message === undefined) return ok('armed');
+        const resolved = this.messageOf(def.message, conditionScope);
         if (!resolved.ok) return resolved;
         this.openSubscription(owner, elementId, 'message', resolved.value.name, resolved.value.correlationKey, interrupting);
         return ok('armed');
