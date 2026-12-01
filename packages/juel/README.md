@@ -73,10 +73,34 @@ report effects (`setVariable`, `removeVariable`), which the result carries only 
 `toFeel` returns a FEEL literal only for constant programs (no identifier, no function): EL coerces strings to numbers
 and booleans and fails on unknown names where FEEL yields null, so no program that reads input has an exact FEEL form.
 
+### Regular expressions
+
+`matches`, `replaceAll`, `replaceFirst` and `split` never use the host's backtracking `RegExp` (`src/regex/`). A pattern
+is parsed as `java.util.regex` syntax, then:
+
+- When every construct has an exact RE2 form, it is emitted as RE2 syntax and runs on
+  [re2js](https://github.com/le0pard/re2js) 2.10.0 (MIT, pinned, pure JavaScript, no dependencies; its only host lookups
+  are feature-detected UTF-8 `TextEncoder` and `TextDecoder`, checked by `test/portability.test.mjs`) in linear time.
+  Classes, ranges, intersections (`&&`), the POSIX classes, `\d \w \s \h \v`, `.` (excluding every Java line terminator
+  unless `(?s)`), ASCII-only `(?i)`, `^` and `\A`, `\z`, groups, alternation, greedy and lazy quantifiers up to 1000
+  repetitions all translate. A whole-string `matches` drops a trailing `$` or `\Z`, which the full match makes redundant,
+  so `^[0-9]+$` and `(a+)+$` match in linear time.
+- Everything else is valid Java regex RE2 cannot express, and it still runs (the owner's rule that every expression
+  runs): backreferences (`\1`, `\k<name>`), lookahead and lookbehind, atomic groups, possessive quantifiers, `\b` and
+  `\B` (Java's word characters include Unicode letters and digits), `\Z`, `$` in a search, multiline `^` and `$`, `\G`,
+  and Unicode properties (`\p{L}`, `\p{IsGreek}`, `\p{javaLowerCase}`). These run on an owned backtracking matcher that
+  charges every step to `maxSteps`, so a catastrophic pattern fails with `juel.limit` instead of hanging.
+- Java semantics are kept on both paths: `matches` is a whole-string match; replacements expand `$n` (the longest group
+  number that exists), `${name}` and `\x`; `split` follows `Pattern.split` (no leading empty string for a zero-width
+  match at 0, the limit rules, trailing empty strings dropped for limit 0); an empty match advances by one character. A
+  malformed pattern or replacement (an unknown group, a dangling `\`) is `juel.invocation`; a replacement result past
+  `maxStringLength` is `juel.limit`.
+
+The backtracker works on UTF-16 code units, so an astral character is two units there (re2js matches it as one code
+point). Unicode properties come from the host's Unicode tables, which may be a newer Unicode version than a given JDK's.
+
 Known differences from the JVM: `char` results (`String.charAt`) are one-character Strings, `float` is modeled as a
-rounded Double, regular expressions (`matches`, `replaceAll`, `replaceFirst`, `split`) run as ECMAScript patterns, which
-agree with `java.util.regex` on the common syntax but not on every construct, and their backtracking is not bounded by
-`maxSteps`. Bounds the JVM does not have: expressions nest at most `MAX_NESTING` (200) levels (deeper is `juel.syntax`), a
+rounded Double. Bounds the JVM does not have: expressions nest at most `MAX_NESTING` (200) levels (deeper is `juel.syntax`), a
 BigDecimal parsed from a String has a scale of at most 100000 in magnitude, and `BigInteger` and `BigDecimal` results,
 `String.repeat` and `BigInteger.pow` are held to `maxStringLength` characters (`juel.limit`). A method call on a null
 base fails with `juel.property-not-found`, as JUEL's `AstMethod` does; a property read on a null base is null.
