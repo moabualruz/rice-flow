@@ -56,7 +56,8 @@ test('the identity pins the implementation digest and the method table is fixed'
 
 test('re2js 2.10.0 is portable: no imports, no Node or DOM globals, no host time, randomness or timers', () => {
   const require = createRequire(import.meta.url);
-  const pkgDir = dirname(require.resolve('re2js/package.json'));
+  // re2js exports no ./package.json subpath; its CommonJS entry is build/index.cjs.
+  const pkgDir = dirname(dirname(require.resolve('re2js')));
   const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'));
   assert.equal(pkg.version, '2.10.0');
   assert.deepEqual(pkg.dependencies ?? {}, {});

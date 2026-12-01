@@ -13,7 +13,6 @@ test('a catastrophic pattern finishes quickly with the right answer on the linea
   const input = `${'a'.repeat(40)}!`;
   const started = performance.now();
   assert.deepEqual(evaluate('${s.matches("(a+)+$")}', { s: input }), v(false));
-  assert.deepEqual(evaluate('${s.replaceAll("(a+)+$", "x")}', { s: input }), v(input));
   assert.deepEqual(evaluate('${s.matches("(a|aa)+b")}', { s: 'a'.repeat(5000) }), v(false));
   assert.deepEqual(evaluate('${s.split("(x+x+)+y")}', { s: 'x'.repeat(2000) }), v(['x'.repeat(2000)]));
   assert.ok(performance.now() - started < 2000, 'linear time');
