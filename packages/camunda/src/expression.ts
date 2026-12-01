@@ -43,9 +43,11 @@ export class ExpressionReader {
   }
 }
 
-/** The Camunda 8 text of an IR expression: `=` plus FEEL source, or the literal. */
+/** The Camunda 8 text of an IR expression: `=` plus FEEL source, or the literal. XPath and JUEL have no Camunda 8 form. */
 export function writeCamunda8(expression: IrExpression): string {
-  return isFeelProgram(expression) ? `=${expression.source}` : expression;
+  if (typeof expression === 'string') return expression;
+  if (isFeelProgram(expression)) return `=${expression.source}`;
+  throw new Error(`a ${expression.kind} expression has no Camunda 8 form: ${expression.source}`);
 }
 
 /** Replaces raw CR and LF inside FEEL string literals with backslash r and backslash n escapes; text outside strings is unchanged. */

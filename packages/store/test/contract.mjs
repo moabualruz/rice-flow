@@ -294,6 +294,30 @@ export function runContract(name, factory) {
       assert.equal((await store.projections.get('userTask', '41')).state, 'COMPLETED');
     });
 
+    withStore('definition versions are unique per id and tenant, and the latest flag follows the highest version', async (store) => {
+      await store.projections.write([{ entity: 'processDefinition', row: pdef('1', 'a', 1) }]);
+      assert.equal((await store.projections.get('processDefinition', '1')).latest, true);
+      await store.projections.write([{ entity: 'processDefinition', row: pdef('2', 'a', 2) }]);
+      assert.equal((await store.projections.get('processDefinition', '1')).latest, false);
+      assert.equal((await store.projections.get('processDefinition', '2')).latest, true);
+      await rejectsCode(store.projections.write([{ entity: 'processDefinition', row: pdef('3', 'a', 2) }]), 'conflict');
+      assert.equal(await store.projections.get('processDefinition', '3'), undefined, 'a refused write applies nothing');
+      await store.projections.write([{ entity: 'processDefinition', row: pdef('4', 'a', 2, { tenantId: 't2' }) }]);
+      assert.equal((await store.projections.latestVersion('processDefinition', 'a', '<default>')).processDefinitionKey, '2');
+      assert.equal((await store.projections.latestVersion('processDefinition', 'a', 't2')).processDefinitionKey, '4');
+      assert.equal(await store.projections.latestVersion('processDefinition', 'missing', '<default>'), undefined);
+      await store.projections.write([{ entity: 'processDefinition', key: '2', delete: true }]);
+      assert.equal((await store.projections.get('processDefinition', '1')).latest, true, 'deleting the latest promotes the next');
+    });
+
+    withStore('allocateKeys with an operation id hands the same block to every retry', async (store) => {
+      const a = await store.projections.allocateKeys(10, 'op-1');
+      const b = await store.projections.allocateKeys(10, 'op-1');
+      const c = await store.projections.allocateKeys(10, 'op-2');
+      assert.deepEqual(a, b);
+      assert.notDeepEqual(a, c);
+    });
+
     withStore('row writes cover definitions and decision instances only', async (store) => {
       await store.projections.write([{ entity: 'processDefinition', row: pdef('100', 'order', 1) }]);
       await store.projections.write([{ entity: 'processDefinition', row: pdef('100', 'order', 1, { name: 'Order' }) }]);
@@ -485,6 +509,55 @@ export function runContract(name, factory) {
       assert.deepEqual(keysOf(ok, 'processInstanceKey'), ['10', '11', '100']);
     });
 
+    withStore('negation is two-valued: a missing field never makes a row disappear from both sides', async (store) => {
+      await seed(store);
+      const all = keysOf(await search(store, {}), 'processInstanceKey');
+      const page = await store.projections.query('processInstance', {
+        where: { kind: 'not', item: { kind: 'field', field: 'businessId', cond: { eq: 'b-1' } } },
+        sort: [{ field: 'processInstanceKey', order: 'ASC' }],
+        page: { mode: 'offset', from: 0, limit: 100 },
+        totalCap: 10_000,
+      });
+      assert.deepEqual(
+        page.rows.map((r) => r.processInstanceKey),
+        all.filter((k) => k !== '9'),
+      );
+    });
+
+    withStore('a cursor after a null in the middle of the sort tuple pages correctly', async (store) => {
+      await seed(store);
+      const sort = [{ field: 'state' }, { field: 'businessId' }];
+      const all = keysOf(await search(store, { sort }), 'processInstanceKey');
+      const walked = [];
+      let page = await search(store, { sort, page: { limit: 1 } });
+      while (page.items.length > 0) {
+        walked.push(...keysOf(page, 'processInstanceKey'));
+        page = await search(store, { sort, page: { limit: 1, after: page.page.endCursor } });
+      }
+      assert.deepEqual(walked, all);
+    });
+
+    withStore('list operators that must hold together apply to one element', async (store) => {
+      await store.seed([up('userTask', userTask('300', '9', { candidateGroups: ['ops', 'finance'] })), up('userTask', userTask('302', '10', { candidateGroups: ['finops'] }))]);
+      const ut = (filter) => store.projections.search('userTask', { filter }).then((p) => keysOf(p, 'userTaskKey'));
+      assert.deepEqual(await ut({ candidateGroup: { $in: ['ops', 'finops'], $like: 'fin*' } }), ['302'], 'no element of 300 is both in the set and like fin*');
+      assert.deepEqual(await ut({ candidateGroup: { $eq: 'ops', $like: 'fin*' } }), []);
+    });
+
+    withStore('numeric variable ranges are exact beyond 2^53', async (store) => {
+      await seed(store);
+      await store.seed([
+        up('variable', variable('520', '9', '9', 'big', '9007199254740993')),
+        up('variable', variable('521', '10', '10', 'big', '9007199254740992')),
+        up('variable', variable('522', '11', '11', 'big', '-12.5')),
+        up('variable', variable('523', '12', '12', 'big', '-12.25')),
+      ]);
+      const pi = (value) => search(store, { filter: { variables: [{ name: 'big', value }] } }).then((p) => keysOf(p, 'processInstanceKey'));
+      assert.deepEqual(await pi({ $gt: '9007199254740992' }), ['9']);
+      assert.deepEqual(await pi({ $lt: '-12.3' }), ['11']);
+      assert.deepEqual(await pi({ $gte: '-12.25', $lte: '0' }), ['12']);
+    });
+
     withStore('totalItems caps with hasMoreTotalItems', async (store) => {
       await seed(store);
       const result = await store.projections.query('processInstance', {
@@ -589,6 +662,11 @@ export function runContract(name, factory) {
       assert.deepEqual(await text(store, 'Rupert', 'phonetic'), ['2']);
     });
 
+    withStore('substring matches inside one field, never across two', async (store) => {
+      await seed(store);
+      assert.deepEqual(await text(store, 'receipt invoice', 'substring'), [], 'name and id are separate fields');
+    });
+
     withStore('text search combines with Camunda filters and paging', async (store) => {
       await seed(store);
       assert.deepEqual(await text(store, 'receipt', 'match', { filter: { processDefinitionKey: { $neq: '1' } } }), ['4']);
@@ -673,7 +751,7 @@ export function runContract(name, factory) {
       assert.equal(pending.length, 1);
       assert.equal(pending[0].taskToken, 'token-70');
       assert.deepEqual(pending[0].outcome, { kind: 'complete', variables: { paid: true } });
-      await store.jobs.acknowledgeOutcome(pending[0].outcomeId);
+      await store.jobs.acknowledgeOutcome(pending[0].outcomeId, pending[0].taskToken);
       assert.deepEqual(await store.jobs.pendingOutcomes(10), []);
     });
 
@@ -751,27 +829,38 @@ export function runContract(name, factory) {
       );
     });
 
-    withStore('pending outcomes have their own ids and carry the current task token', async (store) => {
+    withStore('a task token carries one outcome; later outcomes of the job wait for its next activity', async (store) => {
       await store.jobs.insert(job('104'));
       await store.jobs.resolve('104', { kind: 'fail', retries: 0, errorMessage: 'dead' });
       await store.jobs.resolve('104', { kind: 'updateRetries', retries: 1 });
-      await store.jobs.insert(job('104', { taskToken: 'token-rebound' }));
       await store.jobs.resolve('104', { kind: 'complete' });
-      const pending = await store.jobs.pendingOutcomes(10);
+      let pending = await store.jobs.pendingOutcomes(10);
       assert.deepEqual(
-        pending.map((p) => p.outcome.kind),
-        ['fail', 'complete'],
+        pending.map((p) => [p.outcome.kind, p.taskToken]),
+        [['fail', 'token-104']],
+        'one outcome per job: the oldest',
       );
-      assert.notEqual(pending[0].outcomeId, pending[1].outcomeId);
+      await store.jobs.acknowledgeOutcome(pending[0].outcomeId, 'token-104');
+      assert.equal((await store.jobs.get('104')).taskToken, null, 'the handed token is consumed');
+      assert.deepEqual(await store.jobs.pendingOutcomes(10), [], 'the completion waits for the next activity');
+      await store.jobs.insert(job('104', { taskToken: 'token-104b' }));
+      pending = await store.jobs.pendingOutcomes(10);
+      assert.deepEqual(
+        pending.map((p) => [p.outcome.kind, p.taskToken]),
+        [['complete', 'token-104b']],
+      );
+      await store.jobs.releaseToken('104', 'token-other');
+      assert.equal((await store.jobs.get('104')).taskToken, 'token-104b', 'a stale token releases nothing');
+      await store.jobs.releaseToken('104', 'token-104b');
+      assert.deepEqual(await store.jobs.pendingOutcomes(10), [], 'a gone activity leaves the outcome waiting');
+      await store.jobs.insert(job('104', { taskToken: 'token-104c' }));
+      pending = await store.jobs.pendingOutcomes(10);
       assert.deepEqual(
         pending.map((p) => p.taskToken),
-        ['token-rebound', 'token-rebound'],
+        ['token-104c'],
       );
-      await store.jobs.acknowledgeOutcome(pending[0].outcomeId);
-      assert.deepEqual(
-        (await store.jobs.pendingOutcomes(10)).map((p) => p.outcome.kind),
-        ['complete'],
-      );
+      await store.jobs.acknowledgeOutcome(pending[0].outcomeId, 'token-104c');
+      assert.deepEqual(await store.jobs.pendingOutcomes(10), []);
     });
 
     withStore('priority is a signed 32-bit integer defaulting to 0', async (store) => {
@@ -883,6 +972,16 @@ export function runContract(name, factory) {
       assert.equal(shipped.deliveries[0].target.start.processDefinitionKey, '101');
       const rows = await store.projections.search('messageSubscription', { sort: [{ field: 'messageSubscriptionKey' }] });
       assert.deepEqual(keysOf(rows, 'messageSubscriptionState'), ['DELETED', 'CREATED']);
+    });
+
+    withStore('a publish retried with its operation id returns the first message and routes nothing new', async (store) => {
+      await store.correlation.subscribe(sub('2090'));
+      const first = await store.correlation.publish(msg({ operationId: 'throw-1' }));
+      assert.equal(first.deliveries.length, 1);
+      const retry = await store.correlation.publish(msg({ operationId: 'throw-1' }));
+      assert.equal(retry.messageKey, first.messageKey);
+      assert.deepEqual(retry.deliveries, []);
+      assert.equal(retry.duplicate, false);
     });
 
     withStore('correlate reaches every process once, never buffers, and reports a new instance first', async (store) => {

@@ -8,5 +8,7 @@ export function isFeelDiagnostics(value: FeelProgram | FeelDiagnostics): value i
 }
 
 export function isFeelProgram(value: unknown): value is FeelProgram {
-  return typeof value === 'object' && value !== null && 'source' in value && 'evaluator' in value && (value as { kind?: unknown }).kind !== 'diagnostics';
+  const kind = typeof value === 'object' && value !== null ? (value as { kind?: unknown }).kind : undefined;
+  // XPath, JUEL and unevaluable IR programs also carry a source; only the C1 FEEL kinds are FEEL.
+  return (kind === 'expression' || kind === 'unaryTests') && 'source' in (value as object) && 'evaluator' in (value as object);
 }

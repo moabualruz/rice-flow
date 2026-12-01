@@ -38,6 +38,104 @@ time.
   JSON) and other resources; checks unique process, decision and form ids and that `deployment` bindings and embedded form
   keys resolve inside the bundle.
 
+## Camunda 7
+
+- `ingestCamunda7(xml, { feel, juel? })` reads every type of the pinned `camunda-bpmn-moddle` descriptor into the same
+  fragments, as listed in `CAMUNDA7_COVERAGE` (a test fails when the descriptor gains a type the table does not list).
+  Placement follows the descriptor's `allowedIn` (`camunda7.extension-misplaced`); an extension element or attribute the
+  reader does not use is reported (`camunda7.extension-ignored`, `camunda7.attribute-ignored`, `camunda7.attribute-misplaced`).
+- Jobs for external workers (ADR 0001 owner defaults; rice-flow never runs model-embedded code):
+  - `camunda:class="C"`: job type `C`.
+  - `camunda:delegateExpression="${d}"`: job type `d`, the text inside the expression.
+  - `camunda:expression` without a `resultVariable` (a call run for its side effects): a job named by the text inside the
+    expression. With a `resultVariable` it is a value expression: a constant is a FEEL script, any other JUEL is carried
+    (see JUEL below).
+  - `camunda:type="external"` with `camunda:topic="T"`: job type `T`.
+  - `camunda:connector` with id `X`: job type `connector:X`; the connector's mappings join the activity mappings, and
+    their counts (`extensions.implementation.inputs` and `outputs`) let export put them back inside the connector.
+  - Script tasks in any language other than FEEL: job type `script:<language>` with `script`, `resource` and
+    `resultVariable` headers. A FEEL script task is a FEEL script.
+  - Execution and task listeners follow the same naming (class, expression text, `script:<language>`).
+  - `camunda:field` values become job headers. The original implementation kind is kept as `extensions.implementation`,
+    so Camunda 7 export restores it.
+  - Retries come from the `failedJobRetryTimeCycle` count (`R5/PT5M` gives 5), or the Camunda 7 default of 3.
+- Mapped to IR fields: `inputOutput` (text, list and map parameters), `asyncBefore` and `asyncAfter`, `formKey` and
+  `formRef` with binding and version, assignee, candidate users and groups, due and follow up dates, priority,
+  `decisionRef` (with its binding), `in` and `out` (source, sourceExpression, `variables="all"`, and `businessKey` as the
+  Camunda 8.10 business id), the called element binding, `collection` and `elementVariable`, and the conditional event
+  variable filter. Signal `in` mappings become the throw event payload (joined to the inputs last; the count is
+  `extensions.signalPayload`, so export writes them back on the signal definition only).
+- Script parameters (`camunda:script` in an input or output, at any depth of a list or map) are never refused and never
+  run: each is carried as written in `extensions.scripts` (warning `camunda7.script-parameter`), and its process is
+  withheld (`camunda.script-parameter-pending`) on the same temporary terms as JUEL below, until the IR holds it as an
+  unevaluable program that raises an incident when it runs.
+- Refused with an error: script or resource conditions, CMMN case calls, Java variable mapping delegates, and JUEL that
+  does not parse when a JUEL compiler is injected (`camunda7.juel-invalid`). JUEL is never refused for being outside a
+  subset.
+- Kept and reported lossy: generated forms (`formData`, `formProperty`), form handler classes, `initiator`, external task
+  error mappings, error and escalation variables, tenant references, `taskPriority` and `jobPriority`, process settings,
+  multi-instance body async flags, `exclusive="false"`, and the `take` and `timeout` listener events.
+- `exportCamunda7(definitions, sourceDialect, fragments)` writes `camunda:*` with `modeler:executionPlatform="Camunda
+  Platform"` 7.24.0. Carried JUEL is written back verbatim; a list or map parameter that still translates to the same FEEL
+  is written back as its original definition (`parameter.ts`, shared with ingest); FEEL is written as JUEL when it is a
+  name path or a literal (a FEEL string as the constant `${"..."}`); anything else is reported (`camunda7.export-*`).
+- `convertCamunda7ToCamunda8(ingest, { feel })` reads the model again with `juelMode: 'translate'`: JUEL becomes FEEL
+  through `translateJuel`, each site reported approximate (`camunda7.juel-approximate`), and JUEL with no translation is
+  removed (`camunda7.juel-untranslatable`, `camunda7.export-expression-dropped`). It then writes Camunda 8 with
+  `exportCamunda8`; Camunda 7 only extension data is reported by that writer.
+- Deployments: `readCamunda7Deployment(resources)` (the `/engine-rest/deployment/create` parts) and
+  `readCamunda7Archive(bytes)` (`.jar`, `.war`, `.zip` with `META-INF/processes.xml`; declared resources plus a classpath
+  scan unless `isScanForProcessDefinitions` is false) run the shared bundle checks (`readBundle`). `readZip` reads stored
+  and deflated entries; zip64 and encrypted archives are refused.
+
+### JUEL
+
+Owner ruling (ADR 0001, 2026-12-01): JUEL is supported and executed, never refused, through `@moabualruz/rice-flow-juel`
+(plan C10); its README lists the differences from Java EL. Ingest reads every engine-evaluated JUEL site (conditions,
+timers, loop expressions, mappings, topics, user task fields, form, decision and called element references, business keys,
+message and signal names, value expressions) through one reader:
+
+- Plain text is a literal. A single literal in `${...}` (string, number, boolean, null) is its exact FEEL literal
+  (`juelConstant`); EL and FEEL differ on coercion and null for everything else, so nothing else is translated.
+- Any other JUEL is carried as a JUEL program in `extensions.juel[<site>]` (info `camunda7.juel-program`): compiled when a
+  C10 compiler is injected (`options.juel`), otherwise `{ kind: 'juel', source, expectedType }`. A list or map parameter
+  with a non-constant entry is carried whole as `{ kind: 'juel', definition, expectedType }`.
+- Delegate expressions, listener expressions and field values stay job data for external workers.
+- Temporary, and never a refusal: until the IR records an expression's language (plan C3, the expression languages
+  follow-up) and rice-flow-juel ships its evaluator, `compileIngest` withholds every process that reads a carried program (warning
+  `camunda.juel-evaluator-pending`), so no IR runs with a guard, mapping or assignee missing. `test/camunda7-run.test.mjs`
+  pins which vendored models run today and which wait for the evaluator. Withholding lifts in the follow-up that moves
+  carried programs into their IR slots.
+
+### JUEL to FEEL for Camunda 8 conversion (`translateJuel`)
+
+Used only by `convertCamunda7ToCamunda8`, never to execute a Camunda 7 model. Every translation is reported approximate.
+
+| JUEL | FEEL |
+| --- | --- |
+| `${a}`, `#{a}`, `${a.b}`, `${a['b']}` | `a`, `a.b`, `get value(a, "b-c")` for a key that is not a name |
+| `${xs[0]}` (a number literal index) | `xs[1]` (FEEL lists start at 1) |
+| `'text'`, `"text"`, numbers, `true`, `false`, `null` | the same literals |
+| `+ - * /`, `div`, `%`, `mod`, unary `-` | `+ - * /`, `/`, `modulo(a, b)`, `-` |
+| `==` `eq`, `!=` `ne`, `<` `lt`, `>` `gt`, `<=` `le`, `>=` `ge` | `=`, `!=`, `<`, `>`, `<=`, `>=` |
+| `&&` `and`, `\|\|` `or`, `!` `not` | `and`, `or`, `not(x)` |
+| `empty x` | null, empty string, empty list or empty context |
+| `c ? a : b` | `if c then a else b` |
+| `.size()`, `.isEmpty()`, `.length()`, `.contains(x)`, `.equals(x)` | `count`, empty check, `string length`, `contains` or `list contains`, `=` |
+| `.toUpperCase()`, `.toLowerCase()`, `.startsWith(x)`, `.endsWith(x)`, `.toString()`, `.substring(a[, b])` | `upper case`, `lower case`, `starts with`, `ends with`, `string`, `substring` (positions shifted to 1 based) |
+| `now()` | `now()` |
+| `Hello ${name}` (composite text) | `"Hello " + string(name)` |
+
+Refused, with a stable code: engine objects (`execution`, `task`, `authenticatedUserId` and the like,
+`juel.engine-context`), any other method or call chain (`juel.method-unsupported`), functions (`juel.function-unsupported`),
+a computed index that may be a list position or a map key (`juel.index-ambiguous`), names FEEL reserves
+(`juel.name-unsupported`) and malformed text (`juel.syntax`).
+
+Semantic notes: JUEL compares `null == null` as true and coerces operands (a string compared with a number becomes a
+number); FEEL `=` on values of different types gives null, so a translated condition on mixed types can evaluate to
+null where JUEL gave false. JUEL `empty` is true for null, an empty string, an empty collection and an empty map; the
+translation tests each case. JUEL `+` is numeric only, while FEEL `+` also joins strings.
+
 ## Status against the plan acceptance
 
 - Convert: `compileCamunda` is the `BpmnCompile` implementation. The packages/bpmn compiler reads standard BPMN only, so it
@@ -73,6 +171,16 @@ from `camunda/camunda` are under the Camunda License and are not used.
   https://github.com/bpmn-io/bpmn-moddle , https://github.com/camunda/zeebe-bpmn-moddle ,
   https://github.com/camunda/camunda-bpmn-moddle
 - `feelin` 8.2.2 (MIT), development only: the test FEEL compiler checks syntax with it. https://github.com/nikku/feelin
+- Camunda 7 semantics, from the public documentation (accessed and checked 2026-12-01):
+  https://docs.camunda.org/manual/7.24/reference/bpmn20/custom-extensions/extension-elements/ ,
+  https://docs.camunda.org/manual/7.24/reference/bpmn20/custom-extensions/extension-attributes/ ,
+  https://docs.camunda.org/manual/7.24/user-guide/process-engine/expression-language/ ,
+  https://docs.camunda.org/manual/7.24/user-guide/process-engine/external-tasks/ ,
+  https://docs.camunda.org/manual/7.24/reference/bpmn20/tasks/service-task/ ,
+  https://docs.camunda.org/manual/7.24/reference/deployment-descriptors/descriptors/processes-xml/ ,
+  https://docs.camunda.org/manual/7.24/reference/rest/deployment/post-deployment/ ,
+  https://docs.camunda.io/docs/guides/migrating-from-camunda-7/ ; JUEL is Jakarta Expression Language:
+  https://jakarta.ee/specifications/expression-language/
 - Camunda 8 extension semantics, from the public documentation (accessed 2026-11-30):
   https://docs.camunda.io/docs/components/modeler/bpmn/service-tasks/ ,
   https://docs.camunda.io/docs/components/modeler/bpmn/user-tasks/ ,

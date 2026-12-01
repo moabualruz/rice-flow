@@ -32,6 +32,15 @@ test/fixtures/PROVENANCE.json records each file's repository, pinned commit,
 path, license and sha256; test/fixtures/licenses holds each repository's
 license text and, where the repository has one, its NOTICE file.
 
+packages/interchange/test/miwg/corpus holds the reference models of the BPMN
+Model Interchange Working Group (MIWG) test suite
+(https://github.com/bpmn-miwg/bpmn-miwg-test-suite, commit
+deaaeab5b5003a10da283256ae4a9100529437fb), copyright the OMG BPMN MIWG and the
+test suite contributors, licensed under the Creative Commons Attribution 3.0
+Unported License (corpus/LICENSE.txt). The files are unchanged; its
+ATTRIBUTION.md and PROVENANCE.json record the source, selection and per-file
+digests. The corpus is a test fixture and is not part of any published package.
+
 packages/bpmn-corpus/corpus holds BPMN models adapted from the test suites of
 two engines, each recorded with its pinned commit, upstream path, sha256 and
 modification note in corpus/PROVENANCE.json, the upstream files kept byte for
@@ -48,3 +57,16 @@ corpus is a test fixture in a private package and is not published.
 packages/interchange/src/dmn/descriptors.ts derives its DMN model descriptor
 from dmn-moddle 12.2.1 (https://github.com/bpmn-io/dmn-moddle), Copyright
 camunda Services GmbH, MIT License (packages/interchange/THIRD-PARTY-NOTICES).
+
+packages/feel is a fork of two MIT-licensed projects by Nico Rehwaldt, imported at
+the commits pinned in packages/feel/upstream.json and modified in place:
+- feelin (https://github.com/nikku/feelin), MIT License, Copyright (c)
+  2019-present Nico Rehwaldt (packages/feel/src/feelin/LICENSE).
+- lezer-feel (https://github.com/nikku/lezer-feel), MIT License, Copyright (C)
+  2020 by Nico Rehwaldt and others (packages/feel/src/lezer-feel/LICENSE).
+
+packages/dmn uses dmn-elements (https://github.com/zerodep/dmn-elements, MIT on
+npm) and @floken-io/dmn (Apache License 2.0) as development-only differential
+oracles (packages/dmn/test/oracles.mjs, whose dmn-elements adapter follows that
+project's scripts/tck/run.js); neither is part of any published package or
+runtime closure.

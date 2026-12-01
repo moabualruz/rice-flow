@@ -1,0 +1,28 @@
+{
+  "id": "13.5.2/parallel-multiple-catch",
+  "clause": "13.5.2",
+  "title": "A parallel multiple catch event continues only once every one of its triggers has occurred",
+  "bpmn": "parallel-multiple-catch.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "message", "name": "paid" }, { "type": "signal", "name": "packed" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "wait", "transition": "activated", "instance": 1 },
+    {
+      "unordered": [
+        [{ "command": "openSubscription", "match": { "element": "wait", "kind": "message", "name": "paid" } }],
+        [{ "command": "openSubscription", "match": { "element": "wait", "kind": "signal", "name": "packed" } }]
+      ]
+    },
+    { "command": "closeSubscription", "match": { "element": "wait", "kind": "message", "name": "paid" } },
+    { "command": "closeSubscription", "match": { "element": "wait", "kind": "signal", "name": "packed" } },
+    { "element": "wait", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

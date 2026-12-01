@@ -29,19 +29,32 @@ The package is portable (no Node built-ins or host globals; `riceFlow.portable` 
 
 ## Compiler
 
-`compileBpmn(definitions, { feel, resourceSha256, format?, defaultExpressionLanguage? })` reads an already-parsed
+`compileBpmn(definitions, { feel, languages?, onInvalidExpression?, resourceSha256, format?, defaultExpressionLanguage? })` reads an already-parsed
 bpmn-moddle tree structurally (it never imports bpmn-moddle, so it stays portable) and returns, per process in document
-order, `{ bpmnProcessId, isExecutable, ir?, diagnostics }`. It is strict:
+order, `{ bpmnProcessId, isExecutable, ir?, diagnostics }`. It refuses structure it cannot represent and nothing the
+specification allows (ADR 0001 ruling 2026-12-01):
 
-- Every expression must be FEEL and non-empty. The language is the expression's `language`, else the definitions'
-  `expressionLanguage`, else `defaultExpressionLanguage`, else XPath (the BPMN 2.0.2 default), so an undeclared
-  expression is refused unless the producer says it is FEEL (Camunda 8 does). FEEL is compiled through the injected C1
-  `FeelCompiler`.
-- Timer values are FEEL, or ISO 8601 date-time, duration or repeating interval literals.
+- Expressions keep their language. The language is the expression's `language`, else the definitions'
+  `expressionLanguage`, else `defaultExpressionLanguage`, else XPath (the BPMN 2.0.2 default). Each language is compiled
+  by an injected compiler: FEEL by the C1 `FeelCompiler`, XPath by `languages.xpath` (rice-flow-xpath), JUEL by
+  `languages.juel` (rice-flow-juel). The IR records the program `kind` and pins the evaluators in `BpmnIr.evaluators`.
+- These readings each carry a `bpmn.expression.language-inferred` warning:
+  - A DMN MODEL `literalExpression` body is unwrapped to its own language.
+  - A body that fails in its language is read as Camunda 8 FEEL when it starts with `=`, and as JUEL when it is `${...}`.
+  - An undeclared body that is not XPath is read as FEEL.
+- A body valid in no language compiles to an `unevaluable` program (warning `bpmn.expression.unevaluable`; evaluating it
+  raises an incident), or to the error `bpmn.expression.syntax` with `onInvalidExpression: 'error'`. JUEL with no JUEL
+  compiler is the error `bpmn.expression.language`.
+- Empty bodies are absent (`bpmn.expression.empty-ignored`). An empty condition is no condition, so the flow is always
+  taken. An empty or missing timer value never fires (`bpmn.timer.never-fires`), and neither does an empty conditional
+  event.
+- Timer values are ISO 8601 date-time, duration or repeating interval literals (taken as literals whatever the declared
+  language, since read as FEEL `PT5M` would be a variable reference), or else an expression; a timer value valid in no
+  language is the error `bpmn.timer.value`.
 - Every flow element type is compiled, knowingly ignored (data object and data store references, resolved where used;
   lanes, diagram interchange, text annotations and groups are never read) or reported with `bpmn.element.unsupported`.
-- A process with any error yields no IR; its diagnostics carry stable codes from `BPMN_COMPILE_CODES`, each classed as
-  `expression`, `value` or `structure` (`compileCodeClass`). `isExecutable` is reported, not enforced: deployment
+- A process with any error yields no IR; warnings are reported beside the IR. Codes are stable (`BPMN_COMPILE_CODES`),
+  classed as `expression`, `value` or `structure` (errors) or `warning` (`compileCodeClass`). `isExecutable` is reported, not enforced: deployment
   filters on it.
 - Model-embedded scripts become `script:<format>` jobs carrying the script in the `script` header (ADR 0001 section 11);
   nothing runs in-process. Camunda extension elements are not read here; the camunda package converts them.

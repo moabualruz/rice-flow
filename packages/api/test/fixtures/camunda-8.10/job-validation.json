@@ -1,0 +1,69 @@
+{
+  "scenario": "job-validation",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:18:06.778Z",
+  "exchanges": [
+    {
+      "name": "activation without type",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "timeout": 1000,
+          "maxJobsToActivate": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No type provided.\",\"instance\":\"/v2/jobs/activation\"}"
+      }
+    },
+    {
+      "name": "activation without timeout",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "type": "t",
+          "maxJobsToActivate": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No timeout provided.\",\"instance\":\"/v2/jobs/activation\"}"
+      }
+    },
+    {
+      "name": "activation zero jobs",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "type": "t",
+          "timeout": 1000,
+          "maxJobsToActivate": 0
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"The value for maxJobsToActivate is '1000' but must be greater than 0.\",\"instance\":\"/v2/jobs/activation\"}"
+      }
+    },
+    {
+      "name": "throw error without code",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/1/error",
+        "body": {}
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No errorCode provided.\",\"instance\":\"/v2/jobs/1/error\"}"
+      }
+    }
+  ]
+}

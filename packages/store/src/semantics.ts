@@ -66,7 +66,7 @@ function escapeRegExp(c: string): string {
   return c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function scalarMatches(type: FieldType, value: Scalar, cond: Condition): boolean {
+export function scalarMatches(type: FieldType, value: Scalar, cond: Condition): boolean {
   if (cond.eq !== undefined && compareScalars(type, value, cond.eq) !== 0) return false;
   if (cond.in !== undefined && !cond.in.some((v) => compareScalars(type, value, v) === 0)) return false;
   if (cond.like !== undefined && !likeToRegExp(cond.like).test(String(value))) return false;
@@ -228,4 +228,24 @@ function rangeComparable(value: Scalar, cond: Condition): boolean {
 export function compareRange(type: FieldType, a: Scalar, b: Scalar): number {
   if (type === 'value' && JSON_NUMBER.test(String(a)) && JSON_NUMBER.test(String(b))) return compareDecimal(String(a), String(b));
   return compareScalars(type, a, b);
+}
+
+/**
+ * A JSON number literal as a string whose byte order is its numeric order (exact for any length), for search engines
+ * whose numeric types are binary floating point. Zero is `1`; positives are `2`, a 5-digit biased exponent, then the
+ * significant digits; negatives are `0`, the complemented exponent, the complemented digits and a `~` terminator, so a
+ * longer (larger magnitude) negative sorts first.
+ */
+export function sortableDecimal(literal: string): string {
+  const m = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(literal);
+  if (!m) throw new RangeError(`not a JSON number: ${literal}`);
+  const all = m[2] + (m[3] ?? '');
+  const lead = all.length - all.replace(/^0+/, '').length;
+  const digits = all.slice(lead).replace(/0+$/, '');
+  if (digits.length === 0) return '1';
+  const exp = m[2].length + Number(m[4] ?? 0) - lead + 50_000;
+  if (exp < 0 || exp > 99_999) throw new RangeError(`number out of the encodable range: ${literal}`);
+  if (m[1] !== '-') return `2${String(exp).padStart(5, '0')}${digits}`;
+  const complement = digits.replace(/\d/g, (d) => String(9 - Number(d)));
+  return `0${String(99_999 - exp).padStart(5, '0')}${complement}~`;
 }

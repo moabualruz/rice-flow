@@ -2,10 +2,11 @@
 // Portable: it reads the already-parsed tree structurally and never imports bpmn-moddle (parsing is deploy-time work in
 // rice-flow-interchange). It is strict: an expression the engine cannot execute, a construct the IR cannot represent or a
 // reference that does not resolve is an error with a stable code (codes.ts), and a process with any error yields no IR.
+// Expressions keep their language (FEEL, XPath, JUEL; ADR 0001 ruling 2026-12-01) through injected compilers.
 // Nothing is dropped silently: every element type is either compiled, knowingly ignored (diagram-only artifacts) or
 // reported. Camunda extension elements are not read here; the camunda package converts them.
 
-import type { FeelCompiler, FeelProgram } from '../feel-contract.js';
+import type { EvaluatorIdentity, FeelCompiler, FeelDiagnostics, FeelProgram } from '../feel-contract.js';
 import { sealIr } from '../hash.js';
 import type {
   BpmnIr,
@@ -21,13 +22,17 @@ import type {
   IrEventDefinition,
   IrEventKind,
   IrFlow,
+  IrJuelProgram,
   IrMessage,
+  IrProgram,
   IrScope,
   IrScopeKind,
   IrSignal,
   IrSingleEventDefinition,
   IrTaskType,
   IrTimer,
+  IrXPathProgram,
+  JuelExpectedType,
   LoopSpec,
 } from '../ir.js';
 import { BPMN_IR_SCHEMA } from '../ir.js';
@@ -41,14 +46,38 @@ export interface ModdleNode {
   readonly [key: string]: unknown;
 }
 
+/** Compiles XPath (rice-flow-xpath provides one); injected so this package imports no evaluator. */
+export interface XPathCompiler {
+  readonly identity: EvaluatorIdentity;
+  /** `result`: `boolean` for conditions (the effective boolean value, as the BPMN XPath binding reads them), else `value`. */
+  compile(source: string, namespaces: Readonly<Record<string, string>>, result: 'boolean' | 'value'): IrXPathProgram | FeelDiagnostics;
+}
+
+/** Compiles JUEL (rice-flow-juel provides one). */
+export interface JuelCompiler {
+  readonly identity: EvaluatorIdentity;
+  /** `expectedType` coerces the result as Camunda 7 does: `boolean` for conditions, `string` for names and timers. */
+  compile(source: string, options?: { readonly expectedType?: JuelExpectedType }): IrJuelProgram | FeelDiagnostics;
+}
+
+/** What an expression site expects: a condition, a string (names, timer values) or any value. */
+type ExpectedResult = 'boolean' | 'string' | 'value';
+
 export interface CompileOptions {
   readonly feel: FeelCompiler;
+  /** Compilers of the other expression languages; an expression in a language with no compiler is an error. */
+  readonly languages?: { readonly xpath?: XPathCompiler; readonly juel?: JuelCompiler };
+  /**
+   * What an expression that compiles in no supported language becomes: an unevaluable program that raises an incident
+   * when evaluated, with a warning (default, ADR 0001 ruling 2026-12-01), or a compile error.
+   */
+  readonly onInvalidExpression?: 'unevaluable' | 'error';
   /** SHA-256 of the resource bytes the tree was parsed from. */
   readonly resourceSha256: string;
   readonly format?: 'bpmn' | 'camunda7' | 'camunda8';
   /**
    * The language of an expression that declares none and sits in definitions that declare none. Defaults to the BPMN
-   * 2.0.2 default, XPath (so an undeclared expression is refused); a Camunda 8 producer passes FEEL.
+   * 2.0.2 default, XPath; a Camunda 8 producer passes FEEL.
    */
   readonly defaultExpressionLanguage?: string;
 }
@@ -57,7 +86,7 @@ export interface ProcessCompileResult {
   readonly bpmnProcessId: string;
   /** The process's `isExecutable` attribute; undefined when absent. Deployment filters on it, the IR does not carry it. */
   readonly isExecutable: boolean | undefined;
-  /** Present only when `diagnostics` holds no error. */
+  /** Present only when `diagnostics` holds no error; warnings are reported beside it. */
   readonly ir?: BpmnIr;
   readonly diagnostics: readonly IrDiagnostic[];
 }
@@ -66,6 +95,10 @@ export const XPATH_LANGUAGE = 'http://www.w3.org/1999/XPath';
 /** The FEEL language URI of DMN 1.3 and later; any URI or name containing `FEEL` is accepted as FEEL. */
 export const FEEL_LANGUAGE = 'https://www.omg.org/spec/DMN/20191111/FEEL/';
 export const isFeelLanguage = (language: string) => /feel/i.test(language);
+export const isXPathLanguage = (language: string) => /xpath/i.test(language);
+export const isJuelLanguage = (language: string) => /juel|jsp|unified.?el|\bel\b/i.test(language);
+/** DMN MODEL namespaces (DMN 1.1 to 1.5): the body is a DMN boxed expression in XML. */
+export const isDmnModelLanguage = (language: string) => /omg\.org\/spec\/DMN\/\d+\/MODEL/i.test(language);
 
 // ---- Structural access ----------------------------------------------------------------------------
 
@@ -127,12 +160,50 @@ export function compileBpmn(definitions: ModdleNode, options: CompileOptions): P
   }
   const roots = nodes(definitions, 'rootElements');
   const collaborations = roots.filter((root) => root.$type === 'bpmn:Collaboration');
-  const definitionsLanguage = ownText(definitions, 'expressionLanguage') ?? options.defaultExpressionLanguage ?? XPATH_LANGUAGE;
-  return roots.filter((root) => root.$type === 'bpmn:Process').map((processNode) => new ProcessCompiler(processNode, collaborations, definitionsLanguage, options).compile());
+  const declared = ownText(definitions, 'expressionLanguage') ?? options.defaultExpressionLanguage;
+  const language = { uri: declared ?? XPATH_LANGUAGE, declared: declared !== undefined, namespaces: namespacesOf(definitions, {}) };
+  return roots.filter((root) => root.$type === 'bpmn:Process').map((processNode) => new ProcessCompiler(processNode, collaborations, language, options).compile());
 }
 
-function diag(entry: { readonly code: string }, message: string, element?: string): IrDiagnostic {
-  return element === undefined ? { code: entry.code, severity: 'error', message } : { code: entry.code, severity: 'error', message, element };
+/** The `xmlns` declarations an element carries (bpmn-moddle keeps them in `$attrs`), over the inherited ones. */
+function namespacesOf(element: ModdleNode, inherited: Readonly<Record<string, string>>): Record<string, string> {
+  const out: Record<string, string> = { ...inherited };
+  const attributes = element.$attrs;
+  if (typeof attributes === 'object' && attributes !== null) {
+    for (const [name, value] of Object.entries(attributes as Record<string, unknown>)) {
+      if (typeof value !== 'string') continue;
+      if (name === 'xmlns') out[''] = value;
+      else if (name.startsWith('xmlns:')) out[name.slice(6)] = value;
+    }
+  }
+  return out;
+}
+
+const ENTITIES: Readonly<Record<string, string>> = { lt: '<', gt: '>', amp: '&', apos: "'", quot: '"' };
+const decodeXmlText = (value: string) =>
+  value.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|lt|gt|amp|apos|quot);/g, (_match, ref: string) =>
+    ref.startsWith('#x') ? String.fromCodePoint(Number.parseInt(ref.slice(2), 16)) : ref.startsWith('#') ? String.fromCodePoint(Number(ref.slice(1))) : ENTITIES[ref],
+  );
+const LITERAL_EXPRESSION = /^<(?:[\w.-]+:)?literalExpression\b([^>]*)>\s*<(?:[\w.-]+:)?text>([\s\S]*?)<\/(?:[\w.-]+:)?text>\s*<\/(?:[\w.-]+:)?literalExpression>$/;
+
+/** Unwraps a DMN MODEL `literalExpression` body to its text and language (FEEL by default); undefined for any other boxed kind. */
+export function unwrapDmnLiteralExpression(body: string): { text: string; language: string } | undefined {
+  const match = LITERAL_EXPRESSION.exec(body.trim());
+  if (!match) return undefined;
+  const language = /\bexpressionLanguage\s*=\s*(["'])(.*?)\1/.exec(match[1])?.[2];
+  return { text: decodeXmlText(match[2]).trim(), language: language ?? FEEL_LANGUAGE };
+}
+
+function diag(entry: { readonly code: string; readonly class?: string }, message: string, element?: string): IrDiagnostic {
+  const severity = entry.class === 'warning' ? 'warning' : 'error';
+  return element === undefined ? { code: entry.code, severity, message } : { code: entry.code, severity, message, element };
+}
+
+interface LanguageContext {
+  readonly uri: string;
+  /** False when the language is the BPMN default because neither the definitions nor the producer declared one. */
+  readonly declared: boolean;
+  readonly namespaces: Readonly<Record<string, string>>;
 }
 
 // ---- Per process -------------------------------------------------------------------------------
@@ -158,12 +229,18 @@ class ProcessCompiler {
   constructor(
     private readonly processNode: ModdleNode,
     private readonly collaborations: readonly ModdleNode[],
-    private readonly definitionsLanguage: string,
+    private readonly language: LanguageContext,
     private readonly options: CompileOptions,
   ) {}
 
-  private error(entry: { readonly code: string }, message: string, element?: string) {
+  private readonly usedLanguages = new Set<'xpath' | 'juel'>();
+
+  private error(entry: { readonly code: string; readonly class?: string }, message: string, element?: string) {
     this.diagnostics.push(diag(entry, message, element));
+  }
+
+  private get errorCount(): number {
+    return this.diagnostics.filter((entry) => entry.severity === 'error').length;
   }
 
   compile(): ProcessCompileResult {
@@ -173,7 +250,9 @@ class ProcessCompiler {
     this.compileContainer(this.processNode, bpmnProcessId, 'process', undefined, undefined);
     this.resolveLinks();
     const collaboration = this.collaboration(bpmnProcessId);
-    if (this.diagnostics.length > 0) return { bpmnProcessId, isExecutable, diagnostics: this.diagnostics };
+    if (this.errorCount > 0) return { bpmnProcessId, isExecutable, diagnostics: this.diagnostics };
+    const xpath = this.usedLanguages.has('xpath') ? this.options.languages?.xpath?.identity : undefined;
+    const juel = this.usedLanguages.has('juel') ? this.options.languages?.juel?.identity : undefined;
 
     const name = nameOf(this.processNode);
     const ir = sealIr({
@@ -181,6 +260,7 @@ class ProcessCompiler {
       bpmnProcessId,
       ...(name === undefined ? {} : { name }),
       feel: this.options.feel.identity,
+      ...(xpath === undefined && juel === undefined ? {} : { evaluators: { ...(xpath === undefined ? {} : { xpath }), ...(juel === undefined ? {} : { juel }) } }),
       elements: byId(this.elements),
       flows: byId(this.flows.map((flow) => (this.defaults.has(flow.id) ? { ...flow, isDefault: true } : flow))),
       scopes: byId(this.scopes),
@@ -197,7 +277,7 @@ class ProcessCompiler {
     if (invalid.length > 0) {
       return { bpmnProcessId, isExecutable, diagnostics: invalid.map((entry) => diag(C.irInvalid, `${entry.code}: ${entry.message}`, entry.element)) };
     }
-    return { bpmnProcessId, isExecutable, ir, diagnostics: [] };
+    return { bpmnProcessId, isExecutable, ir, diagnostics: this.diagnostics };
   }
 
   // ---- Containers and scopes --------------------------------------------------------------------
@@ -256,7 +336,7 @@ class ProcessCompiler {
       return;
     }
     const conditionNode = node(flow, 'conditionExpression');
-    const condition = conditionNode === undefined ? undefined : this.expression(conditionNode, id);
+    const condition = conditionNode === undefined ? undefined : this.expression(conditionNode, id, 'boolean');
     const name = nameOf(flow);
     this.flows.push({ id, scope: scopeId, source, target, isDefault: false, ...(condition === undefined ? {} : { condition }), ...(name === undefined ? {} : { name }) });
   }
@@ -293,7 +373,7 @@ class ProcessCompiler {
     const gatewayType = GATEWAYS[element.$type as keyof typeof GATEWAYS];
     if (gatewayType !== undefined) {
       const activationNode = node(element, 'activationCondition');
-      const activation = activationNode === undefined ? undefined : this.expression(activationNode, id);
+      const activation = activationNode === undefined ? undefined : this.expression(activationNode, id, 'boolean');
       const instantiate = gatewayType === 'eventBased' ? flag(element, 'instantiate') : undefined;
       const eventGatewayType = gatewayType === 'eventBased' && instantiate === true ? (text(element, 'eventGatewayType') === 'Parallel' ? 'parallel' : 'exclusive') : undefined;
       return this.push({
@@ -383,7 +463,7 @@ class ProcessCompiler {
 
   private adHoc(element: ModdleNode) {
     const completionNode = node(element, 'completionCondition');
-    const completionCondition = completionNode === undefined ? undefined : this.expression(completionNode, element.id ?? '');
+    const completionCondition = completionNode === undefined ? undefined : this.expression(completionNode, element.id ?? '', 'boolean');
     return {
       ordering: text(element, 'ordering') === 'Sequential' ? ('sequential' as const) : ('parallel' as const),
       ...(completionCondition === undefined ? {} : { completionCondition }),
@@ -395,12 +475,12 @@ class ProcessCompiler {
     const spec = node(element, 'loopCharacteristics');
     if (spec === undefined) return undefined;
     const id = element.id ?? '';
-    const program = (key: string) => {
+    const program = (key: string, result: ExpectedResult = 'value') => {
       const value = node(spec, key);
-      return value === undefined ? undefined : this.expression(value, id);
+      return value === undefined ? undefined : this.expression(value, id, result);
     };
     if (spec.$type === 'bpmn:StandardLoopCharacteristics') {
-      const condition = program('loopCondition');
+      const condition = program('loopCondition', 'boolean');
       const maximum = typeof spec.loopMaximum === 'number' ? spec.loopMaximum : undefined;
       return { kind: 'standard', testBefore: flag(spec, 'testBefore') ?? false, ...(condition === undefined ? {} : { condition }), ...(maximum === undefined ? {} : { maximum }) };
     }
@@ -411,7 +491,7 @@ class ProcessCompiler {
       const body = `${id}#body`;
       this.scopes.push({ id: body, kind: 'multiInstanceBody', parent: scope, owner: id, elements: [], startEvents: [] });
       const cardinality = program('loopCardinality');
-      const completionCondition = program('completionCondition');
+      const completionCondition = program('completionCondition', 'boolean');
       const inputCollection = this.variableProgram(node(spec, 'loopDataInputRef'), id);
       const outputCollection = this.variableName(node(spec, 'loopDataOutputRef'));
       const inputElement = this.variableName(node(spec, 'inputDataItem'));
@@ -531,8 +611,9 @@ class ProcessCompiler {
           this.error(C.conditionMissing, 'conditional event definition has no condition', at);
           return undefined;
         }
-        const condition = this.expression(conditionNode, at);
-        return condition === undefined ? undefined : { type: 'conditional', condition };
+        const condition = this.expression(conditionNode, at, 'boolean');
+        // An empty condition never becomes true, so the event never triggers (the empty-timer rule, ADR 0001 2026-12-01).
+        return condition === undefined ? { type: 'conditional' } : { type: 'conditional', condition };
       }
       case 'bpmn:LinkEventDefinition': {
         const target = node(definition, 'target');
@@ -573,34 +654,51 @@ class ProcessCompiler {
   private timer(definition: ModdleNode, at: string): IrTimer | undefined {
     const entries = (['timeDate', 'timeDuration', 'timeCycle'] as const).map((key) => [key, node(definition, key)] as const).filter(([, value]) => value !== undefined);
     if (entries.length === 0) {
-      this.error(C.timerMissing, 'timer event definition has no timeDate, timeDuration or timeCycle', at);
-      return undefined;
+      this.error(C.timerNeverFires, 'timer event definition has no timeDate, timeDuration or timeCycle; it never fires', at);
+      return {};
     }
     const [key, expression] = entries[0] as readonly ['timeDate' | 'timeDuration' | 'timeCycle', ModdleNode];
     const kind = key === 'timeDate' ? 'date' : key === 'timeDuration' ? 'duration' : 'cycle';
     const body = (text(expression, 'body') ?? '').trim();
     if (body === '') {
-      this.error(C.expressionEmpty, `timer ${key} is empty`, at);
-      return undefined;
+      this.error(C.timerNeverFires, `timer ${key} is empty; it never fires`, at);
+      return { kind };
     }
-    const language = text(expression, 'language') ?? this.definitionsLanguage;
     const literal = kind === 'date' ? ISO_DATE_TIME : kind === 'duration' ? ISO_DURATION : ISO_CYCLE;
     // An ISO 8601 literal is a static value in every expression language, as Camunda 7 and 8 read timer definitions.
     if (literal.test(body)) return { kind, value: body };
-    if (isFeelLanguage(language)) {
-      const value = this.compileFeel(body, at, []);
-      return value === undefined ? undefined : { kind, value };
-    }
-    this.error(C.timerValue, `timer ${key} ${JSON.stringify(body)} is neither FEEL nor an ISO 8601 literal`, at);
-    return undefined;
+    // A timer value valid in no language stays the error bpmn.timer.value: an unevaluable timer would never fire, and
+    // the Camunda converters pin that code for cron cycles until the IR timer accepts cron.
+    const value = this.expression(expression, at, 'string', C.timerValue);
+    return value === undefined ? undefined : { kind, value };
   }
 
   // ---- Root definitions -----------------------------------------------------------------------------
 
   private message(message: ModdleNode | undefined): string | undefined {
     if (message?.id === undefined) return undefined;
-    this.messages.set(message.id, { id: message.id, name: nameOf(message) ?? message.id });
+    if (this.messages.has(message.id)) return message.id;
+    const correlationKey = this.correlationKeyOf(message);
+    this.messages.set(message.id, { id: message.id, name: nameOf(message) ?? message.id, ...(correlationKey === undefined ? {} : { correlationKey }) });
     return message.id;
+  }
+
+  // BPMN key-based correlation (BPMN 2.0.2 8.3.2): the process's correlation subscription binds a correlation property to a
+  // data path. When the property retrieves a value from this message, the data path, evaluated in the process, is the
+  // message's correlation key. A key of several properties is not supported and leaves the message uncorrelated.
+  private correlationKeyOf(message: ModdleNode): IrProgram | undefined {
+    const bindings = nodes(this.processNode, 'correlationSubscriptions').flatMap((subscription) => nodes(subscription, 'correlationPropertyBinding'));
+    const matching = bindings.filter((binding) =>
+      nodes(node(binding, 'correlationPropertyRef') ?? { $type: '' }, 'correlationPropertyRetrievalExpression').some(
+        (retrieval) => node(retrieval, 'messageRef')?.id === message.id,
+      ),
+    );
+    if (matching.length !== 1) return undefined;
+    const binding = matching[0] as ModdleNode;
+    const path = node(binding, 'dataPath');
+    if (path === undefined || (text(path, 'body') ?? '').trim() === '') return undefined;
+    // The data path is a formal expression in its own language (ADR 0001 ruling 2026-12-01), XPath by default.
+    return this.expression(path, binding.id ?? message.id ?? '', 'string');
   }
 
   private collaboration(bpmnProcessId: string): IrCollaboration | undefined {
@@ -682,7 +780,7 @@ class ProcessCompiler {
           this.error(C.expressionEmpty, 'data assignment has an empty target', at);
           return [];
         }
-        const source = from === undefined ? undefined : this.expression(from, at);
+        const source = from === undefined ? undefined : this.expression(from, at, 'value');
         return [{ target, ...(source === undefined ? {} : { source }) }];
       });
     }
@@ -693,7 +791,7 @@ class ProcessCompiler {
     }
     const transformation = node(association, 'transformation');
     if (transformation !== undefined) {
-      const source = this.expression(transformation, at);
+      const source = this.expression(transformation, at, 'value');
       return [{ target, ...(source === undefined ? {} : { source }) }];
     }
     const sources = nodes(association, 'sourceRef');
@@ -705,27 +803,115 @@ class ProcessCompiler {
     return [{ target, ...(source === undefined ? {} : { source }) }];
   }
 
-  /** Compiles a `bpmn:Expression` or `bpmn:FormalExpression` node: its language must be FEEL and its body non-empty. */
-  private expression(expression: ModdleNode, at: string): FeelProgram | undefined {
+  /**
+   * Compiles a `bpmn:Expression` or `bpmn:FormalExpression` node in its language (ADR 0001 ruling 2026-12-01: every
+   * language, nothing the specification allows refused). An empty body is absent, with a warning. The language is the
+   * node's, else the definitions' or producer's, else XPath. A DMN MODEL literal expression unwraps to its own language.
+   * A body that fails in its language is read as Camunda 8 FEEL when it starts with `=`, as JUEL when it is `${...}` or
+   * `#{...}`, and, when no language was declared, as plain FEEL; each such reading is a warning. A body valid in no
+   * language becomes an unevaluable program (a warning, an incident when evaluated), unless the producer asked for errors.
+   */
+  private expression(expression: ModdleNode, at: string, result: ExpectedResult, invalidAs?: { readonly code: string }): IrProgram | undefined {
     const body = (text(expression, 'body') ?? '').trim();
     if (body === '') {
-      this.error(C.expressionEmpty, `${expression.$type} is empty`, at);
+      this.error(C.expressionEmptyIgnored, `${expression.$type} is empty; compiled as absent`, at);
       return undefined;
     }
-    const language = text(expression, 'language') ?? this.definitionsLanguage;
-    if (!isFeelLanguage(language)) {
-      this.error(C.expressionLanguage, `expression language ${language} is not FEEL`, at);
+    const own = text(expression, 'language');
+    const namespaces = namespacesOf(expression, this.language.namespaces);
+    return this.compileIn(body, own ?? this.language.uri, own !== undefined || this.language.declared, namespaces, at, result, invalidAs);
+  }
+
+  private compileIn(
+    body: string,
+    language: string,
+    declared: boolean,
+    namespaces: Readonly<Record<string, string>>,
+    at: string,
+    result: ExpectedResult,
+    invalidAs?: { readonly code: string },
+  ): IrProgram | undefined {
+    const failures: string[] = [];
+    if (isDmnModelLanguage(language)) {
+      const literal = unwrapDmnLiteralExpression(body);
+      if (literal !== undefined) {
+        this.error(C.expressionLanguageInferred, `DMN MODEL literal expression read as ${literal.language}`, at);
+        return this.compileIn(literal.text, literal.language, true, namespaces, at, result, invalidAs);
+      }
+      failures.push('DMN MODEL: only a literalExpression is executable');
+    } else {
+      const direct = this.tryLanguage(body, language, namespaces, result);
+      if (direct.program) return direct.program;
+      failures.push(direct.failure);
+    }
+    const camunda = /^=\s*([\s\S]+)$/.exec(body);
+    if (camunda) {
+      const feel = this.tryLanguage(camunda[1], FEEL_LANGUAGE, namespaces, result);
+      if (feel.program) return this.inferred(feel.program, 'a Camunda 8 = body read as FEEL', at);
+      failures.push(feel.failure);
+    }
+    if (/^[$#]\{[\s\S]*\}$/.test(body)) {
+      if (this.options.languages?.juel === undefined) {
+        this.error(C.expressionLanguage, `${JSON.stringify(body)} is JUEL and no JUEL compiler is configured`, at);
+        return undefined;
+      }
+      const juel = this.tryLanguage(body, 'juel', namespaces, result);
+      if (juel.program) return this.inferred(juel.program, 'a $-brace body read as JUEL', at);
+      failures.push(juel.failure);
+    }
+    if (!declared && !isFeelLanguage(language)) {
+      const feel = this.tryLanguage(body, FEEL_LANGUAGE, namespaces, result);
+      if (feel.program) return this.inferred(feel.program, 'an undeclared body that is not XPath read as FEEL', at);
+      failures.push(feel.failure);
+    }
+    if (invalidAs !== undefined) {
+      this.error(invalidAs, `${JSON.stringify(body)} compiles in no supported language: ${failures.join('; ')}`, at);
       return undefined;
     }
-    return this.compileFeel(body, at, []);
+    if (this.options.onInvalidExpression === 'error') {
+      this.error(C.expressionSyntax, `${JSON.stringify(body)} compiles in no supported language: ${failures.join('; ')}`, at);
+      return undefined;
+    }
+    this.error(C.expressionUnevaluable, `${JSON.stringify(body)} compiles in no supported language; evaluating it raises an incident`, at);
+    return { kind: 'unevaluable', source: body, language, reason: failures.join('; ') };
+  }
+
+  private inferred(program: IrProgram, how: string, at: string): IrProgram {
+    this.error(C.expressionLanguageInferred, how, at);
+    return program;
+  }
+
+  private tryLanguage(body: string, language: string, namespaces: Readonly<Record<string, string>>, result: ExpectedResult): { program?: IrProgram; failure: string } {
+    const diagnostics = (result: FeelDiagnostics) => result.diagnostics.map((entry) => entry.message).join(', ');
+    if (isFeelLanguage(language)) {
+      const result = this.options.feel.compileExpression(body, []);
+      return result.kind === 'diagnostics' ? { failure: `FEEL: ${diagnostics(result)}` } : { program: result, failure: '' };
+    }
+    if (isXPathLanguage(language)) {
+      const compiler = this.options.languages?.xpath;
+      if (compiler === undefined) return { failure: 'XPath: no XPath compiler is configured' };
+      const compiled = compiler.compile(body, namespaces, result === 'boolean' ? 'boolean' : 'value');
+      if (compiled.kind === 'diagnostics') return { failure: `XPath: ${diagnostics(compiled)}` };
+      this.usedLanguages.add('xpath');
+      return { program: compiled, failure: '' };
+    }
+    if (isJuelLanguage(language)) {
+      const compiler = this.options.languages?.juel;
+      if (compiler === undefined) return { failure: 'JUEL: no JUEL compiler is configured' };
+      const compiled = compiler.compile(body, result === 'value' ? {} : { expectedType: result });
+      if (compiled.kind === 'diagnostics') return { failure: `JUEL: ${diagnostics(compiled)}` };
+      this.usedLanguages.add('juel');
+      return { program: compiled, failure: '' };
+    }
+    return { failure: `${language}: not a supported expression language` };
   }
 
   private compileFeel(source: string, at: string, names: readonly string[]): FeelProgram | undefined {
     const result = this.options.feel.compileExpression(source, names);
-    if ('kind' in result && result.kind === 'diagnostics') {
+    if (result.kind === 'diagnostics') {
       this.error(C.expressionSyntax, `FEEL ${JSON.stringify(source)}: ${result.diagnostics.map((entry) => entry.message).join('; ')}`, at);
       return undefined;
     }
-    return result as FeelProgram;
+    return result;
   }
 }
