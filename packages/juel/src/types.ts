@@ -133,6 +133,11 @@ export interface JuelHostObject {
   readonly type: string;
   get(property: string): JuelHostResult;
   invoke(method: string, args: readonly JuelValue[]): JuelHostResult;
+  /**
+   * The value at the JSON boundary, for a host object that stands for data (a date answers its ISO 8601 text). Without
+   * it, a host object cannot be returned as a value and the result fails with `juel.coercion`.
+   */
+  toJson?(): Json;
 }
 
 /** Resolves top level identifiers that are not variables: engine context objects and beans. */
