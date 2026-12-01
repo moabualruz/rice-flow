@@ -7,7 +7,7 @@
 // way (a newly failing or a newly passing case) fails; re-pin with RF_CORPUS_PIN=1 after a deliberate change. Gate G3 on
 // the adapter is green when every case there is `passed`.
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -115,8 +115,9 @@ const temporalSubject = {
     if (nonDefault.length) return { status: 'unsupported', reason: `engine options not available: ${nonDefault.map(([n, v]) => `${n}=${v}`).join(', ')}` };
     let irs;
     try {
-      irs = await compile(readFileSync(testCase.bpmnPath));
-      for (const path of testCase.calledBpmnPaths ?? []) for (const called of await compile(readFileSync(path))) h.runtime.deploy(called);
+      // Without the default bindings, as the reducer baseline runs, until the compiler applies them (#31).
+      irs = await compile(readFileSync(testCase.bpmnPath), { defaultBindings: false });
+      for (const path of testCase.calledBpmnPaths ?? []) for (const called of await compile(readFileSync(path), { defaultBindings: false })) h.runtime.deploy(called);
     } catch (error) {
       return { status: 'unsupported', reason: `compile: ${error instanceof Error ? error.message : String(error)}` };
     }
@@ -124,8 +125,9 @@ const temporalSubject = {
     const [first, ...rest] = testCase.inputs;
     if (first?.type !== 'start') return { status: 'error', reason: 'the first input is not start' };
 
-    // Workflow time is server time; the case clock maps to it by one offset fixed at the start.
-    const offset = (await h.env.currentTimeMs()) - Date.parse(first.now ?? testCase.clock);
+    // Workflow time is server time; the case clock maps to it by one offset: the workflow time of the start step (the
+    // first projection batch's `at`) is the case's start time.
+    let offset = 0;
     const toServer = (iso) => Date.parse(iso) + offset;
     const timerElements = new Map();
     const remember = (state) => {
@@ -136,6 +138,7 @@ const temporalSubject = {
     this.current = handle;
     try {
       let engine = remember(await settled(handle, undefined));
+      offset = Date.parse(h.runtime.projections.get(processInstanceKey)[0].context.at) - Date.parse(first.now ?? testCase.clock);
       for (const [i, input] of rest.entries()) {
         if (input.now) {
           const skip = toServer(input.now) - (await h.env.currentTimeMs());
@@ -152,8 +155,10 @@ const temporalSubject = {
           engine = remember(await settled(handle, JSON.stringify(engine)));
           continue;
         }
-        const event = toEvent(engine, input, i + 1);
+        let event = toEvent(engine, input, i + 1);
         if (!event) continue;
+        // The reducer subject names the process scope by its fixed key block; here the process instance key is ours.
+        if (event.type === 'setVariables' && !input.element) event = { ...event, scopeKey: processInstanceKey };
         const before = JSON.stringify(engine);
         await deliver(handle, event, i + 1);
         engine = remember(await settled(handle, before));
@@ -186,7 +191,38 @@ const temporalSubject = {
   },
 };
 
+/** Known failures whose cause is outside the case and the engine, kept with the pinned outcome. */
+const KNOWN = {
+  '13.5.2/timer-date':
+    'the absolute timer date lies before the test server clock, which cannot be set back; passes once clock control pins workflow time to the case clock',
+};
+
+function withKnownReasons(outcomes) {
+  return Object.fromEntries(Object.entries(outcomes).map(([id, status]) => [id, status === 'failed' && KNOWN[id] ? { status, reason: KNOWN[id] } : status]));
+}
+
+test('the adapter pin and the reducer baseline agree on every case outside the known Temporal-only failures', () => {
+  const pinned = JSON.parse(readFileSync(PINNED, 'utf8'));
+  const reducer = new Set(JSON.parse(readFileSync(new URL('../../../bpmn-corpus/corpus/reducer-passing.json', import.meta.url), 'utf8')));
+  const disagree = Object.entries(pinned)
+    .filter(([id]) => !KNOWN[id])
+    .filter(([id, v]) => (typeof v === 'string' ? v : v.status) === 'passed' !== reducer.has(id))
+    .map(([id, v]) => `${id}: adapter ${typeof v === 'string' ? v : v.status}, reducer ${reducer.has(id) ? 'passed' : 'failed'}`);
+  assert.deepEqual(disagree, [], 'a case passes on one subject and not the other: an adapter defect, or a pin out of step');
+});
+
 test('the execution corpus through the adapter matches its pinned outcomes', { timeout: 30 * 60_000 }, async () => {
+  // RF_CORPUS_MERGE=<dir>: pin the union of the chunk outcome files a chunked run wrote there, without running.
+  if (process.env.RF_CORPUS_MERGE) {
+    const dir = process.env.RF_CORPUS_MERGE;
+    const merged = Object.assign({}, ...readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(resolve(dir, f), 'utf8'))));
+    const expected = (await import('@moabualruz/rice-flow-bpmn-corpus')).loadCorpus().cases.map((c) => c.id);
+    const missing = expected.filter((id) => !(id in merged));
+    assert.deepEqual(missing, [], 'every corpus case has an outcome in the chunk files');
+    const sorted = Object.fromEntries(Object.keys(merged).sort().map((id) => [id, merged[id]]));
+    writeFileSync(PINNED, `${JSON.stringify(withKnownReasons(sorted), null, 2)}\n`);
+    return;
+  }
   // RF_CORPUS_IDS=<id,id> runs a subset for diagnosis; a subset never pins.
   const ids = process.env.RF_CORPUS_IDS?.split(',').filter(Boolean);
   const report = await runCorpus(temporalSubject, ids ? { ids } : {});
@@ -198,10 +234,11 @@ test('the execution corpus through the adapter matches its pinned outcomes', { t
     return;
   }
   if (process.env.RF_CORPUS_PIN === '1') {
-    writeFileSync(PINNED, `${JSON.stringify(outcomes, null, 2)}\n`);
+    writeFileSync(PINNED, `${JSON.stringify(withKnownReasons(outcomes), null, 2)}\n`);
     return;
   }
-  const pinned = JSON.parse(readFileSync(PINNED, 'utf8'));
+  // A pinned entry is a status, or `{ status, reason }` for a known failure whose cause is outside the case.
+  const pinned = Object.fromEntries(Object.entries(JSON.parse(readFileSync(PINNED, 'utf8'))).map(([id, v]) => [id, typeof v === 'string' ? v : v.status]));
   const drift = [...new Set([...Object.keys(pinned), ...Object.keys(outcomes)])].filter((id) => pinned[id] !== outcomes[id]).map((id) => `${id}: pinned ${pinned[id]}, now ${outcomes[id]}`);
   assert.deepEqual(drift, [], 'corpus outcomes drifted from corpus-expected.json');
 });
