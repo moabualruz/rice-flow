@@ -29,6 +29,7 @@ import { startHarness, until } from './harness.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PINNED = resolve(here, '../corpus-expected.json');
+const CASE_BOUND_MS = Number(process.env.RF_CORPUS_CASE_MS ?? 30_000);
 const TRANSITIONS = new Set(['activated', 'completed', 'terminated', 'compensated', 'errorThrown', 'escalated']);
 
 let h;
@@ -95,6 +96,21 @@ async function deliver(handle, event, index) {
 const temporalSubject = {
   name: 'bpmn-temporal adapter on the time-skipping test server',
   async run(testCase) {
+    const started = Date.now();
+    let timer;
+    try {
+      // One stuck case must not stall the corpus: past the bound it is an error, and its instance is terminated.
+      const bound = new Promise((resolve) => {
+        timer = setTimeout(() => resolve({ status: 'error', reason: `no result within ${CASE_BOUND_MS} ms` }), CASE_BOUND_MS);
+      });
+      return await Promise.race([this.runCase(testCase), bound]);
+    } finally {
+      clearTimeout(timer);
+      await this.current?.terminate('case bound').catch(() => undefined);
+      if (process.env.RF_CORPUS_TRACE === '1') console.log(`case ${testCase.id}: ${Date.now() - started} ms`);
+    }
+  },
+  async runCase(testCase) {
     const nonDefault = Object.entries(testCase.options ?? {}).filter(([name, value]) => !(name === 'terminateEndEvent' && value === 'complete'));
     if (nonDefault.length) return { status: 'unsupported', reason: `engine options not available: ${nonDefault.map(([n, v]) => `${n}=${v}`).join(', ')}` };
     let irs;
@@ -117,6 +133,7 @@ const temporalSubject = {
       return state;
     };
     const { handle, processInstanceKey } = await h.start(ir, first.variables ?? {}, first.startEvent ? { startEvent: first.startEvent } : {});
+    this.current = handle;
     try {
       let engine = remember(await settled(handle, undefined));
       for (const [i, input] of rest.entries()) {
@@ -170,9 +187,16 @@ const temporalSubject = {
 };
 
 test('the execution corpus through the adapter matches its pinned outcomes', { timeout: 30 * 60_000 }, async () => {
-  const report = await runCorpus(temporalSubject, {});
+  // RF_CORPUS_IDS=<id,id> runs a subset for diagnosis; a subset never pins.
+  const ids = process.env.RF_CORPUS_IDS?.split(',').filter(Boolean);
+  const report = await runCorpus(temporalSubject, ids ? { ids } : {});
   console.log(formatReport(report));
   const outcomes = Object.fromEntries(report.outcomes.map((o) => [o.id, o.status === 'passed' ? 'passed' : 'failed']));
+  if (ids) {
+    // A chunk writes its outcomes for the pin to merge; it never pins by itself.
+    if (process.env.RF_CORPUS_CHUNK_OUT) writeFileSync(process.env.RF_CORPUS_CHUNK_OUT, `${JSON.stringify(outcomes, null, 2)}\n`);
+    return;
+  }
   if (process.env.RF_CORPUS_PIN === '1') {
     writeFileSync(PINNED, `${JSON.stringify(outcomes, null, 2)}\n`);
     return;
