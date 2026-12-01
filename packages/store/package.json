@@ -17,6 +17,16 @@
       "types": "./dist/memory/index.d.ts",
       "import": "./dist/memory/index.js",
       "default": "./dist/memory/index.js"
+    },
+    "./postgres": {
+      "types": "./dist/postgres/index.d.ts",
+      "import": "./dist/postgres/index.js",
+      "default": "./dist/postgres/index.js"
+    },
+    "./opensearch": {
+      "types": "./dist/opensearch/index.d.ts",
+      "import": "./dist/opensearch/index.js",
+      "default": "./dist/opensearch/index.js"
     }
   },
   "files": [
@@ -25,10 +35,18 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --import tsx --test test/*.test.mjs",
-    "prepublishOnly": "node ../../scripts/publish.mjs guard"
+    "test": "node --import tsx --test test/memory.test.mjs test/projection-table.test.mjs",
+    "prepublishOnly": "node ../../scripts/publish.mjs guard",
+    "test:backends": "node --import tsx --test --test-concurrency=1 test/postgres.test.mjs test/opensearch.test.mjs"
   },
   "publishConfig": {
     "access": "restricted"
+  },
+  "dependencies": {
+    "@moabualruz/rice-flow-bpmn-runtime": "0.1.0",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
   }
 }

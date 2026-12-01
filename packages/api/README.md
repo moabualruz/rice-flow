@@ -24,6 +24,61 @@ The Temporal gRPC services are served on a separate port with the same authentic
   explicit entry or `<prefix><tenantId>`.
 - Every response carries `x-rice-flow-gateway-version`.
 
+## Camunda-compatible surface (`/v2`)
+
+`camundaModule({ store, runtime })` serves the Camunda 8.10 Orchestration Cluster REST API. Owner ruling 2026-11-30
+(ADR 0001): compatibility is byte-level (field names and order, error codes and texts, problem detail shapes, key
+formats, pagination and search semantics, status codes), rebuilt clean-room from the public documentation. The Camunda
+REST spec (`rest-api.yaml`, Camunda License 1.0) is never vendored, opened or generated from, and Camunda client code is
+not read.
+
+- **Reads** go to the projection store (`@moabualruz/rice-flow-store`): the 11 search endpoints and the documented
+  single-entity GETs. `src/camunda/entities.ts` holds each resource's wire field order, sort enum and filter enums;
+  `project` renders store rows in that order (absent values as `null`, decision instance process keys as `"-1"`).
+- **Commands** call the `CamundaRuntime` port (`src/camunda/runtime.ts`), which the runtime services implement:
+  deployments (multipart), process instance create and cancel, job activation, completion, failure, BPMN error and update,
+  message publication and correlation, signal broadcast, user task assignment, unassignment, completion and update,
+  incident resolution, decision evaluation, the clock, and the definition XML reads. A refused command throws
+  `CamundaRejection`; `reasons` holds the engine sentences so every implementation emits identical texts. Without a
+  runtime, command endpoints answer 503.
+- **Provenance of shapes:** request and response field names, order and texts come only from the HTML docs prose and examples and from the golden recordings. Every optional request property and filter property the gateway binds is backed by a recording (`request-fields`, `request-fields-engine`, `search-filter-fields`), which also supplies the filter enum lists and the filter properties Camunda refuses.
+- **Binding** (`src/camunda/body.ts`) reproduces the recorded request binding: strict properties, strict scalar types (no coercion), case-insensitive enums and the
+  texts `Failed to read request`, `Request property [x] cannot be parsed` and the enum error that lists the allowed values.
+  Validation errors carry the rejection code as the problem title (`INVALID_ARGUMENT`), binding errors the reason phrase
+  (`Bad Request`); unknown paths and methods get the Spring texts Camunda answers with.
+- **Coverage** (`src/camunda/coverage.ts`, `src/camunda/inventory.json`): the documented inventory lists 244 endpoints
+  (method, path, group, operation, URL). `tools/camunda-inventory.ts` rebuilds it from the rendered docs.camunda.io HTML pages
+  only (sitemap, method badge, endpoint heading, page heading, breadcrumb), never from the site JavaScript bundles; last
+  rebuilt 2026-12-01, `--check` fails on drift. Of the 102 in the orchestration groups U15
+  owns, 44 are served and 58 are deferred, each with its reason (statistics, batch operations, U17 migration and
+  modification, forms and generic resources, derived searches, cluster topology). Identity, administration, backup and
+  `/cluster/v2` groups are outside U15. The inventory test fails on an in-scope endpoint that is neither served nor deferred.
+- **Tenancy:** searches and GETs are limited to the principal's tenants (an empty list sees nothing); key-addressed
+  commands pass a `TenantScope` to the runtime, which must refuse an entity outside it exactly as a missing one; XML reads
+  check the definition row's tenant first; job activation long polls abort when the client disconnects.
+- **Value rules the engine must produce** (recorded, not rendered by the API): `elementName` falls back to the element id;
+  activated job variables come back sorted by name; create returns `variables: {}` unless awaiting completion; job and
+  subscription rows use empty strings, not null, for absent texts; date sort cursors encode the ISO string.
+- **Known difference:** Camunda accepts any non-negative `page.limit`; the store serves at most 10000 rows per page, so a
+  larger limit is clamped.
+
+### Byte-level conformance harness
+
+- `src/camunda/conformance/scenarios.ts` holds self-contained HTTP scenarios (20 today, 354 exchanges). The recorder
+  `npx tsx tools/camunda-golden.ts record` starts a disposable, uniquely named `camunda/camunda:8.10.12` container
+  (non-production use, H2 secondary storage, unprotected API) on the `desktop-linux` Docker context, records every
+  response into `test/fixtures/camunda-8.10/<scenario>.json` and removes the container. Where the documentation is silent,
+  these recordings are the reference.
+- `test/camunda-conformance.test.ts` replays each scenario against the gateway and compares status, content type and body
+  byte for byte after one normalization: keys become `<key:n>` numbered by first appearance (references must still line
+  up), cursors are compared on their decoded content, and instants, epoch milliseconds and UUIDs become placeholders.
+  Scenarios that need the engine are reported as blocked by name and never counted as passed; today 10 pass and 10 are
+  blocked on the token engine on Temporal (U11) and the runtime services (U12).
+- `test/camunda-projection.test.ts` loads every recorded GET and search item into a fresh store and requires the
+  recorded bytes exactly, cursors included, with no normalization (13 cases).
+- `test/camunda-commands.test.ts` drives every command endpoint with a fake runtime that returns the recorded data or
+  rejection, and requires the recorded bytes exactly (23 cases).
+
 ## rice-flow native surface
 
 `riceFlowModule(options)` serves `/rice-flow/v1`: `GET gateway`, `POST ir/validation` (validates a `rice-flow.bpmn-ir/1`
@@ -93,3 +148,8 @@ Accessed 2026-11-30.
 - Temporal frontend HTTP API server: https://github.com/temporalio/temporal/blob/6d085822273f4336796e6959c73ab1d14a23eb77/service/frontend/http_api_server.go
 - grpc-js generic clients and services: https://github.com/grpc/grpc-node/tree/master/packages/grpc-js
 - Temporal CLI: https://docs.temporal.io/cli ; TypeScript SDK API keys: https://docs.temporal.io/develop/typescript/temporal-client
+- Camunda 8.10 Orchestration Cluster REST API overview: https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/orchestration-cluster-api-rest-overview/
+- Camunda REST data fetching (search, sort, paging): https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/orchestration-cluster-api-rest-data-fetching/
+- Camunda REST authentication: https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/orchestration-cluster-api-rest-authentication/
+- Camunda REST endpoint reference pages (one per endpoint, listed in `src/camunda/inventory.json` under `docs`): https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/orchestration-cluster-api/
+- Camunda 8.10.12 container image (golden recordings, non-production): https://hub.docker.com/r/camunda/camunda

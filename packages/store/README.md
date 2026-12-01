@@ -6,9 +6,12 @@ workflow sandbox.
 
 ## Surface
 
-- `ProjectionStore`: `apply` (atomic, idempotent on `(processInstanceKey, sequence)`), `search` (the Camunda `/v2`
+- `ProjectionStore`: `apply` (bpmn-runtime engine records for one instance plus an `ApplyContext`; atomic, idempotent
+  on `(processInstanceKey, sequence)`; projected to Camunda rows by `core/project.ts`), `write` (definitions, forms,
+  deployments and decision instances), `search` (the Camunda `/v2`
   search body in, `{ items, page }` out), `query` (a normalized query), `rank` (relevance ranked text search), `get` and
-  `allocateKeys` (contiguous blocks of signed 64-bit decimal keys, starting at partition 1 of the Camunda key layout).
+  `allocateKeys` (half-open `[start, end)` blocks of signed 64-bit decimal keys, the bpmn-runtime `KeyBlock`, starting at
+  partition 1 of the Camunda key layout).
 - `JobTable`: idempotent insert, leased claims with long polling, complete, fail with retries and back-off, BPMN error,
   cancel, retry, timeout and priority updates, and pending outcomes the job broker acknowledges after the Temporal async
   completion call.
@@ -18,8 +21,59 @@ workflow sandbox.
 - `SearchBackend`: the pluggable search interface. Entity field schemas (`ENTITIES`) are the single source for every
   backend and list Camunda response fields in documented order (`toCamundaItem`).
 
-Implementations: `./memory` (`createMemoryStore`, the reference). The PostgreSQL store and the OpenSearch search adapter
-follow and run the same contract suite (`test/contract.mjs`).
+Implementations: `./memory` (`createMemoryStore`, the reference), `./postgres` (`createPostgresStore`, the default
+primary store and search backend) and `./opensearch` (`createOpenSearchBackend`, a search backend behind the PostgreSQL
+primary). All three run the same contract suite (`test/contract.mjs`).
+
+## PostgreSQL
+
+`createPostgresStore({ connectionString | pool, schema, textLanguage, ranking, clock })` migrates its schema (default
+`rice_flow`) under an advisory lock and keeps every table in it. Rows live in one `rf_entity` table (JSONB plus generated
+text columns); jobs, messages, subscriptions, deliveries and start rows have their own tables. Correlation is serialized
+per `(tenant, name, correlationKey)` with transaction-scoped advisory locks, job claims use `FOR UPDATE SKIP LOCKED`, and
+keys come from a one-row counter on a separate connection pool.
+
+Search extensions, each proven used by `test/postgres.test.mjs` (EXPLAIN plans on a disposable server):
+
+| Extension | License | Use |
+| --- | --- | --- |
+| built-in text search | PostgreSQL | `search_tsv` (simple) and `search_tsv_lang` (stemming, `textLanguage`, default `english`) with GIN indexes; `match`, `prefix` |
+| unaccent | PostgreSQL | `rf_fold` folds every stored text column and query |
+| pg_trgm | PostgreSQL | `substring` through a trigram GIN index; similarity scoring for `rank` in fuzzy and substring modes |
+| fuzzystrmatch | PostgreSQL | `fuzzy` (Levenshtein, OpenSearch AUTO edit budget) and `phonetic` (Soundex codes in an indexed array) |
+| btree_gin | PostgreSQL | the entity column shares each GIN index with the text columns |
+| rum | PostgreSQL License | optional, enabled when present: `rank` orders by distance through the RUM index |
+| pg_search (ParadeDB) | AGPL-3.0 | optional, enabled when present: `rank` uses BM25. Not bundled |
+
+ParadeDB `pg_search` is AGPL-3.0. Distributing it with this Apache-2.0 package or its image would put the combined work
+under AGPL terms, so the store never bundles it: the migrations enable it only when an operator has installed it, and the
+test suite proves the BM25 path against the upstream ParadeDB image without redistributing it.
+
+`postgres/Dockerfile` builds the server image the tests use: the official PostgreSQL 17 image plus `postgresql-17-rum`
+from the PGDG repository, with an init script that creates the extensions in `template1` (rum is not a trusted
+extension). The backend suites (`npm run test:store-backends` at the root; `test/postgres.test.mjs`, `test/opensearch.test.mjs`)
+start uniquely named containers (`test/support/containers.mjs`), fail when no Docker engine is reachable, and remove the
+containers on exit. They are separate from `npm test`, so a gate on a workstation never starts containers; run them for
+every change to this package. `RICE_FLOW_DOCKER_SSH` runs the containers on another host over ssh with
+`RICE_FLOW_DOCKER_BIND` as the published address, `RICE_FLOW_DOCKER_CONTEXT` selects the Docker context, and
+`RICE_FLOW_TEST_PG_URL` and `RICE_FLOW_TEST_OPENSEARCH_URL` reuse existing servers.
+
+## OpenSearch
+
+`createPostgresStore({ ..., search: createOpenSearchBackend({ node, indexPrefix }) })` keeps PostgreSQL as the system of
+record and serves `search`, `query` and `rank` from OpenSearch (`get` stays on PostgreSQL). Every row change writes an
+outbox row in the same transaction; `syncSearch` drains the outbox in id order and indexes each document with its newest
+outbox id as an external version, so a slower concurrent drain never overwrites a newer document. `searchSync: 'immediate'`
+(default) indexes and refreshes after each write transaction, so reads see writes; `'manual'` leaves indexing to a pump
+calling `syncSearch`, eventually consistent like Camunda secondary storage.
+
+The adapter speaks the REST API with `fetch` (no client dependency). One index per entity with strict mappings: keys as
+`long` with a keyword copy, strings as `keyword` (code point order), variable values with a numeric copy. Text search reads
+per-field words, folded text and Soundex codes the adapter derives in TypeScript with the same functions as the reference,
+so every mode selects the same rows; `language: 'english'` uses an analyzed field with the English stemmer. Cross-entity
+filters run as two phases (a composite aggregation of join values, then a terms filter, capped at 65536 values), and
+keyset paging compiles to range clauses because `search_after` cannot express null sort values. Tested against
+`opensearchproject/opensearch:2.19.8` (Apache-2.0) in a disposable container (`test/opensearch.test.mjs`).
 
 ## Camunda search semantics
 
@@ -39,6 +93,10 @@ module and follow the golden fixtures recorded against Camunda 8.10 (ADR 0001 by
 - Camunda 8 job workers (activation, timeouts, retries, back-off, BPMN errors):
   https://docs.camunda.io/docs/components/concepts/job-workers/
 - PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED`: https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE
+- OpenSearch REST API, bulk external versioning, composite aggregations: https://docs.opensearch.org/latest/api-reference/ ,
+  https://docs.opensearch.org/latest/api-reference/document-apis/bulk/ ,
+  https://docs.opensearch.org/latest/aggregations/bucket/composite/
+- RUM: https://github.com/postgrespro/rum ; ParadeDB pg_search (AGPL-3.0): https://github.com/paradedb/paradedb
 - PostgreSQL text search, pg_trgm, unaccent, fuzzystrmatch, btree_gin: https://www.postgresql.org/docs/current/textsearch.html ,
   https://www.postgresql.org/docs/current/pgtrgm.html , https://www.postgresql.org/docs/current/unaccent.html ,
   https://www.postgresql.org/docs/current/fuzzystrmatch.html , https://www.postgresql.org/docs/current/btree-gin.html

@@ -102,6 +102,10 @@
       </bpmn:extensionElements>
       <bpmn:task id="tool" />
     </bpmn:adHocSubProcess>
+    <bpmn:receiveTask id="receiveDyn" messageRef="msgDyn" />
+    <bpmn:intermediateThrowEvent id="throwSig"><bpmn:signalEventDefinition id="throwSigDef" signalRef="sig" /></bpmn:intermediateThrowEvent>
+    <bpmn:intermediateThrowEvent id="throwEsc"><bpmn:escalationEventDefinition id="throwEscDef" escalationRef="esc" /></bpmn:intermediateThrowEvent>
+    <bpmn:endEvent id="errEnd"><bpmn:errorEventDefinition id="errEndDef" errorRef="err" /></bpmn:endEvent>
     <bpmn:exclusiveGateway id="split" default="toEnd" />
     <bpmn:sequenceFlow id="toEnd" sourceRef="split" targetRef="end" />
     <bpmn:sequenceFlow id="toApprove" sourceRef="split" targetRef="approve">

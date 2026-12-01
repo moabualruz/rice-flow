@@ -1,0 +1,65 @@
+{
+  "scenario": "engine-rejections",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:18:07.002Z",
+  "exchanges": [
+    {
+      "name": "unknown definition id",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "processDefinitionId": "rf-missing-process"
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'CREATE' rejected with code 'NOT_FOUND': Expected to find process definition with process ID 'rf-missing-process', but none found\",\"instance\":\"/v2/process-instances\"}"
+      }
+    },
+    {
+      "name": "complete missing job",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/1/completion",
+        "body": {}
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'COMPLETE' rejected with code 'NOT_FOUND': Expected to complete job with key '1', but no such job was found\",\"instance\":\"/v2/jobs/1/completion\"}"
+      }
+    },
+    {
+      "name": "fail missing job",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/1/failure",
+        "body": {
+          "retries": 0
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'FAIL' rejected with code 'NOT_FOUND': Expected to fail job with key '1', but no such job was found\",\"instance\":\"/v2/jobs/1/failure\"}"
+      }
+    },
+    {
+      "name": "throw error on missing job",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/1/error",
+        "body": {
+          "errorCode": "E1"
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'THROW_ERROR' rejected with code 'NOT_FOUND': Expected to throw an error for job with key '1', but no such job was found\",\"instance\":\"/v2/jobs/1/error\"}"
+      }
+    }
+  ]
+}

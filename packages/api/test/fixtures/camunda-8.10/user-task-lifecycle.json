@@ -1,0 +1,132 @@
+{
+  "scenario": "user-task-lifecycle",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:18:09.466Z",
+  "exchanges": [
+    {
+      "name": "deploy",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"deploymentKey\":\"2251799813685368\",\"tenantId\":\"<default>\",\"deployments\":[{\"processDefinition\":{\"processDefinitionId\":\"rf-user\",\"processDefinitionVersion\":1,\"resourceName\":\"rf-user.bpmn\",\"tenantId\":\"<default>\",\"processDefinitionKey\":\"2251799813685369\"},\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":null,\"resource\":null}]}"
+      }
+    },
+    {
+      "name": "create instance",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "processDefinitionId": "rf-user"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-user\",\"processDefinitionVersion\":1,\"tenantId\":\"<default>\",\"variables\":{},\"processDefinitionKey\":\"2251799813685369\",\"processInstanceKey\":\"2251799813685370\",\"tags\":[],\"businessId\":null}"
+      }
+    },
+    {
+      "name": "search task",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "2251799813685370"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"name\":\"Approve\",\"state\":\"CREATED\",\"assignee\":null,\"elementId\":\"approve\",\"candidateGroups\":[],\"candidateUsers\":[],\"processDefinitionId\":\"rf-user\",\"creationDate\":\"2026-11-30T21:18:08.504Z\",\"completionDate\":null,\"followUpDate\":null,\"dueDate\":null,\"tenantId\":\"<default>\",\"externalFormReference\":null,\"processDefinitionVersion\":1,\"customHeaders\":{},\"priority\":50,\"userTaskKey\":\"2251799813685375\",\"elementInstanceKey\":\"2251799813685374\",\"processName\":null,\"processDefinitionKey\":\"2251799813685369\",\"processInstanceKey\":\"2251799813685370\",\"rootProcessInstanceKey\":\"2251799813685370\",\"businessId\":null,\"formKey\":null,\"tags\":[]}],\"page\":{\"totalItems\":1,\"hasMoreTotalItems\":false,\"startCursor\":\"WzIyNTE3OTk4MTM2ODUzNzVd\",\"endCursor\":\"WzIyNTE3OTk4MTM2ODUzNzVd\"}}"
+      }
+    },
+    {
+      "name": "get task",
+      "request": {
+        "method": "GET",
+        "path": "/v2/user-tasks/2251799813685375"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"name\":\"Approve\",\"state\":\"CREATED\",\"assignee\":null,\"elementId\":\"approve\",\"candidateGroups\":[],\"candidateUsers\":[],\"processDefinitionId\":\"rf-user\",\"creationDate\":\"2026-11-30T21:18:08.504Z\",\"completionDate\":null,\"followUpDate\":null,\"dueDate\":null,\"tenantId\":\"<default>\",\"externalFormReference\":null,\"processDefinitionVersion\":1,\"customHeaders\":{},\"priority\":50,\"userTaskKey\":\"2251799813685375\",\"elementInstanceKey\":\"2251799813685374\",\"processName\":null,\"processDefinitionKey\":\"2251799813685369\",\"processInstanceKey\":\"2251799813685370\",\"rootProcessInstanceKey\":\"2251799813685370\",\"businessId\":null,\"formKey\":null,\"tags\":[]}"
+      }
+    },
+    {
+      "name": "assign",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/2251799813685375/assignment",
+        "body": {
+          "assignee": "demo"
+        }
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "unassign",
+      "request": {
+        "method": "DELETE",
+        "path": "/v2/user-tasks/2251799813685375/assignee"
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "complete",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/2251799813685375/completion",
+        "body": {
+          "variables": {
+            "approved": true
+          }
+        }
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "complete again",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/2251799813685375/completion",
+        "body": {}
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'COMPLETE' rejected with code 'NOT_FOUND': Expected to complete user task with key '2251799813685375', but no such user task was found\",\"instance\":\"/v2/user-tasks/2251799813685375/completion\"}"
+      }
+    },
+    {
+      "name": "instance completed",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-instances/2251799813685370"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-user\",\"processDefinitionName\":null,\"processDefinitionVersion\":1,\"processDefinitionVersionTag\":null,\"startDate\":\"2026-11-30T21:18:08.504Z\",\"endDate\":\"2026-11-30T21:18:09.139Z\",\"state\":\"COMPLETED\",\"suspendedDate\":null,\"hasIncident\":false,\"tenantId\":\"<default>\",\"processInstanceKey\":\"2251799813685370\",\"processDefinitionKey\":\"2251799813685369\",\"parentProcessInstanceKey\":null,\"parentElementInstanceKey\":null,\"rootProcessInstanceKey\":\"2251799813685370\",\"tags\":[],\"businessId\":null}"
+      }
+    }
+  ]
+}
