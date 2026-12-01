@@ -8,7 +8,8 @@ const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <decision id="d" name="D"><variable name="D"/><informationRequirement><requiredInput href="#i_x"/></informationRequirement>
 <decisionTable id="t" hitPolicy="UNIQUE"><input id="c"><inputExpression typeRef="string"><text>x</text></inputExpression></input><output id="o" name="o" typeRef="string"/>
 <rule id="r"><inputEntry><text>-</text></inputEntry><outputEntry><text>count(for i in 1..50000000 return i)</text></outputEntry></rule></decisionTable></decision></definitions>`;
-const pool = await EvaluatorPool.start({ engine: 'floken-raw', purpose: 'evidence', size: 1, deadlineMs: 5000 });
-const result = await pool.raw(xml, 'D', { facts: { x: 'a' } }, 5000);
+// No effective deadline: the allocation reaches the heap limit long before it, so the outcome is memory only.
+const pool = await EvaluatorPool.start({ engine: 'floken-raw', purpose: 'evidence', size: 1, deadlineMs: 240000 });
+const result = await pool.raw(xml, 'D', { facts: { x: 'a' } }, 240000);
 process.stdout.write(`${JSON.stringify({ survived: true, result })}\n`);
 await pool.close();

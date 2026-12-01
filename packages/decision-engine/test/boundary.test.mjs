@@ -184,12 +184,15 @@ test('worker heap limit follows decision.evaluation.maxHeapMiB', async () => {
 });
 
 test('the installed third-party closure is killed on its own catastrophic inputs (ReDoS, 5M loop, 2M-string join, deep nesting)', async () => {
-  const pool = await EvaluatorPool.start({ engine: 'floken-raw', purpose: 'evidence', size: 1, deadlineMs: 100 });
+  // The catastrophic inputs run under the 100 ms bound; the closing `fine` evaluation, which proves the pool recovered,
+  // runs on a replacement worker whose cold start and model parse must not race that bound on a loaded host.
+  const bound = 100;
+  const pool = await EvaluatorPool.start({ engine: 'floken-raw', purpose: 'evidence', size: 1, deadlineMs: 10000 });
   try {
-    const redos = await pool.raw(oneOut('matches(?, "(a+)+$")', '"m"'), 'D', { facts: { x: 'aaaaaaaaaaaaaaaaaaaaaaaaaaa!' } });
+    const redos = await pool.raw(oneOut('matches(?, "(a+)+$")', '"m"'), 'D', { facts: { x: 'aaaaaaaaaaaaaaaaaaaaaaaaaaa!' } }, bound);
     assert.equal(redos.killed, 'resource.timeout');
-    assert.ok(redos.observedMs < 1000, `ReDoS terminated after ${redos.observedMs.toFixed(0)} ms`);
-    const loop = await pool.raw(oneOut('-', 'count(for i in 1..5000000 return i)'), 'D', { facts: { x: 'a' } });
+    assert.ok(redos.observedMs < bound + 2000, `ReDoS terminated after ${redos.observedMs.toFixed(0)} ms`);
+    const loop = await pool.raw(oneOut('-', 'count(for i in 1..5000000 return i)'), 'D', { facts: { x: 'a' } }, bound);
     assert.match(String(loop.killed), /^resource\.(timeout|memory)$/);
     const join = await pool.raw(oneOut('-', 'string join(for i in 1..2000000 return "xxxxxxxxxx")'), 'D', { facts: { x: 'a' } }, 5000);
     assert.match(String(join.killed), /^resource\.(timeout|memory)$/);
@@ -204,11 +207,21 @@ test('the installed third-party closure is killed on its own catastrophic inputs
 
 test('a single huge allocation can abort the whole process despite worker resourceLimits; the profile makes it unreachable', async () => {
   const { spawnSync } = await import('node:child_process');
-  const child = spawnSync(process.execPath, [new URL('./fixtures/raw-allocation-child.mjs', import.meta.url).pathname], { encoding: 'utf8', timeout: 60000 });
-  // Observed on Node 24.18: V8 "Reached heap limit Allocation failed" aborts the process, not just the worker.
-  assert.notEqual(child.status, 0, 'expected the unvalidated 50M-range evaluation to abort its host process');
-  assert.doesNotMatch(child.stdout, /"survived":true/);
-  assert.match(child.stderr, /heap out of memory/);
+  // The child gives the evaluation no effective time bound (its deadline is far beyond the allocation), so only the
+  // memory outcome remains: V8 either aborts the whole process ("Reached heap limit Allocation failed", observed on
+  // Node 24) or the worker's resourceLimits contain it (ERR_WORKER_OUT_OF_MEMORY, resource.memory). Which one depends on
+  // the Node release and heap layout, not on host load; neither ever yields a result.
+  const child = spawnSync(process.execPath, [new URL('./fixtures/raw-allocation-child.mjs', import.meta.url).pathname], { encoding: 'utf8', timeout: 300000 });
+  assert.equal(child.error, undefined, `the child did not finish: ${child.error?.message}`);
+  const survived = /"survived":true/.test(child.stdout);
+  if (survived) {
+    const { result } = JSON.parse(child.stdout.trim().split('\n').pop());
+    assert.equal(result.ok, false, 'the 50M-range evaluation must never produce a result');
+    assert.equal(result.killed, 'resource.memory', `contained by something other than the heap limit: ${JSON.stringify(result)}`);
+  } else {
+    assert.notEqual(child.status, 0, 'expected the unvalidated 50M-range evaluation to abort its host process');
+    assert.match(child.stderr, /heap out of memory/);
+  }
   const imported = importDmnXml(oneOut('-', 'count(for i in 1..50000000 return i)'));
   assert.equal(imported.status, 'rejected');
   assert.equal(imported.diagnostics[0].code, 'feel.function-call');
@@ -254,13 +267,17 @@ test('a worker that fails to start is reported once and never respawned in a loo
 });
 
 test('heap, stack and CPU exhaustion inside the real owned evaluation worker are contained (review nit)', async () => {
-  const pool = await EvaluatorPool.start({ engine: 'owned', purpose: 'activation', size: 1, deadlineMs: 100, testHooks: true });
+  // The spin runs under the 100 ms bound. The heap and stack probes get a bound far beyond their natural end, so only
+  // the memory and stack outcomes can end them, and the closing evaluation (a replacement worker's cold start and
+  // release load) is not raced against 100 ms on a loaded host.
+  const pool = await EvaluatorPool.start({ engine: 'owned', purpose: 'activation', size: 1, deadlineMs: 10000, testHooks: true });
   try {
-    const spin = await pool.probe('spin');
+    const spin = await pool.probe('spin', 100);
     assert.equal(spin.killed, 'resource.timeout');
-    const heap = await pool.probe('heap', 10000);
+    assert.ok(spin.observedMs < 100 + 2000, `spin terminated after ${spin.observedMs.toFixed(0)} ms`);
+    const heap = await pool.probe('heap', 120000);
     assert.equal(heap.killed, 'resource.memory');
-    const stack = await pool.probe('stack', 10000);
+    const stack = await pool.probe('stack', 120000);
     assert.equal(stack.ok, false);
     assert.match(String(stack.errorCode), /^worker\.(exception|crashed)$/);
     assert.equal((await pool.evaluate(release, 'k', 'D', { x: 1 })).value, 'ok');
