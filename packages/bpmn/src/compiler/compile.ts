@@ -359,8 +359,8 @@ class ProcessCompiler {
 
     const taskType = TASK_TYPES[element.$type];
     if (taskType !== undefined) {
-      const binding = taskType === 'script' ? this.scriptBinding(element) : this.defaultBinding(taskType, id);
       const message = taskType === 'send' || taskType === 'receive' ? this.message(node(element, 'messageRef')) : undefined;
+      const binding = taskType === 'script' ? this.scriptBinding(element) : this.defaultBinding(taskType, id, message !== undefined);
       const instantiate = taskType === 'receive' && flag(element, 'instantiate') === true;
       return this.push({
         kind: 'task',
@@ -456,12 +456,12 @@ class ProcessCompiler {
   /**
    * Plan C5 and issue #31: a plain service or business rule task is a job whose type is the element id (3 retries, no
    * headers), and a plain user task is a user task. Producers that bind tasks themselves (the Camunda converters) pass
-   * `defaultTaskBindings: false` and overlay their own bindings. A send task needs no binding: the engine publishes its
-   * message.
+   * `defaultTaskBindings: false` and overlay their own bindings. A send task with a message needs no binding (the engine
+   * publishes the message); a send task without one is a job, as Camunda 8 runs send tasks.
    */
-  private defaultBinding(taskType: IrTaskType, id: string): JobBinding | UserTaskBinding | undefined {
+  private defaultBinding(taskType: IrTaskType, id: string, hasMessage: boolean): JobBinding | UserTaskBinding | undefined {
     if (this.options.defaultTaskBindings === false) return undefined;
-    if (taskType === 'service' || taskType === 'businessRule') return { kind: 'job', mode: 'job', type: id, retries: 3, headers: {} };
+    if (taskType === 'service' || taskType === 'businessRule' || (taskType === 'send' && !hasMessage)) return { kind: 'job', mode: 'job', type: id, retries: 3, headers: {} };
     if (taskType === 'user') return { kind: 'userTask', headers: {} };
     return undefined;
   }
