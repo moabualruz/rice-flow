@@ -121,13 +121,28 @@ export function isSubtype(a: FeelType, b: FeelType) : boolean {
   return true;
 }
 
-function resolve(type: FeelType, types?: TypeEnvironment) : FeelType {
-  return type.kind === 'named' && types && !types.isInstance ? types.resolve(type.name) ?? type : type;
+/** The structure behind named types (item definitions), for deciding which conversion applies. */
+function structural(type: FeelType, types?: TypeEnvironment) : FeelType {
+  let t = type;
+
+  for (let i = 0; t.kind === 'named' && types && i < 32; i++) {
+    const next = types.resolve(t.name);
+
+    if (next === undefined) {
+      break;
+    }
+
+    t = next;
+  }
+
+  return t;
 }
 
 /**
  * `{ value }`, converted where a conversion applies, when the value
- * conforms to the type; undefined otherwise.
+ * conforms to the type; undefined otherwise. At most one conversion
+ * applies (DMN 1.5 10.3.2.9.4): to a singleton list, from a singleton
+ * list, or a date to a date and time at midnight UTC.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function conformsWithConversion(value: any, type: FeelType, types?: TypeEnvironment) : { value: any } | undefined {
@@ -140,22 +155,25 @@ export function conformsWithConversion(value: any, type: FeelType, types?: TypeE
     return undefined;
   }
 
-  const t = resolve(type, types);
+  const t = structural(type, types);
+  const candidates = [];
 
-  if (t.kind === 'list' && !isArray(value) && conformsTo(value, t.item, types)) {
-    return { value: [ value ] };
+  if (t.kind === 'list' && !isArray(value)) {
+    candidates.push([ value ]);
   }
 
   if (t.kind !== 'list' && t.kind !== 'any' && isArray(value) && value.length === 1) {
-    const inner = conformsWithConversion(value[0], t, types);
-
-    if (inner) {
-      return inner;
-    }
+    candidates.push(value[0]);
   }
 
   if (t.kind === 'dateTime' && isDate(value)) {
-    return { value: dateToDateTime(value) };
+    candidates.push(dateToDateTime(value));
+  }
+
+  for (const candidate of candidates) {
+    if (conformsTo(candidate, type, types)) {
+      return { value: candidate };
+    }
   }
 
   return undefined;
