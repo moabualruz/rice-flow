@@ -86,6 +86,11 @@ module and follow the golden fixtures recorded against Camunda 8.10 (ADR 0001 by
 
 ## Sources
 
+Provenance: Camunda 8 response shapes (field names and order, filter and sort fields, enum values, the cursor format)
+come from the public documentation and, by owner decision, the type definitions of the Apache-2.0
+`@camunda8/orchestration-cluster-api` 10.3.0 (https://github.com/camunda/orchestration-cluster-api-js); see NOTICE. Every
+shape is confirmed against the responses recorded from a real Camunda 8.10 run (`packages/api/test/fixtures/camunda-8.10`).
+
 - Camunda 8 Orchestration Cluster REST API, data fetching and advanced search filters:
   https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/orchestration-cluster-api-rest-data-fetching/
 - Camunda 8 messages (publication, correlation, time to live, message start uniqueness):

@@ -41,6 +41,11 @@ correlate, signal broadcast, versioning, and timer start Schedule replacement on
 
 ## Sources
 
+Provenance: Camunda 8 response shapes (field names and order, filter and sort fields, enum values, the cursor format)
+come from the public documentation and, by owner decision, the type definitions of the Apache-2.0
+`@camunda8/orchestration-cluster-api` 10.3.0 (https://github.com/camunda/orchestration-cluster-api-js); see NOTICE. Every
+shape is confirmed against the responses recorded from a real Camunda 8.10 run (`packages/api/test/fixtures/camunda-8.10`).
+
 - Camunda 8 job workers, messages and signals: https://docs.camunda.io/docs/components/concepts/job-workers/ ,
   https://docs.camunda.io/docs/components/concepts/messages/ , https://docs.camunda.io/docs/components/concepts/signals/
 - Temporal async activity completion, updates, update-with-start and Schedules:
