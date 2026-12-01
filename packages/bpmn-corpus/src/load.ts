@@ -5,7 +5,18 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isUnordered } from './match.js';
-import { ALLOWED_LICENSES, type ClauseEntry, COMMAND_TYPES, type CorpusInput, type ExecutionCase, INPUT_TYPES, type LoadedCase, TRANSITIONS, type TraceEntry } from './types.js';
+import {
+  ALLOWED_LICENSES,
+  type ClauseEntry,
+  COMMAND_TYPES,
+  type CorpusInput,
+  ENGINE_OPTIONS,
+  type ExecutionCase,
+  INPUT_TYPES,
+  type LoadedCase,
+  TRANSITIONS,
+  type TraceEntry,
+} from './types.js';
 
 export const CORPUS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'corpus');
 export const CASE_SUFFIX = '.case.json';
@@ -114,7 +125,7 @@ function checkInputs(inputs: unknown, where: string, problems: string[]): void {
   if (isObject(inputs[0]) && inputs[0].type !== 'start') problems.push(`${where}[0]: the first input must be start`);
 }
 
-const CASE_FIELDS = ['id', 'clause', 'title', 'bpmn', 'calledBpmn', 'dmn', 'clock', 'tags', 'inputs', 'expected', 'source'];
+const CASE_FIELDS = ['id', 'clause', 'title', 'bpmn', 'calledBpmn', 'dmn', 'clock', 'tags', 'options', 'inputs', 'expected', 'source'];
 
 export function validateCase(raw: unknown, file: string, root: string, clauses: ReadonlyMap<string, ClauseEntry>, provenance: Provenance): string[] {
   const where = relative(root, file);
@@ -127,6 +138,16 @@ export function validateCase(raw: unknown, file: string, root: string, clauses: 
   if (typeof raw.id === 'string' && typeof raw.clause === 'string' && !raw.id.startsWith(`${raw.clause}/`)) problems.push(`${where}: id must start with ${raw.clause}/`);
   if (typeof raw.id === 'string' && !where.endsWith(`${raw.id.split('/').pop()}${CASE_SUFFIX}`)) problems.push(`${where}: file name must be the id slug plus ${CASE_SUFFIX}`);
   if (!isIso(raw.clock)) problems.push(`${where}: clock must be ISO 8601 UTC`);
+  if ('options' in raw) {
+    if (!isObject(raw.options)) problems.push(`${where}: options must be an object`);
+    else {
+      for (const [name, value] of Object.entries(raw.options)) {
+        const allowed = (ENGINE_OPTIONS as Record<string, readonly string[]>)[name];
+        if (!allowed) problems.push(`${where}: unknown option ${name}`);
+        else if (!allowed.includes(value as string)) problems.push(`${where}: option ${name} must be one of ${allowed.join(', ')}`);
+      }
+    }
+  }
   for (const field of ['calledBpmn', 'dmn', 'tags']) {
     if (field in raw && (!Array.isArray(raw[field]) || !(raw[field] as unknown[]).every((item) => typeof item === 'string')))
       problems.push(`${where}: ${field} must be a string array`);

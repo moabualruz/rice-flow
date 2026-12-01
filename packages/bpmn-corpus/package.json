@@ -24,9 +24,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test test/*.test.mjs",
     "coverage": "node --import tsx tools/coverage.mjs",
-    "prepublishOnly": "node ../../scripts/publish.mjs guard"
+    "prepublishOnly": "node ../../scripts/publish.mjs guard",
+    "reducer-report": "node --import tsx tools/reducer-report.mjs"
   },
   "devDependencies": {
-    "bpmn-moddle": "10.3.1"
+    "bpmn-moddle": "10.3.1",
+    "feelin": "8.2.2"
   }
 }

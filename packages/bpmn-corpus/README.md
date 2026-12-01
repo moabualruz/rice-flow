@@ -49,6 +49,14 @@ attributes outside the metamodel.
 
 ## Subject contract
 
+### Deployment options
+
+A case may set `options`, the deployment options its subject must apply; absent options take their defaults. A subject
+that cannot apply an option reports `unsupported` (a failure). Today there is one: `terminateEndEvent`, `complete`
+(default, Camunda 8) or `terminate` (BPMN 2.0.2 clause 13.5.6). The terminate cases under 13.5.6 cover both modes at
+process level; at sub-process level the corpus covers the default mode only, because the specification does not say how
+the parent continues after an abnormally terminated sub-process.
+
 ### Inputs
 
 Case inputs never contain engine-generated ids. They name BPMN elements and the subject resolves them:
@@ -113,6 +121,10 @@ one reading where it is not; a reading that turns out wrong is fixed in the corp
   is activated; the gateway completes when one fires, then the winning catch event is activated and completed.
 - A consumed subscription is closed (`closeSubscription`); a fired timer needs no `cancelTimer`; a completed job needs no
   `cancelJob`. Conditional events need no command: the engine re-evaluates them after variable changes.
+- A terminate end event is `activated`, terminates the other active work of its scope (innermost first), then is
+  `completed`. What follows is a deployment option (owner ruling 2026-12-01): by default (Camunda 8) the process, or the
+  sub-process, completes and the parent continues; with `terminateEndEvent: terminate` (clause 13.5.6, "abnormally
+  terminated") the process is `terminated` with the `terminate` command.
 - An interrupted activity reports `terminated` after its children, then the interrupting handler runs. An interrupting
   boundary event: attached activity `terminated`, then the boundary event `activated` and `completed`.
 - A BPMN error reported by a job: the task reports `errorThrown`, then `terminated`. Throw events (error, escalation,
@@ -140,9 +152,10 @@ one reading where it is not; a reading that turns out wrong is fixed in the corp
   `numberOfActiveInstances`, `numberOfCompletedInstances` and `numberOfTerminatedInstances` (tables 10.27 and 10.30).
   `loopCounter` is 1 based: it is 1 during and right after the first iteration or inner instance, so a post-tested
   `loopCounter < 3` runs three iterations.
-- Link throw and catch pairs are compile-time edges (ADR 0001 section 4) and add no trace entries.
-- A complex gateway activation condition reads each incoming sequence flow id as that gate's `activationCount`, plus
-  `waitingForStart` (clause 13.4.5).
+- Link throw and catch events are flow nodes in the trace: the throw event is activated and completed, then the catch
+  event (resolved at compile time, ADR 0001 section 4).
+- A complex gateway activation condition reads `activationCount`, the number of tokens on its incoming flows, and each
+  incoming sequence flow id as that gate's own count; outgoing conditions may read `waitingForStart` (clause 13.4.5).
 - Process variables are the data context: data objects and data inputs and outputs are names in their scope.
 - Plain service, script (non-FEEL) and business rule tasks without a binding are jobs; a script task's job type is
   `script:<scriptFormat>` (ADR 0001 section 11). A send task with a message publishes it.
@@ -174,6 +187,13 @@ gateway merge tests put conditions on start event outgoing flows, which BPMN 2.0
 Clause 13.3.5 (ad-hoc sub-process) has status `owner-question`: no unit owns it in the plan, and clause 13.1 lists the
 Ad-Hoc Process as non-operational. Its cases, when written, carry the `adhoc` tag so they do not turn G3 red before the
 owner rules.
+
+## Running the reducer
+
+After `npm run build`, `npm run reducer-report -w @moabualruz/rice-flow-bpmn-corpus` runs the whole corpus against the
+pure reducer through the BPMN compiler (`tools/reducer-subject.mjs`, FEEL from feelin until `rice-flow-feel` ships) and
+prints the per-clause report. `-- --tags core` narrows it; `-- --default-bindings` adds the plain-task bindings the
+compiler does not apply yet, to show the engine's behavior beyond them. The report is not part of the gate.
 
 ## Sources
 
