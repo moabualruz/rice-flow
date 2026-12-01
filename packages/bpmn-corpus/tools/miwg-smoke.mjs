@@ -56,7 +56,6 @@ const byKey = (a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -
  * `engine:#<issue>`; an unmatched failure is never pinned. Remove an entry once its issue closes.
  */
 export const ENGINE_ISSUES = [
-  { match: /(user|send|service|business rule) task '[^']*' has no binding/, issue: 31 },
   { match: /subprocess '[^']*' is not supported yet/, issue: 37 },
   { match: /unknown message ''/, issue: 48 },
   { match: /IO_MAPPING_ERROR .*failed to evaluate 'DataOutput_[^']*'/, issue: 57 },
