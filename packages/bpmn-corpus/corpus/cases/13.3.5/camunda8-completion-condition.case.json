@@ -1,0 +1,30 @@
+{
+  "id": "13.3.5/camunda8-completion-condition",
+  "clause": "13.3.5",
+  "title": "Camunda 8: the completion condition is evaluated after each inner completion; once true the remaining inner instances are terminated (cancelRemainingInstances defaults to true)",
+  "bpmn": "camunda8-completion-condition.bpmn",
+  "format": "camunda8",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "variables": { "tasks": ["a", "b"], "done": false } }, { "type": "jobCompleted", "element": "a", "variables": { "done": true } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "adhoc", "transition": "activated", "instance": 1 },
+    {
+      "unordered": [
+        [{ "element": "a", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "a", "jobType": "work-a" } }],
+        [{ "element": "b", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "b", "jobType": "work-b" } }]
+      ]
+    },
+    { "element": "a", "transition": "completed", "instance": 1 },
+    { "command": "cancelJob", "match": { "element": "b" } },
+    { "element": "b", "transition": "terminated", "instance": 1 },
+    { "element": "adhoc", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

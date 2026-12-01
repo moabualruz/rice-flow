@@ -1,0 +1,43 @@
+# @moabualruz/rice-flow-runtime-services
+
+Runtime services of the BPMN engine on Temporal (plan contract C7, ADR 0001 sections 3 to 8). Not portable: they run in
+API servers and activity workers, never in the workflow sandbox.
+
+## Services
+
+- `createJobBroker`: `register` is the `rf.job` body (job row plus the activity's task token, then async completion);
+  `activate` answers `POST /v2/jobs/activation` with Camunda activated jobs (long poll, `fetchVariable`, tenants, job
+  leasing); `complete`, `fail` and `throwError` resolve the row; `pumpOutcomes` hands pending outcomes to Temporal and
+  acknowledges them. Failures with retries left stay with the broker; the last failure reaches the workflow, which raises
+  the JOB_NO_RETRIES incident.
+- `createMessageRouter`: `publish`, `correlate` (the new instance first in the response) and `broadcastSignal`; deliveries
+  go through the `deliverMessage` Update or update-with-start of `pi-<key>`; a rejection re-routes or re-buffers; `sweep`
+  expires messages and redelivers deliveries whose lease ran out.
+- `createProjectionActivity` (`rf.project`): applies engine records, opens and closes subscriptions, returns drained
+  buffered messages to the workflow (never calling back into it), and releases a keyed message start when the instance
+  ends.
+- `createDeploymentService`: compiles BPMN (plain and Camunda 8), DMN and forms, versions them as Camunda does (unchanged
+  content keeps its version and key), stores them all or nothing, and replaces start subscriptions and timer start
+  Schedules of each changed process. `loadDefinition` serves `rf.loadDefinition` and refuses a hash mismatch.
+- `createInstanceActivities`: `rf.allocateInstance` and `rf.allocateKeys` (half-open key blocks; the instance key is
+  the block's first key), `rf.prepareChild` (latest, version, versionTag and deployment bindings) and `rf.broadcastSignal`
+  and `rf.publishMessage` for an instance's own throws (a retried publish of the same message id is idempotent).
+- `createDecisionActivity` (`rf.decision`): evaluates through the injected DMN evaluator (C2) and writes decision
+  instance rows.
+- `createRuntimeServices` wires all of them; `./temporal` holds the Temporal ports (`createTemporalGateway`,
+  `createTemporalCompletion`, `createTemporalSchedules`) and `createRuntimeActivities` for the worker. Wire names, Schedule ids and the timer start Schedule upsert come from
+  rice-flow-bpmn-temporal.
+
+## Tests
+
+`npm test` runs the acceptance scenarios on the memory store with recording fakes of the Temporal ports: lease expiry,
+retry to incident, BPMN error, early, duplicate and late messages, rejected and lost deliveries, message start uniqueness,
+correlate, signal broadcast, versioning, and timer start Schedule replacement on redeploy.
+
+## Sources
+
+- Camunda 8 job workers, messages and signals: https://docs.camunda.io/docs/components/concepts/job-workers/ ,
+  https://docs.camunda.io/docs/components/concepts/messages/ , https://docs.camunda.io/docs/components/concepts/signals/
+- Temporal async activity completion, updates, update-with-start and Schedules:
+  https://docs.temporal.io/develop/typescript/asynchronous-activity-completion ,
+  https://docs.temporal.io/develop/typescript/message-passing , https://docs.temporal.io/develop/typescript/schedules

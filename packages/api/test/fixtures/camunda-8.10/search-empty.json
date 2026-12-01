@@ -1,0 +1,282 @@
+{
+  "scenario": "search-empty",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:18:03.418Z",
+  "exchanges": [
+    {
+      "name": "process-instances no body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-instances empty body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-definitions no body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/search"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-definitions empty body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/search",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "element-instances no body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "element-instances empty body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks no body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks empty body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "variables no body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/variables/search"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "variables empty body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/variables/search",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "incidents no body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "incidents empty body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs no body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs empty body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-definitions no body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/search"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-definitions empty body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/search",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-instances no body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-instances empty body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-requirements no body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-requirements/search"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-requirements empty body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-requirements/search",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions no body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions empty body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    }
+  ]
+}

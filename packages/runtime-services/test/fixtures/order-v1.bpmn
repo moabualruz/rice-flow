@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:modeler="http://camunda.org/schema/modeler/1.0" id="defs" targetNamespace="http://example.org/rice-flow" modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.10.0">
+  <bpmn:message id="paidMessage" name="paid">
+    <bpmn:extensionElements>
+      <zeebe:subscription correlationKey="=orderId" />
+    </bpmn:extensionElements>
+  </bpmn:message>
+  <bpmn:process id="order" name="Order" isExecutable="true">
+    <bpmn:startEvent id="nightly" name="Nightly">
+      <bpmn:outgoing>f1</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="t1">
+        <bpmn:timeCycle>R/2026-01-01T00:00:00Z/P1D</bpmn:timeCycle>
+      </bpmn:timerEventDefinition>
+    </bpmn:startEvent>
+    <bpmn:startEvent id="onPaid" name="On paid">
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="m1" messageRef="paidMessage" />
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="pay" name="Pay">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="pay" retries="3" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="done">
+      <bpmn:incoming>f3</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="nightly" targetRef="pay" />
+    <bpmn:sequenceFlow id="f2" sourceRef="onPaid" targetRef="pay" />
+    <bpmn:sequenceFlow id="f3" sourceRef="pay" targetRef="done" />
+  </bpmn:process>
+</bpmn:definitions>
