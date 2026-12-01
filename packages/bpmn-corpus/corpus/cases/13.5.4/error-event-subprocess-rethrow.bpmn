@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <error id="err_stock" errorCode="OUT_OF_STOCK" />
+  <process id="p" isExecutable="true">
+    <startEvent id="start" />
+    <sequenceFlow id="f1" sourceRef="start" targetRef="sub" />
+    <subProcess id="sub">
+      <startEvent id="subStart" />
+      <sequenceFlow id="s1" sourceRef="subStart" targetRef="fail" />
+      <endEvent id="fail">
+        <errorEventDefinition id="eed" errorRef="err_stock" />
+      </endEvent>
+      <subProcess id="onError" triggeredByEvent="true">
+        <startEvent id="errorStart">
+          <errorEventDefinition id="seed" errorRef="err_stock" />
+        </startEvent>
+        <sequenceFlow id="e1" sourceRef="errorStart" targetRef="restock" />
+        <serviceTask id="restock" />
+        <sequenceFlow id="e2" sourceRef="restock" targetRef="rethrow" />
+        <endEvent id="rethrow">
+          <errorEventDefinition id="reed" errorRef="err_stock" />
+        </endEvent>
+      </subProcess>
+    </subProcess>
+    <sequenceFlow id="f2" sourceRef="sub" targetRef="end" />
+    <endEvent id="end" />
+    <boundaryEvent id="caught" attachedToRef="sub">
+      <errorEventDefinition id="beed" errorRef="err_stock" />
+    </boundaryEvent>
+    <sequenceFlow id="f3" sourceRef="caught" targetRef="endCaught" />
+    <endEvent id="endCaught" />
+  </process>
+</definitions>

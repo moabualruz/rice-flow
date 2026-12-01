@@ -1,0 +1,36 @@
+{
+  "id": "13.5.6/terminate-end-event-in-subprocess",
+  "clause": "13.5.6",
+  "title": "Default mode (Camunda 8): a terminate end event inside a sub-process terminates only the sub-process's other work; the sub-process completes and the parent continues",
+  "bpmn": "terminate-end-event-in-subprocess.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "tags": ["scopes"],
+  "inputs": [{ "type": "start" }, { "type": "jobCompleted", "element": "fast" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "sub", "transition": "activated", "instance": 1 },
+    { "element": "subStart", "transition": "activated", "instance": 1 },
+    { "element": "subStart", "transition": "completed", "instance": 1 },
+    { "element": "fork", "transition": "activated", "instance": 1 },
+    { "element": "fork", "transition": "completed", "instance": 1 },
+    {
+      "unordered": [
+        [{ "element": "slow", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "slow" } }],
+        [{ "element": "fast", "transition": "activated", "instance": 1 }, { "command": "scheduleJob", "match": { "element": "fast" } }]
+      ]
+    },
+    { "element": "fast", "transition": "completed", "instance": 1 },
+    { "element": "kill", "transition": "activated", "instance": 1 },
+    { "command": "cancelJob", "match": { "element": "slow" } },
+    { "element": "slow", "transition": "terminated", "instance": 1 },
+    { "element": "kill", "transition": "completed", "instance": 1 },
+    { "element": "sub", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

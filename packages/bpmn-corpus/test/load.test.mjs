@@ -57,6 +57,8 @@ test('each kind of problem is reported', () => {
     { ...good, id: '13.2/one-branch', expected: [{ unordered: [[{ element: 'p', transition: 'activated', instance: 1 }]] }] },
     { ...good, id: '13.2/bad-clock', clock: 'yesterday' },
     { ...good, id: '13.2/extra', extra: true },
+    { ...good, id: '13.2/bad-option-value', options: { terminateEndEvent: 'abort' } },
+    { ...good, id: '13.2/unknown-option', options: { haltOnError: 'yes' } },
   ];
   const problems = problemsOf(cases).join('\n');
   for (const expected of [
@@ -72,6 +74,8 @@ test('each kind of problem is reported', () => {
     /unordered needs at least two branches/,
     /clock must be ISO 8601 UTC/,
     /unknown fields extra/,
+    /option terminateEndEvent must be one of complete, terminate/,
+    /unknown option haltOnError/,
   ]) {
     assert.match(problems, expected);
   }
