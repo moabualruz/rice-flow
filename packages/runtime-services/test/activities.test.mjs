@@ -93,3 +93,46 @@ test('broadcastSignal and publishMessage carry an instance throw to the router',
   });
   assert.deepEqual(drained.variables, { ok: true });
 });
+
+test('retried throws reuse their operation id: one message, one signal key, the same started instances', async () => {
+  const h = makeHarness();
+  await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] });
+  const throwMessage = { processInstanceKey: '9', payload: { name: 'paid', correlationKey: 'o-7', variables: {} } };
+  await h.instances.publishMessage(throwMessage, 'wf/run/3');
+  await h.instances.publishMessage(throwMessage, 'wf/run/3');
+  assert.equal(h.calls.starts.length, 1, 'the retry started no second instance');
+  const subscription = {
+    id: '2100',
+    kind: 'signal',
+    name: 'alarm',
+    processInstanceKey: '5100',
+    elementInstanceKey: '2101',
+    elementId: 'waitAlarm',
+    interrupting: true,
+    tenantId: '<default>',
+    processDefinitionKey: '100',
+    bpmnProcessId: 'wait',
+  };
+  await h.store.correlation.subscribe(subscription);
+  await h.instances.broadcastSignal({ processInstanceKey: '9', payload: { name: 'alarm', variables: {} } }, 'wf/run/4');
+  await h.instances.broadcastSignal({ processInstanceKey: '9', payload: { name: 'alarm', variables: {} } }, 'wf/run/4');
+  const inputs = h.calls.signals.map((s) => s.inputId);
+  assert.equal(inputs.length, 2);
+  assert.equal(inputs[0], inputs[1], 'the instance dedupes the retried signal by its input id');
+});
+
+test('a retried decision evaluation reuses its evaluation key and rows', async () => {
+  const evaluator = {
+    async evaluate({ decisionId }) {
+      return { output: { ok: true }, decisions: [{ id: decisionId, name: 'Discount', type: 'DECISION_TABLE', result: { ok: true }, matchedRules: [], inputs: [] }] };
+    },
+  };
+  const h = makeHarness({ evaluator });
+  await h.deployments.deploy({ resources: [fixture('rules.dmn')] });
+  const input = { requestId: 'r-1', tenantId: '<default>', decisionId: 'discount', variables: {}, now: '2026-01-01T00:00:00.000Z', processInstanceKey: '9000' };
+  const a = await h.decide(input);
+  const b = await h.decide(input);
+  assert.equal(a.decisionEvaluationKey, b.decisionEvaluationKey);
+  const rows = await h.store.projections.search('decisionInstance', {});
+  assert.equal(rows.items.length, 1);
+});

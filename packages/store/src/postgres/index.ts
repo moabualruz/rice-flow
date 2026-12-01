@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { compileCamundaQuery, compileTextPredicate, formatCamundaPage } from '../camunda.js';
-import { planApply, planRowWrites } from '../core/apply.js';
+import { LATEST_FLAGGED, planApply, planRowWrites, VERSIONED, versionGroup } from '../core/apply.js';
 import {
   checkMessage,
   checkStart,
@@ -74,6 +74,8 @@ export interface PostgresStoreOptions extends StoreOptions {
   /** `immediate` (default) indexes and refreshes after each write transaction, so reads see writes; `manual` leaves
    * indexing to `syncSearch` (a pump), which is eventually consistent like Camunda secondary storage. */
   readonly searchSync?: 'immediate' | 'manual';
+  /** Indexing failures after a committed write (the rows stay in the outbox and the next sync retries them). */
+  readonly onSearchError?: (error: unknown) => void;
 }
 
 export interface PostgresCapabilities {
@@ -146,7 +148,9 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
   /** A write transaction; with an immediate external search backend, the outbox is indexed after the commit. */
   async function tx<T>(fn: (c: Client) => Promise<T>): Promise<T> {
     const result = await rawTx(fn);
-    if (external && immediate) await syncSearch();
+    // The command committed: an indexing failure must not turn it into an apparent failure. The outbox keeps the rows
+    // and the next sync indexes them.
+    if (external && immediate) await syncSearch().catch((error) => options.onSearchError?.(error));
     return result;
   }
 
@@ -173,9 +177,18 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
     }
   }
 
-  async function allocate(count: number): Promise<KeyBlock> {
+  async function allocate(count: number, operationId?: string): Promise<KeyBlock> {
     assertKeyCount(count);
     live();
+    if (operationId !== undefined) {
+      const id = `keys:${operationId}`;
+      const found = await pool.query(`SELECT value FROM ${S}.rf_operation WHERE operation_id = $1`, [id]);
+      if (found.rows.length > 0) return found.rows[0].value as KeyBlock;
+      const fresh = await allocate(count);
+      // A concurrent claim of the same id wins the insert; both callers then read the winner.
+      await pool.query(`INSERT INTO ${S}.rf_operation (operation_id, value) VALUES ($1, $2::jsonb) ON CONFLICT DO NOTHING`, [id, JSON.stringify(fresh)]);
+      return (await pool.query(`SELECT value FROM ${S}.rf_operation WHERE operation_id = $1`, [id])).rows[0].value as KeyBlock;
+    }
     const r = await keyPool.query(`UPDATE ${S}.rf_key_counter SET next = next + $1 WHERE id = 1 RETURNING (next - $1)::text AS start`, [count]);
     return makeBlock(BigInt(r.rows[0].start), count);
   }
@@ -349,13 +362,58 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
     async write(rows: readonly RowWrite[]) {
       const planned = planRowWrites(rows);
       await tx(async (c) => {
+        // Serialize writers of one versioned definition group (sorted, so two writers never wait on each other in a cycle).
+        const groups = new Set<string>();
+        for (const { write, key } of planned) {
+          const row = 'delete' in write ? ((await getRow(c, write.entity, key)) as Record<string, unknown> | undefined) : (write.row as Record<string, unknown>);
+          const g = row ? versionGroup(write.entity, row) : undefined;
+          if (g) groups.add(g);
+        }
+        for (const g of [...groups].sort()) await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 13))', [`${S}:${g}`]);
+        for (const { write, key } of planned) {
+          if ('delete' in write) continue;
+          const idField = VERSIONED[write.entity];
+          if (!idField) continue;
+          const row = write.row as Record<string, unknown>;
+          const clash = await c.query(
+            `SELECT key FROM ${S}.rf_entity WHERE entity = $1 AND data->>$2 = $3 AND data->>'tenantId' = $4 AND (data->>'version')::int = $5 AND key <> $6 LIMIT 1`,
+            [write.entity, idField, row[idField], row.tenantId, row.version, key],
+          );
+          if (clash.rows.length > 0) throw new StoreError('conflict', `${write.entity} ${String(row[idField])} version ${String(row.version)} already exists`);
+        }
         for (const { write, key } of planned) {
           if ('delete' in write) {
             await c.query(`DELETE FROM ${S}.rf_entity WHERE entity = $1 AND key = $2`, [write.entity, key]);
             if (external) await c.query(`INSERT INTO ${S}.rf_search_outbox (entity, key) VALUES ($1, $2)`, [write.entity, key]);
           } else await putRow(c, write.entity, write.row as Record<string, unknown>);
         }
+        for (const g of groups) {
+          const [entity, id, tenantId] = JSON.parse(g) as [Entity, string, string];
+          if (!LATEST_FLAGGED.includes(entity)) continue;
+          const idField = VERSIONED[entity] as string;
+          const members = await c.query(`SELECT data FROM ${S}.rf_entity WHERE entity = $1 AND data->>$2 = $3 AND data->>'tenantId' = $4 FOR UPDATE`, [
+            entity,
+            idField,
+            id,
+            tenantId,
+          ]);
+          const top = Math.max(...members.rows.map((m) => Number(m.data.version)));
+          for (const { data } of members.rows) {
+            const latest = Number(data.version) === top;
+            if (data.latest !== latest) await putRow(c, entity, { ...data, latest });
+          }
+        }
       });
+    },
+    async latestVersion(entity, id, tenantId) {
+      live();
+      const r = await pool.query(`SELECT data FROM ${S}.rf_entity WHERE entity = $1 AND data->>$2 = $3 AND data->>'tenantId' = $4 ORDER BY (data->>'version')::int DESC LIMIT 1`, [
+        entity,
+        VERSIONED[entity],
+        id,
+        tenantId,
+      ]);
+      return r.rows[0]?.data;
     },
     async search(entity, query, compileOptions) {
       live();
@@ -399,6 +457,12 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
     });
   }
 
+  /** Clear the job's task token when it is still `token`: that activity is complete or gone. */
+  async function consumeToken(c: Client, jobKey: string, token: string): Promise<void> {
+    const row = (await getRow(c, 'job', jobKey, true)) as JobRow | undefined;
+    if (row && row.taskToken === token) await putRow(c, 'job', { ...row, taskToken: null } as unknown as Record<string, unknown>);
+  }
+
   const jobs: JobTable = {
     async insert(input: JobInsert) {
       return tx(async (c) => {
@@ -436,18 +500,28 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
     },
     async pendingOutcomes(limit) {
       live();
+      // The oldest outcome of each job whose row holds a live task token; later outcomes of a job wait for its next activity.
       const r = await pool.query(
-        `SELECT o.outcome_id, o.job_key, o.outcome, e.data FROM ${S}.rf_job_outcome o JOIN ${S}.rf_entity e ON e.entity = 'job' AND e.key = o.job_key
-         ORDER BY o.outcome_id::numeric LIMIT $1`,
+        `SELECT * FROM (
+           SELECT DISTINCT ON (o.job_key) o.outcome_id, o.job_key, o.outcome, e.data FROM ${S}.rf_job_outcome o
+           JOIN ${S}.rf_entity e ON e.entity = 'job' AND e.key = o.job_key
+           ORDER BY o.job_key, o.outcome_id::numeric) first
+         WHERE first.data->>'taskToken' IS NOT NULL ORDER BY first.outcome_id::numeric LIMIT $1`,
         [limit],
       );
       return r.rows.map(
-        (row): PendingOutcome => ({ outcomeId: row.outcome_id, jobKey: row.job_key, outcome: row.outcome, job: row.data, taskToken: (row.data as JobRow).taskToken ?? null }),
+        (row): PendingOutcome => ({ outcomeId: row.outcome_id, jobKey: row.job_key, outcome: row.outcome, job: row.data, taskToken: (row.data as JobRow).taskToken as string }),
       );
     },
-    async acknowledgeOutcome(outcomeId) {
-      live();
-      await pool.query(`DELETE FROM ${S}.rf_job_outcome WHERE outcome_id = $1`, [outcomeId]);
+    async acknowledgeOutcome(outcomeId, handedToken) {
+      await tx(async (c) => {
+        const gone = await c.query(`DELETE FROM ${S}.rf_job_outcome WHERE outcome_id = $1 RETURNING job_key`, [outcomeId]);
+        if (gone.rows.length === 0) return;
+        await consumeToken(c, gone.rows[0].job_key, handedToken);
+      });
+    },
+    async releaseToken(jobKey, token) {
+      await tx((c) => consumeToken(c, jobKey, token));
     },
   };
 
@@ -578,6 +652,11 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
       return tx(async (c): Promise<PublishResult> => {
         await lockPartition(c, input.tenantId, input.name, input.correlationKey);
         const now = clock();
+        if (input.operationId !== undefined) {
+          await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 17))', [`${S}:publish:${input.operationId}`]);
+          const done = await c.query(`SELECT value FROM ${S}.rf_operation WHERE operation_id = $1`, [`publish:${input.operationId}`]);
+          if (done.rows.length > 0) return { messageKey: String(done.rows[0].value), duplicate: false, deliveries: [], buffered: input.timeToLiveMs > 0 };
+        }
         if (input.messageId !== undefined) {
           const dup = await c.query(
             `SELECT message_key FROM ${S}.rf_message WHERE tenant_id = $1 AND name = $2 AND correlation_key = $3 AND message_id = $4 AND ttl_ms > 0 AND expires_at > $5::timestamptz LIMIT 1`,
@@ -587,6 +666,9 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
         }
         const { m, out } = await route(c, input, now);
         if (input.timeToLiveMs === 0 && out.length === 0) await c.query(`DELETE FROM ${S}.rf_message WHERE message_key = $1`, [m.messageKey]);
+        if (input.operationId !== undefined) {
+          await c.query(`INSERT INTO ${S}.rf_operation (operation_id, value) VALUES ($1, $2::jsonb)`, [`publish:${input.operationId}`, JSON.stringify(m.messageKey)]);
+        }
         return { messageKey: m.messageKey, duplicate: false, deliveries: out, buffered: input.timeToLiveMs > 0 };
       });
     },
