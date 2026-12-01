@@ -32,6 +32,7 @@ import type {
   IrTaskType,
   IrTimer,
   IrXPathProgram,
+  JuelExpectedType,
   LoopSpec,
 } from '../ir.js';
 import { BPMN_IR_SCHEMA } from '../ir.js';
@@ -56,7 +57,7 @@ export interface XPathCompiler {
 export interface JuelCompiler {
   readonly identity: EvaluatorIdentity;
   /** `expectedType` coerces the result as Camunda 7 does: `boolean` for conditions, `string` for names and timers. */
-  compile(source: string, expectedType?: 'boolean' | 'string'): IrJuelProgram | FeelDiagnostics;
+  compile(source: string, expectedType?: JuelExpectedType): IrJuelProgram | FeelDiagnostics;
 }
 
 /** What an expression site expects: a condition, a string (names, timer values) or any value. */

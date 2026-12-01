@@ -1185,7 +1185,7 @@
           "type": "string"
         },
         "expectedType": {
-          "type": "string"
+          "enum": ["object", "string", "boolean", "long", "double"]
         },
         "ast": true,
         "evaluator": {

@@ -15,6 +15,7 @@
 // 4. `sha256` is the SHA-256 of the canonical JSON (sorted keys, no whitespace) of the IR without its `sha256` field.
 // `validateIr` checks all four rules plus the schema and every cross reference; `sealIr` computes the hash.
 
+import type { IrJuelProgram } from '@moabualruz/rice-flow-juel';
 import type { EvaluatorIdentity, FeelProgram, Json } from './feel-contract.js';
 
 export const BPMN_IR_SCHEMA = 'rice-flow.bpmn-ir/1' as const;
@@ -35,15 +36,8 @@ export interface IrXPathProgram {
   readonly evaluator: EvaluatorIdentity;
 }
 
-/** A compiled JUEL expression (Camunda 7 `${...}`), evaluated by rice-flow-juel (owned by U14); structurally its program type. */
-export interface IrJuelProgram {
-  readonly kind: 'juel';
-  readonly source: string;
-  /** The type the result is coerced to, as Camunda 7 coerces `${x}`: `boolean` for conditions, `string` for names and timers. */
-  readonly expectedType?: string;
-  readonly ast: Json;
-  readonly evaluator: EvaluatorIdentity;
-}
+/** A compiled JUEL expression (Camunda 7 `${...}`): the IR form of the C10 contract, owned by rice-flow-juel (U14). */
+export type { IrJuelProgram, JuelExpectedType } from '@moabualruz/rice-flow-juel';
 
 /**
  * An expression that is valid in none of the supported languages (ADR 0001 ruling 2026-12-01: it compiles and runs).

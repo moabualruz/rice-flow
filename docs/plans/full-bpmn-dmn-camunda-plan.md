@@ -193,7 +193,7 @@ stay: `FeelProgram` is unchanged (U01 owns it); every expression slot widens fro
 `IrProgram = FeelProgram | IrXPathProgram | IrJuelProgram | IrUnevaluableProgram`, discriminated by `kind`. `IrXPathProgram { kind: 'xpath'; source;
 namespaces: Record<prefix, uri>; result: 'boolean' | 'value'; ast: Json; evaluator }` (plus `IrUnevaluableProgram { kind:
 'unevaluable'; source; language; reason }` for a body valid in no language) carries the in-scope namespace bindings
-because the XML is gone at runtime; `IrJuelProgram` must match the program type of `rice-flow-juel` (U14). The IR pins one
+because the XML is gone at runtime; `IrJuelProgram` is re-exported from the C10 contract of `rice-flow-juel` (U14). The IR pins one
 evaluator identity per language used (`BpmnIr.evaluators`, omitted when only FEEL). `compileBpmn` takes per-language
 compilers by injection (`languages: { xpath?, juel? }`, like `feel`), so `bpmn` imports no evaluator. Compile-time
 rewrites with no IR change: a DMN MODEL `literalExpression` body unwraps to its declared language (other boxed kinds are unevaluable); a body that fails in its declared language and has the Camunda 8 `=` form is FEEL, and the `${...}` form is
