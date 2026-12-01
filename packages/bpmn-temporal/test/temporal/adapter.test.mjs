@@ -20,6 +20,10 @@ import {
 import { compileProcess } from '../support/compile.mjs';
 import { recordHistories, rejectsWith, startHarness, TASK_QUEUE, until } from './harness.mjs';
 
+// The time-skipping test server has no ExecuteMultiOperation (update-with-start) and no Schedules; those two tests run
+// on the dev server only.
+const devServerOnly = { skip: process.env.RF_TIME_SKIPPING === '1' ? 'not supported by the time-skipping test server' : false };
+
 let h;
 before(async () => {
   h = await startHarness({ timeSkipping: process.env.RF_TIME_SKIPPING === '1' });
@@ -207,7 +211,7 @@ test('a message buffered before its subscription opened is drained by the projec
   assert.deepEqual(result.variables, { early: true });
 });
 
-test('update-with-start of a message start event: the message is the start and the update is acknowledged with it', async () => {
+test('update-with-start of a message start event: the message is the start and the update is acknowledged with it', devServerOnly, async () => {
   const ir = await compileProcess(
     `<process id="message-start" isExecutable="true">
       <startEvent id="on-order"><messageEventDefinition id="md" messageRef="m_order" /></startEvent><userTask id="handle" /><endEvent id="end" />
@@ -235,7 +239,7 @@ test('update-with-start of a message start event: the message is the start and t
   await handle.result();
 });
 
-test('a timer start Schedule starts pi-<key> through the launcher; a redeploy replaces it in place', async () => {
+test('a timer start Schedule starts pi-<key> through the launcher; a redeploy replaces it in place', devServerOnly, async () => {
   const ir = await compileProcess(
     `<process id="scheduled" isExecutable="true">
       <startEvent id="hourly"><timerEventDefinition id="td"><timeCycle xsi:type="tFormalExpression">R/PT1H</timeCycle></timerEventDefinition></startEvent>
