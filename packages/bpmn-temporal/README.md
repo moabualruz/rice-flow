@@ -6,7 +6,7 @@ Temporal adapter for the rice-flow BPMN token engine (`rice-flow-bpmn-runtime`; 
 
 ## Entries
 
-- `./workflows` (deterministic bundle entry, official workflow APIs only): `createBpmnProcessInstance({ feel })`
+- `./workflows` (deterministic bundle entry: official workflow APIs and portable packages only): `createBpmnProcessInstance({ feel })`
   binds the FEEL evaluator of the build once and returns the `bpmnProcessInstance` workflow; `bpmnTimerStart` is the timer start
   launcher; the update, signal and query definitions and the `rice-flow.bpmn.*` patch id registry.
 - `.` (Node): activity contracts (`BpmnInstanceActivities`), `processInstanceStartOptions`, `bpmnWorkerDeploymentOptions`
@@ -64,9 +64,11 @@ export const bpmnProcessInstance = createBpmnProcessInstance({ feel });
 - Workers use Worker Deployment Versioning with pinned workflows. A patch id under `rice-flow.bpmn.` is only for an
   emergency fix to a live build and is registered in `BPMN_PATCH_IDS`.
 
-Expression languages: a worker binds the evaluators of its build. The tests bind the pinned rice-flow-feel evaluator
-(`test/fixtures/languages.ts`); XPath and JUEL join through the engine's language dispatcher as those packages land, so
-the MIWG run proof covers every language a model uses.
+Expression languages: `bpmnExpressionEvaluator()` (the engine's `env.feel`) and `bpmnCompilerLanguages()` (the compiler's
+languages) are the one wiring the tests, the runtime services worker (U12) and the end-to-end harness (U19) share, so
+a deployment never compiles for an evaluator the worker does not run. Today it is the pinned rice-flow-feel evaluator;
+XPath and JUEL join through the engine's `byLanguage` dispatcher as those packages land, so the MIWG run proof covers
+every language a model uses.
 
 ## Tests
 

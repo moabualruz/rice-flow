@@ -6,6 +6,7 @@ import { PROCESS_INSTANCE_WORKFLOW, type ProcessInstanceInput, processInstanceWo
 
 export * from './activities.js';
 export * from './definitions.js';
+export * from './languages.js';
 export * from './schedules.js';
 export type { BpmnWorkflowLimits, BpmnWorkflowOptions } from './workflow/process-instance.js';
 export type { TimerStartInput } from './workflow/timer-start.js';
