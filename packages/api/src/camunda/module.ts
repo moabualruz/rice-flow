@@ -331,6 +331,89 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
       'writer',
     );
 
+    const instanceKey = (c: RouteContext) => parseLongParam('processInstanceKey', c.params.processInstanceKey as string);
+    /** The instance row must exist and be visible (Camunda answers these two endpoints from secondary storage first). */
+    const visibleInstance = async (c: RouteContext, key: string) => {
+      const row = (await store.get('processInstance', key)) as Readonly<Record<string, unknown>> | undefined;
+      if (!visible(c, row)) throw notFoundProblem(`Process Instance with key '${key}' not found`);
+    };
+    add(
+      'POST',
+      '/process-instances/{processInstanceKey}/suspension',
+      'suspendProcessInstance',
+      async (c) => {
+        bind(obj({ operationReference: int }), await bodyOf(c.req));
+        await runtime().suspendProcessInstance(instanceKey(c), tenantsOf(c.principal));
+        return noContent;
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/process-instances/{processInstanceKey}/resumption',
+      'resumeProcessInstance',
+      async (c) => {
+        bind(obj({ operationReference: int }), await bodyOf(c.req));
+        await runtime().resumeProcessInstance(instanceKey(c), tenantsOf(c.principal));
+        return noContent;
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/process-instances/{processInstanceKey}/deletion',
+      'deleteProcessInstance',
+      async (c) => {
+        bind(obj({ operationReference: int }), await bodyOf(c.req));
+        const key = instanceKey(c);
+        await visibleInstance(c, key);
+        await runtime().deleteProcessInstance(key, tenantsOf(c.principal));
+        return noContent;
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/process-instances/{processInstanceKey}/business-id-assignment',
+      'assignProcessInstanceBusinessId',
+      async (c) => {
+        const body = bind<{ businessId?: string }>(obj({ businessId: str }), await bodyOf(c.req));
+        if (body.businessId === undefined || body.businessId === '') throw invalidArgument('No businessId provided.');
+        await runtime().assignBusinessId(instanceKey(c), body.businessId, tenantsOf(c.principal));
+        return noContent;
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/process-instances/{processInstanceKey}/incident-resolution',
+      'resolveProcessInstanceIncidents',
+      async (c) => {
+        // Camunda does not read this body (recorded: unknown properties and malformed JSON are accepted).
+        const key = instanceKey(c);
+        await visibleInstance(c, key);
+        const result = await runtime().resolveProcessInstanceIncidents(key, tenantsOf(c.principal));
+        return json(200, { batchOperationKey: result.batchOperationKey, batchOperationType: result.batchOperationType });
+      },
+      'writer',
+    );
+    add(
+      'PUT',
+      '/element-instances/{elementInstanceKey}/variables',
+      'setElementInstanceVariables',
+      async (c) => {
+        const body = bind<{ variables?: Record<string, unknown>; local?: boolean }>(obj({ variables: map, local: bool, operationReference: int }), await bodyOf(c.req));
+        if (body.variables === undefined) throw invalidArgument('No variables provided.');
+        await runtime().setVariables(
+          parseLongParam('elementInstanceKey', c.params.elementInstanceKey as string),
+          { variables: body.variables, ...(body.local !== undefined ? { local: body.local } : {}) },
+          tenantsOf(c.principal),
+        );
+        return noContent;
+      },
+      'writer',
+    );
+
     const activationSchema = obj({
       type: str,
       worker: str,
