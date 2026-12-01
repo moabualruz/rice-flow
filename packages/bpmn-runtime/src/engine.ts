@@ -398,12 +398,6 @@ export class Run {
     const element = this.graph.element(elementId);
     const scope = this.instance(scopeKey);
     if (!scope) return;
-    if (element.kind === 'intermediateThrow' && element.event.type === 'link') {
-      // A link pair is a compile-time edge: the token continues on the catch event's outgoing flows, with no trace entry.
-      const target = element.event.target ?? this.graph.linkTarget(element.scope, element.event.name);
-      if (target) for (const flow of this.graph.outgoing(target)) this.enter(flow.target, scopeKey, flow.id);
-      return;
-    }
     if (flowId !== undefined && this.isJoin(element)) {
       scope.joins ??= {};
       const arrivals = scope.joins[elementId] ?? {};
@@ -565,6 +559,15 @@ export class Run {
 
   endEvent(instance: ElementInstanceState, element: EventElement): void {
     const def = element.event;
+    if (def.type === 'terminate') {
+      // A terminate end event first ends every other token of its scope, then completes.
+      const scope = instance.parentKey === null ? undefined : this.instance(instance.parentKey);
+      if (scope) {
+        for (const sibling of this.childrenOf(scope.key).reverse()) if (sibling.key !== instance.key) this.terminate(sibling);
+        delete scope.joins;
+        delete scope.complexReset;
+      }
+    }
     if (def.type === 'none' || def.type === 'terminate') {
       this.completeSoon(instance);
       return;
@@ -1437,13 +1440,10 @@ export class Run {
     if (scopeKey === null) return;
     const element = this.graph.element(instance.elementId);
     if (element.kind === 'endEvent' && element.event.type === 'terminate') {
-      // A terminate end event ends every other token of its scope. The scope then completes (Camunda 8, the default) or,
-      // under `terminateEndEvent: 'terminate'`, is abnormally terminated (BPMN 2.0.2 clause 13.5.6).
+      // After a terminate end event its scope completes (Camunda 8, the default) or, under `terminateEndEvent: 'terminate'`,
+      // is abnormally terminated (BPMN 2.0.2 clause 13.5.6).
       const scope = this.instance(scopeKey);
       if (scope) {
-        for (const sibling of this.childrenOf(scopeKey).reverse()) this.terminate(sibling);
-        delete scope.joins;
-        delete scope.complexReset;
         if (this.state.options.terminateEndEvent === 'terminate') {
           if (scope.role === 'process') {
             this.cancelProcess();
@@ -1455,6 +1455,10 @@ export class Run {
           return;
         }
       }
+    }
+    if (element.kind === 'intermediateThrow' && element.event.type === 'link') {
+      const target = element.event.target ?? this.graph.linkTarget(element.scope, element.event.name);
+      if (target) this.enter(target, scopeKey);
     }
     for (const flow of flows) this.enter(flow.target, scopeKey, flow.id);
     this.queue.push({ op: 'scopeCheck', key: scopeKey });
