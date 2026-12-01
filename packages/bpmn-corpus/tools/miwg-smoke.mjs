@@ -59,6 +59,8 @@ export const ENGINE_ISSUES = [
   { match: /(user|send|service|business rule) task '[^']*' has no binding/, issue: 31 },
   { match: /subprocess '[^']*' is not supported yet/, issue: 37 },
   { match: /unknown message ''/, issue: 48 },
+  { match: /IO_MAPPING_ERROR .*failed to evaluate 'DataOutput_[^']*'/, issue: 57 },
+  { match: /juel\.unknown-identifier/, issue: 58 },
 ];
 
 export function engineBlockerOf(detail = '') {
