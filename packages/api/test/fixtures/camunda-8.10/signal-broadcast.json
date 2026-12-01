@@ -1,0 +1,38 @@
+{
+  "scenario": "signal-broadcast",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:18:08.427Z",
+  "exchanges": [
+    {
+      "name": "broadcast",
+      "request": {
+        "method": "POST",
+        "path": "/v2/signals/broadcast",
+        "body": {
+          "signalName": "rf-nobody",
+          "variables": {
+            "a": 1
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"tenantId\":\"<default>\",\"signalKey\":\"2251799813685367\"}"
+      }
+    },
+    {
+      "name": "broadcast without name",
+      "request": {
+        "method": "POST",
+        "path": "/v2/signals/broadcast",
+        "body": {}
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No signalName provided.\",\"instance\":\"/v2/signals/broadcast\"}"
+      }
+    }
+  ]
+}

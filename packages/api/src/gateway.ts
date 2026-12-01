@@ -113,7 +113,7 @@ export function createGateway(config: GatewayConfig): Gateway {
         res.destroy();
         return;
       }
-      const rendered = renderers[surface](gatewayError, rawPath);
+      const rendered = renderers[surface](gatewayError, rawPath, req.method ?? 'GET');
       writeResult(res, { status: rendered.status, body: rendered.body, contentType: rendered.contentType, headers: rendered.headers });
     }
   }

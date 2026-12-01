@@ -1,0 +1,25 @@
+{
+  "scenario": "job-activation-empty",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:18:07.261Z",
+  "exchanges": [
+    {
+      "name": "activate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "type": "rf-nobody",
+          "timeout": 1000,
+          "maxJobsToActivate": 1,
+          "requestTimeout": 200
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"jobs\":[]}"
+      }
+    }
+  ]
+}

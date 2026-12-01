@@ -27,8 +27,9 @@
     "smoke:temporal": "tsx tools/live-temporal.ts"
   },
   "dependencies": {
-    "@moabualruz/rice-flow-bpmn": "0.1.0",
     "@grpc/grpc-js": "1.14.7",
+    "@moabualruz/rice-flow-bpmn": "0.1.0",
+    "@moabualruz/rice-flow-store": "0.1.0",
     "jose": "6.2.18"
   },
   "publishConfig": {
