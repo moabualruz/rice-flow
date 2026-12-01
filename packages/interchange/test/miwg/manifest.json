@@ -195,15 +195,15 @@
       },
       "bpmn-miwg-test-case-c.1.0": {
         "isExecutable": true,
-        "compile": [
-          "bpmn.expression.language@invoiceApproved",
-          "bpmn.expression.language@invoiceNotApproved",
-          "bpmn.expression.language@reviewNotSuccessful",
-          "bpmn.expression.language@reviewSuccessful"
+        "compile": "ir",
+        "warnings": [
+          "bpmn.expression.language-inferred@invoiceApproved",
+          "bpmn.expression.language-inferred@invoiceNotApproved",
+          "bpmn.expression.language-inferred@reviewNotSuccessful",
+          "bpmn.expression.language-inferred@reviewSuccessful"
         ],
-        "warnings": [],
         "classes": [
-          "expression"
+          "warning"
         ]
       }
     },
