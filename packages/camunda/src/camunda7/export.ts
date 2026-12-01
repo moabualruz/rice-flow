@@ -469,7 +469,8 @@ class Camunda7Writer {
   }
 
   private binding(element: ModdleElement, prefix: 'decisionRef' | 'calledElement' | 'formRef', binding: ResourceBinding): void {
-    if (binding.mode === 'latest') return;
+    // A form reference always states its binding (Camunda 7 forms need one); other references omit the default.
+    if (binding.mode === 'latest' && prefix !== 'formRef') return;
     element.set(`camunda:${prefix}Binding`, binding.mode);
     if (binding.mode === 'version') element.set(`camunda:${prefix}Version`, String(binding.version));
     if (binding.mode === 'versionTag') element.set(`camunda:${prefix}VersionTag`, binding.versionTag);

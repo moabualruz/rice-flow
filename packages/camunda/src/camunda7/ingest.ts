@@ -106,16 +106,11 @@ export async function ingestCamunda7(xml: string, options: Camunda7IngestOptions
     // A camunda attribute the descriptor does not define on that element (moddle-xml: `unknown attribute <p:name>`) is a
     // misplaced extension, reported and dropped like any other; every other warning is invalid XML.
     const unknown = /^unknown attribute <([\w.-]+):[\w.-]+>$/.exec(warning);
-    if (unknown && prefixes.has(unknown[1])) diagnostics.warning('camunda7.attribute-misplaced', `${warning.slice('unknown attribute '.length)} is not defined there; dropped`, undefined, true);
+    if (unknown && prefixes.has(unknown[1]))
+      diagnostics.warning('camunda7.attribute-misplaced', `${warning.slice('unknown attribute '.length)} is not defined there; dropped`, undefined, true);
     else diagnostics.error('camunda7.xml-invalid', warning);
   }
-  const reader = new Camunda7Reader(
-    new ExpressionReader(options.feel, diagnostics, 'camunda7'),
-    diagnostics,
-    prefixes,
-    options.juelMode ?? 'carry',
-    options.juel,
-  );
+  const reader = new Camunda7Reader(new ExpressionReader(options.feel, diagnostics, 'camunda7'), diagnostics, prefixes, options.juelMode ?? 'carry', options.juel);
   const fragments = new Map<string, ElementFragment>();
   for (const [id, element] of Object.entries(parsed.elementsById)) {
     const fragment = reader.element(id, element);
@@ -147,14 +142,24 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 /** The script format of the first script in a parameter definition, lower case. */
 function scriptLanguage(definition: ModdleElement): string {
   if (localType(definition) === 'Script') return (str(definition, 'scriptFormat') ?? '').toLowerCase();
-  const inner = [...many(definition, 'items'), ...many(definition, 'entries').map((e) => child(e, 'definition')).filter((d): d is ModdleElement => !!d)].find(hasScript);
+  const inner = [
+    ...many(definition, 'items'),
+    ...many(definition, 'entries')
+      .map((e) => child(e, 'definition'))
+      .filter((d): d is ModdleElement => !!d),
+  ].find(hasScript);
   return inner ? scriptLanguage(inner) : '';
 }
 
 /** True when a parameter definition is a script or holds one at any depth of its lists and maps. */
 function hasScript(definition: ModdleElement): boolean {
   if (localType(definition) === 'Script') return true;
-  return [...many(definition, 'items'), ...many(definition, 'entries').map((e) => child(e, 'definition')).filter((d): d is ModdleElement => !!d)].some(hasScript);
+  return [
+    ...many(definition, 'items'),
+    ...many(definition, 'entries')
+      .map((e) => child(e, 'definition'))
+      .filter((d): d is ModdleElement => !!d),
+  ].some(hasScript);
 }
 
 class Camunda7Reader {
@@ -1005,12 +1010,7 @@ class Camunda7Reader {
           const expression = str(b, 'sourceExpression');
           const name = str(b, 'source');
           const site = `signal payload ${target}`;
-          const value =
-            expression !== undefined
-              ? this.value(expression, id, site, 'object')
-              : name
-                ? this.expr.compile(variableFeel(name), id, site)
-                : undefined;
+          const value = expression !== undefined ? this.value(expression, id, site, 'object') : name ? this.expr.compile(variableFeel(name), id, site) : undefined;
           if (value !== undefined) inputs.push({ target, source: value });
         }
         if (inputs.length) {

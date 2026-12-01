@@ -45,7 +45,10 @@ export const CAMUNDA7_COVERAGE: Readonly<Record<string, { readonly disposition: 
   Map: { disposition: 'ir', target: 'a FEEL context source' },
   Entry: { disposition: 'ir', target: 'a FEEL context entry' },
   Value: { disposition: 'ir', target: 'a list item, or a form field value kept in extensions.formData' },
-  Script: { disposition: 'extension', target: 'a script parameter is carried as written (extensions.scripts, warning camunda7.script-parameter) and never run; a listener script is a script:<language> job' },
+  Script: {
+    disposition: 'extension',
+    target: 'a script parameter is carried as written (extensions.scripts, warning camunda7.script-parameter) and never run; a listener script is a script:<language> job',
+  },
   Field: { disposition: 'job', target: 'binding.headers' },
   InputParameter: { disposition: 'ir', target: 'io.inputs' },
   OutputParameter: { disposition: 'ir', target: 'io.outputs' },

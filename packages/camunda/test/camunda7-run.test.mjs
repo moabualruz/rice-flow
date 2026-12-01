@@ -15,8 +15,37 @@ import { feel } from './feel-compiler.mjs';
 
 const root = new URL('./fixtures/', import.meta.url);
 
-// file -> { process id -> outcome }, and the start variables a completing run needs.
-const OUTCOMES = {};
+// file -> { process id -> outcome }, and the start variables a completing run needs. Withheld (`juel`, `script`) entries
+// are temporary: they start running when the IR carries JUEL and unevaluable programs (the follow-up to this change).
+const C7 = 'camunda7/camunda__camunda-bpm-examples__';
+const MIGRATION = 'camunda7/camunda-community-hub__camunda-7-to-8-migration__';
+const PLATFORM = 'camunda7/camunda__camunda-bpm-platform__';
+const OUTCOMES = {
+  [`${MIGRATION}sub-process.bpmn`]: { 'sub-process': 'completed' },
+  [`${C7}loanApproval.bpmn`]: { loanApproval: 'completed' },
+  [`${C7}retry-example.bpmn`]: { process: 'completed' },
+  [`${C7}testProcess.bpmn`]: { testProcess: 'completed' },
+  [`${PLATFORM}ScriptTaskTest.testGroovyScriptExecution.bpmn20.xml`]: { scriptExecution: 'completed' },
+  'camunda7/camunda__camunda-modeler__c7-service-task-impl.bpmn': { Process_1: 'completed' },
+  [`${MIGRATION}CallActivityComplex.bpmn`]: { CallActivityComplexChild: 'juel', CallActivityComplexGrandChild: 'juel', CallActivityComplexParent: 'u08' },
+  [`${MIGRATION}MultiInstancesCallActivity.bpmn`]: { MultiInstancesCallActivityChild: 'juel', MultiInstancesCallActivity: 'u08' },
+  [`${MIGRATION}payment_process.bpmn`]: { PaymentProcess: 'juel' },
+  [`${MIGRATION}process.bpmn`]: { 'sample-process-solution-process': 'juel' },
+  [`${C7}TwitterDemoProcess.bpmn`]: { TwitterDemoProcess: 'juel' },
+  [`${C7}camunda-testing-job-announcement-publication.bpmn`]: { 'camunda-testing-job-announcement-publication': 'juel' },
+  [`${C7}camunda-testing-job-announcement.bpmn`]: { 'camunda-testing-job-announcement': 'juel' },
+  [`${C7}invokeRestService.bpmn`]: { holiday: 'juel+script' },
+  [`${C7}xslt-example.bpmn`]: { 'xslt-example': 'juel' },
+  [`${PLATFORM}InputOutputTest.testInputScriptValue.bpmn`]: { testProcess: 'script' },
+  [`${PLATFORM}invoice.v2.bpmn`]: { invoice: 'juel' },
+  [`${PLATFORM}reviewInvoice.bpmn`]: { ReviewInvoice: 'juel' },
+  'camunda7/camunda__camunda-bpmn-moddle__inputOutput-nestedList.bpmn': { testProcess: 'script' },
+  // A receive task without a message reference is valid BPMN; the U07 engine core does not run it yet.
+  [`${PLATFORM}InputOutputTest.testInputNested.bpmn`]: { testProcess: 'engine: receive task without a message' },
+  // loan-granting and order-handling do not compile: a Quartz cron timeCycle needs IR timer cron support (U05/U06).
+  [`${C7}loan-granting.bpmn`]: {},
+  [`${C7}order-handling.bpmn`]: {},
+};
 const VARIABLES = {};
 
 async function outcomes(file) {
@@ -35,6 +64,8 @@ async function outcomes(file) {
       /(subprocess|call activity) .* is not supported yet/.test(result.incident.errorMessage ?? result.incident.message)
     ) {
       out[ir.bpmnProcessId] = 'u08';
+    } else if (result.incident?.errorType === 'UNSUPPORTED_ELEMENT' && /receive task .* has no message/.test(result.incident.errorMessage ?? '')) {
+      out[ir.bpmnProcessId] = 'engine: receive task without a message';
     } else out[ir.bpmnProcessId] = `${result.status}: ${JSON.stringify(result.incident ?? null)}`;
   }
   return out;

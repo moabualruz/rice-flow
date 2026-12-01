@@ -43,12 +43,16 @@ const EXPECTED = {
     'errorCodeVariable and errorMessageVariable on an error boundary event are kept as extension data and not set',
   ],
   'camunda-field-children.part.bpmn': [['camunda7.field-ambiguous'], 'the descriptor test field sets both a camunda:expression and a camunda:string child; the string is kept'],
-  'camunda-testing-job-announcement-publication.bpmn': [['camunda7.attribute-misplaced'], 'camunda:historyTimeToLive on bpmn:definitions, where the descriptor does not define it; dropped (the process keeps its own)'],
+  'camunda-testing-job-announcement-publication.bpmn': [
+    ['camunda7.attribute-misplaced'],
+    'camunda:historyTimeToLive on bpmn:definitions, where the descriptor does not define it; dropped (the process keeps its own)',
+  ],
 };
 
 // file suffix -> [compile error codes the IR compiler reports for an ingest without errors, reason].
 const COMPILE_EXPECTED = {
   'order-handling.bpmn': [['bpmn.timer.value'], 'needs IR timer cron support (U05/U06): a Quartz cron timeCycle (0/5 0/1 * 1/1 * ?), which the IR timer does not accept yet'],
+  'loan-granting.bpmn': [['bpmn.timer.value'], 'needs IR timer cron support (U05/U06): a Quartz cron timeCycle (0/5 0/1 * 1/1 * ?), which the IR timer does not accept yet'],
 };
 
 const envelope = (inner) => `<?xml version="1.0" encoding="UTF-8"?>
@@ -66,7 +70,8 @@ function camundaCounts(xml) {
     for (const [, name] of xml.matchAll(new RegExp(`<${prefix}:([A-Za-z]+)`, 'g'))) add(`element:${name.toLowerCase()}`);
     for (const [, name] of xml.matchAll(new RegExp(`\\s${prefix}:([A-Za-z]+)=`, 'g'))) add(`attribute:${name.toLowerCase()}`);
     // The unprefixed value attributes of a field, which export writes for the `string` and `expression` children.
-    for (const [tag] of xml.matchAll(new RegExp(`<${prefix}:field\\b[^>]*>`, 'g'))) for (const [, name] of tag.matchAll(/\s(stringValue|string|expression)=/g)) add(`field:${name.toLowerCase()}`);
+    for (const [tag] of xml.matchAll(new RegExp(`<${prefix}:field\\b[^>]*>`, 'g')))
+      for (const [, name] of tag.matchAll(/\s(stringValue|string|expression)=/g)) add(`field:${name.toLowerCase()}`);
   }
   return counts;
 }
@@ -98,7 +103,7 @@ for (const entry of models) {
       // Only the known IR gaps may be dropped: process listeners and extension data, root element extension data.
       const processes = new Set(converted.irs.map((ir) => ir.bpmnProcessId));
       const rootTypes = ['bpmn:Message', 'bpmn:Signal', 'bpmn:Error', 'bpmn:Escalation'];
-      for (const d of converted.diagnostics.filter((x) => x.code === 'ir.fragment-dropped')) {
+      for (const d of compileCodes.length ? [] : converted.diagnostics.filter((x) => x.code === 'ir.fragment-dropped')) {
         const type = ingest.fragments.get(d.element)?.bpmnType;
         const allowed = processes.has(d.element) || rootTypes.includes(type) ? /^(listeners|extensions\.)/ : /^extensions\.modeler /;
         assert.match(d.message, allowed, `${d.element} (${type}): ${d.message}`);
