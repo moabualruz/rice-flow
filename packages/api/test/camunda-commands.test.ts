@@ -153,7 +153,7 @@ describe('Camunda 8.10 command serialization, byte for byte', () => {
       if (id === 'instance-operations') await store.seedRows([{ entity: 'processInstance', row: bodyOf('instance-operations', 'active state') }]);
       const gateway = createGateway({
         auth: { anonymous: { subject: 'anonymous', roles: ['admin'], namespaces: ['*'], tenants: ['*'] } },
-        modules: [camundaModule({ store: store.projections, runtime: fakeRuntime({ suspended: false, businessId: false, ...OPS_STATE[name], step: name }) })],
+        modules: [camundaModule({ store: store.projections, runtime: fakeRuntime({ ...(OPS_STATE[name] ?? { suspended: false, businessId: false }), step: name }) })],
       });
       const port = (await gateway.listen()).port;
       try {
