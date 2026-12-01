@@ -1,8 +1,9 @@
 // Camunda 7 export: write fragments back as `camunda:*` extensions and JUEL onto a base BPMN tree, where Camunda 7 has an
-// equivalent. Carried JUEL (`extensions.juel`) is written back verbatim; a FEEL program is written as JUEL when it is a
-// name path or a literal, or when the base tree holds a JUEL constant with exactly that value; anything else is reported
-// lossy, never dropped silently. `convertCamunda7ToCamunda8` is the Camunda 7 to 8 path: it translates JUEL to FEEL
-// (approximate, reported), removes what has no translation, then writes Camunda 8.
+// equivalent. A JUEL program is written back as its source, list, map and script parameters as their original definition
+// (`extensions.parameterDefinitions`); a FEEL program is written as JUEL when it is a name path or a literal, or when
+// the base tree holds a JUEL constant with exactly that value; anything else is reported lossy, never dropped silently.
+// `convertCamunda7ToCamunda8` is the Camunda 7 to 8 path: it translates JUEL to FEEL (approximate, reported), removes
+// what has no translation, then writes Camunda 8.
 import type { DecisionBinding, FeelScript, FormReference, IoParameter, IrExpression, IrListener, JobBinding, ResourceBinding, UserTaskBinding } from '@moabualruz/rice-flow-bpmn';
 import type { Json } from '@moabualruz/rice-flow-feel';
 import { type ExportResult, exportCamunda8 } from '../camunda8/export.js';
@@ -12,7 +13,7 @@ import { bindingKind, type ElementFragment, type ExpressionSite, type IngestResu
 import { CAMUNDA_NS, type CamundaModdle, createModdle, type Dialect, MODELER_NS, type ModdleElement, writeBpmn, ZEEBE_NS } from '../moddle.js';
 import { child, many, str } from '../moddle-util.js';
 import { CAMUNDA7_ATTRIBUTES, CAMUNDA7_DEFAULT_RETRIES, ingestCamunda7 } from './ingest.js';
-import { juelConstant, juelForFeel } from './juel.js';
+import { isJuelExpression, juelConstant, juelForFeel } from './juel.js';
 import { definitionFeel, exactText, variableName } from './parameter.js';
 
 export const CAMUNDA7_PLATFORM_VERSION = '7.24.0';
@@ -43,8 +44,7 @@ const KNOWN_EXTENSIONS = new Set([
   'decisionRefTenantId',
   'variableMappingClass',
   'variableMappingDelegateExpression',
-  'juel',
-  'scripts',
+  'parameterDefinitions',
   'signalPayload',
   'activityIo',
 ]);
@@ -234,15 +234,8 @@ class Camunda7Writer {
     private readonly definitions: Map<string, Map<string, ModdleElement>>,
   ) {}
 
-  /** The JUEL programs the fragment being written carries, by ingest site. */
-  private carried: Record<string, { readonly source?: string; readonly definition?: Json }> = {};
-
-  /** Script parameter definitions the fragment being written carries, by ingest site. */
-  private scripts: Record<string, Json> = {};
-
-  private carriedSource(site: string): string | undefined {
-    return this.carried[site]?.source;
-  }
+  /** Original list, map and script parameter definitions of the fragment being written, by ingest site. */
+  private parameters: Record<string, Json> = {};
 
   private lossy(id: string, code: string, message: string): void {
     this.diagnostics.warning(`camunda7.export-${code}`, message, id, true);
@@ -259,8 +252,6 @@ class Camunda7Writer {
     if (!isFeelProgram(value)) {
       if (!/[$#]\{/.test(value)) return value;
       if (original !== undefined && original === value) return value;
-      // Carried JUEL keeps its raw text in a string slot: write it back verbatim.
-      if (Object.values(this.carried).some((c) => c.source === value)) return value;
       this.lossy(id, 'literal', `${field}: a literal containing \${ cannot be written as JUEL`);
       return undefined;
     }
@@ -279,8 +270,7 @@ class Camunda7Writer {
     const orig = this.originals.get(id) ?? new Map<string, string>();
     const values: ModdleElement[] = [];
     const ext = fragment.extensions ?? {};
-    this.carried = (ext.juel ?? {}) as typeof this.carried;
-    this.scripts = (ext.scripts ?? {}) as Record<string, Json>;
+    this.parameters = (ext.parameterDefinitions ?? {}) as Record<string, Json>;
     const set = (name: string, value: unknown) => {
       if (value !== undefined) element.set(`camunda:${name}`, value);
     };
@@ -312,10 +302,6 @@ class Camunda7Writer {
       else if (kind === 'script') this.script(id, element, binding as FeelScript, ext, orig);
       else if (kind === 'decision') this.decision(id, element, binding as DecisionBinding, ext, orig);
       else this.userTask(id, element, binding as UserTaskBinding, orig);
-    } else if (implementation?.kind === 'expression' && implementation.value !== undefined) {
-      // A value expression carried as JUEL has no binding yet; write the implementation back as it was.
-      set('expression', implementation.value);
-      set('resultVariable', implementation.resultVariable);
     }
 
     if (split.activity.inputs.length || split.activity.outputs.length) values.push(this.inputOutput(id, split.activity, ''));
@@ -389,7 +375,7 @@ class Camunda7Writer {
     const param = (direction: 'input' | 'output') => (p: IoParameter) => {
       const site = `${scope}${direction} ${p.target}`;
       const type = direction === 'input' ? 'camunda:InputParameter' : 'camunda:OutputParameter';
-      const carried = this.carried[site]?.definition ?? this.scripts[site];
+      const carried = this.parameters[site];
       if (carried !== undefined) return this.moddle.create(type, { name: p.target, definition: this.fromJson(carried) });
       // A list or map still translating to the same FEEL is written back as the original definition (parameter.ts).
       const original = sites.get(site);
@@ -515,7 +501,8 @@ class Camunda7Writer {
     const text = this.juel(id, called.element, orig.get('calledElement'), 'calledElement');
     if (text !== undefined) element.set('calledElement', text);
     this.binding(element, 'calledElement', called.binding);
-    if (typeof ext.businessId === 'string' && this.carriedSource('camunda:in businessKey') === ext.businessId) values.push(this.c('In', { businessKey: ext.businessId }));
+    // JUEL business keys are kept as written; FEEL ones (`=` and source) need a JUEL form.
+    if (typeof ext.businessId === 'string' && isJuelExpression(ext.businessId)) values.push(this.c('In', { businessKey: ext.businessId }));
     else if (typeof ext.businessId === 'string') {
       const feel = ext.businessId.startsWith('=') ? ext.businessId.slice(1) : JSON.stringify(ext.businessId);
       const key = juelForFeel(feel);
@@ -547,7 +534,7 @@ class Camunda7Writer {
       const text =
         /^[A-Za-z_][A-Za-z0-9_]*$/.test(source) && orig.get('collection') !== `\${${source}}` ? source : this.juel(id, loop.inputCollection, orig.get('collection'), 'collection');
       if (text !== undefined) characteristics.set('camunda:collection', text);
-    } else if (this.carriedSource('camunda:collection') !== undefined) characteristics.set('camunda:collection', this.carriedSource('camunda:collection'));
+    }
     if (loop.inputElement) characteristics.set('camunda:elementVariable', loop.inputElement);
     for (const [site, program] of [
       ['loopCardinality', loop.cardinality],

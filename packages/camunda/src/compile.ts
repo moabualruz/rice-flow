@@ -22,12 +22,10 @@ import { isFeelProgram } from './feel.js';
 import type { ElementFragment, ExpressionSite } from './fragment.js';
 import { type ModdleElement, parseBpmn } from './moddle.js';
 import { child, many } from './moddle-util.js';
+import { JUEL_LANGUAGE } from './camunda7/ingest.js';
+import { juelCompiler } from '@moabualruz/rice-flow-juel';
 
 const NO_IO: IoMapping = { inputs: [], outputs: [] };
-
-/** Base BPMN expression sites whose text a carried JUEL program replaces. */
-const JUEL_BASE_SITES: ReadonlySet<string> = new Set(['condition', 'activationCondition', 'timeDate', 'timeDuration', 'timeCycle', 'loopCardinality', 'completionCondition']);
-const JUEL_STAND_IN = { kind: 'expression', source: 'null', ast: null, evaluator: { id: 'stand-in', version: '0', implementationDigest: '' } } as unknown as IrExpression;
 
 /** Compiles an ingested Camunda resource to sealed, validated IRs, one per process. */
 export const compileCamunda: BpmnCompile = async (input: CompileInput): Promise<CompileOutput> => {
@@ -38,6 +36,7 @@ export const compileCamunda: BpmnCompile = async (input: CompileInput): Promise<
     resourceSha256: input.resourceSha256,
     format: input.format,
     defaultExpressionLanguage: FEEL_LANGUAGE,
+    languages: { juel: juelCompiler },
   });
   const diagnostics: ConversionDiagnostic[] = [];
   const irs: BpmnIr[] = [];
@@ -58,11 +57,19 @@ export const compileCamunda: BpmnCompile = async (input: CompileInput): Promise<
 
 // ---- 1. Base expression sites -------------------------------------------------------------------
 
+// A program is written in its own language, so `compileBpmn` compiles it the same way (JUEL with `languages.juel`, which
+// applies the site's expected type); a literal is marked non-FEEL.
 function setText(expression: ModdleElement | undefined, value: IrExpression | undefined): void {
   if (!expression || value === undefined) return;
-  if (isFeelProgram(value)) {
+  if (typeof value !== 'string' && value.kind === 'juel') {
+    expression.set('body', value.source);
+    expression.set('language', JUEL_LANGUAGE);
+  } else if (isFeelProgram(value)) {
     expression.set('body', value.source);
     expression.set('language', FEEL_LANGUAGE);
+  } else if (typeof value !== 'string') {
+    expression.set('body', value.source);
+    expression.set('language', 'language' in value ? value.language : XPATH_LANGUAGE);
   } else {
     expression.set('body', value);
     expression.set('language', XPATH_LANGUAGE);
@@ -74,12 +81,6 @@ function normalize(elementsById: Readonly<Record<string, ModdleElement>>, fragme
     const element = elementsById[id];
     if (!element) continue;
     const ex: Partial<Record<ExpressionSite, IrExpression>> = { ...fragment.expressions };
-    // A site carried as JUEL (Camunda 7) compiles from a FEEL null stand-in; `withholdPending` (convert.ts) then withholds the
-    // process, so the stand-in never runs.
-    const juel = fragment.extensions?.juel;
-    if (juel && typeof juel === 'object' && !Array.isArray(juel)) {
-      for (const site of Object.keys(juel)) if (JUEL_BASE_SITES.has(site) && ex[site as ExpressionSite] === undefined) ex[site as ExpressionSite] = JUEL_STAND_IN;
-    }
     for (const [site, value] of Object.entries(ex) as [ExpressionSite, NonNullable<(typeof ex)[ExpressionSite]>][]) {
       switch (site) {
         case 'condition':
@@ -146,7 +147,17 @@ function overlay(ir: BpmnIr, fragments: ReadonlyMap<string, ElementFragment>): B
   });
   const versionTag = fragments.get(ir.bpmnProcessId)?.extensions?.versionTag;
   const { sha256: _old, ...rest } = ir;
-  return sealIr({ ...rest, ...(typeof versionTag === 'string' ? { versionTag } : {}), elements, messages, signals, errors, escalations });
+  const body = { ...rest, ...(typeof versionTag === 'string' ? { versionTag } : {}), elements, messages, signals, errors, escalations };
+  // JUEL programs the overlay placed (mappings, user task fields, scripts) pin the JUEL evaluator like compiled ones do.
+  const evaluators = !body.evaluators?.juel && hasJuel({ elements, messages, signals, errors, escalations }) ? { evaluators: { ...body.evaluators, juel: juelCompiler.identity } } : {};
+  return sealIr({ ...body, ...evaluators });
+}
+
+function hasJuel(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(hasJuel);
+  if (!value || typeof value !== 'object') return false;
+  if ((value as { kind?: unknown }).kind === 'juel' && 'evaluator' in value) return true;
+  return Object.values(value).some(hasJuel);
 }
 
 function overlayElement(element: IrElement, f: ElementFragment): IrElement {
