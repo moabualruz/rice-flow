@@ -6,6 +6,7 @@
   "13.3.1/activity-conditional-outgoing",
   "13.3.1/activity-implicit-parallel-split",
   "13.3.3/abstract-and-manual-pass-through",
+  "13.3.3/receive-task-key-correlation",
   "13.3.3/receive-task-message",
   "13.3.3/script-task-external",
   "13.4.2/exclusive-default",

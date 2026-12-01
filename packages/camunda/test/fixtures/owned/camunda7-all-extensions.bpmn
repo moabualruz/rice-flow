@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Owned fixture (Apache-2.0, rice-flow): one use of every camunda extension element and attribute that converts. -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+  xmlns:modeler="http://camunda.org/schema/modeler/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  id="all7" targetNamespace="urn:rice-flow:test" camunda:diagramRelationId="rel-1" modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.24.0">
+  <bpmn:message id="msg" name="order-paid" />
+  <bpmn:message id="msgDyn" name="paid-${region}" />
+  <bpmn:signal id="sig" name="alarm" />
+  <bpmn:error id="err" errorCode="E1" camunda:errorMessage="failed" />
+  <bpmn:escalation id="esc" escalationCode="ESC" />
+  <bpmn:process id="all-extensions-7" isExecutable="true" camunda:versionTag="v7" camunda:historyTimeToLive="P30D" camunda:candidateStarterGroups="sales"
+    camunda:candidateStarterUsers="ann" camunda:isStartableInTasklist="false" camunda:jobPriority="5" camunda:taskPriority="7">
+    <bpmn:extensionElements>
+      <camunda:properties><camunda:property name="owner" value="ops" /></camunda:properties>
+      <camunda:potentialStarter><bpmn:resourceAssignmentExpression><bpmn:formalExpression>group(sales)</bpmn:formalExpression></bpmn:resourceAssignmentExpression></camunda:potentialStarter>
+      <camunda:executionListener class="org.example.AuditListener" event="start" />
+    </bpmn:extensionElements>
+    <bpmn:startEvent id="start" camunda:formKey="embedded:app:forms/start.html" camunda:initiator="starter" camunda:asyncBefore="true">
+      <bpmn:extensionElements>
+        <camunda:formData businessKey="orderId">
+          <camunda:formField id="amount" label="Amount" type="long" defaultValue="0">
+            <camunda:properties><camunda:property id="p1" name="unit" value="EUR" /></camunda:properties>
+            <camunda:validation><camunda:constraint name="min" config="0" /></camunda:validation>
+          </camunda:formField>
+          <camunda:formField id="kind" type="enum"><camunda:value id="a" name="A" /></camunda:formField>
+        </camunda:formData>
+      </bpmn:extensionElements>
+    </bpmn:startEvent>
+    <bpmn:userTask id="legacyForm">
+      <bpmn:extensionElements><camunda:formProperty id="ok" name="OK" type="boolean" required="true" /></bpmn:extensionElements>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="charge" camunda:class="org.example.ChargeDelegate" camunda:asyncBefore="true" camunda:asyncAfter="true" camunda:exclusive="false"
+      camunda:jobPriority="10" camunda:modelerTemplate="io.example.charge" camunda:modelerTemplateVersion="2">
+      <bpmn:extensionElements>
+        <camunda:field name="currency" stringValue="EUR" />
+        <camunda:field name="mode"><camunda:string>sync</camunda:string></camunda:field>
+        <camunda:field name="amountExpr" expression="${order.total}" />
+        <camunda:failedJobRetryTimeCycle>R5/PT5M</camunda:failedJobRetryTimeCycle>
+        <camunda:inputOutput>
+          <camunda:inputParameter name="amount">${order.total}</camunda:inputParameter>
+          <camunda:inputParameter name="currency">EUR</camunda:inputParameter>
+          <camunda:inputParameter name="nothing" />
+          <camunda:inputParameter name="tags"><camunda:list><camunda:value>a</camunda:value><camunda:value>${tag}</camunda:value></camunda:list></camunda:inputParameter>
+          <camunda:inputParameter name="meta"><camunda:map><camunda:entry key="k">v</camunda:entry><camunda:entry key="n"><camunda:list><camunda:value>1</camunda:value></camunda:list></camunda:entry></camunda:map></camunda:inputParameter>
+          <camunda:outputParameter name="receipt">${result}</camunda:outputParameter>
+        </camunda:inputOutput>
+        <camunda:executionListener delegateExpression="${auditDelegate}" event="end"><camunda:field name="level" stringValue="info" /></camunda:executionListener>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="delegate" camunda:delegateExpression="${paymentDelegate}" />
+    <bpmn:serviceTask id="compute" camunda:expression="${a + b}" camunda:resultVariable="sum" />
+    <bpmn:serviceTask id="bean" camunda:expression="${mailer.send(order)}" />
+    <bpmn:serviceTask id="external" camunda:type="external" camunda:topic="payment" camunda:taskPriority="${priority}">
+      <bpmn:extensionElements>
+        <camunda:errorEventDefinition id="extErr" errorRef="err" expression="${errorCode == 'E1'}" />
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="rest">
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">https://api.example/orders</camunda:inputParameter>
+            <camunda:outputParameter name="status">${statusCode}</camunda:outputParameter>
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:businessRuleTask id="decide" camunda:decisionRef="risk" camunda:decisionRefBinding="version" camunda:decisionRefVersion="3" camunda:mapDecisionResult="singleEntry"
+      camunda:resultVariable="risk" />
+    <bpmn:scriptTask id="script" scriptFormat="groovy" camunda:resultVariable="total"><bpmn:script>return a + b</bpmn:script></bpmn:scriptTask>
+    <bpmn:scriptTask id="scriptRes" scriptFormat="javascript" camunda:resource="deployment://calc.js" />
+    <bpmn:scriptTask id="feelScript" scriptFormat="feel" camunda:resultVariable="doubled"><bpmn:script>x * 2</bpmn:script></bpmn:scriptTask>
+    <bpmn:userTask id="approve" camunda:assignee="${initiator}" camunda:candidateUsers="ann, bob" camunda:candidateGroups="${groups}" camunda:dueDate="${due}"
+      camunda:followUpDate="2026-12-01T10:00:00" camunda:priority="75" camunda:formRef="approval" camunda:formRefBinding="version" camunda:formRefVersion="2">
+      <bpmn:extensionElements>
+        <camunda:taskListener class="org.example.Notify" event="create" />
+        <camunda:taskListener expression="${audit.log(task)}" event="complete" />
+        <camunda:taskListener event="assignment"><camunda:script scriptFormat="javascript">print(1)</camunda:script></camunda:taskListener>
+      </bpmn:extensionElements>
+    </bpmn:userTask>
+    <bpmn:userTask id="keyed" camunda:formKey="camunda-forms:deployment:review.form" camunda:formHandlerClass="org.example.Handler" />
+    <bpmn:callActivity id="child" calledElement="childProcess" camunda:calledElementBinding="versionTag" camunda:calledElementVersionTag="v2">
+      <bpmn:extensionElements>
+        <camunda:in businessKey="#{orderId}" />
+        <camunda:in source="items" target="items" />
+        <camunda:in sourceExpression="${order.total * 2}" target="doubled" />
+        <camunda:in variables="all" />
+        <camunda:out source="result" target="childResult" />
+        <camunda:out variables="all" />
+      </bpmn:extensionElements>
+    </bpmn:callActivity>
+    <bpmn:serviceTask id="each" camunda:type="external" camunda:topic="item">
+      <bpmn:multiInstanceLoopCharacteristics isSequential="true" camunda:collection="${items}" camunda:elementVariable="item" camunda:asyncBefore="true">
+        <bpmn:extensionElements><camunda:failedJobRetryTimeCycle>R2/PT1M</camunda:failedJobRetryTimeCycle></bpmn:extensionElements>
+        <bpmn:completionCondition xsi:type="bpmn:tFormalExpression">${nrOfCompletedInstances &gt;= 3}</bpmn:completionCondition>
+      </bpmn:multiInstanceLoopCharacteristics>
+    </bpmn:serviceTask>
+    <bpmn:intermediateCatchEvent id="wait">
+      <bpmn:timerEventDefinition id="waitTimer"><bpmn:timeDuration xsi:type="bpmn:tFormalExpression">${delay}</bpmn:timeDuration></bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="waitStatic">
+      <bpmn:timerEventDefinition id="waitStaticTimer"><bpmn:timeCycle xsi:type="bpmn:tFormalExpression">R3/PT10M</bpmn:timeCycle></bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="cond">
+      <bpmn:conditionalEventDefinition id="condDef" camunda:variableName="total" camunda:variableEvents="create, update">
+        <bpmn:condition xsi:type="bpmn:tFormalExpression">${total &gt; 100}</bpmn:condition>
+      </bpmn:conditionalEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateThrowEvent id="notify">
+      <bpmn:messageEventDefinition id="notifyDef" camunda:class="org.example.SendMail" />
+    </bpmn:intermediateThrowEvent>
+    <bpmn:intermediateThrowEvent id="raise">
+      <bpmn:signalEventDefinition id="raiseDef" signalRef="sig" camunda:async="true">
+        <bpmn:extensionElements><camunda:in source="orderId" target="orderId" /></bpmn:extensionElements>
+      </bpmn:signalEventDefinition>
+    </bpmn:intermediateThrowEvent>
+    <bpmn:boundaryEvent id="onError" attachedToRef="charge">
+      <bpmn:errorEventDefinition id="onErrorDef" errorRef="err" camunda:errorCodeVariable="code" camunda:errorMessageVariable="message" />
+    </bpmn:boundaryEvent>
+    <bpmn:boundaryEvent id="onEsc" attachedToRef="child" cancelActivity="false">
+      <bpmn:escalationEventDefinition id="onEscDef" escalationRef="esc" camunda:escalationCodeVariable="escCode" />
+    </bpmn:boundaryEvent>
+    <bpmn:exclusiveGateway id="split" default="toEnd" camunda:asyncBefore="true" />
+    <bpmn:sequenceFlow id="toEnd" sourceRef="split" targetRef="end" />
+    <bpmn:sequenceFlow id="toApprove" sourceRef="split" targetRef="approve">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${amount &gt; 1000 &amp;&amp; !approved}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:endEvent id="end" />
+  </bpmn:process>
+</bpmn:definitions>
