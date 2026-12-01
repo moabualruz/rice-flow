@@ -2,9 +2,10 @@
 // by ingest (which compiles it) and export (which writes the original definition back only when it still translates to
 // the same FEEL). An entry text goes through `text`, which answers FEEL source or undefined when the entry has no exact
 // FEEL form; the whole definition then has none.
+
+import type { JuelCollectionShape } from '@moabualruz/rice-flow-juel';
 import type { ModdleElement } from '../moddle.js';
 import { child, localType, many, str } from '../moddle-util.js';
-import type { JuelCollectionShape } from '@moabualruz/rice-flow-juel';
 import { isJuelExpression, juelConstant, translateJuel } from './juel.js';
 
 export type ParameterText = (text: string | undefined) => string | undefined;

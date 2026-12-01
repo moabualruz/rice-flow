@@ -804,7 +804,12 @@ class Camunda7Reader {
       if (compiled.kind === 'diagnostics') {
         const detail = compiled.diagnostics.map((d) => `${d.code}: ${d.message}`).join('; ');
         this.diagnostics.warning('camunda7.juel-invalid', `${site}: JUEL does not parse (${detail}); it raises an incident when it runs`, id);
-        const unevaluable: IrUnevaluableProgram = { kind: 'unevaluable', source: juelCollectionSource(collectionShape(definition)), language: JUEL_LANGUAGE, reason: `JUEL does not parse: ${detail}` };
+        const unevaluable: IrUnevaluableProgram = {
+          kind: 'unevaluable',
+          source: juelCollectionSource(collectionShape(definition)),
+          language: JUEL_LANGUAGE,
+          reason: `JUEL does not parse: ${detail}`,
+        };
         return unevaluable;
       }
       return compiled;
