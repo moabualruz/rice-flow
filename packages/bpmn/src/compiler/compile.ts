@@ -667,7 +667,9 @@ class ProcessCompiler {
     const literal = kind === 'date' ? ISO_DATE_TIME : kind === 'duration' ? ISO_DURATION : ISO_CYCLE;
     // An ISO 8601 literal is a static value in every expression language, as Camunda 7 and 8 read timer definitions.
     if (literal.test(body)) return { kind, value: body };
-    const value = this.expression(expression, at, 'string');
+    // A timer value valid in no language stays the error bpmn.timer.value: an unevaluable timer would never fire, and
+    // the Camunda converters pin that code for cron cycles until the IR timer accepts cron.
+    const value = this.expression(expression, at, 'string', C.timerValue);
     return value === undefined ? undefined : { kind, value };
   }
 
@@ -809,7 +811,7 @@ class ProcessCompiler {
    * `#{...}`, and, when no language was declared, as plain FEEL; each such reading is a warning. A body valid in no
    * language becomes an unevaluable program (a warning, an incident when evaluated), unless the producer asked for errors.
    */
-  private expression(expression: ModdleNode, at: string, result: ExpectedResult): IrProgram | undefined {
+  private expression(expression: ModdleNode, at: string, result: ExpectedResult, invalidAs?: { readonly code: string }): IrProgram | undefined {
     const body = (text(expression, 'body') ?? '').trim();
     if (body === '') {
       this.error(C.expressionEmptyIgnored, `${expression.$type} is empty; compiled as absent`, at);
@@ -817,16 +819,24 @@ class ProcessCompiler {
     }
     const own = text(expression, 'language');
     const namespaces = namespacesOf(expression, this.language.namespaces);
-    return this.compileIn(body, own ?? this.language.uri, own !== undefined || this.language.declared, namespaces, at, result);
+    return this.compileIn(body, own ?? this.language.uri, own !== undefined || this.language.declared, namespaces, at, result, invalidAs);
   }
 
-  private compileIn(body: string, language: string, declared: boolean, namespaces: Readonly<Record<string, string>>, at: string, result: ExpectedResult): IrProgram | undefined {
+  private compileIn(
+    body: string,
+    language: string,
+    declared: boolean,
+    namespaces: Readonly<Record<string, string>>,
+    at: string,
+    result: ExpectedResult,
+    invalidAs?: { readonly code: string },
+  ): IrProgram | undefined {
     const failures: string[] = [];
     if (isDmnModelLanguage(language)) {
       const literal = unwrapDmnLiteralExpression(body);
       if (literal !== undefined) {
         this.error(C.expressionLanguageInferred, `DMN MODEL literal expression read as ${literal.language}`, at);
-        return this.compileIn(literal.text, literal.language, true, namespaces, at, result);
+        return this.compileIn(literal.text, literal.language, true, namespaces, at, result, invalidAs);
       }
       failures.push('DMN MODEL: only a literalExpression is executable');
     } else {
@@ -853,6 +863,10 @@ class ProcessCompiler {
       const feel = this.tryLanguage(body, FEEL_LANGUAGE, namespaces, result);
       if (feel.program) return this.inferred(feel.program, 'an undeclared body that is not XPath read as FEEL', at);
       failures.push(feel.failure);
+    }
+    if (invalidAs !== undefined) {
+      this.error(invalidAs, `${JSON.stringify(body)} compiles in no supported language: ${failures.join('; ')}`, at);
+      return undefined;
     }
     if (this.options.onInvalidExpression === 'error') {
       this.error(C.expressionSyntax, `${JSON.stringify(body)} compiles in no supported language: ${failures.join('; ')}`, at);
