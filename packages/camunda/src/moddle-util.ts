@@ -48,7 +48,8 @@ export function toJson(element: ModdleElement): Json {
     if (key.startsWith('$')) continue;
     out[key] = plain(value);
   }
-  for (const [key, value] of Object.entries(element.$attrs ?? {})) if (!key.startsWith('xmlns')) out[`@${key}`] = value;
+  // `xsi:type` repeats `$type`; moddle writes it on export for some element types, so it is not data.
+  for (const [key, value] of Object.entries(element.$attrs ?? {})) if (!key.startsWith('xmlns') && key !== 'xsi:type') out[`@${key}`] = value;
   return out;
 }
 

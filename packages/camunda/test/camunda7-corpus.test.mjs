@@ -30,7 +30,25 @@ const models = all.filter((p) => /\.bpmn(20\.xml)?$/.test(p.file));
 const JOBS = ['camunda7.delegate-job', 'camunda7.expression-job', 'camunda7.listener-job', 'camunda7.script-job', 'camunda7.connector-job'];
 
 // file suffix -> [expected warning and error codes, reason]. Every other warning or error fails.
-const EXPECTED = {};
+const SCRIPT = 'an input parameter computed by a model-embedded script; rice-flow never runs model-embedded code (ADR 0001), so the model is refused until the parameter is rewritten in FEEL';
+const EXPECTED = {
+  'loan-granting.bpmn': [['camunda7.script-parameter'], `a JavaScript script, ${SCRIPT}`],
+  'invokeRestService.bpmn': [['camunda7.script-parameter'], `a JavaScript script, ${SCRIPT}`],
+  'InputOutputTest.testInputScriptValue.bpmn': [['camunda7.script-parameter'], `a Groovy script, ${SCRIPT}`],
+  'inputOutput-nestedList.bpmn': [['camunda7.script-parameter'], `a Groovy script inside a nested list, ${SCRIPT}`],
+  'TwitterDemoProcess.bpmn': [['camunda7.initiator'], 'camunda:initiator names the variable that receives the starting user id; kept as extension data and not set'],
+  'camunda-7-to-8-migration__payment_process.bpmn': [
+    ['camunda7.event-definition-variables'],
+    'errorCodeVariable and errorMessageVariable on an error boundary event are kept as extension data and not set',
+  ],
+  'camunda-field-children.part.bpmn': [['camunda7.field-ambiguous'], 'the descriptor test field sets both a camunda:expression and a camunda:string child; the string is kept'],
+  'camunda-testing-job-announcement-publication.bpmn': [['camunda7.attribute-misplaced'], 'camunda:historyTimeToLive on bpmn:definitions, where the descriptor does not define it; dropped (the process keeps its own)'],
+};
+
+// file suffix -> [compile error codes the IR compiler reports for an ingest without errors, reason].
+const COMPILE_EXPECTED = {
+  'order-handling.bpmn': [['bpmn.timer.value'], 'a Quartz cron timeCycle (0/5 0/1 * 1/1 * ?); the IR timer takes FEEL or ISO 8601 only'],
+};
 
 const envelope = (inner) => `<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="d" targetNamespace="urn:t">
@@ -46,13 +64,15 @@ function camundaCounts(xml) {
   for (const prefix of prefixes) {
     for (const [, name] of xml.matchAll(new RegExp(`<${prefix}:([A-Za-z]+)`, 'g'))) add(`element:${name.toLowerCase()}`);
     for (const [, name] of xml.matchAll(new RegExp(`\\s${prefix}:([A-Za-z]+)=`, 'g'))) add(`attribute:${name.toLowerCase()}`);
+    // The unprefixed value attributes of a field, which export writes for the `string` and `expression` children.
+    for (const [tag] of xml.matchAll(new RegExp(`<${prefix}:field\\b[^>]*>`, 'g'))) for (const [, name] of tag.matchAll(/\s(stringValue|string|expression)=/g)) add(`field:${name.toLowerCase()}`);
   }
   return counts;
 }
 
 // Export writes a few constructs under another name: the legacy `async` as `asyncBefore`, and the `camunda:string` and
 // `camunda:expression` children of a field as attributes of the field.
-const RENAMED = { 'attribute:async': 'attribute:asyncbefore', 'element:string': 'attribute:stringvalue', 'element:expression': 'attribute:expression' };
+const RENAMED = { 'attribute:async': 'attribute:asyncbefore', 'element:string': 'field:stringvalue', 'element:expression': 'field:expression' };
 
 test('the corpus holds at least 20 Camunda 7 models', () => assert.ok(models.length >= 20, String(models.length)));
 
@@ -70,11 +90,9 @@ for (const entry of models) {
     else {
       // Each process either compiled or is withheld because it reads JUEL (the IR has no JUEL slot yet).
       const withheld = converted.diagnostics.filter((d) => d.code === 'camunda.juel-evaluator-pending').length;
-      assert.ok(converted.irs.length + withheld >= 1, JSON.stringify(converted.diagnostics.filter((d) => d.severity === 'error')));
-      assert.deepEqual(
-        converted.diagnostics.filter((d) => d.severity === 'error'),
-        [],
-      );
+      const [compileCodes, compileReason] = Object.entries(COMPILE_EXPECTED).find(([suffix]) => entry.file.endsWith(suffix))?.[1] ?? [[], ''];
+      assert.deepEqual([...new Set(converted.diagnostics.filter((d) => d.severity === 'error').map((d) => d.code))].sort(), [...compileCodes].sort(), compileReason);
+      if (!compileCodes.length) assert.ok(converted.irs.length + withheld >= 1, 'no process compiled');
       for (const ir of converted.irs) assert.deepEqual(validateIr(ir), [], ir.bpmnProcessId);
       // Only the known IR gaps may be dropped: process listeners and extension data, root element extension data.
       const processes = new Set(converted.irs.map((ir) => ir.bpmnProcessId));

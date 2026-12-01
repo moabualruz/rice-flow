@@ -25,7 +25,7 @@ import type { ElementFragment, ExpressionSite, IngestResult } from '../fragment.
 import { CAMUNDA_NS, type ModdleElement, parseBpmn } from '../moddle.js';
 import { body, child, extensionValues, localType, many, prefixOf, str, toJson } from '../moddle-util.js';
 import { isJuelExpression, juelConstant, translateJuel } from './juel.js';
-import { definitionFeel, definitionTexts, exactText } from './parameter.js';
+import { definitionFeel, definitionTexts, exactText, variableFeel } from './parameter.js';
 
 /** Camunda 7 has no per-task retry count; a job without `failedJobRetryTimeCycle` gets the engine default of 3. */
 export const CAMUNDA7_DEFAULT_RETRIES = 3;
@@ -101,11 +101,18 @@ export interface Camunda7IngestOptions {
 export async function ingestCamunda7(xml: string, options: Camunda7IngestOptions): Promise<IngestResult> {
   const parsed = await parseBpmn(xml, 'camunda7');
   const diagnostics = new Diagnostics();
-  for (const warning of parsed.warnings) diagnostics.error('camunda7.xml-invalid', warning);
+  const prefixes = camundaPrefixes(parsed.definitions);
+  for (const warning of parsed.warnings) {
+    // A camunda attribute the descriptor does not define on that element (moddle-xml: `unknown attribute <p:name>`) is a
+    // misplaced extension, reported and dropped like any other; every other warning is invalid XML.
+    const unknown = /^unknown attribute <([\w.-]+):[\w.-]+>$/.exec(warning);
+    if (unknown && prefixes.has(unknown[1])) diagnostics.warning('camunda7.attribute-misplaced', `${warning.slice('unknown attribute '.length)} is not defined there; dropped`, undefined, true);
+    else diagnostics.error('camunda7.xml-invalid', warning);
+  }
   const reader = new Camunda7Reader(
     new ExpressionReader(options.feel, diagnostics, 'camunda7'),
     diagnostics,
-    camundaPrefixes(parsed.definitions),
+    prefixes,
     options.juelMode ?? 'carry',
     options.juel,
   );
@@ -136,6 +143,12 @@ export function retriesFromCycle(cycle: string): number | undefined {
 }
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+/** True when a parameter definition is a script or holds one at any depth of its lists and maps. */
+function hasScript(definition: ModdleElement): boolean {
+  if (localType(definition) === 'Script') return true;
+  return [...many(definition, 'items'), ...many(definition, 'entries').map((e) => child(e, 'definition')).filter((d): d is ModdleElement => !!d)].some(hasScript);
+}
 
 class Camunda7Reader {
   constructor(
@@ -449,6 +462,10 @@ class Camunda7Reader {
         this.diagnostics.error('camunda7.field-name-missing', 'a camunda:field needs a name', id);
         continue;
       }
+      const set = (['stringValue', 'string', 'expression'] as const).filter((key) => str(field, key) !== undefined);
+      if (set.length > 1) {
+        this.diagnostics.warning('camunda7.field-ambiguous', `camunda:field ${name} sets ${set.map((k) => `camunda:${k}`).join(' and ')}; only the first is kept`, id, true);
+      }
       out[name] = str(field, 'stringValue') ?? str(field, 'string') ?? str(field, 'expression') ?? '';
     }
     return out;
@@ -491,7 +508,8 @@ class Camunda7Reader {
     }
     if (expression !== undefined) {
       extensions.implementation = { kind: 'expression', value: expression, ...(resultVariable ? { resultVariable } : {}) };
-      if (resultVariable) {
+      // Camunda 8 allows a script only on a script task, so the Camunda 8 conversion keeps a value expression a job.
+      if (resultVariable && this.juelMode === 'carry') {
         // A value expression: a constant is a FEEL script, other JUEL is carried and the process waits for the evaluator.
         const program = this.feel(expression, id, 'camunda:expression');
         if (program) {
@@ -500,7 +518,7 @@ class Camunda7Reader {
         }
         if (this.juelSites['camunda:expression']) return undefined;
       }
-      const why = resultVariable ? 'it has no FEEL translation' : 'it has no result variable, so it runs only for its side effects';
+      const why = resultVariable ? 'Camunda 8 runs a script only on a script task' : 'it has no result variable, so it runs only for its side effects';
       this.diagnostics.warning('camunda7.expression-job', `expression ${expression} becomes job type ${expressionName(expression)} (${why})`, id);
       return { binding: job(expressionName(expression), { ...fields, ...(resultVariable ? { resultVariable } : {}) }) };
     }
@@ -727,7 +745,7 @@ class Camunda7Reader {
       if (text === undefined || text === '') return undefined;
       return this.value(text, id, site, 'object') ?? 'refused';
     }
-    if (localType(definition) === 'Script') {
+    if (hasScript(definition)) {
       this.diagnostics.error('camunda7.script-parameter', `${site}: a ${str(definition, 'scriptFormat') ?? ''} script parameter cannot run in rice-flow; rewrite it in FEEL`, id);
       return 'refused';
     }
@@ -803,7 +821,7 @@ class Camunda7Reader {
         this.diagnostics.error('camunda7.in-out-source-missing', `a camunda:${direction} needs a source or sourceExpression`, id);
         return undefined;
       }
-      const name = this.expr.compile(/^[A-Za-z_][A-Za-z0-9_]*$/.test(source) ? source : `get value({}, ${JSON.stringify(source)})`, id, `camunda:${direction} ${target}`);
+      const name = this.expr.compile(variableFeel(source), id, `camunda:${direction} ${target}`);
       return name ? { target, source: name } : undefined;
     };
     for (const b of take('In')) {
@@ -840,6 +858,12 @@ class Camunda7Reader {
       binding: this.binding(id, attr('calledElementBinding'), attr('calledElementVersion'), attr('calledElementVersionTag'), 'calledElement'),
       propagate: { toChild, toParent },
     };
+    if (fragment.io && (fragment.io.inputs.length || fragment.io.outputs.length)) {
+      // The activity's own camunda:inputOutput joins the call mappings (its inputs first, its outputs last); the counts let
+      // export split them back. The IR has one mapping list per call, so these local variables also reach the child.
+      extensions.activityIo = { inputs: fragment.io.inputs.length, outputs: fragment.io.outputs.length };
+      this.diagnostics.info('camunda7.call-activity-io', 'camunda:inputOutput on a call activity joins the call mappings; its inputs also reach the called process', id, true);
+    }
     if (inputs.length || outputs.length || fragment.io) {
       fragment.io = { inputs: [...(fragment.io?.inputs ?? []), ...inputs], outputs: [...outputs, ...(fragment.io?.outputs ?? [])] };
     }
@@ -965,7 +989,7 @@ class Camunda7Reader {
             expression !== undefined
               ? this.value(expression, id, site, 'object')
               : name
-                ? this.expr.compile(/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : `get value({}, ${JSON.stringify(name)})`, id, site)
+                ? this.expr.compile(variableFeel(name), id, site)
                 : undefined;
           if (value !== undefined) inputs.push({ target, source: value });
         }

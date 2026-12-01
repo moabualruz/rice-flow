@@ -13,7 +13,7 @@ import { CAMUNDA_NS, type CamundaModdle, createModdle, type Dialect, MODELER_NS,
 import { child, many, str } from '../moddle-util.js';
 import { CAMUNDA7_ATTRIBUTES, CAMUNDA7_DEFAULT_RETRIES, ingestCamunda7 } from './ingest.js';
 import { juelConstant, juelForFeel } from './juel.js';
-import { definitionFeel, exactText } from './parameter.js';
+import { definitionFeel, exactText, variableName } from './parameter.js';
 
 export const CAMUNDA7_PLATFORM_VERSION = '7.24.0';
 
@@ -45,6 +45,7 @@ const KNOWN_EXTENSIONS = new Set([
   'variableMappingDelegateExpression',
   'juel',
   'signalPayload',
+  'activityIo',
 ]);
 const TASK_EVENTS: Readonly<Record<string, string>> = { creating: 'create', assigning: 'assignment', updating: 'update', completing: 'complete', canceling: 'delete' };
 const JAVA_CLASS = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)+$/;
@@ -131,12 +132,13 @@ export async function convertCamunda7ToCamunda8(source: IngestResult, options: {
       }
     }
   }
-  // Camunda 7 extension data with a Camunda 8 form: the start form reference. The signal payload count is bookkeeping for
-  // Camunda 7 export only: the payload itself is the throw event inputs, which Camunda 8 writes as input mappings.
+  // Camunda 7 extension data with a Camunda 8 form: the start form reference. The signal payload and call activity mapping counts are
+  // bookkeeping for Camunda 7 export only: the payload itself is the throw event inputs, which Camunda 8 writes as input mappings.
   const fragments = new Map<string, ElementFragment>();
   for (const [id, original] of ingest.fragments) {
-    const { signalPayload: _p, ...kept } = original.extensions ?? {};
-    const fragment: ElementFragment = original.extensions && 'signalPayload' in original.extensions ? { ...original, extensions: kept } : original;
+    const { signalPayload: _p, activityIo: _a, ...kept } = original.extensions ?? {};
+    const bookkeeping = original.extensions && ('signalPayload' in original.extensions || 'activityIo' in original.extensions);
+    const fragment: ElementFragment = bookkeeping ? { ...original, extensions: kept } : original;
     const startForm = fragment.extensions?.startForm as unknown as FormReference | undefined;
     if (!startForm || !('kind' in startForm)) {
       fragments.set(id, fragment);
@@ -273,7 +275,12 @@ class Camunda7Writer {
 
     // Ingest joins connector and signal payload mappings into io; the recorded counts split them back.
     const implementation = ext.implementation as { kind?: string; value?: string; resultVariable?: string; inputs?: number; outputs?: number } | undefined;
-    const io = fragment.called ? undefined : fragment.io;
+    // A call activity's own inputOutput is the first `activityIo.inputs` inputs and the last `activityIo.outputs` outputs.
+    const activityIo = (ext.activityIo ?? { inputs: 0, outputs: 0 }) as { inputs: number; outputs: number };
+    const callIo = fragment.called ? fragment.io : undefined;
+    const io = fragment.called
+      ? { inputs: (fragment.io?.inputs ?? []).slice(0, activityIo.inputs), outputs: (fragment.io?.outputs ?? []).slice((fragment.io?.outputs.length ?? 0) - activityIo.outputs) }
+      : fragment.io;
     const signalCount = typeof ext.signalPayload === 'number' ? ext.signalPayload : 0;
     const connectorIn = implementation?.kind === 'connector' ? (implementation.inputs ?? 0) : 0;
     const connectorOut = implementation?.kind === 'connector' ? (implementation.outputs ?? 0) : 0;
@@ -301,7 +308,10 @@ class Camunda7Writer {
 
     if (split.activity.inputs.length || split.activity.outputs.length) values.push(this.inputOutput(id, split.activity, ''));
 
-    if (fragment.called) this.call(id, element, fragment, ext, values, orig);
+    if (fragment.called && callIo) {
+      const call = { inputs: callIo.inputs.slice(activityIo.inputs), outputs: callIo.outputs.slice(0, callIo.outputs.length - activityIo.outputs) };
+      this.call(id, element, { ...fragment, io: call }, ext, values, orig);
+    } else if (fragment.called) this.call(id, element, fragment, ext, values, orig);
 
     if (fragment.async) {
       if (fragment.async.before) set('asyncBefore', true);
@@ -504,7 +514,8 @@ class Camunda7Writer {
         this.lossy(id, 'call-mapping', `a ${direction.toLowerCase()} mapping without a source has no Camunda 7 form`);
         return undefined;
       }
-      if (isFeelProgram(p.source) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(p.source.source)) return this.c(direction, { source: p.source.source, target: p.target });
+      const name = isFeelProgram(p.source) ? variableName(p.source.source) : undefined;
+      if (name !== undefined) return this.c(direction, { source: name, target: p.target });
       const expression = this.juel(id, p.source, orig.get(`camunda:${direction}:${p.target}`), `${direction.toLowerCase()} ${p.target}`);
       return expression === undefined ? undefined : this.c(direction, { sourceExpression: expression, target: p.target });
     };
@@ -619,7 +630,8 @@ class Camunda7Writer {
     const ins: ModdleElement[] = [];
     for (const p of payload) {
       if (p.source === undefined) continue;
-      if (isFeelProgram(p.source) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(p.source.source)) ins.push(this.c('In', { source: p.source.source, target: p.target }));
+      const name = isFeelProgram(p.source) ? variableName(p.source.source) : undefined;
+      if (name !== undefined) ins.push(this.c('In', { source: name, target: p.target }));
       else {
         const expression = this.juel(id, p.source, undefined, `signal payload ${p.target}`);
         if (expression !== undefined) ins.push(this.c('In', { sourceExpression: expression, target: p.target }));

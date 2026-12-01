@@ -56,3 +56,15 @@ export function definitionTexts(definition: ModdleElement): (string | undefined)
       return [];
   }
 }
+
+/** FEEL reading the variable a `camunda:in` or `camunda:out` `source` names; a name FEEL cannot write is looked up by key. */
+export function variableFeel(name: string): string {
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : `get value({}, ${JSON.stringify(name)})`;
+}
+
+/** The variable name a `variableFeel` source reads, or undefined for any other FEEL. */
+export function variableName(feel: string): string | undefined {
+  if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(feel)) return feel;
+  const m = /^get value\(\{\}, ("(?:[^"\\]|\\.)*")\)$/.exec(feel);
+  return m ? (JSON.parse(m[1]) as string) : undefined;
+}
