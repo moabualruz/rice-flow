@@ -1,11 +1,11 @@
 // Compile BPMN XML to the IR the way the deployment service will (U06 parser, U05 compiler, the shared language wiring). Test code only.
 import { compileBpmn } from '@moabualruz/rice-flow-bpmn';
 import { parseBpmn } from '@moabualruz/rice-flow-interchange';
-import { bpmnCompilerLanguages } from '../../dist/index.js';
 // The corpus binding convention (plain service and business rule tasks are jobs typed by element id, plain user tasks are
 // user tasks), shared with the reducer subject until the compiler applies it (#31). The adapter tests use it; the corpus
 // run does not, so its pin matches the reducer baseline (coordinator ruling); both move together when #31 lands.
 import { withDefaultBindings } from '../../../bpmn-corpus/tools/reducer-subject.mjs';
+import { bpmnCompilerLanguages } from '../../dist/index.js';
 
 const languages = bpmnCompilerLanguages();
 const NS = 'xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"';

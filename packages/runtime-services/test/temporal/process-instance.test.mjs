@@ -73,9 +73,13 @@ test('deploy, message start, job activation and completion run end to end on Tem
 
   const schedules = [];
   for await (const s of env.client.schedule.list()) schedules.push(s.scheduleId);
-  assert.ok(schedules.some((id) => id.endsWith(':order:nightly')), 'the timer start event became a Temporal Schedule');
+  assert.ok(
+    schedules.some((id) => id.endsWith(':order:nightly')),
+    'the timer start event became a Temporal Schedule',
+  );
 
-  const published = await services.router.publish({ name: 'paid', correlationKey: 'order-7', variables: { orderId: 'order-7', amount: 12 } });
+  // Correlate (not publish) answers with the instance the message reached, here the one its start event created.
+  const published = await services.router.correlate({ name: 'paid', correlationKey: 'order-7', variables: { orderId: 'order-7', amount: 12 } });
   const processInstanceKey = published.processInstanceKey;
   assert.ok(processInstanceKey, 'the message started an instance');
 

@@ -2,18 +2,10 @@
 // `rice-flow-bpmn-runtime`. One loop owns all state: handlers validate against engine state and enqueue engine events,
 // the loop runs `step` and turns its commands into Temporal calls whose results come back as events. Portable: official
 // workflow APIs, the portable engine package and type-only imports.
-import {
-  canDeliver,
-  EngineFault,
-  elementInstances,
-  initialState,
-  migrationProblems,
-  step,
-  tokens,
-  visibleVariables,
-} from '@moabualruz/rice-flow-bpmn-runtime';
+
 import type { BpmnIr } from '@moabualruz/rice-flow-bpmn';
 import type { ChildRequest, EngineCommand, EngineEvent, EngineState, ExpressionEvaluator, JobRequest, JsonObject, ProjectionRecord } from '@moabualruz/rice-flow-bpmn-runtime';
+import { canDeliver, EngineFault, elementInstances, initialState, migrationProblems, step, tokens, visibleVariables } from '@moabualruz/rice-flow-bpmn-runtime';
 import {
   type ActivityOptions,
   ApplicationFailure,
@@ -210,21 +202,16 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     setHandler(completeUserTask, (u) => submit({ type: 'userTaskCompleted', inputId: u.inputId, userTaskKey: u.userTaskKey, variables: u.variables }), {
       validator: (u) => {
         refuseWhenFinished();
-        if (!known(u.inputId) && engine.userTasks[u.userTaskKey] === undefined)
-          throw ApplicationFailure.nonRetryable(`user task ${u.userTaskKey} is not open`, 'UserTaskNotOpen');
+        if (!known(u.inputId) && engine.userTasks[u.userTaskKey] === undefined) throw ApplicationFailure.nonRetryable(`user task ${u.userTaskKey} is not open`, 'UserTaskNotOpen');
       },
     });
-    setHandler(
-      setVariables,
-      (u) => submit({ type: 'setVariables', inputId: u.inputId, scopeKey: u.scopeKey, variables: u.variables, ...(u.local ? { local: true } : {}) }),
-      {
-        validator: (u) => {
-          refuseWhenFinished();
-          if (!known(u.inputId) && engine.instances[u.scopeKey] === undefined)
-            throw ApplicationFailure.nonRetryable(`scope ${u.scopeKey} is not an active element instance`, 'ScopeNotActive');
-        },
+    setHandler(setVariables, (u) => submit({ type: 'setVariables', inputId: u.inputId, scopeKey: u.scopeKey, variables: u.variables, ...(u.local ? { local: true } : {}) }), {
+      validator: (u) => {
+        refuseWhenFinished();
+        if (!known(u.inputId) && engine.instances[u.scopeKey] === undefined)
+          throw ApplicationFailure.nonRetryable(`scope ${u.scopeKey} is not an active element instance`, 'ScopeNotActive');
       },
-    );
+    });
     setHandler(modify, (u) => submit({ type: 'modify', inputId: u.inputId, plan: u.plan }), { validator: (_u) => refuseWhenFinished() });
     setHandler(
       migrate,
@@ -234,15 +221,17 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         const target = await track(short['rf.loadDefinition']({ definitionKey: u.targetDefinitionKey, irSha256: u.targetIrSha256 }));
         if (target.sha256 !== u.targetIrSha256 || u.plan.targetIrSha256 !== u.targetIrSha256)
           throw ApplicationFailure.nonRetryable(`IR hash mismatch for ${u.targetDefinitionKey}`, 'IrHashMismatch');
-        return submit({ type: 'migrate', inputId: u.inputId, plan: u.plan, target }, { definition: { definitionKey: u.targetDefinitionKey, irSha256: u.targetIrSha256, processDefinitionVersion: u.targetProcessDefinitionVersion } });
+        return submit(
+          { type: 'migrate', inputId: u.inputId, plan: u.plan, target },
+          { definition: { definitionKey: u.targetDefinitionKey, irSha256: u.targetIrSha256, processDefinitionVersion: u.targetProcessDefinitionVersion } },
+        );
       },
       { validator: (_u) => refuseWhenFinished() },
     );
     setHandler(resolveIncident, (u) => submit({ type: 'resolveIncident', inputId: u.inputId, incidentKey: u.incidentKey }), {
       validator: (u) => {
         refuseWhenFinished();
-        if (!known(u.inputId) && engine.incidents[u.incidentKey] === undefined)
-          throw ApplicationFailure.nonRetryable(`incident ${u.incidentKey} is not open`, 'IncidentNotOpen');
+        if (!known(u.inputId) && engine.incidents[u.incidentKey] === undefined) throw ApplicationFailure.nonRetryable(`incident ${u.incidentKey} is not open`, 'IncidentNotOpen');
       },
     });
     setHandler(broadcastSignal, (s) => {
@@ -657,10 +646,17 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         for (const key of [...scopes.keys()]) cancelScope(key);
         await condition(() => shortOps === 0);
         if (fatal) throw fatal;
-        for (const child of children.values()) if (child.workflowId) await getExternalWorkflowHandle(child.workflowId).cancel().catch(() => undefined);
+        for (const child of children.values())
+          if (child.workflowId)
+            await getExternalWorkflowHandle(child.workflowId)
+              .cancel()
+              .catch(() => undefined);
         children.clear();
         const result = finished;
-        await notifyParent(result.outcome === 'completed' ? 'completed' : 'failed', result.outcome === 'completed' ? { variables: result.variables } : { errorMessage: `child instance ${result.outcome}` });
+        await notifyParent(
+          result.outcome === 'completed' ? 'completed' : 'failed',
+          result.outcome === 'completed' ? { variables: result.variables } : { errorMessage: `child instance ${result.outcome}` },
+        );
         await condition(allHandlersFinished);
         return result;
       } catch (error) {

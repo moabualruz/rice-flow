@@ -8,8 +8,9 @@
 // A delivery that fails in transit stays pending with a lease; `sweep` redelivers it, and the workflow deduplicates by
 // the delivery id it receives as input id. Acknowledging a non-interrupting subscription can hand back the next buffered
 // message, which the router delivers in turn.
-import { DEFAULT_TENANT } from '@moabualruz/rice-flow-bpmn-temporal';
+
 import type { JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
+import { DEFAULT_TENANT } from '@moabualruz/rice-flow-bpmn-temporal';
 import type { Delivery, RiceFlowStore } from '@moabualruz/rice-flow-store';
 import type { ProcessInstanceGateway } from './ports.js';
 

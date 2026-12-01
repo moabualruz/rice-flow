@@ -45,6 +45,17 @@ for (let i = 0, n = 1; i < ids.length; i += size, n++) {
   }
 }
 
-const merged = Object.assign({}, ...ids.map((_, k) => k).filter((k) => k % size === 0).map((k) => JSON.parse(readFileSync(join(out, `chunk-${k / size + 1}.json`), 'utf8'))));
+const merged = Object.assign(
+  {},
+  ...ids
+    .map((_, k) => k)
+    .filter((k) => k % size === 0)
+    .map((k) => JSON.parse(readFileSync(join(out, `chunk-${k / size + 1}.json`), 'utf8'))),
+);
 console.log(`corpus-chunks: ${Object.values(merged).filter((s) => s === 'passed').length}/${ids.length} passed`);
-process.exit(run(['node', '--import', 'tsx', '--test', '--test-name-pattern', 'pinned outcomes', 'test/corpus/corpus.test.mjs'], values.check ? { RF_CORPUS_CHECK: out } : { RF_CORPUS_MERGE: out }));
+process.exit(
+  run(
+    ['node', '--import', 'tsx', '--test', '--test-name-pattern', 'pinned outcomes', 'test/corpus/corpus.test.mjs'],
+    values.check ? { RF_CORPUS_CHECK: out } : { RF_CORPUS_MERGE: out },
+  ),
+);

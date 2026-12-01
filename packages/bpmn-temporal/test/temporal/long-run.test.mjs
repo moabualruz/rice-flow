@@ -39,7 +39,11 @@ test(`a ${STEPS}-step instance continues as new and stays under the history limi
     // The last signal goes alone, after every other one landed, so it is the one that ends the loop.
     const end = sent < STEPS - 1 ? Math.min(STEPS - 1, sent + batch) : STEPS;
     for (let i = sent; i < end; i += width) {
-      await Promise.all(Array.from({ length: Math.min(width, end - i) }, (_, j) => handle.signal(broadcastSignal, { inputId: `t-${i + j}`, name: 'tick', variables: i + j + 1 === STEPS ? { done: true } : {} })));
+      await Promise.all(
+        Array.from({ length: Math.min(width, end - i) }, (_, j) =>
+          handle.signal(broadcastSignal, { inputId: `t-${i + j}`, name: 'tick', variables: i + j + 1 === STEPS ? { done: true } : {} }),
+        ),
+      );
     }
     sent = end;
     // Signals for a catch that is not open are dropped by BPMN semantics, so the producer waits for each one to land.

@@ -87,7 +87,15 @@ test('timer start definitions map to schedule specs', () => {
 });
 
 test('timer start schedules start the launcher under a stable id', () => {
-  const input = { definitionKey: '5', irSha256: 'h', processDefinitionVersion: 1, bpmnProcessId: 'order', startEvent: 'every-hour', taskQueue: 'q', timer: { timeCycle: 'R/PT1H' } };
+  const input = {
+    definitionKey: '5',
+    irSha256: 'h',
+    processDefinitionVersion: 1,
+    bpmnProcessId: 'order',
+    startEvent: 'every-hour',
+    taskQueue: 'q',
+    timer: { timeCycle: 'R/PT1H' },
+  };
   const options = timerStartScheduleOptions(input);
   assert.equal(options.scheduleId, timerStartScheduleId(input));
   assert.equal(options.scheduleId, 'ts:<default>:order:every-hour');

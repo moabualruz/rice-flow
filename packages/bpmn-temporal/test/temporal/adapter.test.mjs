@@ -38,7 +38,11 @@ function bind(ir, bindings) {
   return { ...ir, elements: ir.elements.map((e) => (bindings[e.id] ? { ...e, binding: bindings[e.id] } : e)) };
 }
 const job = (type, retries = 3) => ({ kind: 'job', mode: 'job', type, retries, headers: {} });
-const flow = (ids) => ids.slice(1).map((id, i) => `<sequenceFlow id="f${i}" sourceRef="${ids[i]}" targetRef="${id}" />`).join('\n');
+const flow = (ids) =>
+  ids
+    .slice(1)
+    .map((id, i) => `<sequenceFlow id="f${i}" sourceRef="${ids[i]}" targetRef="${id}" />`)
+    .join('\n');
 const transitions = (trace, ...elements) => trace.filter((t) => elements.some((e) => t.startsWith(`${e}:`)));
 
 test('a linear process runs start, async job, user task, message and end on a Temporal dev server', async () => {
@@ -68,7 +72,12 @@ test('a linear process runs start, async job, user task, message and end on a Te
   const again = await handle.executeUpdate(completeUserTask, { args: [{ inputId: 'u-1', userTaskKey, variables: { approved: false } }] });
   assert.equal(again.accepted, true, 'a repeated input id is answered, not refused');
 
-  const subscription = await until(() => h.runtime.projections.get(processInstanceKey)?.flatMap((b) => b.opened ?? []).find((s) => s.elementId === 'shipment'));
+  const subscription = await until(() =>
+    h.runtime.projections
+      .get(processInstanceKey)
+      ?.flatMap((b) => b.opened ?? [])
+      .find((s) => s.elementId === 'shipment'),
+  );
   assert.equal(subscription.name, 'shipped');
   assert.equal(subscription.processDefinitionVersion, 1, 'opened subscriptions carry the instance context for the correlation table');
   await handle.executeUpdate(deliverMessage, { args: [{ inputId: 'm-1', subscriptionId: subscription.id, messageKey: 'msg-1', variables: { carrier: 'post' } }] });
@@ -160,7 +169,9 @@ test('a job out of retries raises an incident that a resolution re-issues; a BPM
 });
 
 test('the cancel signal and a Temporal cancellation request both end the instance as cancelled', async () => {
-  const ir = await compileProcess(`<process id="cancellable" isExecutable="true"><startEvent id="start" /><userTask id="never" /><endEvent id="end" />${flow(['start', 'never', 'end'])}</process>`);
+  const ir = await compileProcess(
+    `<process id="cancellable" isExecutable="true"><startEvent id="start" /><userTask id="never" /><endEvent id="end" />${flow(['start', 'never', 'end'])}</process>`,
+  );
   const a = await h.start(ir, {});
   await until(() => h.runtime.trace(a.processInstanceKey).includes('never:activated'));
   await a.handle.signal(cancel, { inputId: 'c-1' });
@@ -181,9 +192,14 @@ async function pump(handle, count, prefix) {
 }
 
 test('continue-as-new with an open async job carries it: the next run issues it again with a new task token', async () => {
-  const ir = bind(await compileProcess(`<process id="long-job" isExecutable="true"><startEvent id="start" /><serviceTask id="long" /><endEvent id="end" />${flow(['start', 'long', 'end'])}</process>`), {
-    long: job('long'),
-  });
+  const ir = bind(
+    await compileProcess(
+      `<process id="long-job" isExecutable="true"><startEvent id="start" /><serviceTask id="long" /><endEvent id="end" />${flow(['start', 'long', 'end'])}</process>`,
+    ),
+    {
+      long: job('long'),
+    },
+  );
   const { handle, processInstanceKey } = await h.start(ir, { n: 1 });
   const [first] = await until(() => h.runtime.openJobs(processInstanceKey, 'long').length && h.runtime.openJobs(processInstanceKey, 'long'));
   await pump(handle, 260, 'noise-job');
@@ -316,7 +332,15 @@ test('migration applies the target definition and continues as new on it', async
   const firstTask = await until(() => h.runtime.keyOf(processInstanceKey, 'userTask', 'v1-task'));
   await rejectsWith(
     handle.executeUpdate(migrate, {
-      args: [{ inputId: 'mig-0', plan: { targetIrSha256: target.sha256, mappings: [] }, targetDefinitionKey: deployed.definitionKey, targetIrSha256: deployed.irSha256, targetProcessDefinitionVersion: 2 }],
+      args: [
+        {
+          inputId: 'mig-0',
+          plan: { targetIrSha256: target.sha256, mappings: [] },
+          targetDefinitionKey: deployed.definitionKey,
+          targetIrSha256: deployed.irSha256,
+          targetProcessDefinitionVersion: 2,
+        },
+      ],
     }),
     /MigrationRefused|no mapping/,
     'a plan that leaves an active element unmapped is refused',

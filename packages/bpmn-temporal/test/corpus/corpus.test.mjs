@@ -13,19 +13,9 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { formatReport, runCorpus } from '@moabualruz/rice-flow-bpmn-corpus';
 import { normalize, toEvent } from '../../../bpmn-corpus/tools/reducer-subject.mjs';
-import {
-  broadcastSignal,
-  cancel,
-  childFinished,
-  commandLogQuery,
-  completeUserTask,
-  deliverMessage,
-  resolveIncident,
-  setVariables,
-  stateQuery,
-} from '../../dist/index.js';
-import { compile } from '../support/compile.mjs';
+import { broadcastSignal, cancel, childFinished, commandLogQuery, completeUserTask, deliverMessage, resolveIncident, setVariables, stateQuery } from '../../dist/index.js';
 import { withKnownReasons } from '../corpus-known.mjs';
+import { compile } from '../support/compile.mjs';
 import { startHarness, until } from '../temporal/harness.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -199,14 +189,25 @@ test('the execution corpus through the adapter matches its pinned outcomes', { t
   const chunkDir = process.env.RF_CORPUS_MERGE ?? process.env.RF_CORPUS_CHECK;
   if (chunkDir) {
     const dir = chunkDir;
-    const merged = Object.assign({}, ...readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(resolve(dir, f), 'utf8'))));
+    const merged = Object.assign(
+      {},
+      ...readdirSync(dir)
+        .filter((f) => f.endsWith('.json'))
+        .map((f) => JSON.parse(readFileSync(resolve(dir, f), 'utf8'))),
+    );
     const expected = (await import('@moabualruz/rice-flow-bpmn-corpus')).loadCorpus().cases.map((c) => c.id);
     const missing = expected.filter((id) => !(id in merged));
     assert.deepEqual(missing, [], 'every corpus case has an outcome in the chunk files');
-    const sorted = Object.fromEntries(Object.keys(merged).sort().map((id) => [id, merged[id]]));
+    const sorted = Object.fromEntries(
+      Object.keys(merged)
+        .sort()
+        .map((id) => [id, merged[id]]),
+    );
     if (process.env.RF_CORPUS_CHECK) {
       const pinned = Object.fromEntries(Object.entries(JSON.parse(readFileSync(PINNED, 'utf8'))).map(([id, v]) => [id, typeof v === 'string' ? v : v.status]));
-      const drift = Object.keys({ ...pinned, ...sorted }).filter((id) => pinned[id] !== sorted[id]).map((id) => `${id}: pinned ${pinned[id]}, now ${sorted[id]}`);
+      const drift = Object.keys({ ...pinned, ...sorted })
+        .filter((id) => pinned[id] !== sorted[id])
+        .map((id) => `${id}: pinned ${pinned[id]}, now ${sorted[id]}`);
       assert.deepEqual(drift, [], 'corpus outcomes drifted from corpus-expected.json');
       return;
     }
@@ -229,6 +230,8 @@ test('the execution corpus through the adapter matches its pinned outcomes', { t
   }
   // A pinned entry is a status, or `{ status, reason }` for a known failure whose cause is outside the case.
   const pinned = Object.fromEntries(Object.entries(JSON.parse(readFileSync(PINNED, 'utf8'))).map(([id, v]) => [id, typeof v === 'string' ? v : v.status]));
-  const drift = [...new Set([...Object.keys(pinned), ...Object.keys(outcomes)])].filter((id) => pinned[id] !== outcomes[id]).map((id) => `${id}: pinned ${pinned[id]}, now ${outcomes[id]}`);
+  const drift = [...new Set([...Object.keys(pinned), ...Object.keys(outcomes)])]
+    .filter((id) => pinned[id] !== outcomes[id])
+    .map((id) => `${id}: pinned ${pinned[id]}, now ${outcomes[id]}`);
   assert.deepEqual(drift, [], 'corpus outcomes drifted from corpus-expected.json');
 });

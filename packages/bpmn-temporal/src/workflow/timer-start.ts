@@ -1,8 +1,9 @@
 // The action of a timer start event Schedule. A Schedule names the workflows it starts after itself, so it starts this
 // short launcher, which allocates the process instance key and starts `pi-<processInstanceKey>` (ADR 0001 section 4).
+
+import type { JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
 import { ParentClosePolicy, proxyActivities, startChild } from '@temporalio/workflow';
 import { type BpmnInstanceActivities, DEFAULT_TENANT } from '../activities.js';
-import type { JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
 import { PROCESS_INSTANCE_WORKFLOW, type ProcessInstanceInput, processInstanceWorkflowId } from '../definitions.js';
 
 export interface TimerStartInput {

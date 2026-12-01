@@ -1,8 +1,9 @@
 // Plan contract C8: the workflow surface of one BPMN process instance. Portable: official workflow APIs and types only,
 // so both the workflow bundle and clients import the same definitions.
-import { defineQuery, defineSignal, defineUpdate } from '@temporalio/workflow';
+
 import type { BpmnIr } from '@moabualruz/rice-flow-bpmn';
 import type { ChildRequest, EngineCommand, EngineState, JobRequest, Json, JsonObject, KeyBlock, MigrationPlan, ModificationPlan } from '@moabualruz/rice-flow-bpmn-runtime';
+import { defineQuery, defineSignal, defineUpdate } from '@temporalio/workflow';
 
 export type { BpmnIr, EngineState, Json, JsonObject, KeyBlock };
 
