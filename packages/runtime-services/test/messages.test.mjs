@@ -120,7 +120,8 @@ test('message start: one instance per correlation key while it is active; a buff
   const started = h.calls.starts[0];
   assert.equal(started.start.bpmnProcessId, 'order');
   assert.equal(started.start.startEvent, 'onPaid');
-  assert.equal(started.message.messageKey, first.messageKey);
+  assert.deepEqual(started.start.variables, { n: 1 }, 'a message start begins with the message variables');
+  assert.ok(first.messageKey);
   assert.equal(started.start.processDefinitionVersion, 1);
   assert.ok(!('processInstanceKey' in started.start), 'the instance key is the first key of the key block');
   const second = await h.router.publish({ name: 'paid', correlationKey: 'o-1', timeToLive: 60_000, variables: { n: 2 } });
@@ -138,7 +139,8 @@ test('message start: one instance per correlation key while it is active; a buff
   await flush();
   await flush();
   assert.equal(h.calls.starts.length, 3);
-  assert.equal(h.calls.starts[2].message.messageKey, second.messageKey);
+  assert.deepEqual(h.calls.starts[2].start.variables, { n: 2 });
+  assert.ok(second.messageKey);
 });
 
 test('correlate answers the new instance first and never buffers', async () => {
@@ -159,4 +161,15 @@ test('a signal broadcast reaches every subscribed instance', async () => {
   assert.match(result.signalKey, /^[0-9]+$/);
   assert.deepEqual(h.calls.signals.map((s) => s.processInstanceKey).sort(), ['5070', '5072']);
   assert.ok(h.calls.signals.every((s) => s.name === 'alarm' && s.inputId === `signal-${result.signalKey}`));
+});
+
+test('correlate reports the target that accepted, and not found when every target refused', async () => {
+  const h = makeHarness({ reject: (pik) => pik === '5080' });
+  await open(h, sub('2080', '5080'));
+  await open(h, sub('2082', '5082'));
+  const result = await h.router.correlate({ name: 'paid', correlationKey: 'o-1' });
+  assert.equal(result.processInstanceKey, '5082', 'the rejection re-routed within the process');
+  const none = makeHarness({ reject: () => true });
+  await open(none, sub('2090', '5090'));
+  await assert.rejects(none.router.correlate({ name: 'paid', correlationKey: 'o-1' }), (e) => e instanceof NotCorrelatedError);
 });

@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "@moabualruz/rice-flow-feel": "0.1.0",
+    "@moabualruz/rice-flow-juel": "0.1.0",
     "@moabualruz/rice-flow-model": "0.2.0"
   },
   "devDependencies": {

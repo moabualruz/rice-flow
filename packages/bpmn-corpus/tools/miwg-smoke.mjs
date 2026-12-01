@@ -17,8 +17,10 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { compileBpmn } from '../../bpmn/src/index.ts';
 import { standInFeel } from '../../bpmn/test/support/feelin-compiler.mjs';
-import { initialState, step } from '../../bpmn-runtime/src/index.ts';
+import { byLanguage, initialState, step } from '../../bpmn-runtime/src/index.ts';
 import { parseBpmn } from '../../interchange/src/bpmn/index.ts';
+import { DEFAULT_JUEL_LIMITS, evaluateProgram, juelCompiler } from '../../juel/src/index.ts';
+import { xpathCompiler, xpathLanguageEvaluator } from '../../xpath/src/index.ts';
 import { CORPUS_DIR } from '../src/index.ts';
 import { feelinEvaluator } from './reducer-subject.mjs';
 
@@ -27,10 +29,19 @@ export const BLOCKED_FILE = join(CORPUS_DIR, 'miwg-blocked.json');
 const KEY_BLOCK = { start: '2251799813685248', end: '2251799813785248' };
 const STEP_BOUND = 500;
 const CLOCK = '2026-01-01T00:00:00Z';
+// Every expression language (ADR 0001 ruling 2026-12-01): XPath from rice-flow-xpath, JUEL from rice-flow-juel.
+const LANGUAGES = { xpath: xpathCompiler, juel: juelCompiler };
+const juelEvaluator = {
+  evaluate(program, { variables }) {
+    const result = evaluateProgram(program, { variables, limits: DEFAULT_JUEL_LIMITS });
+    return result.ok ? { ok: true, value: result.value } : { ok: false, message: `${result.failure.code}: ${result.failure.message}` };
+  },
+};
+const EXPRESSIONS = byLanguage({ feel: feelinEvaluator, xpath: xpathLanguageEvaluator, juel: juelEvaluator });
 
 /**
- * Allowed blocker reasons for a pinned failing process: `juel` waits on rice-flow-juel (U14), `xpath` on rice-flow-xpath
- * reaching main (U05, U06), `engine:#<n>` on the open engine issue n (U07, U08). All must shrink to empty: a pinned process
+ * Allowed blocker reasons for a pinned failing process: `juel` and `xpath` for a missing language compiler (both are injected
+ * since U05's expression languages, so neither should appear), `engine:#<n>` on the open engine issue n (U07, U08). All must shrink to empty: a pinned process
  * that now passes fails the test until it is unpinned.
  */
 export const BLOCKERS = ['juel', 'xpath'];
@@ -47,7 +58,7 @@ const byKey = (a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -
 export const ENGINE_ISSUES = [
   { match: /(user|send|service|business rule) task '[^']*' has no binding/, issue: 31 },
   { match: /subprocess '[^']*' is not supported yet/, issue: 37 },
-  { match: /bpmn\.expression\.empty|bpmn\.timer\.missing|DMN\/20191111\/MODEL/, issue: 38 },
+  { match: /unknown message ''/, issue: 48 },
 ];
 
 export function engineBlockerOf(detail = '') {
@@ -95,7 +106,7 @@ export function drive(ir) {
     const { now: _ignored, ...input } = event;
     let result;
     try {
-      result = step(ir, state, input, { now, feel: feelinEvaluator });
+      result = step(ir, state, input, { now, feel: EXPRESSIONS });
     } catch (error) {
       return { outcome: 'fault', detail: error instanceof Error ? error.message : String(error), steps };
     }
@@ -126,7 +137,7 @@ export async function runMiwg(dir = MIWG_DIR) {
       rows.push({ file, process: '*', ok: false, outcome: 'parse', detail: error instanceof Error ? error.message : String(error) });
       continue;
     }
-    const results = compileBpmn(parsed.definitions, { feel: standInFeel, resourceSha256: parsed.resourceSha256 });
+    const results = compileBpmn(parsed.definitions, { feel: standInFeel, languages: LANGUAGES, resourceSha256: parsed.resourceSha256 });
     for (const result of results) {
       const process = result.bpmnProcessId;
       if (!result.ir) {

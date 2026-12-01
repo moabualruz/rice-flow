@@ -1,0 +1,355 @@
+// The CamundaRuntime port over the runtime services (plan U12) and the process instance workflow (U11, C8): deployments,
+// instance starts and cancellation, jobs, messages, signals, user task completion, variables, incidents, decisions and
+// definition XML. Reads that decide a rejection (does the instance exist, is it active) go to the projection store, which
+// the workflow keeps current; commands go to Temporal (updates and signals of the instance workflow) or to the services.
+//
+// Not backed yet, and refused with 501 until the workflow contract gains them: suspension and resumption, business id
+// assignment, user task assignment and update, history deletion and the clock. Every refusal names the missing piece.
+import { randomUUID } from 'node:crypto';
+import {
+  cancel as cancelDef,
+  completeUserTask as completeUserTaskDef,
+  processInstanceWorkflowId,
+  resolveIncident as resolveIncidentDef,
+  setVariables as setVariablesDef,
+} from '@moabualruz/rice-flow-bpmn-temporal';
+import { DeploymentError, DuplicateMessageError, NotCorrelatedError, type ProcessInstanceGateway } from '@moabualruz/rice-flow-runtime-services';
+import { isStoreError, type RiceFlowStore } from '@moabualruz/rice-flow-store';
+import type { Client } from '@temporalio/client';
+import { GatewayError, GrpcCode } from '../errors.js';
+import { CamundaRejection, type CamundaRuntime, reasons, type TenantScope } from './runtime.js';
+
+type JsonObject = { [key: string]: unknown };
+type Row = Readonly<Record<string, unknown>>;
+
+/** The services the adapter drives: the `createRuntimeServices` result (U12). */
+export interface RuntimeServicesHandle {
+  readonly deployments: {
+    deploy(request: { readonly resources: readonly { readonly name: string; readonly content: string }[]; readonly tenantId?: string }): Promise<unknown>;
+  };
+  readonly router: {
+    publish(request: JsonObject): Promise<{ readonly tenantId: string; readonly messageKey: string }>;
+    correlate(request: JsonObject): Promise<{ readonly tenantId: string; readonly messageKey: string; readonly processInstanceKey: string }>;
+    broadcastSignal(request: JsonObject): Promise<{ readonly tenantId: string; readonly signalKey: string }>;
+  };
+  readonly jobs: {
+    activate(request: JsonObject): Promise<unknown[]>;
+    complete(jobKey: string, body?: JsonObject): Promise<void>;
+    fail(jobKey: string, body?: JsonObject): Promise<void>;
+    throwError(jobKey: string, body: JsonObject): Promise<void>;
+    pumpOutcomes(limit?: number): Promise<number>;
+  };
+  readonly decide: (input: JsonObject) => Promise<{ readonly decisionEvaluationKey: string; readonly output: unknown; readonly failure?: string }>;
+}
+
+export interface CamundaRuntimeAdapterOptions {
+  readonly store: RiceFlowStore;
+  readonly services: RuntimeServicesHandle;
+  /** Starts instances (the U12 Temporal gateway). */
+  readonly gateway: ProcessInstanceGateway;
+  /** Temporal client for instance updates and signals. One namespace today; per-tenant namespaces follow the gateway mapping. */
+  readonly client: Client;
+  /** Keys reserved for each new instance (element instances, jobs, user tasks). Default 1000. */
+  readonly keyBlockSize?: number;
+  /** Workflow time for standalone decision evaluation. Default host time. */
+  readonly now?: () => Date;
+}
+
+const DEFAULT_TENANT = '<default>';
+
+export function notSupported(what: string, waitsOn: string): GatewayError {
+  return new GatewayError({ grpcCode: GrpcCode.UNIMPLEMENTED, title: 'NOT_IMPLEMENTED', detail: `${what} is not supported by this engine yet (${waitsOn}).`, status: 501 });
+}
+
+const inScope = (row: Row | undefined, scope: TenantScope): row is Row => row !== undefined && (scope === undefined || scope.includes(String(row.tenantId ?? DEFAULT_TENANT)));
+
+export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOptions): CamundaRuntime {
+  const { store, services, gateway, client } = options;
+  const projections = store.projections;
+  const blockSize = options.keyBlockSize ?? 1000;
+  const get = async (entity: Parameters<typeof projections.get>[0], key: string) => (await projections.get(entity, key)) as Row | undefined;
+  const handle = (processInstanceKey: string) => client.workflow.getHandle(processInstanceWorkflowId(processInstanceKey));
+  const inputId = () => randomUUID();
+
+  /** Store errors of the job table as Camunda rejections. */
+  const jobCall = async (command: string, action: 'complete' | 'fail' | 'update' | 'error', jobKey: string, run: () => Promise<void>) => {
+    try {
+      await run();
+    } catch (error) {
+      if (isStoreError(error, 'not-found')) {
+        throw new CamundaRejection(command, 'NOT_FOUND', action === 'error' ? reasons.jobErrorNotFound(jobKey) : reasons.jobNotFound(action, jobKey));
+      }
+      if (isStoreError(error, 'invalid-state')) throw new CamundaRejection(command, 'INVALID_STATE', error.message);
+      if (isStoreError(error, 'invalid-argument')) throw new CamundaRejection(command, 'INVALID_ARGUMENT', error.message);
+      throw error;
+    }
+    await services.jobs.pumpOutcomes();
+  };
+
+  const jobInScope = async (command: string, action: 'complete' | 'fail' | 'update' | 'error', jobKey: string, scope: TenantScope) => {
+    if (scope === undefined) return;
+    const row = await get('job', jobKey);
+    if (!inScope(row, scope)) throw new CamundaRejection(command, 'NOT_FOUND', action === 'error' ? reasons.jobErrorNotFound(jobKey) : reasons.jobNotFound(action, jobKey));
+  };
+
+  const latestDefinition = async (processDefinitionId: string, tenantId: string, version?: number) => {
+    const page = await projections.search('processDefinition', {
+      filter: { processDefinitionId, tenantId, ...(version !== undefined ? { version } : {}) },
+      sort: [{ field: 'version', order: 'DESC' }],
+      page: { limit: 1 },
+    });
+    const item = page.items[0];
+    return item ? await get('processDefinition', String(item.processDefinitionKey)) : undefined;
+  };
+
+  return {
+    async deploy(resources, tenantId) {
+      try {
+        return (await services.deployments.deploy({
+          resources: resources.map((resource) => ({ name: resource.name, content: resource.content.toString('utf8') })),
+          tenantId,
+        })) as never;
+      } catch (error) {
+        if (error instanceof DeploymentError) {
+          const lines = error.diagnostics.map((d: { resource: string; message: string }) => `'${d.resource}': ${d.message}`).join('\n');
+          throw new CamundaRejection('CREATE', 'INVALID_ARGUMENT', `Expected to deploy new resources, but encountered the following errors:\n${lines}`);
+        }
+        throw error;
+      }
+    },
+
+    async createProcessInstance(request) {
+      const definition = request.processDefinitionKey
+        ? await get('processDefinition', request.processDefinitionKey)
+        : await latestDefinition(request.processDefinitionId as string, request.tenantId, request.processDefinitionVersion);
+      if (!definition || String(definition.tenantId) !== request.tenantId) {
+        throw new CamundaRejection(
+          'CREATE',
+          'NOT_FOUND',
+          request.processDefinitionKey
+            ? reasons.processDefinitionKeyNotFound(request.processDefinitionKey)
+            : reasons.processDefinitionIdNotFound(request.processDefinitionId ?? ''),
+        );
+      }
+      if (request.startInstructions?.length) throw notSupported('Start instructions', 'the workflow starts at the none start event only');
+      const keyBlock = await projections.allocateKeys(blockSize);
+      const processInstanceKey = keyBlock.start;
+      await gateway.startInstance({
+        definitionKey: String(definition.processDefinitionKey),
+        processDefinitionVersion: Number(definition.version),
+        irSha256: String(definition.irSha256),
+        bpmnProcessId: String(definition.processDefinitionId),
+        tenantId: request.tenantId,
+        keyBlock,
+        variables: (request.variables ?? {}) as never,
+        ...(request.businessId !== undefined ? { businessId: request.businessId } : {}),
+      });
+      let variables: Readonly<Record<string, unknown>> = {};
+      if (request.awaitCompletion) {
+        const result = (await handle(processInstanceKey).result()) as { variables?: Record<string, unknown> };
+        const all = result.variables ?? {};
+        variables = request.fetchVariables?.length ? Object.fromEntries(Object.entries(all).filter(([name]) => request.fetchVariables?.includes(name))) : all;
+      }
+      return {
+        processDefinitionId: String(definition.processDefinitionId),
+        processDefinitionVersion: Number(definition.version),
+        tenantId: request.tenantId,
+        variables,
+        processDefinitionKey: String(definition.processDefinitionKey),
+        processInstanceKey,
+        tags: request.tags ?? [],
+        businessId: request.businessId ?? null,
+      };
+    },
+
+    async cancelProcessInstance(processInstanceKey, scope) {
+      const row = await get('processInstance', processInstanceKey);
+      if (!inScope(row, scope) || row.state !== 'ACTIVE') throw new CamundaRejection('CANCEL', 'NOT_FOUND', reasons.processInstanceNotFound(processInstanceKey));
+      await handle(processInstanceKey).signal(cancelDef, { inputId: inputId() });
+    },
+
+    async suspendProcessInstance() {
+      throw notSupported('Process instance suspension', 'the instance workflow has no suspend update yet');
+    },
+    async resumeProcessInstance() {
+      throw notSupported('Process instance resumption', 'the instance workflow has no resume update yet');
+    },
+    async deleteProcessInstance(processInstanceKey, scope) {
+      const row = await get('processInstance', processInstanceKey);
+      if (inScope(row, scope) && row.state === 'ACTIVE') throw new CamundaRejection('DELETE', 'INVALID_STATE', reasons.deleteStillActive(processInstanceKey));
+      throw notSupported('Process instance history deletion', 'the store has no history deletion yet');
+    },
+    async assignBusinessId() {
+      throw notSupported('Business id assignment', 'the instance workflow has no business id update yet');
+    },
+
+    async resolveProcessInstanceIncidents(processInstanceKey, scope) {
+      const incidents = await projections.search('incident', { filter: { processInstanceKey, state: 'ACTIVE' }, page: { limit: 1000 } }, scope ? { tenantIds: scope } : {});
+      for (const incident of incidents.items) {
+        await handle(processInstanceKey).executeUpdate(resolveIncidentDef, { args: [{ inputId: inputId(), incidentKey: String(incident.incidentKey) }] });
+      }
+      const key = (await projections.allocateKeys(1)).start;
+      return { batchOperationKey: key, batchOperationType: 'RESOLVE_INCIDENT' };
+    },
+
+    async setVariables(elementInstanceKey, request, scope) {
+      const instance = await get('processInstance', elementInstanceKey);
+      const element = instance ? undefined : await get('elementInstance', elementInstanceKey);
+      const owner = instance ?? element;
+      if (!inScope(owner, scope))
+        throw new CamundaRejection('UPDATE', 'NOT_FOUND', `Expected to update variables for element with key '${elementInstanceKey}', but no such element was found`);
+      const processInstanceKey = String(owner.processInstanceKey);
+      // `local` has no counterpart in the setVariables update yet: the workflow applies its own propagation rule.
+      await handle(processInstanceKey).executeUpdate(setVariablesDef, { args: [{ inputId: inputId(), scopeKey: elementInstanceKey, variables: request.variables as never }] });
+    },
+
+    async activateJobs(request, signal) {
+      // The broker long-polls up to requestTimeout; a disconnect ends the wait at the next poll and the result is dropped.
+      if (signal.aborted) return [];
+      return (await services.jobs.activate({ ...request })) as never;
+    },
+    async completeJob(jobKey, variables, scope) {
+      await jobInScope('COMPLETE', 'complete', jobKey, scope);
+      await jobCall('COMPLETE', 'complete', jobKey, () => services.jobs.complete(jobKey, variables ? { variables: variables as JsonObject } : {}));
+    },
+    async failJob(jobKey, failure, scope) {
+      await jobInScope('FAIL', 'fail', jobKey, scope);
+      await jobCall('FAIL', 'fail', jobKey, () => services.jobs.fail(jobKey, { ...failure } as JsonObject));
+    },
+    async throwJobError(jobKey, error, scope) {
+      await jobInScope('THROW_ERROR', 'error', jobKey, scope);
+      await jobCall('THROW_ERROR', 'error', jobKey, () => services.jobs.throwError(jobKey, { ...error } as JsonObject));
+    },
+    async updateJob(jobKey, changeset, scope) {
+      await jobInScope('UPDATE', 'update', jobKey, scope);
+      await jobCall('UPDATE', 'update', jobKey, async () => {
+        if (changeset.retries !== undefined) await store.jobs.resolve(jobKey, { kind: 'updateRetries', retries: changeset.retries });
+        if (changeset.timeout !== undefined) await store.jobs.resolve(jobKey, { kind: 'updateTimeout', timeoutMs: changeset.timeout });
+        if (changeset.priority !== undefined) await store.jobs.resolve(jobKey, { kind: 'updatePriority', priority: changeset.priority });
+      });
+    },
+
+    async publishMessage(request) {
+      try {
+        return await services.router.publish({ ...request });
+      } catch (error) {
+        if (error instanceof DuplicateMessageError) throw new CamundaRejection('PUBLISH', 'ALREADY_EXISTS', reasons.messageAlreadyPublished(request.messageId ?? ''));
+        throw error;
+      }
+    },
+    async correlateMessage(request) {
+      try {
+        return await services.router.correlate({ ...request });
+      } catch (error) {
+        if (error instanceof NotCorrelatedError) throw new CamundaRejection('CORRELATE', 'NOT_FOUND', reasons.subscriptionNotFound(request.name, request.correlationKey));
+        throw error;
+      }
+    },
+    async broadcastSignal(request) {
+      return services.router.broadcastSignal({ ...request });
+    },
+
+    async assignUserTask() {
+      throw notSupported('User task assignment', 'the instance workflow has no assignment update yet');
+    },
+    async unassignUserTask() {
+      throw notSupported('User task unassignment', 'the instance workflow has no assignment update yet');
+    },
+    async updateUserTask() {
+      throw notSupported('User task update', 'the instance workflow has no user task update yet');
+    },
+    async completeUserTask(userTaskKey, request, scope) {
+      const task = await get('userTask', userTaskKey);
+      if (!inScope(task, scope) || task.state !== 'CREATED') throw new CamundaRejection('COMPLETE', 'NOT_FOUND', reasons.userTaskNotFound('complete', userTaskKey));
+      await handle(String(task.processInstanceKey)).executeUpdate(completeUserTaskDef, {
+        args: [{ inputId: inputId(), userTaskKey, variables: (request.variables ?? {}) as never }],
+      });
+    },
+
+    async resolveIncident(incidentKey, scope) {
+      const incident = await get('incident', incidentKey);
+      if (!inScope(incident, scope) || incident.state !== 'ACTIVE') throw new CamundaRejection('RESOLVE', 'NOT_FOUND', reasons.incidentNotFound(incidentKey));
+      await handle(String(incident.processInstanceKey)).executeUpdate(resolveIncidentDef, { args: [{ inputId: inputId(), incidentKey }] });
+    },
+
+    async evaluateDecision(request) {
+      let definition: Row | undefined;
+      if (request.decisionDefinitionKey) definition = await get('decisionDefinition', request.decisionDefinitionKey);
+      else {
+        const page = await projections.search('decisionDefinition', {
+          filter: { decisionDefinitionId: request.decisionDefinitionId, tenantId: request.tenantId },
+          sort: [{ field: 'version', order: 'DESC' }],
+          page: { limit: 1 },
+        });
+        const item = page.items[0];
+        definition = item ? await get('decisionDefinition', String(item.decisionDefinitionKey)) : undefined;
+      }
+      const id = request.decisionDefinitionId ?? request.decisionDefinitionKey ?? '';
+      if (!definition || String(definition.tenantId) !== request.tenantId) throw new CamundaRejection('EVALUATE', 'NOT_FOUND', reasons.decisionIdNotFound(id));
+      const result = await services.decide({
+        requestId: inputId(),
+        tenantId: request.tenantId,
+        decisionId: String(definition.decisionDefinitionId),
+        decisionDefinitionKey: String(definition.decisionDefinitionKey),
+        variables: request.variables as JsonObject,
+        now: (options.now?.() ?? new Date()).toISOString(),
+      });
+      const instances = await projections.search('decisionInstance', {
+        filter: { decisionEvaluationKey: result.decisionEvaluationKey },
+        sort: [{ field: 'decisionEvaluationInstanceKey', order: 'ASC' }],
+        page: { limit: 1000 },
+      });
+      const rows = await Promise.all(instances.items.map((item) => get('decisionInstance', String(item.decisionEvaluationInstanceKey))));
+      const evaluated = rows.filter((row): row is Row => row !== undefined);
+      const output = JSON.stringify(result.output ?? null);
+      return {
+        decisionDefinitionId: String(definition.decisionDefinitionId),
+        decisionDefinitionKey: String(definition.decisionDefinitionKey),
+        decisionDefinitionName: String(definition.name),
+        decisionDefinitionVersion: Number(definition.version),
+        decisionEvaluationKey: result.decisionEvaluationKey,
+        decisionInstanceKey: result.decisionEvaluationKey,
+        decisionRequirementsId: String(definition.decisionRequirementsId),
+        decisionRequirementsKey: String(definition.decisionRequirementsKey),
+        evaluatedDecisions: evaluated.map((row) => ({
+          decisionDefinitionId: String(row.decisionDefinitionId),
+          decisionDefinitionName: String(row.decisionDefinitionName),
+          decisionDefinitionVersion: Number(row.decisionDefinitionVersion),
+          decisionDefinitionType: String(row.decisionDefinitionType),
+          output: String(row.result),
+          tenantId: String(row.tenantId),
+          matchedRules: (row.matchedRules as never) ?? [],
+          evaluatedInputs: (row.evaluatedInputs as never) ?? [],
+          decisionDefinitionKey: String(row.decisionDefinitionKey),
+          decisionEvaluationInstanceKey: String(row.decisionEvaluationInstanceKey),
+        })),
+        failedDecisionDefinitionId: result.failure ? String(definition.decisionDefinitionId) : null,
+        failureMessage: result.failure ?? null,
+        output,
+        tenantId: request.tenantId,
+      };
+    },
+
+    async processDefinitionXml(key) {
+      const row = await get('processDefinition', key);
+      return typeof row?.xml === 'string' ? row.xml : undefined;
+    },
+    async decisionDefinitionXml(key) {
+      const row = await get('decisionDefinition', key);
+      if (!row) return undefined;
+      const drg = await get('decisionRequirements', String(row.decisionRequirementsKey));
+      return typeof drg?.xml === 'string' ? drg.xml : undefined;
+    },
+    async decisionRequirementsXml(key) {
+      const row = await get('decisionRequirements', key);
+      return typeof row?.xml === 'string' ? row.xml : undefined;
+    },
+
+    async pinClock() {
+      throw notSupported('Clock pinning', 'workflow time comes from Temporal; time skipping is not wired yet');
+    },
+    async resetClock() {
+      throw notSupported('Clock reset', 'workflow time comes from Temporal; time skipping is not wired yet');
+    },
+  };
+}
