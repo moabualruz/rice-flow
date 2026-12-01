@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { validateIr } from '@moabualruz/rice-flow-bpmn';
+import { compileJuel } from '@moabualruz/rice-flow-juel';
 import {
   CAMUNDA_NS,
   compileCamunda,
@@ -120,7 +121,7 @@ test('the corpus processes.xml files parse as archive descriptors', () => {
 
 // Every JUEL text in every Camunda 7 fixture (attributes, element bodies and CDATA, multi-line included) is accounted
 // for by ingest: kept verbatim (carried JUEL, a raw string slot, job or extension data), named as a job type (delegate
-// and listener expressions), or named in a diagnostic. Once rice-flow-juel is on main, each text must also compile.
+// and listener expressions), or named in a diagnostic, and each one parses with rice-flow-juel (EL 2.2).
 const ENTITIES = { '&gt;': '>', '&lt;': '<', '&amp;': '&', '&quot;': '"', '&#34;': '"', '&apos;': "'", '&#39;': "'" };
 const decode = (text) => text.replace(/&(gt|lt|amp|quot|apos|#34|#39);/g, (m) => ENTITIES[m]);
 function juelTexts(xml) {
@@ -142,6 +143,8 @@ test('every JUEL text in the Camunda 7 fixtures is accounted for by ingest', asy
     const messages = ingest.diagnostics.map((d) => d.message).join('\n');
     for (const text of juelTexts(xml)) {
       total++;
+      const parsed = compileJuel(text);
+      assert.equal(parsed.kind, 'juel', `${entry.file}: ${text}: ${JSON.stringify(parsed.diagnostics ?? null)}`);
       const name = /^[$#]\{([\s\S]*)\}$/.exec(text)?.[1].trim();
       assert.ok(
         kept.includes(JSON.stringify(text).slice(1, -1)) || juelConstant(text) !== undefined || (name !== undefined && types.has(name)) || messages.includes(text),

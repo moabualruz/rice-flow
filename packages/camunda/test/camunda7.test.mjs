@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { validateIr } from '@moabualruz/rice-flow-bpmn';
+import { createJuelEvaluator } from '@moabualruz/rice-flow-juel';
 import { CAMUNDA7_COVERAGE, compileCamunda, compileIngest, convertCamunda7ToCamunda8, exportCamunda7, ingestCamunda7, ingestCamunda8 } from '../dist/index.js';
 import { feel, strip } from './feel-compiler.mjs';
 
@@ -346,4 +347,17 @@ test('carried JUEL records the expected type of its site', async () => {
     [type('u', 'camunda:assignee'), type('u', 'camunda:dueDate'), type('u', 'camunda:priority'), type('x', 'camunda:topic'), type('x', 'input v')],
     ['string', 'string', 'long', 'string', 'object'],
   );
+});
+
+test('the rice-flow-juel evaluator plugs in as the JUEL compiler', async () => {
+  const r = await ingestCamunda7(owned, { feel, juel: createJuelEvaluator() });
+  assert.deepEqual(
+    r.diagnostics.filter((d) => d.severity === 'error'),
+    [],
+  );
+  const program = r.fragments.get('toApprove').extensions.juel.condition;
+  assert.equal(program.kind, 'juel');
+  assert.equal(program.expectedType, 'boolean');
+  assert.equal(program.source, '${amount > 1000 && !approved}');
+  assert.ok(program.ast);
 });
