@@ -74,7 +74,7 @@ function normalize(elementsById: Readonly<Record<string, ModdleElement>>, fragme
     const element = elementsById[id];
     if (!element) continue;
     const ex: Partial<Record<ExpressionSite, IrExpression>> = { ...fragment.expressions };
-    // A site carried as JUEL (Camunda 7) compiles from a FEEL null stand-in; `withholdJuel` (convert.ts) then withholds the
+    // A site carried as JUEL (Camunda 7) compiles from a FEEL null stand-in; `withholdPending` (convert.ts) then withholds the
     // process, so the stand-in never runs.
     const juel = fragment.extensions?.juel;
     if (juel && typeof juel === 'object' && !Array.isArray(juel)) {

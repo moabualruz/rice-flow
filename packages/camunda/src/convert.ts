@@ -41,16 +41,18 @@ export async function compileIngest(xml: string, ingest: IngestResult, feel: Fee
   if (ingest.diagnostics.some((d) => d.severity === 'error')) return { ingest, irs: [], diagnostics: ingest.diagnostics };
   if (ingest.dialect === 'bpmn') throw new Error('compileIngest: plain BPMN goes to the bpmn compiler directly');
   const output = await compile({ xml, definitions: ingest.definitions, format: ingest.dialect, resourceSha256: resourceSha256(xml), fragments: ingest.fragments, feel });
-  const { irs, withheld, diagnostics } = withholdJuel(output.irs, ingest.fragments);
+  const { irs, withheld, diagnostics } = withholdPending(output.irs, ingest.fragments);
   return { ingest, irs, diagnostics: [...ingest.diagnostics, ...output.diagnostics, ...diagnostics, ...droppedByCompile(ingest.fragments, irs, withheld)] };
 }
 
 /**
- * A process that reads any carried JUEL program (`extensions.juel`, Camunda 7) is withheld: the IR has no slot for a JUEL
- * program until the expression language field lands (plan C3), and a sealed IR must never run with a guard, mapping or
- * assignee missing. Each withheld process is a warning, never an error: the model is valid and its JUEL is kept.
+ * Temporary (lifts once the IR records an expression's language, plan C3): a process that reads a carried JUEL program
+ * (`extensions.juel`) or a carried script parameter (`extensions.scripts`, Camunda 7) is withheld, because a sealed IR must
+ * never run with a guard, mapping or assignee missing. Each withheld process is a warning, never an error or a refusal:
+ * the model is valid and what it carries is kept. A script parameter will compile to an unevaluable program that raises an
+ * incident when it runs; rice-flow never executes model-embedded code.
  */
-export function withholdJuel(
+export function withholdPending(
   irs: readonly BpmnIr[],
   fragments: ReadonlyMap<string, ElementFragment>,
 ): { irs: BpmnIr[]; withheld: Set<string>; diagnostics: ConversionDiagnostic[] } {
@@ -59,18 +61,27 @@ export function withholdJuel(
   const diagnostics: ConversionDiagnostic[] = [];
   for (const ir of irs) {
     const ids = [ir.bpmnProcessId, ...[...ir.elements, ...ir.flows, ...ir.messages, ...ir.signals, ...ir.errors, ...ir.escalations].map((x) => x.id)];
-    const carrying = ids.filter((id) => fragments.get(id)?.extensions?.juel !== undefined);
-    if (!carrying.length) {
+    const juel = ids.filter((id) => fragments.get(id)?.extensions?.juel !== undefined);
+    const scripts = ids.filter((id) => fragments.get(id)?.extensions?.scripts !== undefined);
+    if (!juel.length && !scripts.length) {
       kept.push(ir);
       continue;
     }
     for (const id of ids) withheld.add(id);
-    diagnostics.push({
-      code: 'camunda.juel-evaluator-pending',
-      severity: 'warning',
-      element: ir.bpmnProcessId,
-      message: `process ${ir.bpmnProcessId} reads JUEL at ${carrying.join(', ')}; it is withheld until the IR carries JUEL programs`,
-    });
+    if (juel.length)
+      diagnostics.push({
+        code: 'camunda.juel-evaluator-pending',
+        severity: 'warning',
+        element: ir.bpmnProcessId,
+        message: `process ${ir.bpmnProcessId} reads JUEL at ${juel.join(', ')}; it is withheld until the IR carries JUEL programs`,
+      });
+    if (scripts.length)
+      diagnostics.push({
+        code: 'camunda.script-parameter-pending',
+        severity: 'warning',
+        element: ir.bpmnProcessId,
+        message: `process ${ir.bpmnProcessId} has script parameters at ${scripts.join(', ')}; it is withheld until the IR carries them as unevaluable programs`,
+      });
   }
   return { irs: kept, withheld, diagnostics };
 }

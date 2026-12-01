@@ -3,6 +3,8 @@
 // - `completed`: it runs to completion;
 // - `juel`: it reads JUEL beyond a constant and is withheld (`camunda.juel-evaluator-pending`) until the IR carries JUEL
 //   programs and rice-flow-juel evaluates them; this test fails, and is updated, the day they start running;
+// - `script`: it has a script parameter, carried and withheld (`camunda.script-parameter-pending`) until the IR holds it as
+//   an unevaluable program (`juel+script` when both apply);
 // - `u08`: it needs subprocess or call activity support (plan unit U08), pinned to the engine refusal.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -23,6 +25,7 @@ async function outcomes(file) {
   const converted = await compileIngest(xml, ingest, feel, compileCamunda);
   const out = {};
   for (const d of converted.diagnostics.filter((x) => x.code === 'camunda.juel-evaluator-pending')) out[d.element] = 'juel';
+  for (const d of converted.diagnostics.filter((x) => x.code === 'camunda.script-parameter-pending')) out[d.element] = out[d.element] ? `${out[d.element]}+script` : 'script';
   for (const ir of converted.irs) {
     if (!ir.scopes.some((s) => s.kind === 'process' && s.startEvents.length)) continue;
     const result = run(ir, { variables: VARIABLES[file] ?? {}, job: (job) => ({ [`${job.elementId}Done`]: true }) });

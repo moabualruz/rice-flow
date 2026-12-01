@@ -30,7 +30,8 @@ const models = all.filter((p) => /\.bpmn(20\.xml)?$/.test(p.file));
 const JOBS = ['camunda7.delegate-job', 'camunda7.expression-job', 'camunda7.listener-job', 'camunda7.script-job', 'camunda7.connector-job'];
 
 // file suffix -> [expected warning and error codes, reason]. Every other warning or error fails.
-const SCRIPT = 'an input parameter computed by a model-embedded script; rice-flow never runs model-embedded code (ADR 0001), so the model is refused until the parameter is rewritten in FEEL';
+const SCRIPT =
+  'an input parameter computed by a model-embedded script. It is never refused and never run (ADR 0001): it is carried as written and its process is withheld (camunda.script-parameter-pending) until the IR holds it as an unevaluable program that raises an incident at runtime';
 const EXPECTED = {
   'loan-granting.bpmn': [['camunda7.script-parameter'], `a JavaScript script, ${SCRIPT}`],
   'invokeRestService.bpmn': [['camunda7.script-parameter'], `a JavaScript script, ${SCRIPT}`],
@@ -47,7 +48,7 @@ const EXPECTED = {
 
 // file suffix -> [compile error codes the IR compiler reports for an ingest without errors, reason].
 const COMPILE_EXPECTED = {
-  'order-handling.bpmn': [['bpmn.timer.value'], 'a Quartz cron timeCycle (0/5 0/1 * 1/1 * ?); the IR timer takes FEEL or ISO 8601 only'],
+  'order-handling.bpmn': [['bpmn.timer.value'], 'needs IR timer cron support (U05/U06): a Quartz cron timeCycle (0/5 0/1 * 1/1 * ?), which the IR timer does not accept yet'],
 };
 
 const envelope = (inner) => `<?xml version="1.0" encoding="UTF-8"?>
@@ -88,8 +89,8 @@ for (const entry of models) {
     const converted = await compileIngest(xml, ingest, feel, compileCamunda);
     if (ingest.diagnostics.some((d) => d.severity === 'error')) assert.deepEqual(converted.irs, []);
     else {
-      // Each process either compiled or is withheld because it reads JUEL (the IR has no JUEL slot yet).
-      const withheld = converted.diagnostics.filter((d) => d.code === 'camunda.juel-evaluator-pending').length;
+      // Each process either compiled or is withheld (temporarily) for carried JUEL or script parameters.
+      const withheld = converted.diagnostics.filter((d) => d.code === 'camunda.juel-evaluator-pending' || d.code === 'camunda.script-parameter-pending').length;
       const [compileCodes, compileReason] = Object.entries(COMPILE_EXPECTED).find(([suffix]) => entry.file.endsWith(suffix))?.[1] ?? [[], ''];
       assert.deepEqual([...new Set(converted.diagnostics.filter((d) => d.severity === 'error').map((d) => d.code))].sort(), [...compileCodes].sort(), compileReason);
       if (!compileCodes.length) assert.ok(converted.irs.length + withheld >= 1, 'no process compiled');

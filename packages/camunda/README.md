@@ -65,9 +65,13 @@ time.
   Camunda 8.10 business id), the called element binding, `collection` and `elementVariable`, and the conditional event
   variable filter. Signal `in` mappings become the throw event payload (joined to the inputs last; the count is
   `extensions.signalPayload`, so export writes them back on the signal definition only).
-- Refused with an error: script parameters, script or resource conditions, CMMN case calls, Java variable mapping
-  delegates, and JUEL that does not parse when a JUEL compiler is injected (`camunda7.juel-invalid`). JUEL is never refused
-  for being outside a subset.
+- Script parameters (`camunda:script` in an input or output, at any depth of a list or map) are never refused and never
+  run: each is carried as written in `extensions.scripts` (warning `camunda7.script-parameter`), and its process is
+  withheld (`camunda.script-parameter-pending`) on the same temporary terms as JUEL below, until the IR holds it as an
+  unevaluable program that raises an incident when it runs.
+- Refused with an error: script or resource conditions, CMMN case calls, Java variable mapping delegates, and JUEL that
+  does not parse when a JUEL compiler is injected (`camunda7.juel-invalid`). JUEL is never refused for being outside a
+  subset.
 - Kept and reported lossy: generated forms (`formData`, `formProperty`), form handler classes, `initiator`, external task
   error mappings, error and escalation variables, tenant references, `taskPriority` and `jobPriority`, process settings,
   multi-instance body async flags, `exclusive="false"`, and the `take` and `timeout` listener events.

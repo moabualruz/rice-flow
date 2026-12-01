@@ -144,6 +144,13 @@ export function retriesFromCycle(cycle: string): number | undefined {
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
+/** The script format of the first script in a parameter definition, lower case. */
+function scriptLanguage(definition: ModdleElement): string {
+  if (localType(definition) === 'Script') return (str(definition, 'scriptFormat') ?? '').toLowerCase();
+  const inner = [...many(definition, 'items'), ...many(definition, 'entries').map((e) => child(e, 'definition')).filter((d): d is ModdleElement => !!d)].find(hasScript);
+  return inner ? scriptLanguage(inner) : '';
+}
+
 /** True when a parameter definition is a script or holds one at any depth of its lists and maps. */
 function hasScript(definition: ModdleElement): boolean {
   if (localType(definition) === 'Script') return true;
@@ -161,6 +168,9 @@ class Camunda7Reader {
 
   /** JUEL programs carried for the element being read, by site. */
   private juelSites: Record<string, Json> = {};
+
+  /** Script parameter definitions carried for the element being read, by site. */
+  private scriptSites: Record<string, Json> = {};
 
   // ---- JUEL ------------------------------------------------------------------------------------
 
@@ -255,6 +265,7 @@ class Camunda7Reader {
     const fragment: ElementFragment = { element: id, bpmnType: element.$type };
     const extensions: Record<string, Json> = {};
     this.juelSites = {};
+    this.scriptSites = {};
     const read = new Set<string>();
     const attr = (name: string): string | undefined => {
       read.add(name);
@@ -390,6 +401,7 @@ class Camunda7Reader {
     }
     this.unreadAttributes(id, element, read);
     if (Object.keys(this.juelSites).length) extensions.juel = this.juelSites;
+    if (Object.keys(this.scriptSites).length) extensions.scripts = this.scriptSites;
     if (Object.keys(extensions).length) fragment.extensions = extensions;
     return Object.keys(fragment).length > 2 ? fragment : undefined;
   }
@@ -746,8 +758,16 @@ class Camunda7Reader {
       return this.value(text, id, site, 'object') ?? 'refused';
     }
     if (hasScript(definition)) {
-      this.diagnostics.error('camunda7.script-parameter', `${site}: a ${str(definition, 'scriptFormat') ?? ''} script parameter cannot run in rice-flow; rewrite it in FEEL`, id);
-      return 'refused';
+      // Never refused (ADR 0001 owner ruling) and never executed in-process: the script is carried as written, and the
+      // process is withheld until the IR can hold it as an unevaluable program that raises an incident when it runs.
+      const language = scriptLanguage(definition);
+      if (this.juelMode === 'translate') {
+        this.diagnostics.warning('camunda7.script-parameter', `${site}: a ${language} script parameter has no Camunda 8 form; removed`, id, true);
+        return undefined;
+      }
+      this.scriptSites[site] = toJson(definition);
+      this.diagnostics.warning('camunda7.script-parameter', `${site}: a ${language} script parameter is carried as written; rice-flow never runs model-embedded code`, id);
+      return undefined;
     }
     const translate = this.juelMode === 'translate';
     const feel = definitionFeel(definition, translate ? (text) => this.translatedText(id, site, text) : exactText);

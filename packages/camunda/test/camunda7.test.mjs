@@ -129,7 +129,10 @@ const checks = {
       ),
       { feel },
     );
-    assert.ok(r.diagnostics.some((d) => d.code === 'camunda7.script-parameter' && d.severity === 'error'));
+    // Never refused, never run: carried as written, and its process withheld until the IR holds an unevaluable program.
+    assert.ok(r.diagnostics.some((d) => d.code === 'camunda7.script-parameter' && d.severity === 'warning' && d.element === 't'));
+    assert.ok(!r.diagnostics.some((d) => d.severity === 'error'));
+    assert.equal(r.fragments.get('t').extensions.scripts['input x'].$type, 'camunda:Script');
     assert.deepEqual(f('approve').listeners[2].job, job('script:javascript', { script: 'print(1)' }));
   },
   Field: () => assert.deepEqual(f('charge').listeners[0].job.headers, { level: 'info' }),

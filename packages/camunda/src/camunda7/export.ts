@@ -44,6 +44,7 @@ const KNOWN_EXTENSIONS = new Set([
   'variableMappingClass',
   'variableMappingDelegateExpression',
   'juel',
+  'scripts',
   'signalPayload',
   'activityIo',
 ]);
@@ -235,6 +236,9 @@ class Camunda7Writer {
   /** The JUEL programs the fragment being written carries, by ingest site. */
   private carried: Record<string, { readonly source?: string; readonly definition?: Json }> = {};
 
+  /** Script parameter definitions the fragment being written carries, by ingest site. */
+  private scripts: Record<string, Json> = {};
+
   private carriedSource(site: string): string | undefined {
     return this.carried[site]?.source;
   }
@@ -269,6 +273,7 @@ class Camunda7Writer {
     const values: ModdleElement[] = [];
     const ext = fragment.extensions ?? {};
     this.carried = (ext.juel ?? {}) as typeof this.carried;
+    this.scripts = (ext.scripts ?? {}) as Record<string, Json>;
     const set = (name: string, value: unknown) => {
       if (value !== undefined) element.set(`camunda:${name}`, value);
     };
@@ -377,7 +382,7 @@ class Camunda7Writer {
     const param = (direction: 'input' | 'output') => (p: IoParameter) => {
       const site = `${scope}${direction} ${p.target}`;
       const type = direction === 'input' ? 'camunda:InputParameter' : 'camunda:OutputParameter';
-      const carried = this.carried[site]?.definition;
+      const carried = this.carried[site]?.definition ?? this.scripts[site];
       if (carried !== undefined) return this.moddle.create(type, { name: p.target, definition: this.fromJson(carried) });
       // A list or map still translating to the same FEEL is written back as the original definition (parameter.ts).
       const original = sites.get(site);
