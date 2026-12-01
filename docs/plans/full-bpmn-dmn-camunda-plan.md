@@ -171,7 +171,8 @@ version tag, kept so export is lossless). `JobBinding.retries` accepts `number |
 retries expression). A `callActivity` binding also accepts `{ mode: 'versionTag'; versionTag }` as in `ResourceBinding`.
 The IR itself also carries optional process `listeners` and `extensions`; messages, signals, errors and escalations carry
 optional `extensions`; and a subprocess (an ad hoc subprocess run as a Camunda 8 agent job) carries an optional `binding:
-JobBinding`. The Camunda units overlay these from their fragments, so no vendor data is lost on the way to the IR.
+JobBinding`. The Camunda units overlay these from their fragments, so no vendor data is lost on the way to the IR. Sequence flows carry optional `extensions`, and events and gateways carry the optional `async` that activities
+already have (Camunda 7 `asyncBefore` and `asyncAfter`).
 
 `IrEventDefinition` covers none, message (name, correlation key program), signal, timer (date, duration or cycle program),
 error (code), escalation (code), compensation (activity ref, waitForCompletion), conditional (condition program, variable

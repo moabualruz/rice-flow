@@ -638,6 +638,9 @@
                 "$ref": "#/definitions/Listener"
               }
             },
+            "async": {
+              "$ref": "#/definitions/Async"
+            },
             "extensions": {
               "type": "object"
             }
@@ -756,6 +759,9 @@
               "items": {
                 "$ref": "#/definitions/Listener"
               }
+            },
+            "async": {
+              "$ref": "#/definitions/Async"
             },
             "extensions": {
               "type": "object"
@@ -928,6 +934,9 @@
         },
         "name": {
           "type": "string"
+        },
+        "extensions": {
+          "type": "object"
         }
       }
     },
