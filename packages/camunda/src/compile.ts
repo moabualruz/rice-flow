@@ -38,6 +38,8 @@ export const compileCamunda: BpmnCompile = async (input: CompileInput): Promise<
     resourceSha256: input.resourceSha256,
     format: input.format,
     defaultExpressionLanguage: FEEL_LANGUAGE,
+    // The fragments carry the Camunda bindings; the plan C5 defaults would bind tasks the converters chose to leave unbound.
+    defaultTaskBindings: false,
   });
   const diagnostics: ConversionDiagnostic[] = [];
   const irs: BpmnIr[] = [];

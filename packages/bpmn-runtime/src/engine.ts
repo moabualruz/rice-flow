@@ -935,6 +935,11 @@ export class Run {
       instance.wait = { kind: 'event' };
       return;
     }
+    if (!binding && element.taskType === 'send' && element.message) {
+      // Plan C5: a send task with a message and no job binding publishes the message and completes, like a message throw.
+      this.throwEvent(instance, { ...element, kind: 'intermediateThrow', event: { type: 'message', message: element.message } } as EventElement);
+      return;
+    }
     if (!binding) {
       if (element.taskType === 'none' || element.taskType === 'manual') {
         this.completeSoon(instance);

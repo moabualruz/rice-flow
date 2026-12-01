@@ -32,6 +32,8 @@ import type {
   IrTaskType,
   IrTimer,
   IrXPathProgram,
+  JobBinding,
+  UserTaskBinding,
   JuelExpectedType,
   LoopSpec,
 } from '../ir.js';
@@ -72,6 +74,8 @@ export interface CompileOptions {
    * when evaluated, with a warning (default, ADR 0001 ruling 2026-12-01), or a compile error.
    */
   readonly onInvalidExpression?: 'unevaluable' | 'error';
+  /** Apply the plan C5 default bindings to plain service, business rule and user tasks (default true). */
+  readonly defaultTaskBindings?: boolean;
   /** SHA-256 of the resource bytes the tree was parsed from. */
   readonly resourceSha256: string;
   readonly format?: 'bpmn' | 'camunda7' | 'camunda8';
@@ -355,7 +359,7 @@ class ProcessCompiler {
 
     const taskType = TASK_TYPES[element.$type];
     if (taskType !== undefined) {
-      const binding = taskType === 'script' ? this.scriptBinding(element) : undefined;
+      const binding = taskType === 'script' ? this.scriptBinding(element) : this.defaultBinding(taskType, id);
       const message = taskType === 'send' || taskType === 'receive' ? this.message(node(element, 'messageRef')) : undefined;
       const instantiate = taskType === 'receive' && flag(element, 'instantiate') === true;
       return this.push({
@@ -447,6 +451,19 @@ class ProcessCompiler {
       ...(startQuantity === undefined ? {} : { startQuantity }),
       ...(completionQuantity === undefined ? {} : { completionQuantity }),
     };
+  }
+
+/**
+   * Plan C5 and issue #31: a plain service or business rule task is a job whose type is the element id (3 retries, no
+   * headers), and a plain user task is a user task. Producers that bind tasks themselves (the Camunda converters) pass
+   * `defaultTaskBindings: false` and overlay their own bindings. A send task needs no binding: the engine publishes its
+   * message.
+   */
+  private defaultBinding(taskType: IrTaskType, id: string): JobBinding | UserTaskBinding | undefined {
+    if (this.options.defaultTaskBindings === false) return undefined;
+    if (taskType === 'service' || taskType === 'businessRule') return { kind: 'job', mode: 'job', type: id, retries: 3, headers: {} };
+    if (taskType === 'user') return { kind: 'userTask', headers: {} };
+    return undefined;
   }
 
   private scriptBinding(element: ModdleNode) {
