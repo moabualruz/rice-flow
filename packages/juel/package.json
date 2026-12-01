@@ -23,6 +23,9 @@
     "test": "node --test test/*.test.mjs",
     "prepublishOnly": "node ../../scripts/publish.mjs guard"
   },
+  "dependencies": {
+    "re2js": "2.10.0"
+  },
   "publishConfig": {
     "access": "restricted"
   },
@@ -31,7 +34,9 @@
       "entries": [
         "src/index.ts"
       ],
-      "allowedModules": []
+      "allowedModules": [
+        "re2js"
+      ]
     }
   }
 }
