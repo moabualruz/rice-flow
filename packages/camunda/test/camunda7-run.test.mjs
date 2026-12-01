@@ -37,8 +37,8 @@ const OUTCOMES = {
   // Beans are resolved by the host (a JuelResolver); this test provides none, so JUEL reports the bean unknown.
   [`${MIGRATION}process.bpmn`]: { 'sample-process-solution-process': 'juel incident: juel.unknown-identifier sampleBean' },
   [`${C7}camunda-testing-job-announcement.bpmn`]: { 'camunda-testing-job-announcement': 'juel incident: juel.unknown-identifier jobAnnouncementService' },
-  // Follow-up: rice-flow-juel adds Camunda's dateTime() and now() to createJuelLanguageEvaluator's default functions
-  // (queued after compileJuelCollection); until then the function is unmapped.
+  // Pinned on feat/juel-camunda-functions: rice-flow-juel adds Camunda's dateTime() and now() to the default functions
+  // of createJuelLanguageEvaluator; until it lands the function is unmapped.
   [`${PLATFORM}invoice.v2.bpmn`]: { invoice: 'juel incident: juel.unknown-function dateTime' },
   [`${PLATFORM}reviewInvoice.bpmn`]: { ReviewInvoice: 'juel incident: juel.unknown-function dateTime' },
   // Script parameters compile to unevaluable programs: an incident when the mapping runs (ADR 0001).

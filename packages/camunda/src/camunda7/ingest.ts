@@ -19,7 +19,7 @@ import type {
   UserTaskBinding,
 } from '@moabualruz/rice-flow-bpmn';
 import type { Json } from '@moabualruz/rice-flow-feel';
-import { type JuelExpectedType, juelCompiler } from '@moabualruz/rice-flow-juel';
+import { compileJuelCollection, type JuelExpectedType, juelCollectionSource, juelCompiler } from '@moabualruz/rice-flow-juel';
 import camundaDescriptor from 'camunda-bpmn-moddle/resources/camunda.json' with { type: 'json' };
 import { Diagnostics } from '../diagnostics.js';
 import { ExpressionReader } from '../expression.js';
@@ -28,7 +28,7 @@ import type { ElementFragment, ExpressionSite, IngestResult } from '../fragment.
 import { CAMUNDA_NS, type ModdleElement, parseBpmn } from '../moddle.js';
 import { body, child, extensionValues, localType, many, prefixOf, str, toJson } from '../moddle-util.js';
 import { isJuelExpression, juelConstant, translateJuel } from './juel.js';
-import { definitionFeel, definitionTexts, exactText, variableFeel } from './parameter.js';
+import { collectionShape, definitionFeel, definitionTexts, exactText, variableFeel } from './parameter.js';
 
 /** Camunda 7 has no per-task retry count; a job without `failedJobRetryTimeCycle` gets the engine default of 3. */
 export const CAMUNDA7_DEFAULT_RETRIES = 3;
@@ -92,8 +92,6 @@ export type { JuelCompiler, JuelExpectedType };
 
 /** Why a script parameter compiles to an unevaluable program (ADR 0001: model-embedded code never runs in process). */
 export const SCRIPT_PARAMETER_REASON = 'model-embedded script; rice-flow never executes it in process';
-/** Interim: replaced by `compileJuelCollection` from rice-flow-juel once it is on main. */
-export const JUEL_COLLECTION_REASON = 'list or map with JUEL entries: waiting for compileJuelCollection in rice-flow-juel';
 
 export interface Camunda7IngestOptions {
   readonly feel: FeelCompiler;
@@ -674,7 +672,8 @@ class Camunda7Reader {
   private userTask(id: string, attr: (name: string) => string | undefined, extensions: Record<string, Json>, take: (type: string) => ModdleElement[]): UserTaskBinding {
     const binding: Mutable<UserTaskBinding> = { kind: 'userTask', headers: {} };
     for (const field of ['assignee', 'candidateUsers', 'candidateGroups', 'dueDate', 'followUpDate', 'priority'] as const) {
-      const value = this.value(attr(field), id, `camunda:${field}`, field === 'priority' ? 'long' : 'string');
+      // Dates stay objects: Camunda 7 accepts a Date or an ISO 8601 string, and a Date coerced to string is not ISO.
+      const value = this.value(attr(field), id, `camunda:${field}`, field === 'priority' ? 'long' : field === 'dueDate' || field === 'followUpDate' ? 'object' : 'string');
       if (value !== undefined) binding[field] = value;
     }
     const form = this.form(id, attr, extensions);
@@ -798,22 +797,17 @@ class Camunda7Reader {
     const feel = definitionFeel(definition, translate ? (text) => this.translatedText(id, site, text) : exactText);
     if (feel !== undefined) return this.expr.compile(feel, id, site) ?? 'refused';
     if (!translate && definitionTexts(definition).some((text) => text !== undefined && isJuelExpression(text) && juelConstant(text) === undefined)) {
-      // Interim (owner ruling): an unevaluable program until rice-flow-juel offers compileJuelCollection.
+      // One JUEL collection program: each entry is a JUEL template (plain text stays a literal). The definition is kept for
+      // Camunda 7 export, because the program source is a canonical rendering, not Camunda 7 XML.
       this.parameterSites[site] = toJson(definition);
-      this.diagnostics.warning(
-        'camunda7.juel-collection',
-        `${site}: a ${localType(definition).toLowerCase()} with JUEL entries raises an incident when it runs until rice-flow-juel compiles JUEL collections`,
-        id,
-      );
-      const unevaluable: IrUnevaluableProgram = {
-        kind: 'unevaluable',
-        source: definitionTexts(definition)
-          .filter((t) => t !== undefined)
-          .join(', '),
-        language: JUEL_LANGUAGE,
-        reason: JUEL_COLLECTION_REASON,
-      };
-      return unevaluable;
+      const compiled = compileJuelCollection(collectionShape(definition));
+      if (compiled.kind === 'diagnostics') {
+        const detail = compiled.diagnostics.map((d) => `${d.code}: ${d.message}`).join('; ');
+        this.diagnostics.warning('camunda7.juel-invalid', `${site}: JUEL does not parse (${detail}); it raises an incident when it runs`, id);
+        const unevaluable: IrUnevaluableProgram = { kind: 'unevaluable', source: juelCollectionSource(collectionShape(definition)), language: JUEL_LANGUAGE, reason: `JUEL does not parse: ${detail}` };
+        return unevaluable;
+      }
+      return compiled;
     }
     if (!translate) this.diagnostics.error('camunda7.parameter-unsupported', `${site}: ${definition.$type} is not a supported parameter value`, id);
     return 'refused';

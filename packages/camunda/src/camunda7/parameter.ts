@@ -4,6 +4,7 @@
 // FEEL form; the whole definition then has none.
 import type { ModdleElement } from '../moddle.js';
 import { child, localType, many, str } from '../moddle-util.js';
+import type { JuelCollectionShape } from '@moabualruz/rice-flow-juel';
 import { isJuelExpression, juelConstant, translateJuel } from './juel.js';
 
 export type ParameterText = (text: string | undefined) => string | undefined;
@@ -67,4 +68,17 @@ export function variableName(feel: string): string | undefined {
   if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(feel)) return feel;
   const m = /^get value\(\{\}, ("(?:[^"\\]|\\.)*")\)$/.exec(feel);
   return m ? (JSON.parse(m[1]) as string) : undefined;
+}
+
+/** A list or map definition as a rice-flow-juel collection shape: each value entry is a JUEL template, absent is null. */
+export function collectionShape(definition: ModdleElement): JuelCollectionShape {
+  const entry = (inner: ModdleElement | undefined, text: string | undefined): string | null | JuelCollectionShape => {
+    if (!inner) return text ?? null;
+    const type = localType(inner);
+    return type === 'List' || type === 'Map' ? collectionShape(inner) : (str(inner, 'value') ?? null);
+  };
+  if (localType(definition) === 'Map') {
+    return { kind: 'map', entries: many(definition, 'entries').map((e) => [str(e, 'key') ?? '', entry(child(e, 'definition'), str(e, 'value'))] as const) };
+  }
+  return { kind: 'list', items: many(definition, 'items').map((item) => entry(item, undefined)) };
 }
