@@ -1,0 +1,301 @@
+{
+  "scenario": "binding-validation",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:26:49.214Z",
+  "exchanges": [
+    {
+      "name": "assign without assignee",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/1/assignment",
+        "body": {}
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No assignee provided\",\"instance\":\"/v2/user-tasks/1/assignment\"}"
+      }
+    },
+    {
+      "name": "pin clock without timestamp",
+      "request": {
+        "method": "PUT",
+        "path": "/v2/clock",
+        "body": {}
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No timestamp provided.\",\"instance\":\"/v2/clock\"}"
+      }
+    },
+    {
+      "name": "correlate without name",
+      "request": {
+        "method": "POST",
+        "path": "/v2/messages/correlation",
+        "body": {
+          "correlationKey": "x"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No messageName provided.\",\"instance\":\"/v2/messages/correlation\"}"
+      }
+    },
+    {
+      "name": "evaluate with id and key",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/evaluation",
+        "body": {
+          "decisionDefinitionId": "a",
+          "decisionDefinitionKey": "1"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Only one of [decisionDefinitionId, decisionDefinitionKey] is allowed\",\"instance\":\"/v2/decision-definitions/evaluation\"}"
+      }
+    },
+    {
+      "name": "evaluate key not numeric",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/evaluation",
+        "body": {
+          "decisionDefinitionKey": "abc"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"For input string: \\\"abc\\\"\",\"instance\":\"/v2/decision-definitions/evaluation\"}"
+      }
+    },
+    {
+      "name": "deployment as json",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments",
+        "body": {}
+      },
+      "response": {
+        "status": 415,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Unsupported Media Type\",\"status\":415,\"detail\":\"Content-Type 'application/json' is not supported.\",\"instance\":\"/v2/deployments\"}"
+      }
+    },
+    {
+      "name": "activation without max jobs",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "type": "t",
+          "timeout": 1000
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No maxJobsToActivate provided.\",\"instance\":\"/v2/jobs/activation\"}"
+      }
+    },
+    {
+      "name": "activation negative max jobs",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "type": "t",
+          "timeout": 1000,
+          "maxJobsToActivate": -3
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"The value for maxJobsToActivate is '1000' but must be greater than 0.\",\"instance\":\"/v2/jobs/activation\"}"
+      }
+    },
+    {
+      "name": "limit as numeric string",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "page": {
+            "limit": "5"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [page.limit] cannot be parsed\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "limit as text",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "page": {
+            "limit": "abc"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [page.limit] cannot be parsed\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "version filter as string",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "processDefinitionVersion": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.processDefinitionVersion] cannot be parsed\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "id filter as number",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "processDefinitionId": 7
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.processDefinitionId] cannot be parsed\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "state filter as number",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "state": 5
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value '5' for enum field 'state'. Use any of the following values: [ACTIVE, COMPLETED, SUSPENDED, TERMINATED]\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "unknown filter operator",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "state": {
+              "$foo": "ACTIVE"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.state.$foo] cannot be parsed\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "in operator not a list",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "processDefinitionId": {
+              "$in": "a"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.processDefinitionId.$in] cannot be parsed\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "lower case sort order",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "sort": [
+            {
+              "field": "state",
+              "order": "asc"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "sort not a list",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "sort": {
+            "field": "state"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [sort] cannot be parsed\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "create with text version",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "processDefinitionId": "a",
+          "processDefinitionVersion": "x"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [processDefinitionVersion] cannot be parsed\",\"instance\":\"/v2/process-instances\"}"
+      }
+    }
+  ]
+}

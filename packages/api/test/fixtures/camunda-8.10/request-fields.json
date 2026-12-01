@@ -1,0 +1,521 @@
+{
+  "scenario": "request-fields",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:36:59.885Z",
+  "exchanges": [
+    {
+      "name": "create operationReference",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "operationReference": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"At least one of [processDefinitionId, processDefinitionKey] is required\",\"instance\":\"/v2/process-instances\"}"
+      }
+    },
+    {
+      "name": "create startInstructions",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "startInstructions": [
+            {
+              "elementId": "x"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"At least one of [processDefinitionId, processDefinitionKey] is required\",\"instance\":\"/v2/process-instances\"}"
+      }
+    },
+    {
+      "name": "create runtimeInstructions",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "runtimeInstructions": []
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"At least one of [processDefinitionId, processDefinitionKey] is required\",\"instance\":\"/v2/process-instances\"}"
+      }
+    },
+    {
+      "name": "create awaitCompletion",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "awaitCompletion": false
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"At least one of [processDefinitionId, processDefinitionKey] is required\",\"instance\":\"/v2/process-instances\"}"
+      }
+    },
+    {
+      "name": "create fetchVariables",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "fetchVariables": []
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"At least one of [processDefinitionId, processDefinitionKey] is required\",\"instance\":\"/v2/process-instances\"}"
+      }
+    },
+    {
+      "name": "create requestTimeout",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "requestTimeout": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"At least one of [processDefinitionId, processDefinitionKey] is required\",\"instance\":\"/v2/process-instances\"}"
+      }
+    },
+    {
+      "name": "create tags",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "tags": []
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"At least one of [processDefinitionId, processDefinitionKey] is required\",\"instance\":\"/v2/process-instances\"}"
+      }
+    },
+    {
+      "name": "create businessId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "businessId": "b"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"At least one of [processDefinitionId, processDefinitionKey] is required\",\"instance\":\"/v2/process-instances\"}"
+      }
+    },
+    {
+      "name": "create processDefinitionVersion",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "processDefinitionVersion": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"At least one of [processDefinitionId, processDefinitionKey] is required\",\"instance\":\"/v2/process-instances\"}"
+      }
+    },
+    {
+      "name": "create tenantId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "tenantId": "<default>"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"At least one of [processDefinitionId, processDefinitionKey] is required\",\"instance\":\"/v2/process-instances\"}"
+      }
+    },
+    {
+      "name": "create variables",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "variables": {}
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"At least one of [processDefinitionId, processDefinitionKey] is required\",\"instance\":\"/v2/process-instances\"}"
+      }
+    },
+    {
+      "name": "activate worker",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "worker": "w"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No type provided. No timeout provided. No maxJobsToActivate provided.\",\"instance\":\"/v2/jobs/activation\"}"
+      }
+    },
+    {
+      "name": "activate fetchVariable",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "fetchVariable": []
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No type provided. No timeout provided. No maxJobsToActivate provided.\",\"instance\":\"/v2/jobs/activation\"}"
+      }
+    },
+    {
+      "name": "activate requestTimeout",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "requestTimeout": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No type provided. No timeout provided. No maxJobsToActivate provided.\",\"instance\":\"/v2/jobs/activation\"}"
+      }
+    },
+    {
+      "name": "activate tenantIds",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "tenantIds": ["<default>"]
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No type provided. No timeout provided. No maxJobsToActivate provided.\",\"instance\":\"/v2/jobs/activation\"}"
+      }
+    },
+    {
+      "name": "activate tenantFilter",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "tenantFilter": "PROVIDED"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No type provided. No timeout provided. No maxJobsToActivate provided.\",\"instance\":\"/v2/jobs/activation\"}"
+      }
+    },
+    {
+      "name": "activate timeout",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "timeout": 1000
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No type provided. No maxJobsToActivate provided.\",\"instance\":\"/v2/jobs/activation\"}"
+      }
+    },
+    {
+      "name": "activate maxJobsToActivate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "maxJobsToActivate": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No type provided. No timeout provided.\",\"instance\":\"/v2/jobs/activation\"}"
+      }
+    },
+    {
+      "name": "publish correlationKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/messages/publication",
+        "body": {
+          "correlationKey": "k"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No name provided.\",\"instance\":\"/v2/messages/publication\"}"
+      }
+    },
+    {
+      "name": "publish timeToLive",
+      "request": {
+        "method": "POST",
+        "path": "/v2/messages/publication",
+        "body": {
+          "timeToLive": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No name provided.\",\"instance\":\"/v2/messages/publication\"}"
+      }
+    },
+    {
+      "name": "publish messageId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/messages/publication",
+        "body": {
+          "messageId": "m"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No name provided.\",\"instance\":\"/v2/messages/publication\"}"
+      }
+    },
+    {
+      "name": "publish variables",
+      "request": {
+        "method": "POST",
+        "path": "/v2/messages/publication",
+        "body": {
+          "variables": {}
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No name provided.\",\"instance\":\"/v2/messages/publication\"}"
+      }
+    },
+    {
+      "name": "publish tenantId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/messages/publication",
+        "body": {
+          "tenantId": "<default>"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No name provided.\",\"instance\":\"/v2/messages/publication\"}"
+      }
+    },
+    {
+      "name": "correlate correlationKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/messages/correlation",
+        "body": {
+          "correlationKey": "k"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No messageName provided.\",\"instance\":\"/v2/messages/correlation\"}"
+      }
+    },
+    {
+      "name": "correlate variables",
+      "request": {
+        "method": "POST",
+        "path": "/v2/messages/correlation",
+        "body": {
+          "variables": {}
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No messageName provided.\",\"instance\":\"/v2/messages/correlation\"}"
+      }
+    },
+    {
+      "name": "correlate tenantId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/messages/correlation",
+        "body": {
+          "tenantId": "<default>"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No messageName provided.\",\"instance\":\"/v2/messages/correlation\"}"
+      }
+    },
+    {
+      "name": "broadcast variables",
+      "request": {
+        "method": "POST",
+        "path": "/v2/signals/broadcast",
+        "body": {
+          "variables": {}
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No signalName provided.\",\"instance\":\"/v2/signals/broadcast\"}"
+      }
+    },
+    {
+      "name": "broadcast tenantId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/signals/broadcast",
+        "body": {
+          "tenantId": "<default>"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No signalName provided.\",\"instance\":\"/v2/signals/broadcast\"}"
+      }
+    },
+    {
+      "name": "assign allowOverride",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/1/assignment",
+        "body": {
+          "allowOverride": true
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No assignee provided\",\"instance\":\"/v2/user-tasks/1/assignment\"}"
+      }
+    },
+    {
+      "name": "assign action",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/1/assignment",
+        "body": {
+          "action": "assign"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No assignee provided\",\"instance\":\"/v2/user-tasks/1/assignment\"}"
+      }
+    },
+    {
+      "name": "evaluate variables",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/evaluation",
+        "body": {
+          "variables": {}
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"At least one of [decisionDefinitionId, decisionDefinitionKey] is required\",\"instance\":\"/v2/decision-definitions/evaluation\"}"
+      }
+    },
+    {
+      "name": "evaluate tenantId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/evaluation",
+        "body": {
+          "tenantId": "<default>"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"At least one of [decisionDefinitionId, decisionDefinitionKey] is required\",\"instance\":\"/v2/decision-definitions/evaluation\"}"
+      }
+    },
+    {
+      "name": "throw error errorMessage",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/1/error",
+        "body": {
+          "errorMessage": "e"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No errorCode provided.\",\"instance\":\"/v2/jobs/1/error\"}"
+      }
+    },
+    {
+      "name": "throw error variables",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/1/error",
+        "body": {
+          "variables": {}
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No errorCode provided.\",\"instance\":\"/v2/jobs/1/error\"}"
+      }
+    }
+  ]
+}

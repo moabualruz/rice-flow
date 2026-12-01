@@ -229,9 +229,9 @@ deployments and `META-INF/processes.xml` archives. Export writes Camunda 8 BPMN 
 BPMN where every construct has an equivalent; anything lossy is reported, never dropped silently.
 
 Java delegates (`camunda:class`, `delegateExpression`) cannot run in TypeScript: by default they convert to job types named
-after the class or expression so an external worker can implement them. JUEL is translated to FEEL for the documented
-expression subset (property access, operators, `empty`, ternary, method calls on variables mapped to FEEL functions);
-bean and arbitrary Java method calls convert to jobs or fail with a diagnostic. Script tasks in JavaScript, Groovy or other
+after the class or expression so an external worker can implement them. JUEL expressions are executed as JUEL (ruled
+2026-12-01, see Open owner decisions): the shared `rice-flow-juel` package parses and evaluates Jakarta EL 2.2, and a FEEL
+translation is used only where it is exact. Script tasks in JavaScript, Groovy or other
 languages become jobs of type `script:<language>` for an external worker; rice-flow never executes model-embedded code
 in-process.
 
@@ -277,7 +277,7 @@ Rows marked Ruled record the owner ruling, which replaces the default.
 | Clean-room re-implementation of the Camunda 8 API shape (paths and field names) given the Camunda License 1.0 on the spec | Proceed clean-room from public docs; never copy or generate from the spec |
 | DMN TCK README mentions a Creative Commons share-alike license while the repository holds an Apache-2.0 file | Vendor under the Apache-2.0 file with attribution; ask the working group to confirm |
 | `0076-feel-external-java` requires Java static method invocation | Emulate the fixed `java.lang` subset the test uses |
-| Full JUEL and Java delegates in Camunda 7 models | Translate the expression subset to FEEL; convert delegates and bean calls to jobs |
+| Full JUEL and Java delegates in Camunda 7 models | Ruled 2026-12-01: every expression language a model uses runs. JUEL is executed as JUEL by the shared portable `rice-flow-juel` evaluator (plan contract C10) and never refused; a FEEL translation is an optimization used only where it is exact. Engine objects and beans resolve through an injected resolver. Java delegate classes and bean delegate expressions on service tasks still convert to jobs for external workers |
 | Non-FEEL script tasks | Convert to `script:<language>` jobs for external workers; never execute in-process |
 | Tenant mapping | One Temporal namespace per Camunda tenant |
 | Projection store | Ruled 2026-11-30: search is pluggable. A search interface with PostgreSQL as the default implementation and an OpenSearch adapter |

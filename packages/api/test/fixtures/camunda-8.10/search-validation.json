@@ -1,0 +1,198 @@
+{
+  "scenario": "search-validation",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:18:03.647Z",
+  "exchanges": [
+    {
+      "name": "negative limit",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "page": {
+            "limit": -1
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"The value for page.limit is '-1' but must be a non-negative number.\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "negative from",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "page": {
+            "from": -1
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"The value for page.from is '-1' but must be a non-negative number.\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "unknown sort field",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "sort": [
+            {
+              "field": "nope"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'nope' for enum field 'field'. Use any of the following values: [processInstanceKey, processDefinitionId, processDefinitionName, processDefinitionVersion, processDefinitionVersionTag, processDefinitionKey, parentProcessInstanceKey, parentElementInstanceKey, startDate, endDate, suspendedDate, state, hasIncident, tenantId, businessId]\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "unknown sort order",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "sort": [
+            {
+              "field": "state",
+              "order": "sideways"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'sideways' for enum field 'order'. Use any of the following values: [ASC, DESC]\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "key filter not numeric",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "x"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"The provided processInstanceKey 'x' is not a valid key. Expected a numeric value. Did you pass an entity id instead of an entity key?.\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "unknown filter property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "bogus": 1
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.bogus] cannot be parsed\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "unknown top level property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "bogus": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [bogus] cannot be parsed\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "unknown state value",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "state": "SLEEPING"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'SLEEPING' for enum field 'state'. Use any of the following values: [ACTIVE, COMPLETED, SUSPENDED, TERMINATED]\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "after and before together",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "page": {
+            "after": "a",
+            "before": "b"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Only one of [from, after, before] is allowed.\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "invalid cursor",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "page": {
+            "after": "not-a-cursor"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"Cannot decode pagination cursor 'not-a-cursor'\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "huge limit",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "page": {
+            "limit": 100000
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    }
+  ]
+}

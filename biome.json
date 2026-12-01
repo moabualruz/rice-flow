@@ -59,6 +59,16 @@
   },
   "overrides": [
     {
+      "includes": ["packages/juel/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noTemplateCurlyInString": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["packages/workflow-engine/src/**", "packages/bpmn-temporal/src/**"],
       "linter": {
         "rules": {
