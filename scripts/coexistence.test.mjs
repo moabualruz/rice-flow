@@ -99,7 +99,7 @@ test('the guard detects an evaluator digest change', () => {
 test('every portable standards package that exists declares and keeps a portable runtime closure', () => {
   const { problems } = checkWorkspacePortability(repoRoot);
   assert.deepEqual(problems, []);
-  assert.deepEqual(expectedPortablePackages, ['feel', 'dmn', 'bpmn', 'bpmn-runtime', 'bpmn-temporal']);
+  assert.deepEqual(expectedPortablePackages, ['feel', 'juel', 'dmn', 'bpmn', 'bpmn-runtime', 'bpmn-temporal']);
 });
 
 test('the portability check refuses Node built-ins, host globals and undeclared modules, and follows relative imports', () => {

@@ -10,7 +10,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import ts from 'typescript';
 
 /** Packages ADR 0001 names as portable; each must declare its portable entries once it exists. */
-export const expectedPortablePackages = ['feel', 'dmn', 'bpmn', 'bpmn-runtime', 'bpmn-temporal'];
+export const expectedPortablePackages = ['feel', 'juel', 'dmn', 'bpmn', 'bpmn-runtime', 'bpmn-temporal'];
 
 export const hostGlobals = new Set([
   'process',

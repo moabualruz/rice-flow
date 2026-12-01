@@ -1,0 +1,37 @@
+{
+  "name": "@moabualruz/rice-flow-juel",
+  "version": "0.1.0",
+  "description": "Jakarta Expression Language 2.2 (JUEL) as Camunda 7 models use it, for rice-flow: parser, deterministic evaluator with an injected resolver, and an exact FEEL translation for the subset where it is exact. Portable.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "prepublishOnly": "node ../../scripts/publish.mjs guard"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  },
+  "riceFlow": {
+    "portable": {
+      "entries": [
+        "src/index.ts"
+      ],
+      "allowedModules": []
+    }
+  }
+}

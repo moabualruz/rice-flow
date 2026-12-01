@@ -5,13 +5,10 @@ import {
   isDuration,
   isTemporal,
   isZoned,
-  toComparable,
-  durationEquals,
-  zoneEquals,
+  compareTemporals,
+  dateToDateTime,
   dateOf,
-  timeOf,
-  combine,
-  timeFrom
+  timeOf
 } from './temporal.js';
 
 import { FeelRange, isRange } from './range.js';
@@ -19,6 +16,9 @@ import { FeelRange, isRange } from './range.js';
 import { isFunction } from './function.js';
 
 import { has } from './utils.js';
+
+// rice-flow: FEEL numbers are decimal128 values (../number.ts) instead of JavaScript numbers
+import { Num, dec } from '../number.js';
 
 export {
   isDate,
@@ -29,8 +29,6 @@ export {
   isZoned,
   FeelRange
 };
-
-const TEMPORAL_TYPES = new Set([ 'date time', 'time', 'date' ]);
 
 export function isNil(e) {
   return e === null || e === undefined;
@@ -110,8 +108,9 @@ export function typeCast(obj: any, type: string) {
 
   if (isDate(obj)) {
 
+    // rice-flow: DMN 1.5 implicit conversion, a date becomes midnight UTC
     if (type === 'date time') {
-      return combine(obj, timeFrom(0, 0, 0));
+      return dateToDateTime(obj);
     }
 
     return null;
@@ -139,67 +138,65 @@ export function typeCast(obj: any, type: string) {
   return null;
 }
 
-export function isNumber(obj) : obj is number {
-  return typeof obj === 'number';
+export function isNumber(obj) : obj is Num {
+  return obj instanceof Num;
 }
 
 export function isString(obj) : obj is string {
   return typeof obj === 'string';
 }
 
+/**
+ * Order two values of the same comparable type (numbers, strings, the
+ * temporal types and durations): -1, 0 or 1, or undefined when they are
+ * not comparable.
+ *
+ * rice-flow: added so numbers compare as decimals and temporal values at
+ * their FEEL resolution.
+ */
+export function compare(a, b) : number | undefined {
+
+  if (isNumber(a) && isNumber(b)) {
+    return dec(a).cmp(dec(b));
+  }
+
+  if (isString(a) && isString(b)) {
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+
+  return compareTemporals(a, b);
+}
+
+/**
+ * FEEL equality: true, false, or null when the operands are of different
+ * types; null equals only null. With `strict` (the `is` function) temporal
+ * values must also carry the same zone or offset and different types are
+ * false.
+ *
+ * rice-flow: decimal numbers, no singleton list unwrapping, and temporal
+ * values compared through compareTemporals.
+ */
 export function equals(a, b, strict = false) {
-  if (
-    a === null && b !== null ||
-    a !== null && b === null
-  ) {
-    return false;
-  }
 
-  if (isArray(a) && a.length < 2) {
-    a = a[0];
-  }
-
-  if (isArray(b) && b.length < 2) {
-    b = b[0];
+  if (isNil(a) || isNil(b)) {
+    return isNil(a) && isNil(b);
   }
 
   const aType = getType(a);
   const bType = getType(b);
 
-  if (TEMPORAL_TYPES.has(aType)) {
-
-    if (!TEMPORAL_TYPES.has(bType)) {
-      return null;
-    }
-
-    // `date`, `time` and `date and time` are distinct FEEL types; a value
-    // of one type is never comparable to a value of another. Strict
-    // equality (`is`) yields `false` for such a mismatch, a regular
-    // comparison yields `null`.
-    if (aType !== bType) {
-      return strict ? false : null;
-    }
-
-    // a zoned and a zone-less temporal of the same type are never equal
-    if (isZoned(a) !== isZoned(b)) {
-      return false;
-    }
-
-    // strict equality (`is`) requires identical zones: the same instant
-    // expressed via different zones is not the same value
-    if (strict && !zoneEquals(a.zone ?? null, b.zone ?? null)) {
-      return false;
-    }
-
-    return toComparable(a) === toComparable(b);
-  }
-
   if (aType !== bType) {
-    return null;
+    return strict ? false : null;
   }
 
-  if (aType === 'nil') {
-    return true;
+  if (aType === 'date time' || aType === 'time') {
+    if (strict && (a.data.zone !== b.data.zone || a.data.offsetSeconds !== b.data.offsetSeconds)) {
+      return false;
+    }
+
+    const c = compareTemporals(a, b);
+
+    return c === undefined ? (strict ? false : null) : c === 0;
   }
 
   if (aType === 'list') {
@@ -207,13 +204,15 @@ export function equals(a, b, strict = false) {
       return false;
     }
 
-    return a.every(
-      (element, idx) => equals(element, b[idx])
-    );
-  }
+    for (let i = 0; i < a.length; i++) {
+      const e = equals(a[i], b[i], strict);
 
-  if (aType === 'duration') {
-    return durationEquals(a, b);
+      if (e !== true) {
+        return e;
+      }
+    }
+
+    return true;
   }
 
   if (aType === 'context') {
@@ -225,24 +224,49 @@ export function equals(a, b, strict = false) {
       return false;
     }
 
-    return aEntries.every(
-      ([ key, value ]) => has(b, key) && equals(value, b[key])
-    );
+    for (const [ key, value ] of aEntries) {
+      if (!has(b, key)) {
+        return false;
+      }
+
+      const e = equals(value, b[key], strict);
+
+      if (e !== true) {
+        return e;
+      }
+    }
+
+    return true;
   }
 
   if (aType === 'range') {
     return (
+      a.operator === b.operator &&
       a['start included'] === b['start included'] &&
       a['end included'] === b['end included'] &&
-      equals(a.start, b.start) === true &&
-      equals(a.end, b.end) === true
+      boundEquals(a.start, b.start) &&
+      boundEquals(a.end, b.end)
     );
   }
 
-  if (a == b) {
-    return true;
+  if (aType === 'function') {
+    return a === b;
   }
 
-  return aType === bType ? false : null;
+  if (aType === 'boolean') {
+    return a === b;
+  }
+
+  const c = compare(a, b);
+
+  return c === undefined ? (strict ? false : null) : c === 0;
 }
 
+// an undefined bound is unbounded; a null bound is a bound whose value is null
+function boundEquals(a, b) {
+  if (a === undefined || b === undefined) {
+    return a === b;
+  }
+
+  return equals(a, b) === true;
+}
