@@ -101,14 +101,13 @@ for (const entry of models) {
         assert.deepEqual(validateIr(ir), [], ir.bpmnProcessId);
         assert.deepEqual(juelText(ir), [], ir.bpmnProcessId);
       }
-      // Only the known IR gaps may be dropped: process listeners and extension data, root element extension data.
-      const processes = new Set(converted.irs.map((ir) => ir.bpmnProcessId));
-      const rootTypes = ['bpmn:Message', 'bpmn:Signal', 'bpmn:Error', 'bpmn:Escalation'];
-      for (const d of compileCodes.length ? [] : converted.diagnostics.filter((x) => x.code === 'ir.fragment-dropped')) {
-        const type = ingest.fragments.get(d.element)?.bpmnType;
-        const allowed = processes.has(d.element) || rootTypes.includes(type) ? /^(listeners|extensions\.)/ : /^extensions\.modeler /;
-        assert.match(d.message, allowed, `${d.element} (${type}): ${d.message}`);
-      }
+      // The compiled IR carries every fragment field: nothing is dropped (a process that does not compile is reported by its
+      // compile error instead).
+      if (!compileCodes.length)
+        assert.deepEqual(
+          converted.diagnostics.filter((x) => x.code === 'ir.fragment-dropped'),
+          [],
+        );
     }
 
     const exported = await exportCamunda7(ingest.definitions, 'camunda7', ingest.fragments);
