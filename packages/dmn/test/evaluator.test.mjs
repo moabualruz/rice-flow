@@ -1,0 +1,133 @@
+// Owned DMN tests beside the TCK gate: the compiled form is plain JSON and stable, hit policies and aggregations, type
+// coercion errors, decision services, and that evaluation is deterministic.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { context, DEFAULT_LIMITS, literal, parseDateTime, parseNumber } from '@moabualruz/rice-flow-feel';
+import { parseDmn } from '@moabualruz/rice-flow-interchange';
+import { createDmnEvaluator } from '../dist/index.js';
+
+const dmn = createDmnEvaluator();
+const env = { now: parseDateTime('2026-11-30T10:00:00Z'), limits: DEFAULT_LIMITS };
+const NS = 'https://example.invalid/dmn/test';
+
+const model = (body) => `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20230324/MODEL/" namespace="${NS}" name="test" id="test">
+${body}
+</definitions>`;
+
+const table = (hitPolicy, aggregation, rules) => `
+  <inputData id="i_score" name="Score"><variable name="Score" typeRef="number"/></inputData>
+  <decision id="d_grade" name="Grade">
+    <variable name="Grade"/>
+    <informationRequirement><requiredInput href="#i_score"/></informationRequirement>
+    <decisionTable hitPolicy="${hitPolicy}"${aggregation ? ` aggregation="${aggregation}"` : ''}>
+      <input id="in1"><inputExpression typeRef="number"><text>Score</text></inputExpression></input>
+      <output id="out1" name="grade"><outputValues><text>"A","B","C"</text></outputValues></output>
+      ${rules.map(([test, out], i) => `<rule id="r${i + 1}"><inputEntry><text>${test.replace(/</g, '&lt;')}</text></inputEntry><outputEntry><text>${out}</text></outputEntry></rule>`).join('\n')}
+    </decisionTable>
+  </decision>`;
+
+async function compile(xml) {
+  const { definitions } = await parseDmn(xml);
+  const compiled = dmn.compile(definitions, []);
+  assert.equal(compiled.kind, 'compiledDmn', JSON.stringify(compiled));
+  return compiled;
+}
+
+const grade = async (hitPolicy, aggregation, rules, score) => {
+  const compiled = await compile(model(table(hitPolicy, aggregation, rules)));
+  const r = dmn.evaluateDecision(compiled, 'Grade', context([['Score', parseNumber(String(score))]]), env);
+  return { value: literal(r.outputs.Grade), trace: r.decisions.find((d) => d.id === 'Grade') };
+};
+
+const RULES = [
+  ['>= 90', '"A"'],
+  ['>= 80', '"B"'],
+  ['>= 0', '"C"'],
+];
+
+test('hit policies: UNIQUE errors on overlap, FIRST, PRIORITY, RULE ORDER, OUTPUT ORDER, ANY', async () => {
+  const unique = await grade('UNIQUE', undefined, RULES, 95);
+  assert.equal(unique.value, 'null');
+  assert.match(unique.trace.errors.join(), /UNIQUE/);
+  assert.equal((await grade('FIRST', undefined, RULES, 85)).value, '"B"');
+  assert.equal((await grade('PRIORITY', undefined, [RULES[2], RULES[1], RULES[0]], 95)).value, '"A"');
+  assert.equal((await grade('RULE ORDER', undefined, RULES, 95)).value, '["A", "B", "C"]');
+  assert.equal((await grade('OUTPUT ORDER', undefined, [RULES[2], RULES[0], RULES[1]], 95)).value, '["A", "B", "C"]');
+  assert.equal(
+    (
+      await grade(
+        'ANY',
+        undefined,
+        [
+          ['>= 0', '"C"'],
+          ['< 50', '"C"'],
+        ],
+        10,
+      )
+    ).value,
+    '"C"',
+  );
+  const first = await grade('FIRST', undefined, RULES, 95);
+  assert.deepEqual(first.trace.matchedRules, ['r1', 'r2', 'r3']);
+});
+
+test('COLLECT aggregations over a numeric output', async () => {
+  const numeric = [
+    ['>= 0', '1'],
+    ['>= 10', '2'],
+    ['>= 20', '3'],
+  ];
+  const xml = (agg) => model(table('COLLECT', agg, numeric).replace('<outputValues><text>"A","B","C"</text></outputValues>', ''));
+  const run = async (agg, score) => {
+    const compiled = await compile(xml(agg));
+    return literal(dmn.evaluateDecision(compiled, 'Grade', context([['Score', parseNumber(String(score))]]), env).outputs.Grade);
+  };
+  assert.equal(await run('SUM', 25), '6');
+  assert.equal(await run('COUNT', 25), '3');
+  assert.equal(await run('MIN', 25), '1');
+  assert.equal(await run('MAX', 25), '3');
+  assert.equal(await run(undefined, 15), '[1, 2]');
+  assert.equal(await run('COUNT', -1), '0');
+  assert.equal(await run('SUM', -1), 'null');
+});
+
+test('a value that does not conform to its type is null with an error', async () => {
+  const compiled = await compile(
+    model(`<inputData id="i_a" name="A"><variable name="A" typeRef="number"/></inputData>
+  <decision id="d" name="D"><variable name="D" typeRef="string"/>
+    <informationRequirement><requiredInput href="#i_a"/></informationRequirement>
+    <literalExpression><text>A + 1</text></literalExpression></decision>`),
+  );
+  const r = dmn.evaluateDecision(compiled, 'D', context([['A', parseNumber('1')]]), env);
+  assert.equal(r.outputs.D, null);
+  assert.match(r.decisions[0].errors.join(), /does not conform to string/);
+});
+
+test('decision services evaluate their output decisions from their parameters', async () => {
+  const compiled = await compile(
+    model(`<inputData id="i_a" name="A"><variable name="A" typeRef="number"/></inputData>
+  <decision id="d_double" name="Double"><variable name="Double" typeRef="number"/>
+    <informationRequirement><requiredInput href="#i_a"/></informationRequirement>
+    <literalExpression><text>A * 2</text></literalExpression></decision>
+  <decisionService id="ds" name="Doubler"><variable name="Doubler"/>
+    <outputDecision href="#d_double"/><inputData href="#i_a"/></decisionService>
+  <decision id="d_use" name="Use"><variable name="Use"/>
+    <knowledgeRequirement><requiredKnowledge href="#ds"/></knowledgeRequirement>
+    <literalExpression><text>Doubler(21)</text></literalExpression></decision>`),
+  );
+  assert.equal(literal(dmn.evaluateService(compiled, 'Doubler', context([['A', parseNumber('5')]]), env).outputs.Double), '10');
+  assert.equal(literal(dmn.evaluateDecision(compiled, 'Use', context([]), env).outputs.Use), '42');
+});
+
+test('the compiled form is plain JSON with a stable hash, and evaluation is deterministic', async () => {
+  const xml = model(table('FIRST', undefined, RULES));
+  const a = await compile(xml);
+  const b = await compile(xml);
+  assert.equal(a.sha256, b.sha256);
+  assert.match(a.sha256, /^[0-9a-f]{64}$/);
+  const copy = JSON.parse(JSON.stringify(a));
+  assert.deepEqual(copy, JSON.parse(JSON.stringify(b)));
+  const input = context([['Score', parseNumber('85')]]);
+  assert.equal(literal(dmn.evaluateDecision(copy, 'Grade', input, env).outputs.Grade), '"B"');
+});
