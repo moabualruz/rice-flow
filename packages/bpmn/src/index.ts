@@ -7,6 +7,7 @@ export {
   type CompileOptions,
   compileBpmn,
   FEEL_LANGUAGE,
+  isCronCycle,
   isDmnModelLanguage,
   isFeelLanguage,
   isJuelLanguage,

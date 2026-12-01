@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { BpmnModdle } from 'bpmn-moddle';
-import { BPMN_COMPILE_CODES, compileBpmn, compileCodeClass, FEEL_LANGUAGE, validateIr } from '../src/index.ts';
+import { BPMN_COMPILE_CODES, compileBpmn, compileCodeClass, FEEL_LANGUAGE, isCronCycle, validateIr } from '../src/index.ts';
 import { fakeJuel, fakeXPath } from './support/fake-languages.mjs';
 import { standInFeel } from './support/feelin-compiler.mjs';
 
@@ -208,7 +208,7 @@ const failing = [
   ['a conditional event with no condition', `<intermediateCatchEvent id="c"><conditionalEventDefinition/></intermediateCatchEvent>`, ['bpmn.condition.missing@c']],
   [
     'a timer value that is neither an ISO 8601 literal nor a valid expression',
-    '<startEvent id="s"><timerEventDefinition><timeCycle xsi:type="tFormalExpression">* * * ? ? ?</timeCycle></timerEventDefinition></startEvent>',
+    '<startEvent id="s"><timerEventDefinition><timeCycle xsi:type="tFormalExpression">@@@ not a timer</timeCycle></timerEventDefinition></startEvent>',
     ['bpmn.timer.value@s'],
   ],
   ['a call activity with no called element', `<callActivity id="c"/>`, ['bpmn.call.called-element-missing@c']],
@@ -338,4 +338,21 @@ test('plan C5 default bindings: plain service and business rule tasks are jobs, 
   assert.equal(withMessage.ir.elements.find((entry) => entry.id === 'send').binding, undefined);
   const [off] = compileBpmn(await parse(xml), { ...options, defaultTaskBindings: false });
   assert.equal(off.ir.elements.find((entry) => entry.id === 'svc').binding, undefined);
+});
+
+test('a cron timeCycle (Quartz and Spring, five to seven fields) compiles to a cron timer', async () => {
+  const cycles = ['0/5 0/1 * 1/1 * ?', '0 0 9-17 * * MON-FRI', '*/15 * * * *', '0 0 12 ? * WED 2027', '0 15 10 L * ?', '0 15 10 ? * 6#3'];
+  const xml = model(
+    cycles
+      .map((cycle, index) => `<startEvent id="s${index}"><timerEventDefinition><timeCycle xsi:type="tFormalExpression">${cycle}</timeCycle></timerEventDefinition></startEvent>`)
+      .join(''),
+    FEEL_DEFS,
+  );
+  const [result] = compileBpmn(await parse(xml), options);
+  assert.deepEqual(result.diagnostics, []);
+  cycles.forEach((cycle, index) => {
+    assert.deepEqual(result.ir.elements.find((entry) => entry.id === `s${index}`).event.timer, { kind: 'cycle', value: cycle, syntax: 'cron' });
+  });
+  for (const notCron of ['R/PT1H', '* * * *', 'every five minutes now ok']) assert.equal(isCronCycle(notCron), false, notCron);
+  assert.deepEqual(validateIr(result.ir), []);
 });

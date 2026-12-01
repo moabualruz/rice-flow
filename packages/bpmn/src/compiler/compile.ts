@@ -154,6 +154,14 @@ const IGNORED_FLOW_ELEMENTS = new Set(['bpmn:DataObjectReference', 'bpmn:DataSto
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}|@[A-Za-z_/+-]+)?$/;
 const ISO_DURATION = /^-?P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+(\.\d+)?S)?)?$/;
 const ISO_CYCLE = /^R\d*\/[^/\s]+(\/[^/\s]+)?$/;
+// A cron cycle as Camunda 7 (Quartz) and Camunda 8 (Spring) write timeCycle: five to seven whitespace-separated fields of
+// numbers, month and day names, `*`, `?`, ranges, steps, lists and the Quartz `L`, `W`, `LW` and `#` forms.
+const CRON_NAME = '(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|SUN|MON|TUE|WED|THU|FRI|SAT)';
+const CRON_VALUE = `(?:\\d+|${CRON_NAME})`;
+const CRON_ITEM = `(?:\\*|\\?|LW|L(?:-\\d+)?|\\d+[LW]|${CRON_VALUE}L|\\d+#\\d|${CRON_VALUE}(?:-${CRON_VALUE})?)(?:/\\d+)?`;
+const CRON_FIELD = `${CRON_ITEM}(?:,${CRON_ITEM})*`;
+const CRON = new RegExp(`^${CRON_FIELD}(?:\\s+${CRON_FIELD}){4,6}$`, 'i');
+export const isCronCycle = (value: string): boolean => CRON.test(value.trim());
 
 // ---- Entry -------------------------------------------------------------------------------------
 
@@ -684,6 +692,8 @@ class ProcessCompiler {
     const literal = kind === 'date' ? ISO_DATE_TIME : kind === 'duration' ? ISO_DURATION : ISO_CYCLE;
     // An ISO 8601 literal is a static value in every expression language, as Camunda 7 and 8 read timer definitions.
     if (literal.test(body)) return { kind, value: body };
+    // A cron cycle is a static value too; the engine and Temporal Schedules read it as cron.
+    if (kind === 'cycle' && isCronCycle(body)) return { kind, value: body, syntax: 'cron' };
     // A timer value valid in no language stays the error bpmn.timer.value: an unevaluable timer would never fire, and
     // the Camunda converters pin that code for cron cycles until the IR timer accepts cron.
     const value = this.expression(expression, at, 'string', C.timerValue);
