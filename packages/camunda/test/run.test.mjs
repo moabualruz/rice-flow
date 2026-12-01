@@ -33,7 +33,9 @@ const COMPLETES = {
   },
   'camunda8/camunda-community-hub__camunda-7-to-8-migration__converted-c8-payment_process.bpmn': { variables: { orderTotal: 10, customerCredit: 50 } },
   // Subprocesses, call activities and multi-instance run since U08; these need their start data.
-  'camunda8/camunda__zeebe-chaos__chaosExperiment.bpmn': { variables: { steadyState: { probes: [{ provider: { path: 'probe' } }] }, method: [{ provider: { path: 'action' } }], successfulRun: true } },
+  'camunda8/camunda__zeebe-chaos__chaosExperiment.bpmn': {
+    variables: { steadyState: { probes: [{ provider: { path: 'probe' } }] }, method: [{ provider: { path: 'action' } }], successfulRun: true },
+  },
   'camunda8/camunda-community-hub__camunda-7-to-8-migration__process.bpmn': { variables: { x: 6 } },
   'camunda8/camunda-community-hub__camunda-8-benchmark__complex_process.bpmn': { variables: { list: [1, 2], benchmark_starter_id: 'b1' } },
 };

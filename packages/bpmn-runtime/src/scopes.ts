@@ -488,7 +488,8 @@ export class Engine extends Run {
     } else if (loop.cardinality) {
       const evaluated = this.evaluate(loop.cardinality, vars);
       // A cardinality written as text (Camunda 7 `loopCardinality` bodies such as "5") counts as its integer.
-      const v = evaluated.ok && typeof evaluated.value === 'string' && /^\d+$/.test(evaluated.value.trim()) ? { ok: true as const, value: Number(evaluated.value.trim()) } : evaluated;
+      const v =
+        evaluated.ok && typeof evaluated.value === 'string' && /^\d+$/.test(evaluated.value.trim()) ? { ok: true as const, value: Number(evaluated.value.trim()) } : evaluated;
       if (!v.ok || typeof v.value !== 'number' || !Number.isInteger(v.value) || v.value < 0) {
         this.raise(body, 'EXTRACT_VALUE_ERROR', v.ok ? `loop cardinality of '${element.id}' is not a non-negative integer: ${JSON.stringify(v.value)}` : v.message, {
           kind: 'activate',
