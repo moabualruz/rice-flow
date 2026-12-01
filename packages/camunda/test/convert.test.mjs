@@ -54,6 +54,3 @@ test('an IR exports to Camunda 8 and re-ingests to the same task, call and flow 
     assert.deepEqual(actual, expected, id);
   }
 });
-    assert.deepEqual(actual, expected, id);
-  }
-});
