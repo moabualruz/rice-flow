@@ -28,7 +28,9 @@
     "test": "node --import tsx --test test/*.test.mjs",
     "test:temporal": "RF_LONG_RUN_STEPS=10000 node --import tsx --test --test-concurrency=1 test/temporal/*.test.mjs",
     "prepublishOnly": "node ../../scripts/publish.mjs guard",
-    "test:temporal:long": "node --import tsx --test test/temporal/long-run.test.mjs"
+    "test:temporal:long": "node --import tsx --test test/temporal/long-run.test.mjs",
+    "test:corpus": "node tools/corpus-chunks.mjs --check",
+    "test:corpus:pin": "node tools/corpus-chunks.mjs"
   },
   "dependencies": {
     "@moabualruz/rice-flow-bpmn": "0.1.0",

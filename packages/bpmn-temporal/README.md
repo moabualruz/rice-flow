@@ -77,8 +77,13 @@ every language a model uses.
   `RF_RECORD_HISTORIES=1 npm run test:temporal` after a deliberate workflow change.
 - `npm run test:temporal`: the adapter on a real Temporal dev server (the Temporal CLI dev server that
   `@temporalio/testing` starts), with BPMN models compiled by the U06 parser and the U05 compiler, the real token engine and in-memory
-  fakes of the runtime services activities. The execution corpus (U09) runs through the adapter on the time-skipping
-  test server, so case clocks hold; its outcomes are pinned in `test/corpus-expected.json` and any drift fails. It fails closed when the server cannot start. The root gate runs both.
+  fakes of the runtime services activities.
+- `npm run test:corpus`: the execution corpus (U09) through the adapter on the time-skipping test server, so case
+  clocks hold, in chunks (`tools/corpus-chunks.mjs`; `--wrap` prefixes each chunk, for example a host heavy-work queue).
+  Outcomes are pinned in `test/corpus-expected.json` (`npm run test:corpus:pin` writes it); a known failure carries its
+  reason (`test/corpus-known.mjs`). `npm test` checks the pin against the reducer ratchet: the adapter must not lose a
+  case the pure reducer passes. The corpus compiles without default task bindings, as the reducer baseline does, until
+  the compiler applies them. It fails closed when the server cannot start. The root gate runs both.
 - `npm run test:temporal:long`: the plan acceptance run, a 100,000-step instance that must stay under the history limits
   (last run: 219 runs, longest run 1,348 events, about 8 minutes). The gate runs the same test at 10,000 steps.
 
