@@ -126,6 +126,10 @@ class Run {
         return this.binary(node);
       case 'choice':
         return coerceToBoolean(this.eval(node.test)) ? this.eval(node.then) : this.eval(node.else);
+      case 'list':
+        return { kind: 'list', items: node.items.map((item) => this.eval(item)) };
+      case 'map':
+        return { kind: 'map', entries: node.entries.map(([key, item]) => [key, this.eval(item)] as const) };
     }
   }
 

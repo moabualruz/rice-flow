@@ -89,7 +89,9 @@ table; `execution.setVariable` and similar host calls return effects the engine 
 or method is a runtime failure with a stable code, which the engine raises as an incident. How an IR expression records
 its language (FEEL, JUEL or XPath) belongs to U05 and U06. The IR stores `IrJuelProgram` (`kind`, `source`, `ast`, an
 optional `expectedType`, `evaluator`): `toIrJuelProgram` drops the fields derivable from the AST, and `evaluate` accepts
-either form.
+either form. `compileJuelCollection` compiles a Camunda 7 `camunda:list` or `camunda:map` parameter with JUEL entries to
+one program whose root is a rice-flow `list` or `map` node (EL 2.2 has no collection literal); it evaluates to a JSON
+array or object.
 
 ### C2 DMN (`rice-flow-dmn`)
 

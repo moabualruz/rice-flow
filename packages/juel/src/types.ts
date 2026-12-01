@@ -38,7 +38,13 @@ export type JuelNode =
       readonly left: JuelNode;
       readonly right: JuelNode;
     }
-  | { readonly k: 'choice'; readonly test: JuelNode; readonly then: JuelNode; readonly else: JuelNode };
+  | { readonly k: 'choice'; readonly test: JuelNode; readonly then: JuelNode; readonly else: JuelNode }
+  /**
+   * rice-flow collection nodes (never produced by the EL parser, which has no collection literal in EL 2.2): a Camunda 7
+   * `camunda:list` or `camunda:map` parameter whose entries are JUEL templates, built by `compileJuelCollection`.
+   */
+  | { readonly k: 'list'; readonly items: readonly JuelNode[] }
+  | { readonly k: 'map'; readonly entries: readonly (readonly [string, JuelNode])[] };
 
 /** The type an expression's value is coerced to (EL 2.2 section 1.18), as the expected type of a value expression. */
 export type JuelExpectedType = 'object' | 'string' | 'boolean' | 'long' | 'double';
@@ -193,3 +199,12 @@ export interface JuelEvaluator {
    */
   toFeel(program: JuelProgram | IrJuelProgram): string | undefined;
 }
+
+/**
+ * A Camunda 7 `camunda:list` or `camunda:map` parameter: each string is a JUEL template (literal text, or `${}` evaluated
+ * with expected type `object`), null stays null, and nested shapes recurse. `compileJuelCollection` turns it into one
+ * program whose value is a JSON array or object.
+ */
+export type JuelCollectionShape =
+  | { readonly kind: 'list'; readonly items: readonly (string | null | JuelCollectionShape)[] }
+  | { readonly kind: 'map'; readonly entries: readonly (readonly [string, string | null | JuelCollectionShape])[] };
