@@ -57,7 +57,7 @@ const VARIABLES = {
   [`${C7}camunda-testing-job-announcement-publication.bpmn`]: { twitter: true, facebook: false, jobAnnouncementId: 1 },
   [`${C7}xslt-example.bpmn`]: { customers: ['a', 'b'] },
   [`${PLATFORM}reviewInvoice.bpmn`]: { reviewer: 'demo' },
-  [`${MIGRATION}CallActivityComplex.bpmn`]: { region: 'USA', automaticAccept: true, accountFrom: 'a', accountTo: 'b', amountTransfer: 5 },
+  [`${MIGRATION}CallActivityComplex.bpmn`]: { region: 'USA', automaticAccept: true, accountFrom: 'a', accountTo: 'b', amountTransfer: 5, listAccounts: ['a-1'] },
   [`${MIGRATION}MultiInstancesCallActivity.bpmn`]: { callActivityMarker: 'LoopPara', listOfColors: ['red', 'blue'] },
 };
 
