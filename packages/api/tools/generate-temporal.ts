@@ -141,7 +141,11 @@ export function buildOpenApiFragment(yamlText: string): Json {
     if (schema === undefined) throw new Error(`openapi schema ${name} is referenced but missing`);
     const nested = new Set<string>();
     collectRefs(schema, nested);
-    for (const next of nested) if (!reachable.has(next)) reachable.add(next), queue.push(next);
+    for (const next of nested) {
+      if (reachable.has(next)) continue;
+      reachable.add(next);
+      queue.push(next);
+    }
   }
   const schemas: Record<string, Json> = {};
   for (const name of [...reachable].sort()) schemas[`Temporal${name}`] = doc.components.schemas[name] as Json;
