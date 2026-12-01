@@ -54,3 +54,20 @@ describe('Camunda 8.10 byte-level conformance', () => {
     assert.equal(runnable.length + blocked.length, SCENARIOS.length);
   });
 });
+
+describe('scenario substitution', () => {
+  test('a whole-string reference keeps the captured JSON type; an embedded one is text', async () => {
+    const { substituteJson } = await import('../src/index.ts');
+    const variables = new Map([
+      ['hash', '123'],
+      ['key', '2251799813685249'],
+    ]);
+    const typed = new Map<string, unknown>([
+      ['hash', 123],
+      ['key', '2251799813685249'],
+    ]);
+    assert.deepEqual(substituteJson({ filter: { errorHashCode: '{{hash}}', processInstanceKey: '{{key}}', label: 'h-{{hash}}' } }, variables, typed), {
+      filter: { errorHashCode: 123, processInstanceKey: '2251799813685249', label: 'h-123' },
+    });
+  });
+});

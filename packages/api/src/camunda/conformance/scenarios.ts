@@ -3,6 +3,8 @@
 import { entitySpec } from '@moabualruz/rice-flow-store';
 import { RESOURCES, type ResourceSpec } from '../entities.js';
 import type { Scenario, ScenarioStep } from './scenario.js';
+import { RESOURCE_SCENARIOS } from './scenarios-forms-resources.js';
+import { STATISTICS_SCENARIOS } from './scenarios-statistics.js';
 
 const BPMN_NS = 'xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"';
 
@@ -697,4 +699,7 @@ export const SCENARIOS: readonly Scenario[] = [
       { name: 'broken bpmn', method: 'POST', path: '/v2/deployments', multipart: [{ name: 'resources', filename: 'broken.bpmn', content: '<definitions>' }] },
     ],
   },
+  // Scenarios of the U10/U12 endpoints (statistics, call hierarchy, forms, resources, definition deletion).
+  ...STATISTICS_SCENARIOS,
+  ...RESOURCE_SCENARIOS,
 ];
