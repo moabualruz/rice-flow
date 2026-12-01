@@ -15,7 +15,10 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "src/feelin/LICENSE",
+    "src/lezer-feel/LICENSE",
+    "upstream.json"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",

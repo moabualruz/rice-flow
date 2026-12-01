@@ -57,3 +57,10 @@ corpus is a test fixture in a private package and is not published.
 packages/interchange/src/dmn/descriptors.ts derives its DMN model descriptor
 from dmn-moddle 12.2.1 (https://github.com/bpmn-io/dmn-moddle), Copyright
 camunda Services GmbH, MIT License (packages/interchange/THIRD-PARTY-NOTICES).
+
+packages/feel is a fork of two MIT-licensed projects by Nico Rehwaldt, imported at
+the commits pinned in packages/feel/upstream.json and modified in place:
+- feelin (https://github.com/nikku/feelin), MIT License, Copyright (c)
+  2019-present Nico Rehwaldt (packages/feel/src/feelin/LICENSE).
+- lezer-feel (https://github.com/nikku/lezer-feel), MIT License, Copyright (C)
+  2020 by Nico Rehwaldt and others (packages/feel/src/lezer-feel/LICENSE).
