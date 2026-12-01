@@ -499,8 +499,8 @@ export class Engine extends Run {
       }
       total = v.value;
     } else {
-      this.raise(body, 'EXTRACT_VALUE_ERROR', `multi-instance '${element.id}' has neither an input collection nor a cardinality`, { kind: 'activate', key: body.key });
-      return;
+      // Neither a collection nor a cardinality (a marker modelled without data, as in interchange models): one instance.
+      total = 1;
     }
     const state: LoopState = { counter: 0, total, completed: 0, active: 0 };
     if (items) state.items = items;
