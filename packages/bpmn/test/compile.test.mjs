@@ -239,3 +239,28 @@ test('ISO 8601 timer literals stay static values in FEEL definitions; other bodi
   for (const [id, , value, kind] of timers) assert.deepEqual(event(id), { type: 'timer', timer: { kind, value } });
   assert.equal(event('x').timer.value.kind, 'expression');
 });
+
+test('a correlation subscription binding gives the message its correlation key (BPMN key-based correlation)', async () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  id="d" targetNamespace="https://rice-flow.invalid/t" ${FEEL_DEFS}>
+  <message id="m_paid" name="paid"/>
+  <message id="m_other" name="other"/>
+  <correlationProperty id="cp_order" name="orderId">
+    <correlationPropertyRetrievalExpression messageRef="m_paid"><messagePath xsi:type="tFormalExpression">orderId</messagePath></correlationPropertyRetrievalExpression>
+  </correlationProperty>
+  <collaboration id="c"><participant id="pp" processRef="p"/><correlationKey id="ck" name="order"><correlationPropertyRef>cp_order</correlationPropertyRef></correlationKey></collaboration>
+  <process id="p" isExecutable="true">
+    <startEvent id="s"/><receiveTask id="r" messageRef="m_paid"/><receiveTask id="o" messageRef="m_other"/><endEvent id="e"/>
+    <sequenceFlow id="f1" sourceRef="s" targetRef="r"/><sequenceFlow id="f2" sourceRef="r" targetRef="o"/><sequenceFlow id="f3" sourceRef="o" targetRef="e"/>
+    <correlationSubscription id="cs" correlationKeyRef="ck">
+      <correlationPropertyBinding id="cpb" correlationPropertyRef="cp_order"><dataPath xsi:type="tFormalExpression">order.id</dataPath></correlationPropertyBinding>
+    </correlationSubscription>
+  </process>
+</definitions>`;
+  const [result] = compileBpmn(await parse(xml), options);
+  assert.deepEqual(result.diagnostics, []);
+  const message = (id) => result.ir.messages.find((m) => m.id === id);
+  assert.equal(message('m_paid').correlationKey.source, 'order.id');
+  assert.equal(message('m_other').correlationKey, undefined);
+});
