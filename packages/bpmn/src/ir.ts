@@ -80,6 +80,10 @@ export interface BpmnIr {
   readonly dataStores: readonly IrDataStore[];
   readonly collaboration?: IrCollaboration;
   readonly source: IrSource;
+  /** Process execution listeners (for example Camunda 8 process start and end listeners), run as jobs. */
+  readonly listeners?: readonly IrListener[];
+  /** Process level vendor data the engine does not execute (for example `zeebe:properties`), kept so export is lossless. */
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export interface IrSource {
@@ -169,6 +173,8 @@ export interface IrSubProcess extends IrElementBase {
   readonly triggeredByEvent: boolean;
   readonly transaction: boolean;
   readonly adHoc?: IrAdHoc;
+  /** An ad hoc subprocess that runs as a job (the Camunda 8 agent implementation of a task definition). */
+  readonly binding?: JobBinding;
   readonly io?: IoMapping;
   readonly loop?: LoopSpec;
   readonly compensation?: string;
@@ -368,23 +374,27 @@ export interface IrMessage {
   readonly correlationKey?: IrProgram;
   /** Camunda 8 message time to live for buffered start messages, as ISO 8601 duration. */
   readonly timeToLive?: string;
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export interface IrSignal {
   readonly id: string;
   readonly name: IrExpression;
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export interface IrError {
   readonly id: string;
   readonly code?: IrExpression;
   readonly name?: string;
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export interface IrEscalation {
   readonly id: string;
   readonly code?: IrExpression;
   readonly name?: string;
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export interface IrDataObject {

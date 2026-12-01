@@ -50,16 +50,11 @@ for (const entry of corpus) {
     else {
       assert.ok(converted.irs.length >= 1);
       for (const ir of converted.irs) assert.deepEqual(validateIr(ir), [], ir.bpmnProcessId);
-      // Only the known IR gaps may be dropped: process listeners and extension data, root element extension data.
-      const processes = new Set(converted.irs.map((ir) => ir.bpmnProcessId));
-      const rootTypes = ['bpmn:Message', 'bpmn:Signal', 'bpmn:Error', 'bpmn:Escalation'];
-      for (const d of converted.diagnostics.filter((x) => x.code === 'ir.fragment-dropped')) {
-        const type = ingest.fragments.get(d.element)?.bpmnType;
-        // An ad hoc subprocess job (the Camunda 8 agent implementation) has no IR binding field yet.
-        const allowed =
-          processes.has(d.element) || rootTypes.includes(type) ? /^(listeners|extensions\.)/ : type === 'bpmn:AdHocSubProcess' ? /^binding / : /^extensions\.modeler /;
-        assert.match(d.message, allowed, `${d.element} (${type}): ${d.message}`);
-      }
+      // The compiled IR carries every fragment field: nothing is dropped.
+      assert.deepEqual(
+        converted.diagnostics.filter((x) => x.code === 'ir.fragment-dropped'),
+        [],
+      );
     }
     const exported = await exportCamunda8(ingest.definitions, 'camunda8', ingest.fragments);
     const again = await ingestCamunda8(exported.xml, { feel });
