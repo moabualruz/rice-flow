@@ -42,9 +42,9 @@ const OUTCOMES = {
   'camunda7/camunda__camunda-bpmn-moddle__inputOutput-nestedList.bpmn': { testProcess: 'script' },
   // A receive task without a message reference is valid BPMN; the U07 engine core does not run it yet.
   [`${PLATFORM}InputOutputTest.testInputNested.bpmn`]: { testProcess: 'engine: receive task without a message' },
-  // loan-granting and order-handling do not compile: a Quartz cron timeCycle needs IR timer cron support (U05/U06).
-  [`${C7}loan-granting.bpmn`]: {},
-  [`${C7}order-handling.bpmn`]: {},
+  // loan-granting and order-handling compile since IR timers accept cron cycles; they now stop where the others do.
+  [`${C7}loan-granting.bpmn`]: { loan_process: 'juel+script' },
+  [`${C7}order-handling.bpmn`]: { Order_Process: 'juel' },
 };
 const VARIABLES = {};
 

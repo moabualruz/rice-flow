@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { BpmnModdle } from 'bpmn-moddle';
-import { BPMN_COMPILE_CODES, compileBpmn, compileCodeClass, FEEL_LANGUAGE, isCronCycle, validateIr } from '../src/index.ts';
+import { BPMN_COMPILE_CODES, compileBpmn, compileCodeClass, FEEL_LANGUAGE, isCron, validateIr } from '../src/index.ts';
 import { fakeJuel, fakeXPath } from './support/fake-languages.mjs';
 import { standInFeel } from './support/feelin-compiler.mjs';
 
@@ -353,6 +353,6 @@ test('a cron timeCycle (Quartz and Spring, five to seven fields) compiles to a c
   cycles.forEach((cycle, index) => {
     assert.deepEqual(result.ir.elements.find((entry) => entry.id === `s${index}`).event.timer, { kind: 'cycle', value: cycle, syntax: 'cron' });
   });
-  for (const notCron of ['R/PT1H', '* * * *', 'every five minutes now ok']) assert.equal(isCronCycle(notCron), false, notCron);
+  for (const notCron of ['R/PT1H', '* * * *', 'every five minutes now ok']) assert.equal(isCron(notCron), false, notCron);
   assert.deepEqual(validateIr(result.ir), []);
 });
