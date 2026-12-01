@@ -1,12 +1,12 @@
-// Compile BPMN XML to the IR the way the deployment service will (U06 parser, U05 compiler), with the feelin parser
-// standing in for rice-flow-feel's compiler. Test code only.
+// Compile BPMN XML to the IR the way the deployment service will (U06 parser, U05 compiler, rice-flow-feel). Test code only.
 import { compileBpmn } from '@moabualruz/rice-flow-bpmn';
 import { parseBpmn } from '@moabualruz/rice-flow-interchange';
-import { standInFeel } from '../../../bpmn/test/support/feelin-compiler.mjs';
+import { createFeelEvaluator } from '@moabualruz/rice-flow-feel';
 // The corpus binding convention (plain service and business rule tasks are jobs typed by element id, plain user tasks are
 // user tasks), shared with the reducer subject until the compiler applies it.
 import { withDefaultBindings } from '../../../bpmn-corpus/tools/reducer-subject.mjs';
 
+const feel = createFeelEvaluator();
 const NS = 'xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"';
 const FEEL = 'expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/"';
 
@@ -17,7 +17,7 @@ export const definitions = (body) => `<?xml version="1.0" encoding="UTF-8"?>\n<d
 export async function compile(xml) {
   const parsed = await parseBpmn(typeof xml === 'string' ? xml : new Uint8Array(xml));
   if (parsed.warnings.length > 0) throw new Error(`BPMN warnings: ${JSON.stringify(parsed.warnings)}`);
-  const results = compileBpmn(parsed.definitions, { feel: standInFeel, resourceSha256: parsed.resourceSha256 });
+  const results = compileBpmn(parsed.definitions, { feel, resourceSha256: parsed.resourceSha256 });
   const problems = results.flatMap((r) => r.diagnostics.filter((d) => d.severity !== 'warning'));
   if (problems.length > 0) throw new Error(`BPMN diagnostics: ${JSON.stringify(problems)}`);
   return results.map((r) => withDefaultBindings(r.ir));

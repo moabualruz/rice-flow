@@ -64,8 +64,9 @@ export const bpmnProcessInstance = createBpmnProcessInstance({ feel });
 - Workers use Worker Deployment Versioning with pinned workflows. A patch id under `rice-flow.bpmn.` is only for an
   emergency fix to a live build and is registered in `BPMN_PATCH_IDS`.
 
-FEEL: the tests bind feelin as a development stand-in (the one the Camunda engine tests use) until rice-flow-feel (U01)
-ships its evaluator. Corpus results on the stand-in are not gate G3.
+Expression languages: a worker binds the evaluators of its build. The tests bind the pinned rice-flow-feel evaluator
+(`test/fixtures/languages.ts`); XPath and JUEL join through the engine's language dispatcher as those packages land, so
+the MIWG run proof covers every language a model uses.
 
 ## Tests
 

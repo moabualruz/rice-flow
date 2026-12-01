@@ -3,9 +3,9 @@
 // skips server time to it. Inputs are translated to engine events with the reducer subject's rules against the engine
 // state the workflow reports, then delivered the way production delivers them (updates, signals, async job completion).
 //
-// FEEL is feelin standing in for rice-flow-feel until U01 lands, so this run is not gate G3: outcomes are compared with
-// the pinned list in `corpus-expected.json`, and any drift either way (a newly failing or a newly passing case) fails.
-// Re-pin with RF_CORPUS_PIN=1 after a deliberate change.
+// FEEL is the pinned rice-flow-feel evaluator. Outcomes are compared with `corpus-expected.json`, and any drift either
+// way (a newly failing or a newly passing case) fails; re-pin with RF_CORPUS_PIN=1 after a deliberate change. Gate G3 on
+// the adapter is green when every case there is `passed`.
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -93,7 +93,7 @@ async function deliver(handle, event, index) {
 }
 
 const temporalSubject = {
-  name: 'bpmn-temporal adapter on the time-skipping test server (feelin stand-in FEEL)',
+  name: 'bpmn-temporal adapter on the time-skipping test server',
   async run(testCase) {
     const nonDefault = Object.entries(testCase.options ?? {}).filter(([name, value]) => !(name === 'terminateEndEvent' && value === 'complete'));
     if (nonDefault.length) return { status: 'unsupported', reason: `engine options not available: ${nonDefault.map(([n, v]) => `${n}=${v}`).join(', ')}` };

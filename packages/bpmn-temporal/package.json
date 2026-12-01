@@ -38,11 +38,11 @@
   },
   "devDependencies": {
     "@moabualruz/rice-flow-bpmn-corpus": "0.1.0",
+    "@moabualruz/rice-flow-feel": "0.1.0",
     "@moabualruz/rice-flow-interchange": "0.1.0",
     "@temporalio/activity": "1.24.0",
     "@temporalio/testing": "1.24.0",
-    "@temporalio/worker": "1.24.0",
-    "feelin": "8.2.2"
+    "@temporalio/worker": "1.24.0"
   },
   "publishConfig": {
     "access": "restricted"
