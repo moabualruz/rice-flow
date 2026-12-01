@@ -27,7 +27,10 @@ async function outcomes(file) {
     if (!ir.scopes.some((s) => s.kind === 'process' && s.startEvents.length)) continue;
     const result = run(ir, { variables: VARIABLES[file] ?? {}, job: (job) => ({ [`${job.elementId}Done`]: true }) });
     if (result.status === 'completed') out[ir.bpmnProcessId] = 'completed';
-    else if (result.incident?.errorType === 'UNSUPPORTED_ELEMENT' && /(subprocess|call activity) .* is not supported yet/.test(result.incident.errorMessage ?? result.incident.message)) {
+    else if (
+      result.incident?.errorType === 'UNSUPPORTED_ELEMENT' &&
+      /(subprocess|call activity) .* is not supported yet/.test(result.incident.errorMessage ?? result.incident.message)
+    ) {
       out[ir.bpmnProcessId] = 'u08';
     } else out[ir.bpmnProcessId] = `${result.status}: ${JSON.stringify(result.incident ?? null)}`;
   }

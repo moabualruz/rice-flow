@@ -60,18 +60,18 @@ export async function exportCamunda7(definitions: ModdleElement, sourceDialect: 
   const prefixes = new Set(['camunda', 'zeebe']);
   for (const [key, value] of Object.entries(rootElement.$attrs ?? {})) if (key.startsWith('xmlns:') && (value === CAMUNDA_NS || value === ZEEBE_NS)) prefixes.add(key.slice(6));
   const originals: Originals = new Map();
-  const definitions = new Map<string, Map<string, ModdleElement>>();
+  const parameters = new Map<string, Map<string, ModdleElement>>();
   for (const [id, element] of Object.entries(elementsById)) {
     if (sourceDialect === 'camunda7') {
       originals.set(id, originalTexts(element));
-      definitions.set(id, originalDefinitions(element));
+      parameters.set(id, originalDefinitions(element));
     }
     strip(element, prefixes);
     const loop = child(element, 'loopCharacteristics');
     if (loop) strip(loop, prefixes);
     for (const d of many(element, 'eventDefinitions')) strip(d, prefixes);
   }
-  const writer = new Camunda7Writer(moddle, diagnostics, originals, definitions);
+  const writer = new Camunda7Writer(moddle, diagnostics, originals, parameters);
   for (const [id, fragment] of fragments) {
     const element = elementsById[id];
     if (!element) {
@@ -202,7 +202,16 @@ function strip(element: ModdleElement, prefixes: Set<string>): void {
     const at = key.indexOf(':');
     if (at > 0 && prefixes.has(key.slice(0, at)) && !key.startsWith('xmlns:')) delete element.$attrs?.[key];
   }
-  for (const name of [...CAMUNDA7_ATTRIBUTES, 'collection', 'elementVariable', 'variableName', 'variableEvents', 'errorCodeVariable', 'errorMessageVariable', 'escalationCodeVariable']) {
+  for (const name of [
+    ...CAMUNDA7_ATTRIBUTES,
+    'collection',
+    'elementVariable',
+    'variableName',
+    'variableEvents',
+    'errorCodeVariable',
+    'errorMessageVariable',
+    'escalationCodeVariable',
+  ]) {
     if (Object.hasOwn(element, name) || element.get(`camunda:${name}`) !== undefined) {
       try {
         if (element.get(`camunda:${name}`) !== undefined) element.set(`camunda:${name}`, undefined);
@@ -393,7 +402,8 @@ class Camunda7Writer {
     };
     if (job.mode === 'native' || job.taskQueue) this.lossy(id, 'native-job', 'a native Temporal activity binding exports as an external task topic');
     if (typeof job.retries !== 'number') this.lossy(id, 'retries', 'a FEEL retries expression has no Camunda 7 form');
-    else if (job.retries !== CAMUNDA7_DEFAULT_RETRIES && typeof ext.failedJobRetryTimeCycle !== 'string') values.push(this.c('FailedJobRetryTimeCycle', { body: `R${job.retries}/PT5M` }));
+    else if (job.retries !== CAMUNDA7_DEFAULT_RETRIES && typeof ext.failedJobRetryTimeCycle !== 'string')
+      values.push(this.c('FailedJobRetryTimeCycle', { body: `R${job.retries}/PT5M` }));
     const type = typeof job.type === 'string' ? job.type : undefined;
     if (isScriptTask && type?.startsWith('script:')) {
       element.set('scriptFormat', type.slice('script:'.length));
@@ -510,7 +520,8 @@ class Camunda7Writer {
     characteristics.set('isSequential', loop.sequential || undefined);
     if (loop.inputCollection) {
       const source = loop.inputCollection.source;
-      const text = /^[A-Za-z_][A-Za-z0-9_]*$/.test(source) && orig.get('collection') !== `\${${source}}` ? source : this.juel(id, loop.inputCollection, orig.get('collection'), 'collection');
+      const text =
+        /^[A-Za-z_][A-Za-z0-9_]*$/.test(source) && orig.get('collection') !== `\${${source}}` ? source : this.juel(id, loop.inputCollection, orig.get('collection'), 'collection');
       if (text !== undefined) characteristics.set('camunda:collection', text);
     } else if (this.carriedSource('camunda:collection') !== undefined) characteristics.set('camunda:collection', this.carriedSource('camunda:collection'));
     if (loop.inputElement) characteristics.set('camunda:elementVariable', loop.inputElement);
@@ -528,7 +539,10 @@ class Camunda7Writer {
     if (mi?.before) characteristics.set('camunda:asyncBefore', true);
     if (mi?.after) characteristics.set('camunda:asyncAfter', true);
     if (typeof ext.multiInstanceRetryCycle === 'string') {
-      characteristics.set('extensionElements', this.moddle.create('bpmn:ExtensionElements', { values: [this.c('FailedJobRetryTimeCycle', { body: ext.multiInstanceRetryCycle })] }));
+      characteristics.set(
+        'extensionElements',
+        this.moddle.create('bpmn:ExtensionElements', { values: [this.c('FailedJobRetryTimeCycle', { body: ext.multiInstanceRetryCycle })] }),
+      );
     }
     element.set('loopCharacteristics', characteristics);
   }

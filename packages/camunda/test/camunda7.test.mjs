@@ -81,14 +81,10 @@ const checks = {
   },
   Assignable: () => {
     const b = f('approve').binding;
-    assert.deepEqual([b.assignee, b.candidateUsers, b.candidateGroups, b.dueDate, b.followUpDate, b.priority], [
-      '${initiator}',
-      'ann, bob',
-      '${groups}',
-      '${due}',
-      '2026-12-01T10:00:00',
-      '75',
-    ]);
+    assert.deepEqual(
+      [b.assignee, b.candidateUsers, b.candidateGroups, b.dueDate, b.followUpDate, b.priority],
+      ['${initiator}', 'ann, bob', '${groups}', '${due}', '2026-12-01T10:00:00', '75'],
+    );
   },
   CallActivity: () => assert.deepEqual(f('child').called.binding, { mode: 'versionTag', versionTag: 'v2' }),
   ServiceTaskLike: () => {
@@ -140,12 +136,7 @@ const checks = {
   OutputParameter: () => assert.deepEqual(f('charge').io.outputs, [{ target: 'receipt', source: '${result}' }]),
   Collectable: () => {
     const loop = f('each').loop;
-    assert.deepEqual([loop.inputCollection, loop.inputElement, loop.sequential, loop.completionCondition], [
-      undefined,
-      'item',
-      true,
-      undefined,
-    ]);
+    assert.deepEqual([loop.inputCollection, loop.inputElement, loop.sequential, loop.completionCondition], [undefined, 'item', true, undefined]);
     assert.deepEqual(f('each').extensions.multiInstanceAsync, { before: true, after: false });
   },
   FailedJobRetryTimeCycle: () => {
@@ -280,7 +271,9 @@ test('JUEL the translator cannot express is carried, never refused, and dropped 
 test('an injected JUEL compiler compiles carried programs; a syntax error is an error', async () => {
   const juel = {
     compileExpression: (source, options) =>
-      source.includes('((') ? { kind: 'diagnostics', diagnostics: [{ code: 'juel.syntax', message: 'bad' }] } : { kind: 'juel', source, expectedType: options?.expectedType ?? 'object', ast: { k: 'test' } },
+      source.includes('((')
+        ? { kind: 'diagnostics', diagnostics: [{ code: 'juel.syntax', message: 'bad' }] }
+        : { kind: 'juel', source, expectedType: options?.expectedType ?? 'object', ast: { k: 'test' } },
   };
   const ok = await ingestCamunda7(wrap('<bpmn:userTask id="u" camunda:assignee="${owner.name}" />'), { feel, juel });
   assert.deepEqual(ok.fragments.get('u').extensions.juel['camunda:assignee'], { kind: 'juel', source: '${owner.name}', expectedType: 'string', ast: { k: 'test' } });
@@ -310,7 +303,10 @@ test('invalid and misplaced extensions are errors or reported with stable codes'
     ['<bpmn:userTask id="t" camunda:formKey="a" camunda:formRef="b" />', 'camunda7.form-ambiguous'],
     ['<bpmn:task id="t"><bpmn:extensionElements><camunda:in source="a" target="b" /></bpmn:extensionElements></bpmn:task>', 'camunda7.extension-misplaced'],
     ['<bpmn:serviceTask id="t"><bpmn:multiInstanceLoopCharacteristics /></bpmn:serviceTask>', 'camunda7.multi-instance-input-missing'],
-    ['<bpmn:serviceTask id="t" camunda:class="A"><bpmn:extensionElements><camunda:field stringValue="v" /></bpmn:extensionElements></bpmn:serviceTask>', 'camunda7.field-name-missing'],
+    [
+      '<bpmn:serviceTask id="t" camunda:class="A"><bpmn:extensionElements><camunda:field stringValue="v" /></bpmn:extensionElements></bpmn:serviceTask>',
+      'camunda7.field-name-missing',
+    ],
   ];
   for (const [body, code] of cases) {
     const r = await ingestCamunda7(wrap(body), { feel });

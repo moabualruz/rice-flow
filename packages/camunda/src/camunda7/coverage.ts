@@ -7,7 +7,10 @@ export type Camunda7Disposition = Disposition | 'job' | 'refused';
 export const CAMUNDA7_COVERAGE: Readonly<Record<string, { readonly disposition: Camunda7Disposition; readonly target: string }>> = {
   Definitions: { disposition: 'metadata', target: 'diagramRelationId is modeler metadata, read and not kept' },
   InOutBinding: { disposition: 'structural', target: 'base of camunda:in and camunda:out' },
-  In: { disposition: 'ir', target: 'io.inputs, called.propagate.toChild (variables all), extensions.businessId (businessKey), signal payload io (count in extensions.signalPayload)' },
+  In: {
+    disposition: 'ir',
+    target: 'io.inputs, called.propagate.toChild (variables all), extensions.businessId (businessKey), signal payload io (count in extensions.signalPayload)',
+  },
   Out: { disposition: 'ir', target: 'io.outputs, called.propagate.toParent (variables all)' },
   AsyncCapable: { disposition: 'ir', target: 'async; exclusive=false kept as extensions.exclusive' },
   JobPriorized: { disposition: 'extension', target: 'extensions.jobPriority' },
@@ -25,7 +28,10 @@ export const CAMUNDA7_COVERAGE: Readonly<Record<string, { readonly disposition: 
   FormalExpression: { disposition: 'refused', target: 'camunda:resource expressions are an error (camunda7.expression-resource)' },
   Assignable: { disposition: 'ir', target: 'binding assignee, candidateUsers, candidateGroups, dueDate, followUpDate, priority' },
   CallActivity: { disposition: 'ir', target: 'called.binding; tenant ids kept (lossy); caseRef and variable mapping delegates are errors' },
-  ServiceTaskLike: { disposition: 'job', target: 'class and delegateExpression jobs; expression with resultVariable: a constant is a FeelScript, other JUEL is carried (extensions.juel); without resultVariable a job' },
+  ServiceTaskLike: {
+    disposition: 'job',
+    target: 'class and delegateExpression jobs; expression with resultVariable: a constant is a FeelScript, other JUEL is carried (extensions.juel); without resultVariable a job',
+  },
   DmnCapable: { disposition: 'ir', target: 'binding (DecisionBinding); mapDecisionResult kept as extension' },
   ExternalCapable: { disposition: 'ir', target: 'binding (JobBinding, type = topic)' },
   TaskPriorized: { disposition: 'extension', target: 'extensions.taskPriority' },

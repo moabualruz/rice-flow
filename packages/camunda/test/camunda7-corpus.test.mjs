@@ -143,7 +143,10 @@ test('every JUEL text in the Camunda 7 fixtures is accounted for by ingest', asy
     for (const text of juelTexts(xml)) {
       total++;
       const name = /^[$#]\{([\s\S]*)\}$/.exec(text)?.[1].trim();
-      assert.ok(kept.includes(JSON.stringify(text).slice(1, -1)) || juelConstant(text) !== undefined || (name !== undefined && types.has(name)) || messages.includes(text), `${entry.file}: ${text}`);
+      assert.ok(
+        kept.includes(JSON.stringify(text).slice(1, -1)) || juelConstant(text) !== undefined || (name !== undefined && types.has(name)) || messages.includes(text),
+        `${entry.file}: ${text}`,
+      );
     }
   }
   assert.ok(total >= 60, String(total));

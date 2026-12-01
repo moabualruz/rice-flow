@@ -50,7 +50,12 @@ const TABLE = [
   ['${!approved}', E('not(approved)')],
   ['${not approved}', E('not(approved)')],
   ['${a > 1 && b < 2 || c}', E('((a > 1) and (b < 2)) or c')],
-  ['${empty list}', E('(if list = null then true else if list instance of string then list = "" else if list instance of list<Any> then count(list) = 0 else if list instance of context then count(get entries(list)) = 0 else false)')],
+  [
+    '${empty list}',
+    E(
+      '(if list = null then true else if list instance of string then list = "" else if list instance of list<Any> then count(list) = 0 else if list instance of context then count(get entries(list)) = 0 else false)',
+    ),
+  ],
   ['${approved ? "yes" : "no"}', E('if approved then "yes" else "no"')],
   ['${items.size()}', E('count(items)')],
   ['${items.isEmpty()}', E('(if items instance of string then string length(items) = 0 else count(items) = 0)')],

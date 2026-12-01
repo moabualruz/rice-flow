@@ -302,7 +302,18 @@ class Camunda7Reader {
           const v = message.get(`camunda:${name}`);
           return v === undefined || v === null ? undefined : String(v);
         };
-        const binding = this.implementation(id, message, dAttr, this.fields(id, extensionValues(message).filter((v) => localType(v) === 'Field')), retries, extensions, undefined);
+        const binding = this.implementation(
+          id,
+          message,
+          dAttr,
+          this.fields(
+            id,
+            extensionValues(message).filter((v) => localType(v) === 'Field'),
+          ),
+          retries,
+          extensions,
+          undefined,
+        );
         if (binding) fragment.binding = binding.binding;
       }
     }
@@ -347,7 +358,12 @@ class Camunda7Reader {
     const errorDefinitions = take('ErrorEventDefinition');
     if (errorDefinitions.length) {
       extensions.externalErrors = errorDefinitions.map((e) => toJson(e));
-      this.diagnostics.warning('camunda7.external-task-errors', 'camunda:errorEventDefinition error mapping of an external task is kept as extension data and not evaluated', id, true);
+      this.diagnostics.warning(
+        'camunda7.external-task-errors',
+        'camunda:errorEventDefinition error mapping of an external task is kept as extension data and not evaluated',
+        id,
+        true,
+      );
     }
 
     this.eventDefinitionExtensions(id, element, fragment, extensions);
@@ -458,7 +474,8 @@ class Camunda7Reader {
     const taskPriority = attr('taskPriority');
     if (taskPriority !== undefined) extensions.taskPriority = taskPriority;
     const kinds = [javaClass, delegate, expression, type, decisionRef, connector].filter((v) => v !== undefined);
-    if (kinds.length > 1) this.diagnostics.error('camunda7.ambiguous-implementation', 'only one of class, delegateExpression, expression, type, decisionRef and connector may be set', id);
+    if (kinds.length > 1)
+      this.diagnostics.error('camunda7.ambiguous-implementation', 'only one of class, delegateExpression, expression, type, decisionRef and connector may be set', id);
     const job = (jobType: string, headers: Record<string, string>): JobBinding => ({ kind: 'job', mode: 'job', type: jobType, retries, headers });
 
     if (decisionRef !== undefined) return { binding: this.decision(id, attr, decisionRef, resultVariable, extensions) };
@@ -507,7 +524,11 @@ class Camunda7Reader {
         this.diagnostics.error('camunda7.connector-id-missing', 'a camunda:connector needs a connectorId', id);
         return undefined;
       }
-      this.diagnostics.warning('camunda7.connector-job', `connector ${connectorId} becomes job type connector:${connectorId}; its input and output mappings join the activity mappings`, id);
+      this.diagnostics.warning(
+        'camunda7.connector-job',
+        `connector ${connectorId} becomes job type connector:${connectorId}; its input and output mappings join the activity mappings`,
+        id,
+      );
       const io = child(connector, 'inputOutput');
       const connectorIo = io ? this.io(id, io, 'connector') : undefined;
       // The counts let export split the joined mappings back: connector inputs come last, connector outputs first.
@@ -519,11 +540,18 @@ class Camunda7Reader {
       };
       return { binding: job(`connector:${connectorId}`, fields), ...(connectorIo ? { connectorIo } : {}) };
     }
-    if (resultVariable !== undefined) this.diagnostics.warning('camunda7.result-without-expression', 'camunda:resultVariable needs camunda:expression or a decision; dropped', id, true);
+    if (resultVariable !== undefined)
+      this.diagnostics.warning('camunda7.result-without-expression', 'camunda:resultVariable needs camunda:expression or a decision; dropped', id, true);
     return undefined;
   }
 
-  private decision(id: string, attr: (name: string) => string | undefined, decisionRef: string, resultVariable: string | undefined, extensions: Record<string, Json>): DecisionBinding {
+  private decision(
+    id: string,
+    attr: (name: string) => string | undefined,
+    decisionRef: string,
+    resultVariable: string | undefined,
+    extensions: Record<string, Json>,
+  ): DecisionBinding {
     const decisionId = this.value(decisionRef, id, 'camunda:decisionRef') ?? decisionRef;
     const map = attr('mapDecisionResult');
     if (map !== undefined && map !== 'resultList') {
@@ -783,7 +811,8 @@ class Camunda7Reader {
       if (businessKey !== undefined) {
         // The IR keeps a business id the Camunda 8 way: `=` and FEEL, or a literal; carried JUEL keeps its raw text.
         const value = this.value(businessKey, id, 'camunda:in businessKey');
-        if (value !== undefined) extensions.businessId = typeof value !== 'string' ? `=${value.source}` : this.juelSites['camunda:in businessKey'] ? value : `=${JSON.stringify(value)}`;
+        if (value !== undefined)
+          extensions.businessId = typeof value !== 'string' ? `=${value.source}` : this.juelSites['camunda:in businessKey'] ? value : `=${JSON.stringify(value)}`;
         continue;
       }
       if (str(b, 'variables') === 'all') {
@@ -835,7 +864,8 @@ class Camunda7Reader {
     }
     const element = loop.get('camunda:elementVariable');
     if (typeof element === 'string' && element) spec.inputElement = element;
-    if (!spec.inputCollection && !spec.cardinality && !this.juelSites['camunda:collection'] && !this.juelSites.loopCardinality) this.diagnostics.error('camunda7.multi-instance-input-missing', 'a multi-instance activity needs camunda:collection or a loop cardinality', id);
+    if (!spec.inputCollection && !spec.cardinality && !this.juelSites['camunda:collection'] && !this.juelSites.loopCardinality)
+      this.diagnostics.error('camunda7.multi-instance-input-missing', 'a multi-instance activity needs camunda:collection or a loop cardinality', id);
     const before = loop.get('camunda:asyncBefore') === true || loop.get('camunda:async') === true;
     const after = loop.get('camunda:asyncAfter') === true;
     if (before || after) {

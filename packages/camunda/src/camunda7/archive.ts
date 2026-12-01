@@ -159,7 +159,17 @@ export async function readCamunda7Archive(bytes: Uint8Array, options: { readonly
       options,
     );
     for (const key of Object.keys(declaration.properties)) {
-      if (!['isScanForProcessDefinitions', 'isDeleteUponUndeploy', 'resourceRootPath', 'additionalResourceSuffixes', 'isResumePreviousVersions', 'resumePreviousBy', 'isDeployChangedOnly'].includes(key)) {
+      if (
+        ![
+          'isScanForProcessDefinitions',
+          'isDeleteUponUndeploy',
+          'resourceRootPath',
+          'additionalResourceSuffixes',
+          'isResumePreviousVersions',
+          'resumePreviousBy',
+          'isDeployChangedOnly',
+        ].includes(key)
+      ) {
         diagnostics.info('camunda7.archive-property', `archive property ${key} is kept and has no effect on conversion`);
       }
     }
