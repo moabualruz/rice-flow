@@ -28,6 +28,7 @@ async function engineFor(name) {
 /** Child: runs one engine, printing `start <key>` before each case and `outcome <json>` after it. */
 async function child(name, skip) {
   const engine = await engineFor(name);
+  let count = 0;
   const wrapped = {
     ...engine,
     load: (input) => engine.load(input),
@@ -35,6 +36,7 @@ async function child(name, skip) {
       const key = keyString(testCase.key);
       if (skip.has(key)) return { status: 'unsupported', reason: 'hung in an earlier attempt' };
       out(`start ${key}\n`);
+      if (++count % 500 === 0) process.stderr.write(`${name}: ${count} test cases\n`);
       return engine.evaluate(model, testCase);
     },
   };

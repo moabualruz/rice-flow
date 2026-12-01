@@ -49,7 +49,23 @@ cases, 37 pass.
 
 `test/differential.mjs` (`npm run differential -w @moabualruz/rice-flow-dmn`) runs the development-only oracles
 (dmn-elements 0.4.1 over feelin 8.2.2, and Floken 0.0.3) over the same test cases and classifies every divergence; a
-case where an oracle passes and this evaluator fails is unexplained and fails the script. `test/tck-engine.mjs` is the adapter; by hand:
+case where an oracle passes and this evaluator fails is unexplained and fails the script.
+
+Result on 2026-12-01 (3437 gated test cases, `expected` error flag; each oracle runs in a child process under a hang
+watchdog, and none hung):
+
+| Engine | Passes | Agrees with this evaluator | Diverges, explained by the TCK expected result | Unexplained |
+| --- | --- | --- | --- | --- |
+| rice-flow-dmn | 3437 | | | |
+| dmn-elements 0.4.1 (feelin 8.2.2) | 1784 | 1784 | 1653 | 0 |
+| Floken 0.0.3 | 1524 | 1524 | 1913 | 0 |
+
+Every divergence is a case where this evaluator matches the expected result of the TCK and the oracle does not. By cause:
+dmn-elements reports no error where the TCK expects one (1329; it yields null without signalling), numbers (88, binary
+floating point), other value differences (73), a value where null is expected (59), temporal values (53) and null where
+a value is expected (51); Floken reports no error where one is expected (1380), other value differences (476, mostly
+constructs it does not support evaluated to a wrong shape), null where a value is expected (31), numbers (21) and
+temporal values (5). `test/tck-engine.mjs` is the adapter; by hand:
 `npm run tck -w @moabualruz/rice-flow-dmn-tck -- run --engine ../dmn/test/tck-engine.mjs --error-flag expected`.
 
 ## Sources
