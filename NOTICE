@@ -64,3 +64,9 @@ the commits pinned in packages/feel/upstream.json and modified in place:
   2019-present Nico Rehwaldt (packages/feel/src/feelin/LICENSE).
 - lezer-feel (https://github.com/nikku/lezer-feel), MIT License, Copyright (C)
   2020 by Nico Rehwaldt and others (packages/feel/src/lezer-feel/LICENSE).
+
+packages/dmn uses dmn-elements (https://github.com/zerodep/dmn-elements, MIT on
+npm) and @floken-io/dmn (Apache License 2.0) as development-only differential
+oracles (packages/dmn/test/oracles.mjs, whose dmn-elements adapter follows that
+project's scripts/tck/run.js); neither is part of any published package or
+runtime closure.

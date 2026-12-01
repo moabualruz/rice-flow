@@ -13,7 +13,7 @@ export const BPMN_COMPILE_CODES = {
   expressionEmpty: { code: 'bpmn.expression.empty', class: 'expression' },
   /** Not emitted since 2026-12-01: an empty or missing timer value is the `timerNeverFires` warning. */
   timerMissing: { code: 'bpmn.timer.missing', class: 'value' },
-  /** A timer value is neither FEEL nor an ISO 8601 date, duration or cycle literal. */
+  /** A timer value is not an ISO 8601 date, duration or cycle literal and compiles in no supported language. */
   timerValue: { code: 'bpmn.timer.value', class: 'expression' },
   /** A conditional event definition has no condition. */
   conditionMissing: { code: 'bpmn.condition.missing', class: 'value' },

@@ -49,7 +49,8 @@ specification allows (ADR 0001 ruling 2026-12-01):
   taken. An empty or missing timer value never fires (`bpmn.timer.never-fires`), and neither does an empty conditional
   event.
 - Timer values are ISO 8601 date-time, duration or repeating interval literals (taken as literals whatever the declared
-  language, since read as FEEL `PT5M` would be a variable reference), or else FEEL.
+  language, since read as FEEL `PT5M` would be a variable reference), or else an expression; a timer value valid in no
+  language is the error `bpmn.timer.value`.
 - Every flow element type is compiled, knowingly ignored (data object and data store references, resolved where used;
   lanes, diagram interchange, text annotations and groups are never read) or reported with `bpmn.element.unsupported`.
 - A process with any error yields no IR; warnings are reported beside the IR. Codes are stable (`BPMN_COMPILE_CODES`),

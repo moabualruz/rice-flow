@@ -206,6 +206,11 @@ test('a producer can ask for errors instead of unevaluable programs, and JUEL ne
 
 const failing = [
   ['a conditional event with no condition', `<intermediateCatchEvent id="c"><conditionalEventDefinition/></intermediateCatchEvent>`, ['bpmn.condition.missing@c']],
+  [
+    'a timer value that is neither an ISO 8601 literal nor a valid expression',
+    '<startEvent id="s"><timerEventDefinition><timeCycle xsi:type="tFormalExpression">* * * ? ? ?</timeCycle></timerEventDefinition></startEvent>',
+    ['bpmn.timer.value@s'],
+  ],
   ['a call activity with no called element', `<callActivity id="c"/>`, ['bpmn.call.called-element-missing@c']],
   ['a script with no format', `<scriptTask id="t"><script>x</script></scriptTask>`, ['bpmn.script.format-missing@t']],
   ['an unresolved link', `<intermediateThrowEvent id="l"><linkEventDefinition name="nowhere"/></intermediateThrowEvent>`, ['bpmn.link.unresolved@l']],
