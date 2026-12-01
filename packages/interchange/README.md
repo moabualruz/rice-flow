@@ -88,10 +88,8 @@ see its `ATTRIBUTION.md`; `test/miwg/vendor-corpus.mjs --verify` checks the dige
    five, all in C.8.1: three dangling references to an undefined `triso:unspecified`, which the reader warns about, and two
    duplicate vendor attributes.
 3. A second read and write must reproduce the export exactly, with no warnings.
-4. Every process compiles to the IR, with its pinned warnings, through FEEL and XPath (`rice-flow-xpath`), per the ADR 0001
-   ruling of 2026-12-01. Today 38 of 39 compile. The exception is the executable process of C.1.0, whose `${...}`
-   conditions wait for the JUEL compiler (`rice-flow-juel`, U14). The test names it in `PENDING_JUEL` and accepts only
-   `bpmn.expression.language` there. The warnings pin the coordinator defaults:
+4. Every one of the 39 processes compiles to the IR, with its pinned warnings, through FEEL, XPath (`rice-flow-xpath`)
+   and JUEL (`rice-flow-juel`), per the ADR 0001 ruling of 2026-12-01. The warnings pin the coordinator defaults:
    - empty conditions become no condition;
    - empty timers never fire;
    - Camunda 8 `=`, Trisotech FEEL and DMN literal expressions are read as FEEL;

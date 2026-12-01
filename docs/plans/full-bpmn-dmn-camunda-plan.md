@@ -188,7 +188,7 @@ table and id list sorted by id, optional fields omitted, scope ids are the proce
 `defaultExpressionLanguage` (BPMN default XPath); the execution corpus declares FEEL, so its runner needs no default, and
 Camunda 8 producers pass FEEL.
 
-Expression languages (ADR 0001 ruling 2026-12-01; landed with `rice-flow-xpath`; JUEL follows `rice-flow-juel`). Additive, so existing IR hashes
+Expression languages (ADR 0001 ruling 2026-12-01; landed with `rice-flow-xpath` and the `rice-flow-juel` compiler seam). Additive, so existing IR hashes
 stay: `FeelProgram` is unchanged (U01 owns it); every expression slot widens from `FeelProgram` to
 `IrProgram = FeelProgram | IrXPathProgram | IrJuelProgram | IrUnevaluableProgram`, discriminated by `kind`. `IrXPathProgram { kind: 'xpath'; source;
 namespaces: Record<prefix, uri>; result: 'boolean' | 'value'; ast: Json; evaluator }` (plus `IrUnevaluableProgram { kind:

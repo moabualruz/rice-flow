@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compileBpmn, compileCodeClass } from '@moabualruz/rice-flow-bpmn';
+import { juelCompiler } from '@moabualruz/rice-flow-juel';
 import { xpathCompiler } from '@moabualruz/rice-flow-xpath';
 // The stand-in FEEL compiler of the bpmn package's tests (a feelin parser wrapper) until rice-flow-feel ships one.
 import { standInFeel } from '../../../bpmn/test/support/feelin-compiler.mjs';
@@ -11,8 +12,8 @@ import { decodeXml, parseBpmn, writeBpmn } from '../../src/bpmn/index.ts';
 import { CORPUS_DIR } from './vendor-corpus.mjs';
 import { xmlDiff } from './xml-semantic.mjs';
 
-// Every expression language the compiler supports today (ADR 0001 ruling 2026-12-01). JUEL joins when rice-flow-juel lands.
-const languages = { xpath: xpathCompiler };
+// Every expression language (ADR 0001 ruling 2026-12-01): XPath from rice-flow-xpath, JUEL from rice-flow-juel.
+const languages = { xpath: xpathCompiler, juel: juelCompiler };
 const diagnostic = (entry) => (entry.element === undefined ? entry.message : `${entry.message}@${entry.element}`);
 
 export async function observe(file, root = CORPUS_DIR) {

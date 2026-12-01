@@ -57,7 +57,7 @@ export interface XPathCompiler {
 export interface JuelCompiler {
   readonly identity: EvaluatorIdentity;
   /** `expectedType` coerces the result as Camunda 7 does: `boolean` for conditions, `string` for names and timers. */
-  compile(source: string, expectedType?: JuelExpectedType): IrJuelProgram | FeelDiagnostics;
+  compile(source: string, options?: { readonly expectedType?: JuelExpectedType }): IrJuelProgram | FeelDiagnostics;
 }
 
 /** What an expression site expects: a condition, a string (names, timer values) or any value. */
@@ -864,7 +864,7 @@ class ProcessCompiler {
     if (isJuelLanguage(language)) {
       const compiler = this.options.languages?.juel;
       if (compiler === undefined) return { failure: 'JUEL: no JUEL compiler is configured' };
-      const compiled = compiler.compile(body, result === 'value' ? undefined : result);
+      const compiled = compiler.compile(body, result === 'value' ? {} : { expectedType: result });
       if (compiled.kind === 'diagnostics') return { failure: `JUEL: ${diagnostics(compiled)}` };
       this.usedLanguages.add('juel');
       return { program: compiled, failure: '' };

@@ -12,8 +12,6 @@ import { xmlDiff } from './miwg/xml-semantic.mjs';
 
 const manifest = JSON.parse(readFileSync(new URL('./miwg/manifest.json', import.meta.url), 'utf8'));
 const models = referenceModels();
-/** Processes whose only refusal is JUEL with no JUEL compiler yet (rice-flow-juel, U14). */
-const PENDING_JUEL = new Set(['Reference/C.1.0.bpmn#bpmn-miwg-test-case-c.1.0']);
 
 test('the vendored MIWG corpus matches its provenance at the pinned commit', () => {
   assert.deepEqual(verifyCorpus(), []);
@@ -39,14 +37,8 @@ for (const file of models) {
     assert.deepEqual(observed.secondReadWarnings, []);
     assert.equal(observed.hashStable, true, 'a separate parse compiles to the same IR hashes');
     assert.deepEqual(observed.processes, pinned.processes);
-    // ADR 0001 ruling 2026-12-01: every process compiles. The only exception is a process waiting for the JUEL compiler
-    // (rice-flow-juel, owned by U14): its only errors are `bpmn.expression.language` and the manifest names it in
-    // PENDING_JUEL, so the exception disappears the day JUEL is injected.
-    for (const [id, result] of Object.entries(observed.processes)) {
-      if (result.compile === 'ir') continue;
-      assert.ok(PENDING_JUEL.has(`${file}#${id}`), `${file} ${id} does not compile: ${result.compile.join(', ')}`);
-      for (const entry of result.compile) assert.match(entry, /^bpmn\.expression\.language@/, `${file} ${id}: ${entry}`);
-    }
+    // ADR 0001 ruling 2026-12-01: every process compiles, through FEEL, XPath and JUEL.
+    for (const [id, result] of Object.entries(observed.processes)) assert.equal(result.compile, 'ir', `${file} ${id} does not compile`);
   });
 }
 
@@ -102,9 +94,8 @@ test('carriage returns, tabs and markup characters in body text survive the writ
   assert.deepEqual(xmlDiff(cdata, await writeBpmn((await parseBpmn(cdata)).definitions)), []);
 });
 
-test('G2 compile count: every MIWG process compiles to the IR except those pending the JUEL compiler', () => {
-  const processes = Object.entries(manifest).flatMap(([file, entry]) => Object.entries(entry.processes).map(([id, result]) => ({ key: `${file}#${id}`, result })));
+test('G2 compile count: all 39 MIWG processes compile to the IR', () => {
+  const processes = Object.values(manifest).flatMap((entry) => Object.values(entry.processes));
   assert.equal(processes.length, 39);
-  const refused = processes.filter((entry) => entry.result.compile !== 'ir').map((entry) => entry.key);
-  assert.deepEqual(refused, [...PENDING_JUEL]);
+  assert.equal(processes.filter((result) => result.compile === 'ir').length, 39);
 });
