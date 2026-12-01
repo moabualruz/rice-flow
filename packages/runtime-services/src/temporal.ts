@@ -11,6 +11,7 @@ import {
   type LoadDefinitionInput,
   PROCESS_INSTANCE_WORKFLOW,
   type PrepareChildInput,
+  type ProcessInstanceInput,
   processInstanceWorkflowId,
   TIMER_START_WORKFLOW,
   timerStartScheduleId,
@@ -40,7 +41,7 @@ export interface TemporalOptions {
 }
 
 /** The workflow input of a started instance (C8 `bpmnProcessInstance`): the instance key is the key block's first key. */
-export function processInstanceInput(start: StartInstance) {
+export function processInstanceInput(start: StartInstance): ProcessInstanceInput {
   return {
     definitionKey: start.definitionKey,
     processDefinitionVersion: start.processDefinitionVersion,
@@ -76,13 +77,13 @@ export function createTemporalGateway(options: TemporalOptions): ProcessInstance
     async startInstance(start, message) {
       if (!message) {
         try {
-          await client.workflow.start(PROCESS_INSTANCE_WORKFLOW, startOptions(start) as never);
+          await client.workflow.start(PROCESS_INSTANCE_WORKFLOW, startOptions(start));
         } catch (error) {
           if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;
         }
         return;
       }
-      const startOperation = new WithStartWorkflowOperation(PROCESS_INSTANCE_WORKFLOW, { ...startOptions(start), workflowIdConflictPolicy: 'USE_EXISTING' } as never);
+      const startOperation = new WithStartWorkflowOperation(PROCESS_INSTANCE_WORKFLOW, { ...startOptions(start), workflowIdConflictPolicy: 'USE_EXISTING' });
       await client.workflow.executeUpdateWithStart(deliverMessage, { args: [updateInput(message)], startWorkflowOperation: startOperation });
     },
     async signal(processInstanceKey, input) {
@@ -122,7 +123,7 @@ export function createTemporalSchedules(options: TemporalOptions): TimerSchedule
         definitionKey: schedule.definitionKey,
         irSha256: schedule.irSha256,
         processDefinitionVersion: schedule.processDefinitionVersion,
-      } as Parameters<typeof upsertTimerStartSchedule>[1]);
+      });
     },
     async remove(ref) {
       try {

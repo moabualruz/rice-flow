@@ -8,6 +8,7 @@
 // A delivery that fails in transit stays pending with a lease; `sweep` redelivers it, and the workflow deduplicates by
 // the delivery id it receives as input id. Acknowledging a non-interrupting subscription can hand back the next buffered
 // message, which the router delivers in turn.
+import { DEFAULT_TENANT } from '@moabualruz/rice-flow-bpmn-temporal';
 import type { JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
 import type { Delivery, RiceFlowStore } from '@moabualruz/rice-flow-store';
 import type { ProcessInstanceGateway } from './ports.js';
@@ -43,8 +44,8 @@ export interface SignalResponse {
   readonly signalKey: string;
 }
 
-/** Camunda's default tenant id. Kept here until rice-flow-bpmn-temporal exports it; then this re-exports that one. */
-export const DEFAULT_TENANT = '<default>';
+/** Camunda's default tenant id (plan contract C8). */
+export { DEFAULT_TENANT };
 
 /** Raised by `publish` for a message id already buffered (Camunda answers 409 ALREADY_EXISTS). */
 export class DuplicateMessageError extends Error {

@@ -1,6 +1,7 @@
 // The instance activities that are not job, decision or projection work: key allocation, child process preparation,
 // and the message and signal throws of a running instance. Inputs are the process instance workflow's activity shapes
 // (rice-flow-bpmn-temporal); results use the store's half-open key blocks.
+import type { ResourceBinding } from '@moabualruz/rice-flow-bpmn';
 import type { AllocateInstanceInput, BroadcastInput, PrepareChildInput } from '@moabualruz/rice-flow-bpmn-temporal';
 import { type KeyBlock, type RiceFlowStore, StoreError } from '@moabualruz/rice-flow-store';
 import { DEFAULT_TENANT, DuplicateMessageError, type MessageRouter } from './messages.js';
@@ -23,16 +24,7 @@ export interface PreparedChildResult {
   readonly keyBlock: KeyBlock;
 }
 
-type Binding = { readonly mode: 'latest' | 'deployment' } | { readonly mode: 'versionTag'; readonly versionTag: string } | { readonly mode: 'version'; readonly version: number };
-
-/** The child's binding: the reducer's `ResourceBinding`, or the older string form with a separate `version`. */
-function bindingOf(child: Record<string, unknown>): Binding {
-  const binding = child.binding;
-  if (binding && typeof binding === 'object') return binding as Binding;
-  if (binding === 'deployment') return { mode: 'deployment' };
-  if (binding === 'version' && typeof child.version === 'number') return { mode: 'version', version: child.version };
-  return { mode: 'latest' };
-}
+type Binding = ResourceBinding;
 
 export function createInstanceActivities(options: { readonly store: RiceFlowStore; readonly router: MessageRouter }) {
   const { store, router } = options;
@@ -68,12 +60,12 @@ export function createInstanceActivities(options: { readonly store: RiceFlowStor
       return store.projections.allocateKeys(input?.count ?? INSTANCE_KEY_BLOCK);
     },
     async prepareChild(input: PrepareChildInput): Promise<PreparedChildResult> {
-      const child = input.child as unknown as Record<string, unknown>;
-      const bpmnProcessId = typeof child.bpmnProcessId === 'string' ? child.bpmnProcessId : undefined;
+      const child = input.child;
+      const bpmnProcessId = child.bpmnProcessId;
       if (!bpmnProcessId) throw new StoreError('invalid-argument', 'the call activity resolved no process id');
       const parent = await definitionRow(input.parentDefinitionKey);
       if (!parent) throw new StoreError('not-found', `parent definition ${input.parentDefinitionKey} not found`);
-      const row = await resolveCalled(bpmnProcessId, input.tenantId ?? DEFAULT_TENANT, bindingOf(child), parent.deploymentKey);
+      const row = await resolveCalled(bpmnProcessId, input.tenantId ?? DEFAULT_TENANT, child.binding ?? { mode: 'latest' }, parent.deploymentKey);
       const keyBlock = await store.projections.allocateKeys(INSTANCE_KEY_BLOCK);
       return {
         definitionKey: String(row.processDefinitionKey),
