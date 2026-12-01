@@ -143,9 +143,9 @@ translation tests each case. JUEL `+` is numeric only, while FEEL `+` also joins
   non-FEEL), compiles it with `compileBpmn`, overlays every fragment field onto the IR, then seals and validates it. Every
   vendored model converts through it and passes `validateIr`. A message, signal, error or escalation that no process
   references is not in the IR and is reported as info (`ir.unreferenced-root`).
-- Known IR gaps: process level listeners and extension data (other than the version tag), extension data on messages,
-  signals, errors and escalations, and a job binding on an ad hoc subprocess have no IR field. `compileIngest` diffs the
-  compiled IR against the fragments (`droppedByCompile`) and reports each such field as `ir.fragment-dropped`.
+- The IR carries process listeners and extension data, extension data on messages, signals, errors and escalations, and
+  a job binding on an ad hoc subprocess (plan C3). `compileIngest` still diffs the compiled IR against the fragments
+  (`droppedByCompile`) and reports any field it does not carry as `ir.fragment-dropped`; the corpus tests require none.
 - Placement: each zeebe element allowed only on some element types (`PLACEMENT`) is an error elsewhere; an extension the
   reader does not use on an element is reported (`camunda8.extension-ignored`); empty `taskHeaders` and key-less
   `subscription` elements are reported and not written back. A corpus test counts zeebe elements in the source and the
