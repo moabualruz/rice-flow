@@ -611,14 +611,16 @@ class ProcessCompiler {
   private correlationKeyOf(message: ModdleNode): FeelProgram | undefined {
     const bindings = nodes(this.processNode, 'correlationSubscriptions').flatMap((subscription) => nodes(subscription, 'correlationPropertyBinding'));
     const matching = bindings.filter((binding) =>
-      nodes(node(binding, 'correlationPropertyRef') ?? { $type: '' }, 'correlationPropertyRetrievalExpression').some((retrieval) => node(retrieval, 'messageRef')?.id === message.id),
+      nodes(node(binding, 'correlationPropertyRef') ?? { $type: '' }, 'correlationPropertyRetrievalExpression').some(
+        (retrieval) => node(retrieval, 'messageRef')?.id === message.id,
+      ),
     );
     if (matching.length !== 1) return undefined;
     const binding = matching[0] as ModdleNode;
     const path = node(binding, 'dataPath');
     const body = path === undefined ? '' : (text(path, 'body') ?? '').trim();
     if (body === '') return undefined;
-    return this.compileFeel(body, binding.id ?? message.id, []);
+    return this.compileFeel(body, binding.id ?? message.id ?? '', []);
   }
 
   private collaboration(bpmnProcessId: string): IrCollaboration | undefined {
