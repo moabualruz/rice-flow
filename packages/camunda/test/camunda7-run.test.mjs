@@ -27,8 +27,8 @@ const OUTCOMES = {
   [`${C7}testProcess.bpmn`]: { testProcess: 'completed' },
   [`${PLATFORM}ScriptTaskTest.testGroovyScriptExecution.bpmn20.xml`]: { scriptExecution: 'completed' },
   'camunda7/camunda__camunda-modeler__c7-service-task-impl.bpmn': { Process_1: 'completed' },
-  [`${MIGRATION}CallActivityComplex.bpmn`]: { CallActivityComplexChild: 'juel', CallActivityComplexGrandChild: 'juel', CallActivityComplexParent: 'u08' },
-  [`${MIGRATION}MultiInstancesCallActivity.bpmn`]: { MultiInstancesCallActivityChild: 'juel', MultiInstancesCallActivity: 'u08' },
+  [`${MIGRATION}CallActivityComplex.bpmn`]: { CallActivityComplexChild: 'juel', CallActivityComplexGrandChild: 'juel', CallActivityComplexParent: 'completed' },
+  [`${MIGRATION}MultiInstancesCallActivity.bpmn`]: { MultiInstancesCallActivityChild: 'juel', MultiInstancesCallActivity: 'completed' },
   [`${MIGRATION}payment_process.bpmn`]: { PaymentProcess: 'juel' },
   [`${MIGRATION}process.bpmn`]: { 'sample-process-solution-process': 'juel' },
   [`${C7}TwitterDemoProcess.bpmn`]: { TwitterDemoProcess: 'juel' },
@@ -46,7 +46,11 @@ const OUTCOMES = {
   [`${C7}loan-granting.bpmn`]: {},
   [`${C7}order-handling.bpmn`]: {},
 };
-const VARIABLES = {};
+// Start data the multi-instance call activities read (they run since U08).
+const VARIABLES = {
+  [`${MIGRATION}CallActivityComplex.bpmn`]: { listAccounts: ['a-1'] },
+  [`${MIGRATION}MultiInstancesCallActivity.bpmn`]: { listOfColors: ['red'] },
+};
 
 async function outcomes(file) {
   const xml = readFileSync(new URL(file, root), 'utf8');
