@@ -33,9 +33,9 @@ import type {
   IrTimer,
   IrXPathProgram,
   JobBinding,
-  UserTaskBinding,
   JuelExpectedType,
   LoopSpec,
+  UserTaskBinding,
 } from '../ir.js';
 import { BPMN_IR_SCHEMA } from '../ir.js';
 import { validateIr } from '../validate.js';

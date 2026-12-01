@@ -324,3 +324,16 @@ test('a correlation subscription binding gives the message its correlation key (
   assert.equal(message('m_paid').correlationKey.source, 'order.id');
   assert.equal(message('m_other').correlationKey, undefined);
 });
+
+test('plan C5 default bindings: plain service and business rule tasks are jobs, plain user tasks are user tasks', async () => {
+  const xml = model('<serviceTask id="svc"/><businessRuleTask id="rule"/><userTask id="human"/><sendTask id="send"/><task id="plain"/>', FEEL_DEFS);
+  const [result] = compileBpmn(await parse(xml), options);
+  const element = (id) => result.ir.elements.find((entry) => entry.id === id);
+  assert.deepEqual(element('svc').binding, { kind: 'job', mode: 'job', type: 'svc', retries: 3, headers: {} });
+  assert.deepEqual(element('rule').binding, { kind: 'job', mode: 'job', type: 'rule', retries: 3, headers: {} });
+  assert.deepEqual(element('human').binding, { kind: 'userTask', headers: {} });
+  assert.equal(element('send').binding, undefined);
+  assert.equal(element('plain').binding, undefined);
+  const [off] = compileBpmn(await parse(xml), { ...options, defaultTaskBindings: false });
+  assert.equal(off.ir.elements.find((entry) => entry.id === 'svc').binding, undefined);
+});
