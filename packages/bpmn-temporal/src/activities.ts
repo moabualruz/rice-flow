@@ -1,17 +1,8 @@
 // Activities the process instance workflow calls by name: plan contract C8, implemented by runtime services (U12,
 // contract C7). The dependency points down (runtime services and the store build on this package), so these shapes live
 // here and the implementations import them; this package never imports the store or runtime services.
-import type {
-  BpmnIr,
-  ChildRequest,
-  DecisionRequest,
-  JobRequest,
-  Json,
-  JsonObject,
-  KeyBlock,
-  ProjectionRecord,
-  Subscription,
-} from '@moabualruz/rice-flow-bpmn-runtime';
+import type { BpmnIr } from '@moabualruz/rice-flow-bpmn';
+import type { ChildRequest, DecisionRequest, JobRequest, Json, JsonObject, KeyBlock, ProjectionRecord, Subscription } from '@moabualruz/rice-flow-bpmn-runtime';
 
 /** Camunda's default tenant id, used when an instance carries none. */
 export const DEFAULT_TENANT = '<default>';

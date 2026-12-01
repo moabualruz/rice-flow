@@ -31,12 +31,12 @@
     "test:temporal:long": "node --import tsx --test test/temporal/long-run.test.mjs"
   },
   "dependencies": {
+    "@moabualruz/rice-flow-bpmn": "0.1.0",
     "@moabualruz/rice-flow-bpmn-runtime": "0.1.0",
     "@temporalio/client": "1.24.0",
     "@temporalio/workflow": "1.24.0"
   },
   "devDependencies": {
-    "@moabualruz/rice-flow-bpmn": "0.1.0",
     "@moabualruz/rice-flow-bpmn-corpus": "0.1.0",
     "@moabualruz/rice-flow-interchange": "0.1.0",
     "@temporalio/activity": "1.24.0",

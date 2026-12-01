@@ -12,17 +12,8 @@ import {
   tokens,
   visibleVariables,
 } from '@moabualruz/rice-flow-bpmn-runtime';
-import type {
-  BpmnIr,
-  ChildRequest,
-  EngineCommand,
-  EngineEvent,
-  EngineState,
-  ExpressionEvaluator,
-  JobRequest,
-  JsonObject,
-  ProjectionRecord,
-} from '@moabualruz/rice-flow-bpmn-runtime';
+import type { BpmnIr } from '@moabualruz/rice-flow-bpmn';
+import type { ChildRequest, EngineCommand, EngineEvent, EngineState, ExpressionEvaluator, JobRequest, JsonObject, ProjectionRecord } from '@moabualruz/rice-flow-bpmn-runtime';
 import {
   type ActivityOptions,
   ApplicationFailure,

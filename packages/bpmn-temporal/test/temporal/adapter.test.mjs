@@ -22,7 +22,7 @@ import { recordHistories, rejectsWith, startHarness, TASK_QUEUE, until } from '.
 
 let h;
 before(async () => {
-  h = await startHarness();
+  h = await startHarness({ timeSkipping: process.env.RF_TIME_SKIPPING === '1' });
 });
 after(async () => {
   if (h) await recordHistories(h.client);
