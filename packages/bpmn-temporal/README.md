@@ -65,10 +65,9 @@ export const bpmnProcessInstance = createBpmnProcessInstance({ feel });
   emergency fix to a live build and is registered in `BPMN_PATCH_IDS`.
 
 Expression languages: `bpmnExpressionEvaluator()` (the engine's `env.feel`) and `bpmnCompilerLanguages()` (the compiler's
-languages) are the one wiring the tests, the runtime services worker (U12) and the end-to-end harness (U19) share, so
-a deployment never compiles for an evaluator the worker does not run. Today it is the pinned rice-flow-feel evaluator;
-XPath and JUEL join through the engine's `byLanguage` dispatcher as those packages land, so the MIWG run proof covers
-every language a model uses.
+options) are the one wiring the tests, the runtime services worker (U12) and the end-to-end harness (U19) share: FEEL
+(rice-flow-feel), XPath 1.0 (rice-flow-xpath) and JUEL (rice-flow-juel) through the engine's `byLanguage` dispatcher. A
+deployment never compiles for an evaluator the worker does not run, and every language a model uses runs.
 
 ## Tests
 

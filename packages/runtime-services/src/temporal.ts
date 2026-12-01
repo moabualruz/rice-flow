@@ -110,7 +110,7 @@ export function createTemporalSchedules(options: TemporalOptions): TimerSchedule
         definitionKey: schedule.definitionKey,
         irSha256: schedule.irSha256,
         processDefinitionVersion: schedule.processDefinitionVersion,
-      } as Parameters<typeof upsertTimerStartSchedule>[1]);
+      });
     },
     async remove(ref) {
       try {
