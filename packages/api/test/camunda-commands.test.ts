@@ -16,7 +16,14 @@ const exchange = (id: string, name: string) => {
 };
 const bodyOf = (id: string, name: string) => JSON.parse(exchange(id, name).response.body);
 
-function fakeRuntime(): CamundaRuntime {
+interface OpsState {
+  readonly suspended: boolean;
+  readonly businessId: boolean;
+  /** The recorded step whose batch operation body incident resolution returns. */
+  readonly step?: string;
+}
+
+function fakeRuntime(ops: OpsState = { suspended: false, businessId: false }): CamundaRuntime {
   const deployments: Record<string, unknown> = { 'rf-job.bpmn': bodyOf('job-lifecycle', 'deploy'), 'rf-tier.dmn': bodyOf('decision-evaluation', 'deploy') };
   const fail = (command: string, reason: string): never => {
     throw new CamundaRejection(command, 'NOT_FOUND', reason);
@@ -52,8 +59,33 @@ function fakeRuntime(): CamundaRuntime {
     decisionRequirementsXml: async () => undefined,
     pinClock: async () => undefined,
     resetClock: async () => undefined,
+    // Only the recorded instance of instance-operations exists; its state is set per case.
+    suspendProcessInstance: async (key) => {
+      if (key !== OPS_KEY) fail('SUSPEND', reasons.suspendNotFound(key));
+      if (ops.suspended) throw new CamundaRejection('SUSPEND', 'INVALID_STATE', reasons.alreadySuspended(key));
+    },
+    resumeProcessInstance: async (key) => {
+      if (key !== OPS_KEY) fail('RESUME', reasons.resumeNotFound(key));
+      if (!ops.suspended) throw new CamundaRejection('RESUME', 'INVALID_STATE', reasons.notSuspended(key));
+    },
+    deleteProcessInstance: async (key) => {
+      throw new CamundaRejection('DELETE', 'INVALID_STATE', reasons.deleteStillActive(key));
+    },
+    assignBusinessId: async (key) => {
+      if (key !== OPS_KEY) fail('ASSIGN', reasons.businessIdNotFound(key));
+      if (ops.businessId) throw new CamundaRejection('ASSIGN', 'INVALID_STATE', reasons.businessIdAlreadyAssigned(key));
+    },
+    resolveProcessInstanceIncidents: async () => bodyOf('instance-operations', ops.step ?? 'resolve incidents'),
+    setVariables: async () => undefined,
   };
 }
+
+const OPS_KEY = bodyOf('instance-operations', 'create instance').processInstanceKey as string;
+const OPS_STATE: Readonly<Record<string, { suspended: boolean; businessId: boolean }>> = {
+  'suspend again': { suspended: true, businessId: false },
+  resume: { suspended: true, businessId: false },
+  'assign same business id': { suspended: false, businessId: true },
+};
 
 const CASES: readonly [string, string, ((request: Record<string, unknown>) => Record<string, unknown>)?][] = [
   ['job-lifecycle', 'deploy'],
@@ -79,6 +111,35 @@ const CASES: readonly [string, string, ((request: Record<string, unknown>) => Re
   ['decision-evaluation', 'evaluate missing'],
   ['decision-evaluation', 'evaluate without decision'],
   ['deployment-validation', 'no resources'],
+  ...[
+    'suspension 0 {}',
+    'suspension 2 {"rfNope":1}',
+    'resumption 3 {"operationReference":1}',
+    'deletion 5 {"operationReference":1}',
+    'deletion 6 {"rfNope":1}',
+    'business-id-assignment 7 {}',
+    'business-id-assignment 8 {"businessId":"b-1"}',
+    'business-id-assignment 9 {"businessId":"b-1","operationReference":1}',
+    'incident-resolution 11 {"operationReference":1}',
+    'incident-resolution 12 {"rfNope":1}',
+    'set variables empty',
+    'set variables unknown',
+    'set variables not a map',
+  ].map((name): [string, string] => ['instance-operations-binding', name]),
+  ...[
+    'resume while active',
+    'suspend',
+    'suspend again',
+    'resume',
+    'delete while active',
+    'set variables',
+    'set variables local',
+    'set variables reference',
+    'resolve incidents malformed body',
+    'assign business id',
+    'assign same business id',
+    'resolve incidents',
+  ].map((name): [string, string] => ['instance-operations', name]),
 ];
 
 describe('Camunda 8.10 command serialization, byte for byte', () => {
@@ -88,9 +149,11 @@ describe('Camunda 8.10 command serialization, byte for byte', () => {
       const store = createMemoryStore();
       // XML reads check the definition row's tenant first.
       if (name === 'definition xml') await store.projections.write([{ entity: 'processDefinition', row: bodyOf('job-lifecycle', 'definition') }]);
+      // Deletion and incident resolution look the instance up in the store first.
+      if (id === 'instance-operations') await store.seedRows([{ entity: 'processInstance', row: bodyOf('instance-operations', 'active state') }]);
       const gateway = createGateway({
         auth: { anonymous: { subject: 'anonymous', roles: ['admin'], namespaces: ['*'], tenants: ['*'] } },
-        modules: [camundaModule({ store: store.projections, runtime: fakeRuntime() })],
+        modules: [camundaModule({ store: store.projections, runtime: fakeRuntime({ ...(OPS_STATE[name] ?? { suspended: false, businessId: false }), step: name }) })],
       });
       const port = (await gateway.listen()).port;
       try {
@@ -100,6 +163,9 @@ describe('Camunda 8.10 command serialization, byte for byte', () => {
           const form = new FormData();
           for (const part of step.multipart) form.append(part.name, new Blob([part.content]), part.filename ?? part.name);
           init.body = form;
+        } else if (recorded.request.rawBody !== undefined) {
+          init.body = recorded.request.rawBody;
+          init.headers = { 'content-type': 'application/json' };
         } else if (recorded.request.body !== undefined) {
           const body = rewrite ? rewrite(recorded.request.body as Record<string, unknown>) : recorded.request.body;
           init.body = JSON.stringify(body);
