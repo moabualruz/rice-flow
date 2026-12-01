@@ -128,6 +128,7 @@ export function toJson(value: JuelValue): Json {
       return out;
     }
     default:
+      if (value.object.toJson) return value.object.toJson();
       throw new JuelError('juel.coercion', `a ${value.object.type} host object cannot be returned as a value`);
   }
 }
