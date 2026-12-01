@@ -1,7 +1,7 @@
 import {
   parser,
   trackVariables
-} from 'lezer-feel';
+} from '../lezer-feel/index.js';
 
 import { Tree } from '@lezer/common';
 

@@ -225,7 +225,9 @@ Type {
   QualifiedName |
   SpecialType |
   ListType { ckw<"list"> !type "<" Type !type ">" } |
-  ContextType { ckw<"context"> !type "<" ContextEntryTypes !type ">" } |
+  // rice-flow: the DMN 1.5 range<T> type and the empty context<> type (TCK 0070, 1156)
+  RangeType { ckw<"range"> !type "<" Type !type ">" } |
+  ContextType { ckw<"context"> !type "<" ContextEntryTypes? !type ">" } |
   FunctionType { kw<"function"> !type "<" ArgumentTypes !type ">" "->" Type }
 }
 

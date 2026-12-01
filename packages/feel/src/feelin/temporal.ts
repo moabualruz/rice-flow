@@ -1,77 +1,74 @@
-import { Temporal } from 'temporal-polyfill';
+// rice-flow: this module keeps feelin's temporal API (the wrapper classes and the helper functions the interpreter and
+// built-ins import) but implements it on the owned calendar (../calendar.ts) instead of temporal-polyfill: dates span
+// the full FEEL year range (-999999999..999999999), instants are exact BigInt nanoseconds, zone offsets come from the
+// ECMAScript time zone data with an explicit locale, and nothing reads the host clock (`now()` and `today()` read the
+// clock injected for the current evaluation through setClock).
 
-import { notImplemented } from './utils.js';
+import * as C from '../calendar.js';
+
+import { Num, int, num, Decimal } from '../number.js';
+
+import type {
+  FeelDate as DateData,
+  FeelTime as TimeData,
+  FeelDateTime as DateTimeData,
+  FeelDaysTimeDuration as DtData,
+  FeelYearsMonthsDuration as YmData
+} from '../types.js';
 
 /**
  * This module is the single place in the code base that talks to the
- * underlying temporal implementation ({@link Temporal}, provided by
- * `temporal-polyfill`).
+ * underlying temporal implementation.
  *
  * FEEL temporal values are represented by the wrapper classes
  * {@link FeelDate}, {@link FeelTime}, {@link FeelDateTime} and
- * {@link FeelDuration}. Consumers of the library interact with these
- * wrappers (via `toString()`, component getters and `unwrap()`) rather
- * than with raw `Temporal` objects. This keeps the temporal
- * implementation a swappable internal detail.
+ * {@link FeelDuration}. Each wraps the plain C1 data value (`data`, kept
+ * non-enumerable) and exposes the FEEL properties as getters.
  */
-
-/**
- * A fixed reference date used to anchor zoned times and to compute
- * duration totals that require a `relativeTo` (years / months).
- */
-const REFERENCE_DATE = Temporal.PlainDate.from('1970-01-01');
 
 
 // wrapper classes ///////////////////////////////////////////////////
+
+function hide(target: object, key: string) {
+  Object.defineProperty(target, key, { enumerable: false });
+}
 
 /**
  * A FEEL <date> (e.g. `2020-04-06`).
  */
 export class FeelDate {
 
-  /**
-   * @internal underlying temporal value
-   */
-  readonly value: Temporal.PlainDate;
+  readonly data: DateData;
 
-  /**
-   * @internal canonical ISO-8601 form; drives both display and
-   * structural comparison
-   */
-  readonly iso: string;
-
-  constructor(value: Temporal.PlainDate) {
-    this.value = value;
-    this.iso = this.value.toString();
-
-    // the raw Temporal value is an implementation detail; keep it
-    // non-enumerable so structural equality and serialization rely on
-    // the canonical `iso` string rather than the underlying value
-    Object.defineProperty(this, 'value', { enumerable: false });
+  constructor(data: DateData) {
+    this.data = data;
+    hide(this, 'data');
   }
 
-  get year() { return this.value.year; }
-  get month() { return this.value.month; }
-  get day() { return this.value.day; }
-  get weekday() { return this.value.dayOfWeek; }
+  get year() { return int(this.data.year); }
+  get month() { return int(this.data.month); }
+  get day() { return int(this.data.day); }
+  get weekday() { return int(C.weekday(C.dateDays(this.data))); }
 
-  /**
-   * Return the underlying `Temporal.PlainDate`.
-   *
-   * Escape hatch for consumers that need the raw temporal value. The
-   * returned type is implementation specific and may change.
-   */
-  unwrap() : Temporal.PlainDate {
-    return this.value;
+  unwrap() : DateData {
+    return this.data;
   }
 
   toString() : string {
-    return this.iso;
+    return C.formatDate(this.data);
   }
 
   toJSON() : string {
-    return this.iso;
+    return this.toString();
   }
+}
+
+function seconds(data: TimeData | DateTimeData) {
+  return data.nanosecond === 0 ? int(data.second) : num(new Decimal(data.second).plus(new Decimal(data.nanosecond).div(1e9)));
+}
+
+function offsetOf(data: TimeData | DateTimeData) : FeelDuration | null {
+  return data.offsetSeconds === null ? null : new FeelDuration(C.dtDuration(BigInt(data.offsetSeconds) * C.NS));
 }
 
 /**
@@ -80,61 +77,32 @@ export class FeelDate {
  */
 export class FeelTime {
 
-  /**
-   * @internal wall-clock time
-   */
-  readonly value: Temporal.PlainTime;
+  readonly data: TimeData;
 
-  /**
-   * @internal time zone identifier, `null` for a local time
-   */
-  readonly zone: string | null;
-
-  /**
-   * @internal canonical form (wall-clock plus zone); drives both
-   * display and structural comparison
-   */
-  readonly iso: string;
-
-  constructor(value: Temporal.PlainTime, zone: string | null = null) {
-    this.value = value;
-    this.zone = zone;
-    this.iso = this.value.toString() + (this.zone === null ? '' : zoneSuffix(this.zone));
-
-    // the raw Temporal value is an implementation detail; keep it
-    // non-enumerable so structural equality and serialization rely on
-    // the canonical `iso` string rather than the underlying value
-    Object.defineProperty(this, 'value', { enumerable: false });
+  constructor(data: TimeData) {
+    this.data = data;
+    hide(this, 'data');
   }
 
-  get hour() { return this.value.hour; }
-  get minute() { return this.value.minute; }
-  get second() { return this.value.second; }
-  get timezone() { return this.zone; }
+  get hour() { return int(this.data.hour); }
+  get minute() { return int(this.data.minute); }
+  get second() { return seconds(this.data); }
+  get timezone() { return this.data.zone; }
+  get 'time offset'() { return offsetOf(this.data); }
 
-  /**
-   * The zone offset as a {@link FeelDuration}, or `null` for a local time.
-   */
-  get 'time offset'() {
-    return this.zone === null ? null : zoneOffset(this);
-  }
+  /** @internal the zone or offset text, null when local (feelin's `zone`) */
+  get zone() { return zoneText(this.data); }
 
-  /**
-   * Return the underlying wall-clock `Temporal.PlainTime`.
-   *
-   * Escape hatch for consumers that need the raw temporal value. Zone
-   * information is available via {@link timezone} / {@link 'time offset'}.
-   */
-  unwrap() : Temporal.PlainTime {
-    return this.value;
+  unwrap() : TimeData {
+    return this.data;
   }
 
   toString() : string {
-    return this.iso;
+    return C.formatClock(this.data);
   }
 
   toJSON() : string {
-    return this.iso;
+    return this.toString();
   }
 }
 
@@ -144,62 +112,36 @@ export class FeelTime {
  */
 export class FeelDateTime {
 
-  /**
-   * @internal wall-clock date and time
-   */
-  readonly value: Temporal.PlainDateTime;
+  readonly data: DateTimeData;
 
-  /**
-   * @internal time zone identifier, `null` for a local date time
-   */
-  readonly zone: string | null;
-
-  /**
-   * @internal canonical form (wall-clock plus zone); drives both
-   * display and structural comparison
-   */
-  readonly iso: string;
-
-  constructor(value: Temporal.PlainDateTime, zone: string | null = null) {
-    this.value = value;
-    this.zone = zone;
-    this.iso = this.value.toString() + (this.zone === null ? '' : zoneSuffix(this.zone));
-
-    // the raw Temporal value is an implementation detail; keep it
-    // non-enumerable so structural equality and serialization rely on
-    // the canonical `iso` string rather than the underlying value
-    Object.defineProperty(this, 'value', { enumerable: false });
+  constructor(data: DateTimeData) {
+    this.data = data;
+    hide(this, 'data');
   }
 
-  get year() { return this.value.year; }
-  get month() { return this.value.month; }
-  get day() { return this.value.day; }
-  get hour() { return this.value.hour; }
-  get minute() { return this.value.minute; }
-  get second() { return this.value.second; }
-  get weekday() { return this.value.dayOfWeek; }
-  get timezone() { return this.zone; }
+  get year() { return int(this.data.year); }
+  get month() { return int(this.data.month); }
+  get day() { return int(this.data.day); }
+  get hour() { return int(this.data.hour); }
+  get minute() { return int(this.data.minute); }
+  get second() { return seconds(this.data); }
+  get weekday() { return int(C.weekday(C.dateDays(this.data))); }
+  get timezone() { return this.data.zone; }
+  get 'time offset'() { return this.data.zone === null ? offsetOf(this.data) : null; }
 
-  get 'time offset'() {
-    return this.zone === null ? null : zoneOffset(this);
-  }
+  /** @internal the zone or offset text, null when local (feelin's `zone`) */
+  get zone() { return zoneText(this.data); }
 
-  /**
-   * Return the underlying wall-clock `Temporal.PlainDateTime`.
-   *
-   * Escape hatch for consumers that need the raw temporal value. Zone
-   * information is available via {@link timezone} / {@link 'time offset'}.
-   */
-  unwrap() : Temporal.PlainDateTime {
-    return this.value;
+  unwrap() : DateTimeData {
+    return this.data;
   }
 
   toString() : string {
-    return this.iso;
+    return C.formatDateTime(this.data);
   }
 
   toJSON() : string {
-    return this.iso;
+    return this.toString();
   }
 }
 
@@ -209,65 +151,59 @@ export class FeelDateTime {
  */
 export class FeelDuration {
 
-  /**
-   * @internal normalized underlying duration
-   */
-  readonly value: Temporal.Duration;
+  readonly data: DtData | YmData;
 
-  /**
-   * @internal whether this is a years and months (rather than a
-   * days and time) duration; retained so the category survives even a
-   * zero-valued duration (e.g. `P0M` vs `PT0S`)
-   */
-  readonly yearsMonths: boolean;
-
-  /**
-   * @internal category-aware canonical ISO-8601 form; drives both
-   * display and structural comparison
-   */
-  readonly iso: string;
-
-  constructor(value: Temporal.Duration, yearsMonths?: boolean) {
-    this.value = normalize(value);
-    this.yearsMonths = yearsMonths ?? isYearsMonths(this.value);
-
-    // a zero years and months duration would otherwise stringify as
-    // `PT0S`, dropping its category
-    this.iso = this.yearsMonths && this.value.sign === 0
-      ? 'P0M'
-      : this.value.toString();
-
-    // the raw Temporal value is an implementation detail; keep it
-    // non-enumerable so structural equality and serialization rely on
-    // the category-aware `iso` string rather than the underlying
-    // duration, whose years / months totals require a `relativeTo`
-    // anchor and are not deep-comparable
-    Object.defineProperty(this, 'value', { enumerable: false });
+  constructor(data: DtData | YmData) {
+    this.data = data;
+    hide(this, 'data');
   }
 
-  get years() { return this.yearsMonths ? this.value.years : null; }
-  get months() { return this.yearsMonths ? this.value.months : null; }
-  get days() { return this.yearsMonths ? null : this.value.days; }
-  get hours() { return this.yearsMonths ? null : this.value.hours; }
-  get minutes() { return this.yearsMonths ? null : this.value.minutes; }
-  get seconds() { return this.yearsMonths ? null : this.value.seconds; }
+  get yearsMonths() : boolean { return this.data.kind === 'yearsMonthsDuration'; }
 
-  /**
-   * Return the underlying `Temporal.Duration`.
-   *
-   * Escape hatch for consumers that need the raw temporal value. The
-   * returned type is implementation specific and may change.
-   */
-  unwrap() : Temporal.Duration {
-    return this.value;
+  get years() { return ym(this) === null ? null : int(Math.trunc(ym(this) / 12)); }
+  get months() { return ym(this) === null ? null : int(ym(this) % 12 === 0 ? 0 : ym(this) % 12); }
+  get days() { return dtPart(this, 'days'); }
+  get hours() { return dtPart(this, 'hours'); }
+  get minutes() { return dtPart(this, 'minutes'); }
+  get seconds() { return dtPart(this, 'seconds'); }
+
+  unwrap() : DtData | YmData {
+    return this.data;
   }
 
   toString() : string {
-    return this.iso;
+    return this.data.kind === 'yearsMonthsDuration' ? C.formatYearsMonthsDuration(this.data) : C.formatDaysTimeDuration(this.data);
   }
 
   toJSON() : string {
-    return this.iso;
+    return this.toString();
+  }
+}
+
+function ym(d: FeelDuration) : number | null {
+  return d.data.kind === 'yearsMonthsDuration' ? d.data.months : null;
+}
+
+/** Signed nanoseconds of a days and time duration, or null for a years and months duration. */
+export function durationNs(d: FeelDuration) : bigint | null {
+  return d.data.kind === 'daysTimeDuration' ? C.durationNs(d.data) : null;
+}
+
+function dtPart(d: FeelDuration, part: 'days' | 'hours' | 'minutes' | 'seconds') {
+  const ns = durationNs(d);
+
+  if (ns === null) {
+    return null;
+  }
+
+  const sign = ns < 0n ? -1n : 1n;
+  const abs = ns * sign;
+
+  switch (part) {
+  case 'days': return int(Number((abs / C.DAY_NS) * sign));
+  case 'hours': return int(Number(((abs % C.DAY_NS) / (3600n * C.NS)) * sign));
+  case 'minutes': return int(Number(((abs % (3600n * C.NS)) / (60n * C.NS)) * sign));
+  default: return num(new Decimal(C.nsToSecondsText((abs % (60n * C.NS)) * sign)));
   }
 }
 
@@ -307,756 +243,405 @@ export function isTemporal(obj) : obj is FeelTemporal {
  * Whether the temporal value carries a time zone.
  */
 export function isZoned(obj) : boolean {
-  return (isTime(obj) || isDateTime(obj)) && obj.zone !== null;
+  return (isTime(obj) || isDateTime(obj)) && C.hasTimezone(obj.data);
 }
 
 
 // zone helpers //////////////////////////////////////////////////////
 
-const Z_SUFFIX_PATTERN = /z$/i;
-
-const OFFSET_SUFFIX_PATTERN = /[+-]\d{2}:\d{2}(:\d{2})?$/;
-
-const OFFSET_ZONE_PATTERN = /^[+-]\d{2}:\d{2}(:\d{2})?$/;
-
-const OFFSET_SECONDS_PATTERN = /^([+-])(\d{2}):(\d{2}):(\d{2})$/;
-
-const FIXED_OFFSET_PATTERN = /^([+-])(\d{2}):(\d{2})(?::(\d{2}))?$/;
-
-const YEARS_MONTHS_PATTERN = /[YM]/;
-
-const LEAP_SECOND_PATTERN = /^\d{2}:\d{2}:60/;
-
-/**
- * Split a trailing time zone indicator off an ISO date / time string.
- *
- * Recognizes `Z`, numeric offsets (`+HH:MM`) and named zones (`@Zone`).
- * Returns the time zone as a Temporal time zone identifier
- * (`Z` becomes `UTC`).
- */
-function splitZone(str: string) : { value: string, zone: string | null } {
-
-  const atIndex = str.indexOf('@');
-
-  if (atIndex !== -1) {
-    return {
-      value: str.substring(0, atIndex),
-      zone: str.substring(atIndex + 1)
-    };
+function zoneText(data: TimeData | DateTimeData) : string | null {
+  if (data.zone !== null) {
+    return data.zone;
   }
 
-  if (Z_SUFFIX_PATTERN.test(str)) {
-    return {
-      value: str.substring(0, str.length - 1),
-      zone: 'UTC'
-    };
-  }
-
-  const offsetMatch = OFFSET_SUFFIX_PATTERN.exec(str);
-
-  if (offsetMatch) {
-    return {
-      value: str.substring(0, offsetMatch.index),
-      zone: offsetMatch[0]
-    };
-  }
-
-  return {
-    value: str,
-    zone: null
-  };
+  return data.offsetSeconds === null ? null : C.formatOffset(data.offsetSeconds);
 }
 
-/**
- * Return the FEEL time zone suffix for a time zone identifier, e.g.
- * `Z`, `+05:00` or `@Europe/Paris`.
- */
-function zoneSuffix(zone: string) : string {
-
-  if (zone === 'UTC') {
-    return 'Z';
-  }
-
-  if (OFFSET_ZONE_PATTERN.test(zone)) {
-    return zone;
-  }
-
-  return `@${zone}`;
-}
-
-/**
- * The offset, in seconds, of a fixed numeric offset zone
- * (`+HH:MM` or `+HH:MM:SS`). Returns `null` for named zones (including
- * `UTC`), which are resolved through Temporal instead.
- *
- * Temporal itself only accepts offset zones to minute precision, so
- * sub-minute offsets are handled through this manual path.
- */
-function offsetZoneSeconds(zone: string | null) : number | null {
-
-  if (zone === null) {
-    return null;
-  }
-
-  const match = OFFSET_SECONDS_PATTERN.exec(zone);
-
-  if (!match) {
-    return null;
-  }
-
-  const sign = match[1] === '-' ? -1 : 1;
-
-  return sign * (Number(match[2]) * 3600 + Number(match[3]) * 60 + Number(match[4]));
-}
-
-/**
- * The offset, in seconds, of a fixed offset zone (`Z` / `UTC`,
- * `+HH:MM` or `+HH:MM:SS`). Returns `null` for named (IANA) zones.
- */
-function fixedOffsetSeconds(zone: string) : number | null {
-
-  if (zone === 'UTC') {
-    return 0;
-  }
-
-  const match = FIXED_OFFSET_PATTERN.exec(zone);
-
-  if (!match) {
-    return null;
-  }
-
-  const sign = match[1] === '-' ? -1 : 1;
-
-  return sign * (Number(match[2]) * 3600 + Number(match[3]) * 60 + Number(match[4] ?? 0));
-}
-
-/**
- * Whether a zone identifier is usable: a known (IANA) zone or a fixed
- * offset within ±24h. Sub-minute offset zones are validated by range,
- * as Temporal rejects them.
- */
-const zoneValidity = new Set<string>();
-
-function isValidZone(zone: string | null) : boolean {
-
-  if (zone === null) {
-    return true;
-  }
-
-  const offsetSeconds = offsetZoneSeconds(zone);
-
-  if (offsetSeconds !== null) {
-    return Math.abs(offsetSeconds) < 24 * 3600;
-  }
-
-  // cache positive results only: the set of valid zones is bounded in
-  // practice, while arbitrary invalid strings must not grow the cache
-  if (zoneValidity.has(zone)) {
-    return true;
-  }
-
-  try {
-
-    // throws for an unknown zone
-    new Temporal.PlainDateTime(1970, 1, 1).toZonedDateTime(zone);
-  } catch {
-    return false;
-  }
-
-  zoneValidity.add(zone);
-
-  return true;
-}
-
-/**
- * Whether two zone identifiers denote the same zone, for the purpose of
- * strict (`is`) equality: fixed offsets compare by offset (`Z` equals
- * `+00:00`), named zones only by identifier.
- */
 export function zoneEquals(a: string | null, b: string | null) : boolean {
-
-  if (a === null || b === null) {
-    return a === b;
-  }
-
-  const aOffset = fixedOffsetSeconds(a);
-  const bOffset = fixedOffsetSeconds(b);
-
-  if (aOffset !== null && bOffset !== null) {
-    return aOffset === bOffset;
-  }
-
   return a === b;
-}
-
-/**
- * Resolve a zoned temporal to a concrete `Temporal.ZonedDateTime`,
- * anchoring zoned times to {@link REFERENCE_DATE}.
- */
-function zonedDateTime(temporal: FeelTime | FeelDateTime) : Temporal.ZonedDateTime {
-
-  if (temporal instanceof FeelTime) {
-    return REFERENCE_DATE.toZonedDateTime({
-      plainTime: temporal.value,
-      timeZone: temporal.zone
-    });
-  }
-
-  return temporal.value.toZonedDateTime(temporal.zone);
-}
-
-/**
- * Return the zone offset of a zoned date time as a {@link FeelDuration}.
- */
-function offsetDuration(zdt: Temporal.ZonedDateTime) : FeelDuration {
-  return new FeelDuration(Temporal.Duration.from({ nanoseconds: zdt.offsetNanoseconds }));
-}
-
-/**
- * Return the zone offset of a zoned temporal as a {@link FeelDuration}.
- *
- * Sub-minute numeric offsets are resolved directly (Temporal only
- * supports offset zones to minute precision); everything else is
- * resolved through {@link zonedDateTime}.
- */
-function zoneOffset(temporal: FeelTime | FeelDateTime) : FeelDuration {
-
-  const seconds = offsetZoneSeconds(temporal.zone);
-
-  if (seconds !== null) {
-    return new FeelDuration(Temporal.Duration.from({ seconds }), false);
-  }
-
-  return offsetDuration(zonedDateTime(temporal));
 }
 
 
 // comparison ////////////////////////////////////////////////////////
 
+// Time and date and time values compare at the resolution of seconds (DMN 1.5 valuet and valuedt).
+const toSeconds = (ns: bigint) => C.floorBig(ns, C.NS);
+
 /**
- * Convert a temporal value to a comparable number of milliseconds.
- *
- * Wall-clock (zone-less) values are anchored to UTC so they compare
- * consistently among themselves.
+ * Convert a temporal value to a comparable key: epoch days for a date,
+ * whole seconds (instant for zoned, wall clock for local) for times and
+ * date times, months or nanoseconds for durations.
  */
-export function toComparable(value) : number | null {
+export function toComparable(value) : bigint | number | null {
 
   if (isDate(value)) {
-    return value.value.toZonedDateTime('UTC').epochMilliseconds;
+    return C.dateDays(value.data);
   }
 
-  if (isTime(value) || isDateTime(value)) {
+  if (isDateTime(value)) {
+    return toSeconds(C.hasTimezone(value.data) ? C.instantNs(value.data) as bigint : C.wallNs(value.data));
+  }
 
-    const offsetSeconds = offsetZoneSeconds(value.zone);
-
-    // sub-minute offset zone: interpret the wall clock at UTC, then
-    // shift by the fixed offset (Temporal rejects such offset zones)
-    if (offsetSeconds !== null) {
-      const utcEpoch = (value instanceof FeelTime
-        ? REFERENCE_DATE.toZonedDateTime({ plainTime: value.value, timeZone: 'UTC' })
-        : value.value.toZonedDateTime('UTC')
-      ).epochMilliseconds;
-
-      return utcEpoch - offsetSeconds * 1000;
-    }
-
-    const zone = value.zone ?? 'UTC';
-
-    return (value instanceof FeelTime
-      ? REFERENCE_DATE.toZonedDateTime({ plainTime: value.value, timeZone: zone })
-      : value.value.toZonedDateTime(zone)
-    ).epochMilliseconds;
+  if (isTime(value)) {
+    return toSeconds(C.timeNs(value.data));
   }
 
   if (isDuration(value)) {
-    return value.value.total({ unit: 'millisecond', relativeTo: REFERENCE_DATE });
+    return value.data.kind === 'yearsMonthsDuration' ? value.data.months : C.durationNs(value.data);
   }
 
   return null;
+}
+
+/**
+ * Order two temporal values of the same FEEL type: -1, 0 or 1, or
+ * undefined when they are not comparable (different types, a zoned and a
+ * local value, or the two duration kinds).
+ */
+export function compareTemporals(a, b) : number | undefined {
+
+  if (isDuration(a) && isDuration(b)) {
+    if (a.yearsMonths !== b.yearsMonths) {
+      return undefined;
+    }
+  } else if (isTemporal(a) && isTemporal(b)) {
+    if (a.constructor !== b.constructor || isZoned(a) !== isZoned(b)) {
+      return undefined;
+    }
+  } else {
+    return undefined;
+  }
+
+  const x = toComparable(a);
+  const y = toComparable(b);
+
+  return x < y ? -1 : x > y ? 1 : 0;
 }
 
 
 // duration //////////////////////////////////////////////////////////
 
 /**
- * Normalize a duration: years / months durations balance into years and
- * months, everything else balances into days and time.
- */
-function normalize(d: Temporal.Duration) : Temporal.Duration {
-
-  if (d.years !== 0 || d.months !== 0) {
-    return d.round({ largestUnit: 'year', relativeTo: REFERENCE_DATE });
-  }
-
-  return d.round({ largestUnit: 'day', relativeTo: REFERENCE_DATE });
-}
-
-/**
- * Whether a duration is a years and months duration (rather than a
- * days and time duration). Years and months durations only expose
- * `years` / `months` components; days and time durations only expose
- * `days` / `hours` / `minutes` / `seconds`.
- */
-function isYearsMonths(d: Temporal.Duration) : boolean {
-  return d.years !== 0 || d.months !== 0;
-}
-
-/**
- * Whether an ISO-8601 duration literal denotes a years and months
- * duration, i.e. carries a year (`Y`) or month (`M`) component in its
- * date part. Retains the category even when the value is zero
- * (`P0Y` / `P0M` vs `P0D` / `PT0S`).
- */
-function isYearsMonthsString(str: string) : boolean {
-  const datePart = str.split('T')[0];
-  return YEARS_MONTHS_PATTERN.test(datePart);
-}
-
-/**
- * Whether two durations are equal, comparing years / months durations by
- * month and days / time durations by second (mirroring FEEL semantics).
+ * Whether two durations are equal: both years and months durations by
+ * month, both days and time durations by nanosecond.
  */
 export function durationEquals(a: FeelDuration, b: FeelDuration) : boolean {
-
-  const total = (d: FeelDuration, unit) => d.value.total({ unit, relativeTo: REFERENCE_DATE });
-
-  // years and months duration -> compare in months
-  if (Math.abs(total(a, 'day')) > 180) {
-    return Math.trunc(total(a, 'month') - total(b, 'month')) === 0;
-  }
-
-  // days and time duration -> compare in seconds
-  return Math.trunc(total(a, 'second') - total(b, 'second')) === 0;
+  return compareTemporals(a, b) === 0;
 }
-
-// the FEEL duration grammar: `P[nY][nM][nD][T[nH][nM][nS]]` with at least
-// one component; notably the ISO-8601 week designator (`W`) is not part
-// of it (see #105)
-const DURATION_PATTERN = /^-?P(?=\d|T\d)(?:\d+Y)?(?:\d+M)?(?:\d+D)?(?:T(?=\d)(?:\d+H)?(?:\d+M)?(?:\d+(?:\.\d+)?S)?)?$/;
 
 export function duration(opts: string | number) : FeelDuration | null {
 
   if (typeof opts === 'number') {
-    return new FeelDuration(Temporal.Duration.from({ milliseconds: opts }), false);
+    return new FeelDuration(C.dtDuration(BigInt(Math.trunc(opts)) * 1_000_000n));
   }
 
-  if (!DURATION_PATTERN.test(opts)) {
-    return null;
-  }
+  const data = C.parseYearsMonthsDuration(opts) ?? C.parseDaysTimeDuration(opts);
 
-  try {
-    return new FeelDuration(Temporal.Duration.from(opts), isYearsMonthsString(opts));
-  } catch {
-    return null;
-  }
+  return data ? new FeelDuration(data) : null;
 }
 
-/**
- * Return the absolute (non-negative) value of a duration.
- */
 export function absDuration(d: FeelDuration) : FeelDuration {
-  return new FeelDuration(d.value.abs(), d.yearsMonths);
+
+  if (d.data.kind === 'yearsMonthsDuration') {
+    return new FeelDuration(C.ymDuration(Math.abs(d.data.months)) as YmData);
+  }
+
+  const ns = C.durationNs(d.data);
+
+  return new FeelDuration(C.dtDuration(ns < 0n ? -ns : ns));
+}
+
+export function negateDuration(d: FeelDuration) : FeelDuration {
+
+  if (d.data.kind === 'yearsMonthsDuration') {
+    return new FeelDuration(C.ymDuration(-d.data.months) as YmData);
+  }
+
+  return new FeelDuration(C.dtDuration(-C.durationNs(d.data)));
 }
 
 /**
- * Whether a duration carries a sub-day (time) component.
+ * Add a duration (times `sign`) to a temporal instant. Returns null for an
+ * undefined combination (a years and months duration on a time).
  */
-function hasTimeComponent(d: FeelDuration) : boolean {
-  const { hours, minutes, seconds, milliseconds } = d.value;
+export function addDuration(temporal: FeelTemporal, dur: FeelDuration, sign: number) : FeelTemporal | null {
 
-  return !!(hours || minutes || seconds || milliseconds);
-}
+  if (dur.data.kind === 'yearsMonthsDuration') {
+    const months = sign * dur.data.months;
 
+    if (isDate(temporal)) {
+      const d = C.addMonthsToDate(temporal.data, months);
 
-// arithmetic ////////////////////////////////////////////////////////
+      return d ? new FeelDate(d) : null;
+    }
 
-/**
- * Add (`sign > 0`) or subtract (`sign < 0`) a duration from a temporal
- * instant, returning a new temporal instant.
- *
- * A local <date> combined with a time-bearing duration is promoted to a
- * UTC <date and time> (bare dates are anchored in UTC).
- */
-export function addDuration(temporal: FeelTemporal, dur: FeelDuration, sign: number) : FeelTemporal {
+    if (isDateTime(temporal)) {
+      const d = C.addMonthsToDate(temporal.data, months);
+      const dt = d ? C.makeDateTime(d, temporal.data) : undefined;
 
-  const d = sign < 0 ? dur.value.negated() : dur.value;
+      return dt ? new FeelDateTime(dt) : null;
+    }
+
+    return null;
+  }
+
+  const ns = BigInt(sign) * C.durationNs(dur.data);
 
   if (isDate(temporal)) {
 
-    if (hasTimeComponent(dur)) {
-      return new FeelDateTime(temporal.value.toPlainDateTime().add(d), 'UTC');
-    }
+    // a date is midnight UTC; the result keeps the date part
+    const dt = C.addDurationToDateTime(C.dateToDateTime(temporal.data), ns);
 
-    return new FeelDate(temporal.value.add(d));
+    return dt ? new FeelDate(C.dateOf(dt)) : null;
   }
 
-  if (isTime(temporal)) {
+  if (isDateTime(temporal)) {
+    const dt = C.addDurationToDateTime(temporal.data, ns);
 
-    // times wrap around midnight and keep their zone
-    return new FeelTime(temporal.value.add(d), temporal.zone);
+    return dt ? new FeelDateTime(dt) : null;
   }
 
-  // date time
-  if (temporal.zone === null) {
-    return new FeelDateTime(temporal.value.add(d), null);
-  }
+  const t = C.addDurationToTime(temporal.data, ns);
 
-  // a fixed sub-minute offset has no DST, so shifting the wall clock is
-  // equivalent (and Temporal rejects such offset zones anyway)
-  if (offsetZoneSeconds(temporal.zone) !== null) {
-    return new FeelDateTime(temporal.value.add(d), temporal.zone);
-  }
-
-  // honor the zone (e.g. DST) for zoned date times
-  const shifted = temporal.value.toZonedDateTime(temporal.zone).add(d);
-
-  return new FeelDateTime(shifted.toPlainDateTime(), temporal.zone);
+  return t ? new FeelTime(t) : null;
 }
 
 /**
- * Subtract two temporal instants, yielding a {@link FeelDuration}.
+ * Subtract two temporal instants. A date is midnight UTC when combined
+ * with a date and time. Returns null when undefined (a zoned and a local
+ * value, or different types).
  */
-export function subtractTemporals(a: FeelTemporal, b: FeelTemporal) : FeelDuration {
+export function subtractTemporals(a: FeelTemporal, b: FeelTemporal) : FeelDuration | null {
+
+  if (isDate(a) && isDate(b)) {
+    return new FeelDuration(C.dtDuration(BigInt(C.dateDays(a.data) - C.dateDays(b.data)) * C.DAY_NS));
+  }
 
   if (isTime(a) && isTime(b)) {
-    return new FeelDuration(a.value.since(b.value));
+    if (isZoned(a) !== isZoned(b)) {
+      return null;
+    }
+
+    return new FeelDuration(C.dtDuration(C.timeNs(a.data) - C.timeNs(b.data)));
   }
 
-  const left = toPlainDateTime(a);
-  const right = toPlainDateTime(b);
+  if ((isDate(a) || isDateTime(a)) && (isDate(b) || isDateTime(b))) {
+    const x = isDate(a) ? C.dateToDateTime(a.data) : a.data;
+    const y = isDate(b) ? C.dateToDateTime(b.data) : b.data;
 
-  return new FeelDuration(left.since(right, { largestUnit: 'day' }));
+    if (C.hasTimezone(x) !== C.hasTimezone(y)) {
+      return null;
+    }
+
+    const xi = C.hasTimezone(x) ? C.instantNs(x) as bigint : C.wallNs(x);
+    const yi = C.hasTimezone(y) ? C.instantNs(y) as bigint : C.wallNs(y);
+
+    return new FeelDuration(C.dtDuration(xi - yi));
+  }
+
+  return null;
 }
 
 /**
- * Add (`sign > 0`) or subtract (`sign < 0`) two durations of the same
- * kind, returning `null` for a mixed-kind combination.
- *
- * Years / months and days / time durations are distinct FEEL types;
- * combining the two kinds is undefined (mirroring camunda/feel-scala,
- * which has no mixed-kind arithmetic case and yields `null`).
+ * Add two durations of the same kind; null when the kinds differ.
  */
 export function addDurations(a: FeelDuration, b: FeelDuration, sign: number) : FeelDuration | null {
+
+  if (a.data.kind === 'yearsMonthsDuration' && b.data.kind === 'yearsMonthsDuration') {
+    const d = C.ymDuration(a.data.months + sign * b.data.months);
+
+    return d ? new FeelDuration(d) : null;
+  }
+
+  if (a.data.kind === 'daysTimeDuration' && b.data.kind === 'daysTimeDuration') {
+    return new FeelDuration(C.dtDuration(C.durationNs(a.data) + BigInt(sign) * C.durationNs(b.data)));
+  }
+
+  return null;
+}
+
+/**
+ * Multiply a duration by a decimal factor: days and time durations round
+ * to the nanosecond (half even), years and months durations truncate to
+ * whole months.
+ */
+export function scaleDuration(d: FeelDuration, factor: InstanceType<typeof Decimal>, divide = false) : FeelDuration | null {
+
+  if (d.data.kind === 'yearsMonthsDuration') {
+    const exact = divide ? new Decimal(d.data.months).div(factor) : new Decimal(d.data.months).times(factor);
+
+    if (!exact.isFinite()) {
+      return null;
+    }
+
+    const r = C.ymDuration(exact.trunc().toNumber());
+
+    return r ? new FeelDuration(r) : null;
+  }
+
+  const ns = new Decimal(C.durationNs(d.data).toString());
+  const exact = divide ? ns.div(factor) : ns.times(factor);
+
+  if (!exact.isFinite()) {
+    return null;
+  }
+
+  return new FeelDuration(C.dtDuration(BigInt(exact.toDecimalPlaces(0, Decimal.ROUND_HALF_EVEN).toFixed())));
+}
+
+/**
+ * Divide two durations of the same kind; null when the kinds differ or
+ * the divisor is zero.
+ */
+export function divideDurations(a: FeelDuration, b: FeelDuration) : Num | null {
 
   if (a.yearsMonths !== b.yearsMonths) {
     return null;
   }
 
-  const other = sign < 0 ? b.value.negated() : b.value;
+  const x = new Decimal(String(toComparable(a)));
+  const y = new Decimal(String(toComparable(b)));
 
-  if (a.yearsMonths) {
-
-    // years / months balance calendar-independently (12 months = 1 year),
-    // but Temporal requires an anchor to add year / month durations
-    const anchor = REFERENCE_DATE.toPlainDateTime();
-
-    const result = anchor.add(a.value).add(other).since(anchor, { largestUnit: 'year' });
-
-    return new FeelDuration(result, true);
-  }
-
-  // days / time add directly; days stay 24h units (no calendar balancing,
-  // so P20D + P20D is P40D rather than P1M9D)
-  return new FeelDuration(a.value.add(other), false);
+  return y.isZero() ? null : num(x.div(y));
 }
 
 /**
- * The <years and months duration> between two dates.
+ * Whole months between the calendar dates of two dates or date and times.
  */
-export function yearsAndMonthsDuration(from: FeelDate, to: FeelDate) : FeelDuration {
-  return new FeelDuration(from.value.until(to.value, { largestUnit: 'month' }), true);
+export function yearsAndMonthsDuration(from: FeelDate | FeelDateTime, to: FeelDate | FeelDateTime) : FeelDuration | null {
+  const d = C.ymDuration(C.monthsBetween(from.data, to.data));
+
+  return d ? new FeelDuration(d) : null;
 }
 
-
-// conversions ///////////////////////////////////////////////////////
-
-function toPlainDateTime(temporal: FeelTemporal) : Temporal.PlainDateTime {
-
-  if (isDate(temporal)) {
-    return temporal.value.toPlainDateTime();
-  }
-
-  if (isDateTime(temporal)) {
-    return temporal.value;
-  }
-
-  // time
-  return REFERENCE_DATE.toPlainDateTime(temporal.value);
-}
-
-/**
- * Extract the calendar date of a date time.
- */
 export function dateOf(dateTime: FeelDateTime) : FeelDate {
-  return new FeelDate(dateTime.value.toPlainDate());
+  return new FeelDate(C.dateOf(dateTime.data));
 }
 
-/**
- * Extract the time-of-day of a date time, preserving its time zone.
- */
 export function timeOf(dateTime: FeelDateTime) : FeelTime {
-  return new FeelTime(dateTime.value.toPlainTime(), dateTime.zone);
+  return new FeelTime(C.timeOf(dateTime.data));
 }
 
 /**
- * The midnight (UTC) time of a date.
+ * The time of a date: midnight UTC.
  */
 export function timeOfDate(_date: FeelDate) : FeelTime {
-  return new FeelTime(new Temporal.PlainTime(0, 0, 0), 'UTC');
+  return new FeelTime(C.makeTime(0, 0, 0, 0, 0, null) as TimeData);
+}
+
+export function combine(date: FeelDate | FeelDateTime, time: FeelTime) : FeelDateTime | null {
+  const d = isDate(date) ? date.data : C.dateOf(date.data);
+  const dt = C.makeDateTime(d, time.data);
+
+  return dt ? new FeelDateTime(dt) : null;
 }
 
 /**
- * Combine a date (or the date part of a date time) with a time into a
- * date time, carrying over the time's zone.
+ * A date at midnight; local when `utc` is false.
  */
-export function combine(date: FeelDate | FeelDateTime, time: FeelTime) : FeelDateTime {
-
-  const datePart = isDate(date) ? date.value : date.value.toPlainDate();
-
-  return new FeelDateTime(datePart.toPlainDateTime(time.value), time.zone);
+export function dateToDateTime(date: FeelDate, utc = true) : FeelDateTime {
+  return new FeelDateTime(utc ? C.dateToDateTime(date.data) : C.dateToLocalDateTime(date.data));
 }
 
-
-// construction //////////////////////////////////////////////////////
-
-/**
- * Construct a {@link FeelDate} from components, returning `null` for
- * invalid input.
- */
 export function dateFrom(year: number, month: number, day: number) : FeelDate | null {
-  try {
-    return new FeelDate(Temporal.PlainDate.from({ year, month, day }, { overflow: 'reject' }));
-  } catch {
-    return null;
-  }
+  const d = C.makeDate(year, month, day);
+
+  return d ? new FeelDate(d) : null;
 }
 
 /**
- * Construct a {@link FeelTime} from components, returning `null` for
- * invalid input.
- *
- * An optional `offset` (a days and time duration) sets the time's zone,
- * e.g. `duration("PT5H")` yields a `+05:00` time.
+ * A time from components; `second` may carry a fraction, `offset` is a
+ * whole-second days and time duration or null.
  */
-export function timeFrom(hour: number, minute: number, second: number, offset: FeelDuration | null = null) : FeelTime | null {
-  try {
-    const value = Temporal.PlainTime.from({ hour, minute, second }, { overflow: 'reject' });
+export function timeFrom(hour: number, minute: number, second: Num | number, offset: FeelDuration | null = null) : FeelTime | null {
 
-    const zone = offset ? offsetZone(offset) : null;
+  let offsetSeconds: number | null = null;
 
-    if (zone !== null) {
+  if (offset !== null) {
+    const ns = durationNs(offset);
 
-      const offsetSeconds = offsetZoneSeconds(zone);
-
-      if (offsetSeconds !== null) {
-
-        // sub-minute offset: validate the range manually, as Temporal
-        // rejects offset zones with second precision
-        if (Math.abs(offsetSeconds) >= 24 * 3600) {
-          return null;
-        }
-      } else {
-
-        // validate the offset (throws for an out-of-range offset)
-        REFERENCE_DATE.toZonedDateTime({ plainTime: value, timeZone: zone });
-      }
+    if (ns === null || ns % C.NS !== 0n) {
+      return null;
     }
 
-    return new FeelTime(value, zone);
-  } catch {
-    return null;
+    offsetSeconds = Number(ns / C.NS);
   }
+
+  const sec = second instanceof Num ? second.d : new Decimal(second);
+  const whole = sec.floor();
+  const nanos = sec.minus(whole).times(1e9).toDecimalPlaces(0, Decimal.ROUND_FLOOR).toNumber();
+  const t = C.makeTime(hour, minute, whole.toNumber(), nanos, offsetSeconds, null);
+
+  return t ? new FeelTime(t) : null;
 }
 
-/**
- * Convert a days and time duration into a fixed-offset time zone
- * identifier, e.g. `+05:00`, `-01:00` or `+05:30:15`.
- */
-function offsetZone(offset: FeelDuration) : string {
-
-  const totalSeconds = Math.trunc(
-    offset.value.total({ unit: 'second', relativeTo: REFERENCE_DATE })
-  );
-
-  const sign = totalSeconds < 0 ? '-' : '+';
-  const abs = Math.abs(totalSeconds);
-
-  const hours = Math.floor(abs / 3600);
-  const minutes = Math.floor((abs % 3600) / 60);
-  const seconds = abs % 60;
-
-  const pad = (n: number) => String(n).padStart(2, '0');
-
-  const base = `${sign}${pad(hours)}:${pad(minutes)}`;
-
-  return seconds ? `${base}:${pad(seconds)}` : base;
-}
-
-
-// parsing ///////////////////////////////////////////////////////////
-
-/**
- * Parse a FEEL <date> string (`2020-01-01`).
- *
- * Returns `null` if the input is not a valid date.
- */
 export function parseDate(str: string) : FeelDate | null {
+  const d = C.parseDate(str);
 
-  if (str.startsWith('-')) {
-    throw notImplemented('negative date');
-  }
-
-  try {
-    return new FeelDate(Temporal.PlainDate.from(str));
-  } catch {
-    return null;
-  }
+  return d ? new FeelDate(d) : null;
 }
 
-/**
- * Parse a FEEL <time> string (`10:30:00`, `10:30:00Z`,
- * `10:30:00+01:00`, `10:30:00@Europe/Paris`).
- */
 export function parseTime(str: string) : FeelTime | null {
+  const t = C.parseTime(str);
 
-  const { value, zone } = splitZone(str);
-
-  // FEEL does not recognize leap seconds
-  if (LEAP_SECOND_PATTERN.test(value)) {
-    return null;
-  }
-
-  try {
-
-    if (!isValidZone(zone)) {
-      return null;
-    }
-
-    return new FeelTime(Temporal.PlainTime.from(value), zone);
-  } catch {
-    return null;
-  }
+  return t ? new FeelTime(t) : null;
 }
 
-/**
- * Parse a FEEL <date and time> string (`2020-01-01T10:30:00`,
- * `...Z`, `...@Europe/Paris`).
- */
 export function parseDateTime(str: string) : FeelDateTime | null {
+  const dt = C.parseDateTime(str);
 
-  if (str.startsWith('-')) {
-    throw notImplemented('negative date');
-  }
-
-  const { value: parsedValue, zone } = splitZone(str);
-
-  let value = parsedValue;
-
-  if (!value.includes('T')) {
-    value = `${value}T00:00:00`;
-  }
-
-  try {
-
-    if (!isValidZone(zone)) {
-      return null;
-    }
-
-    return new FeelDateTime(Temporal.PlainDateTime.from(value), zone);
-  } catch {
-    return null;
-  }
+  return dt ? new FeelDateTime(dt) : null;
 }
 
-
-// public factories //////////////////////////////////////////////////
-
-/**
- * Parse a FEEL date-ish string into the most specific temporal value:
- * a plain <date> or, if the string carries a time / zone, a
- * <date and time>.
- */
 export function date(str: string) : FeelTemporal | null {
-
-  if (str.includes('T')) {
-    return parseDateTime(str);
-  }
-
   return parseDate(str);
 }
 
-/**
- * Parse a FEEL <time> string into a {@link FeelTime}.
- */
 export function time(str: string) : FeelTime | null {
   return parseTime(str);
 }
 
-/**
- * Parse a FEEL <date and time> string into a {@link FeelDateTime}.
- */
 export function dateAndTime(str: string) : FeelDateTime | null {
   return parseDateTime(str);
 }
 
-/**
- * The current system date and time as a zoned value.
- */
-export function now() : FeelDateTime {
-  const zdt = Temporal.Now.zonedDateTimeISO();
 
-  return new FeelDateTime(zdt.toPlainDateTime(), zdt.timeZoneId);
+// clock /////////////////////////////////////////////////////////////
+
+let clock: DateTimeData | null = null;
+
+/**
+ * Sets the clock `now()` and `today()` read for the evaluation in progress
+ * (evaluation is synchronous); null clears it.
+ */
+export function setClock(value: DateTimeData | null) : void {
+  clock = value;
+}
+
+export function now() : FeelDateTime | null {
+  return clock === null ? null : new FeelDateTime(clock);
+}
+
+export function today() : FeelDate | null {
+  return clock === null ? null : new FeelDate(C.dateOf(clock));
 }
 
 /**
- * The current system date.
- */
-export function today() : FeelDate {
-  return new FeelDate(Temporal.Now.plainDateISO());
-}
-
-
-// coercion //////////////////////////////////////////////////////////
-
-/**
- * Coerce a raw temporal value into its FEEL wrapper.
- *
- * Accepts the wrapper types (returned as-is), native `Temporal` values
- * and native `Date` instances. Anything else is returned untouched.
+ * Wrap plain C1 temporal data values as FEEL wrapper values; anything
+ * else passes through.
  */
 export function toFeel(value) {
 
-  if (isDate(value) || isTime(value) || isDateTime(value) || isDuration(value)) {
+  if (value === null || typeof value !== 'object' || isTemporal(value) || isDuration(value)) {
     return value;
   }
 
-  if (value instanceof Temporal.PlainDate) {
-    return new FeelDate(value);
+  switch (value.kind) {
+  case 'date': return new FeelDate(value);
+  case 'time': return new FeelTime(value);
+  case 'dateTime': return new FeelDateTime(value);
+  case 'daysTimeDuration':
+  case 'yearsMonthsDuration': return new FeelDuration(value);
+  default: return value;
   }
-
-  if (value instanceof Temporal.PlainTime) {
-    return new FeelTime(value);
-  }
-
-  if (value instanceof Temporal.PlainDateTime) {
-    return new FeelDateTime(value);
-  }
-
-  if (value instanceof Temporal.ZonedDateTime) {
-    return new FeelDateTime(value.toPlainDateTime(), value.timeZoneId);
-  }
-
-  if (value instanceof Temporal.Duration) {
-    return new FeelDuration(value);
-  }
-
-  if (value instanceof Date) {
-    const zdt = Temporal.Instant
-      .fromEpochMilliseconds(value.getTime())
-      .toZonedDateTimeISO('UTC');
-
-    return new FeelDateTime(zdt.toPlainDateTime(), 'UTC');
-  }
-
-  return value;
 }
