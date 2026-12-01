@@ -1,0 +1,403 @@
+{
+  "scenario": "search-sort-fields",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:18:03.996Z",
+  "exchanges": [
+    {
+      "name": "process-instances unknown sort field",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "sort": [
+            {
+              "field": "rfNope"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rfNope' for enum field 'field'. Use any of the following values: [processInstanceKey, processDefinitionId, processDefinitionName, processDefinitionVersion, processDefinitionVersionTag, processDefinitionKey, parentProcessInstanceKey, parentElementInstanceKey, startDate, endDate, suspendedDate, state, hasIncident, tenantId, businessId]\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "process-instances unknown filter property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "rfNope": 1
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rfNope] cannot be parsed\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "process-definitions unknown sort field",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/search",
+        "body": {
+          "sort": [
+            {
+              "field": "rfNope"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rfNope' for enum field 'field'. Use any of the following values: [processDefinitionKey, name, resourceName, version, versionTag, processDefinitionId, tenantId]\",\"instance\":\"/v2/process-definitions/search\"}"
+      }
+    },
+    {
+      "name": "process-definitions unknown filter property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/search",
+        "body": {
+          "filter": {
+            "rfNope": 1
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rfNope] cannot be parsed\",\"instance\":\"/v2/process-definitions/search\"}"
+      }
+    },
+    {
+      "name": "element-instances unknown sort field",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "sort": [
+            {
+              "field": "rfNope"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rfNope' for enum field 'field'. Use any of the following values: [elementInstanceKey, processInstanceKey, processDefinitionKey, processDefinitionId, startDate, endDate, elementId, elementName, type, state, incidentKey, tenantId]\",\"instance\":\"/v2/element-instances/search\"}"
+      }
+    },
+    {
+      "name": "element-instances unknown filter property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "filter": {
+            "rfNope": 1
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rfNope] cannot be parsed\",\"instance\":\"/v2/element-instances/search\"}"
+      }
+    },
+    {
+      "name": "user-tasks unknown sort field",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "sort": [
+            {
+              "field": "rfNope"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rfNope' for enum field 'field'. Use any of the following values: [creationDate, completionDate, followUpDate, dueDate, priority, name, businessId]\",\"instance\":\"/v2/user-tasks/search\"}"
+      }
+    },
+    {
+      "name": "user-tasks unknown filter property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "rfNope": 1
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rfNope] cannot be parsed\",\"instance\":\"/v2/user-tasks/search\"}"
+      }
+    },
+    {
+      "name": "variables unknown sort field",
+      "request": {
+        "method": "POST",
+        "path": "/v2/variables/search",
+        "body": {
+          "sort": [
+            {
+              "field": "rfNope"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rfNope' for enum field 'field'. Use any of the following values: [value, name, tenantId, variableKey, scopeKey, processInstanceKey]\",\"instance\":\"/v2/variables/search\"}"
+      }
+    },
+    {
+      "name": "variables unknown filter property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/variables/search",
+        "body": {
+          "filter": {
+            "rfNope": 1
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rfNope] cannot be parsed\",\"instance\":\"/v2/variables/search\"}"
+      }
+    },
+    {
+      "name": "incidents unknown sort field",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "sort": [
+            {
+              "field": "rfNope"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rfNope' for enum field 'field'. Use any of the following values: [incidentKey, processDefinitionKey, processDefinitionId, processInstanceKey, errorType, elementId, elementInstanceKey, creationTime, state, jobKey, tenantId]\",\"instance\":\"/v2/incidents/search\"}"
+      }
+    },
+    {
+      "name": "incidents unknown filter property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "filter": {
+            "rfNope": 1
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rfNope] cannot be parsed\",\"instance\":\"/v2/incidents/search\"}"
+      }
+    },
+    {
+      "name": "jobs unknown sort field",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "sort": [
+            {
+              "field": "rfNope"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rfNope' for enum field 'field'. Use any of the following values: [creationTime, deadline, deniedReason, elementId, elementInstanceKey, endTime, errorCode, errorMessage, hasFailedWithRetriesLeft, isDenied, jobKey, kind, listenerEventType, priority, processDefinitionId, processDefinitionKey, processInstanceKey, retries, state, tenantId, type, worker]\",\"instance\":\"/v2/jobs/search\"}"
+      }
+    },
+    {
+      "name": "jobs unknown filter property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "rfNope": 1
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rfNope] cannot be parsed\",\"instance\":\"/v2/jobs/search\"}"
+      }
+    },
+    {
+      "name": "decision-definitions unknown sort field",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/search",
+        "body": {
+          "sort": [
+            {
+              "field": "rfNope"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rfNope' for enum field 'field'. Use any of the following values: [decisionDefinitionKey, decisionDefinitionId, name, version, decisionRequirementsId, decisionRequirementsKey, decisionRequirementsName, decisionRequirementsVersion, tenantId]\",\"instance\":\"/v2/decision-definitions/search\"}"
+      }
+    },
+    {
+      "name": "decision-definitions unknown filter property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/search",
+        "body": {
+          "filter": {
+            "rfNope": 1
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rfNope] cannot be parsed\",\"instance\":\"/v2/decision-definitions/search\"}"
+      }
+    },
+    {
+      "name": "decision-instances unknown sort field",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "sort": [
+            {
+              "field": "rfNope"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rfNope' for enum field 'field'. Use any of the following values: [businessId, decisionDefinitionId, decisionDefinitionKey, decisionDefinitionName, decisionDefinitionType, decisionDefinitionVersion, decisionEvaluationInstanceKey, decisionEvaluationKey, elementInstanceKey, evaluationDate, evaluationFailure, processDefinitionKey, processInstanceKey, rootDecisionDefinitionKey, state, tenantId]\",\"instance\":\"/v2/decision-instances/search\"}"
+      }
+    },
+    {
+      "name": "decision-instances unknown filter property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "rfNope": 1
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rfNope] cannot be parsed\",\"instance\":\"/v2/decision-instances/search\"}"
+      }
+    },
+    {
+      "name": "decision-requirements unknown sort field",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-requirements/search",
+        "body": {
+          "sort": [
+            {
+              "field": "rfNope"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rfNope' for enum field 'field'. Use any of the following values: [decisionRequirementsKey, decisionRequirementsName, version, decisionRequirementsId, tenantId]\",\"instance\":\"/v2/decision-requirements/search\"}"
+      }
+    },
+    {
+      "name": "decision-requirements unknown filter property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-requirements/search",
+        "body": {
+          "filter": {
+            "rfNope": 1
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rfNope] cannot be parsed\",\"instance\":\"/v2/decision-requirements/search\"}"
+      }
+    },
+    {
+      "name": "message-subscriptions unknown sort field",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "sort": [
+            {
+              "field": "rfNope"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rfNope' for enum field 'field'. Use any of the following values: [businessId, messageSubscriptionKey, processDefinitionId, processDefinitionName, processDefinitionVersion, processInstanceKey, elementId, elementInstanceKey, messageSubscriptionState, messageSubscriptionType, lastUpdatedDate, messageName, correlationKey, tenantId, toolName, inboundConnectorType]\",\"instance\":\"/v2/message-subscriptions/search\"}"
+      }
+    },
+    {
+      "name": "message-subscriptions unknown filter property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "rfNope": 1
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rfNope] cannot be parsed\",\"instance\":\"/v2/message-subscriptions/search\"}"
+      }
+    }
+  ]
+}

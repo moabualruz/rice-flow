@@ -1,0 +1,40 @@
+{
+  "id": "13.3.5/repeat-and-inner-flows",
+  "clause": "13.3.5",
+  "title": "Inner activities can run several times or never; a sequence flow between them still orders them (b follows each a)",
+  "bpmn": "repeat-and-inner-flows.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [
+    { "type": "start", "variables": { "done": false } },
+    { "type": "activateElements", "element": "adhoc", "elements": ["a"] },
+    { "type": "userTaskCompleted", "element": "a" },
+    { "type": "activateElements", "element": "adhoc", "elements": ["a"] },
+    { "type": "userTaskCompleted", "element": "b" },
+    { "type": "userTaskCompleted", "element": "a" },
+    { "type": "userTaskCompleted", "element": "b", "variables": { "done": true } }
+  ],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "adhoc", "transition": "activated", "instance": 1 },
+    { "element": "a", "transition": "activated", "instance": 1 },
+    { "command": "createUserTask", "match": { "element": "a" } },
+    { "element": "a", "transition": "completed", "instance": 1 },
+    { "element": "b", "transition": "activated", "instance": 1 },
+    { "command": "createUserTask", "match": { "element": "b" } },
+    { "element": "a", "transition": "activated", "instance": 2 },
+    { "command": "createUserTask", "match": { "element": "a" } },
+    { "element": "b", "transition": "completed", "instance": 1 },
+    { "element": "a", "transition": "completed", "instance": 2 },
+    { "element": "b", "transition": "activated", "instance": 2 },
+    { "command": "createUserTask", "match": { "element": "b" } },
+    { "element": "b", "transition": "completed", "instance": 2 },
+    { "element": "adhoc", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "done": true } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}
