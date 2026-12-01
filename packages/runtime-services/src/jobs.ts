@@ -148,40 +148,52 @@ export interface JobBrokerOptions {
   readonly completion: AsyncCompletion;
   /** Called with each outcome a pump hands over (metrics, tests). */
   readonly onHandedOver?: (outcome: PendingOutcome) => void;
+  /** A hand-over that failed (the outcome stays pending and the next pump retries it). */
+  readonly onError?: (error: unknown) => void;
 }
 
 export function createJobBroker(options: JobBrokerOptions): JobBroker {
   const { store, completion } = options;
-  let pumping: Promise<number> | undefined;
+  let tail: Promise<unknown> = Promise.resolve();
 
+  /** One pass: hand every deliverable outcome over. A failed hand-over leaves its outcome pending and is reported. */
   async function pumpOnce(limit: number): Promise<number> {
     let handed = 0;
+    const failed = new Set<string>();
     for (;;) {
-      const batch = await store.jobs.pendingOutcomes(limit);
+      const batch = (await store.jobs.pendingOutcomes(limit)).filter((p) => !failed.has(p.outcomeId));
       if (batch.length === 0) return handed;
       for (const pending of batch) {
-        if (pending.taskToken) await completion.complete(pending.taskToken, toActivityResult(pending.outcome) as unknown as Json);
-        await store.jobs.acknowledgeOutcome(pending.outcomeId);
-        options.onHandedOver?.(pending);
-        handed++;
+        try {
+          const result = await completion.complete(pending.taskToken, toActivityResult(pending.outcome) as unknown as Json);
+          if (result === 'gone') {
+            // The activity is gone (timed out, cancelled, or completed through another path): the outcome waits for the
+            // job's next activity, which the workflow schedules again.
+            await store.jobs.releaseToken(pending.jobKey, pending.taskToken);
+            continue;
+          }
+          await store.jobs.acknowledgeOutcome(pending.outcomeId, pending.taskToken);
+          options.onHandedOver?.(pending);
+          handed++;
+        } catch (error) {
+          failed.add(pending.outcomeId);
+          options.onError?.(error);
+        }
       }
-      if (batch.length < limit) return handed;
     }
   }
 
+  /** Pumps run one at a time; a caller joins the queue and gets the count of its own pass. A failure never blocks the queue. */
   const pump = (limit = 100): Promise<number> => {
-    // One pump at a time per broker: concurrent callers share the running pass, then run one more to catch new outcomes.
-    const run = (pumping ?? Promise.resolve(0)).then(() => pumpOnce(limit));
-    pumping = run.finally(() => {
-      if (pumping === run) pumping = undefined;
-    });
+    const run = tail.then(() => pumpOnce(limit));
+    tail = run.catch(() => undefined);
     return run;
   };
 
   return {
     async register(input, taskToken) {
       const job = input.job;
-      return store.jobs.insert({
+      const row = await store.jobs.insert({
         jobKey: job.jobKey,
         type: job.type,
         processInstanceKey: input.processInstanceKey,
@@ -198,6 +210,9 @@ export function createJobBroker(options: JobBrokerOptions): JobBroker {
         retries: job.retries,
         taskToken,
       });
+      // A rescheduled job may hold outcomes that waited for this activity.
+      void pump().catch(() => undefined);
+      return row;
     },
     async activate(request) {
       const rows = await store.jobs.claim(

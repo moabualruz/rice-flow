@@ -84,17 +84,20 @@ export function createInstanceActivities(options: { readonly store: RiceFlowStor
       };
     },
     /** A signal throw event or signal end event: broadcast like `POST /v2/signals/broadcast`. */
-    async broadcastSignal(input: BroadcastInput): Promise<void> {
+    async broadcastSignal(input: BroadcastInput, operationId?: string): Promise<void> {
       const payload = (input.payload ?? {}) as { name?: unknown; variables?: unknown };
       if (typeof payload.name !== 'string' || payload.name.length === 0) throw new StoreError('invalid-argument', 'a signal throw needs a name');
-      await router.broadcastSignal({
-        signalName: payload.name,
-        variables: (payload.variables ?? {}) as Record<string, never>,
-        tenantId: input.tenantId ?? DEFAULT_TENANT,
-      });
+      await router.broadcastSignal(
+        {
+          signalName: payload.name,
+          variables: (payload.variables ?? {}) as Record<string, never>,
+          tenantId: input.tenantId ?? DEFAULT_TENANT,
+        },
+        operationId,
+      );
     },
     /** A message throw event, end event or send task without a job: publish like `POST /v2/messages/publication`. */
-    async publishMessage(input: BroadcastInput): Promise<void> {
+    async publishMessage(input: BroadcastInput, operationId?: string): Promise<void> {
       const payload = (input.payload ?? {}) as { name?: unknown; correlationKey?: unknown; variables?: unknown; timeToLive?: unknown; messageId?: unknown };
       if (typeof payload.name !== 'string' || payload.name.length === 0) throw new StoreError('invalid-argument', 'a message throw needs a name');
       try {
