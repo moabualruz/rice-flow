@@ -45,6 +45,7 @@ const KNOWN_EXTENSIONS = new Set([
   'variableMappingClass',
   'variableMappingDelegateExpression',
   'parameterDefinitions',
+  'async',
   'signalPayload',
   'activityIo',
 ]);
@@ -311,9 +312,10 @@ class Camunda7Writer {
       this.call(id, element, { ...fragment, io: call }, ext, values, orig);
     } else if (fragment.called) this.call(id, element, fragment, ext, values, orig);
 
-    if (fragment.async) {
-      if (fragment.async.before) set('asyncBefore', true);
-      if (fragment.async.after) set('asyncAfter', true);
+    const asyncContinuation = fragment.async ?? (ext.async as { before?: boolean; after?: boolean } | undefined);
+    if (asyncContinuation) {
+      if (asyncContinuation.before) set('asyncBefore', true);
+      if (asyncContinuation.after) set('asyncAfter', true);
     }
     if (ext.exclusive === false) set('exclusive', false);
     if (typeof ext.jobPriority === 'string') set('jobPriority', ext.jobPriority);

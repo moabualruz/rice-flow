@@ -101,11 +101,13 @@ for (const entry of models) {
         assert.deepEqual(validateIr(ir), [], ir.bpmnProcessId);
         assert.deepEqual(juelText(ir), [], ir.bpmnProcessId);
       }
-      // The compiled IR carries every fragment field: nothing is dropped (a process that does not compile is reported by its
-      // compile error instead).
+      // The compiled IR carries every fragment field (a process that does not compile is reported by its compile error
+      // instead), except extension data on a sequence flow: IR flows have no extensions field, so it is reported dropped.
       if (!compileCodes.length)
         assert.deepEqual(
-          converted.diagnostics.filter((x) => x.code === 'ir.fragment-dropped'),
+          converted.diagnostics.filter(
+            (x) => x.code === 'ir.fragment-dropped' && !(ingest.fragments.get(x.element)?.bpmnType === 'bpmn:SequenceFlow' && /^extensions\./.test(x.message)),
+          ),
           [],
         );
     }
@@ -183,6 +185,7 @@ test('every JUEL text in the Camunda 7 fixtures is accounted for by ingest', asy
 function juelText(value, path = '') {
   if (typeof value === 'string') return /[$#]\{/.test(value) ? [path] : [];
   if (!value || typeof value !== 'object') return [];
-  if (value.kind === 'juel' || value.kind === 'unevaluable') return [];
+  // A compiled program is in its own language (a FEEL string literal may contain `${`).
+  if (typeof value.kind === 'string' && typeof value.source === 'string') return [];
   return Object.entries(value).flatMap(([key, inner]) => (key === 'headers' || key === 'extensions' ? [] : juelText(inner, `${path}.${key}`)));
 }

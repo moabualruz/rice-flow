@@ -17,14 +17,14 @@ import {
   XPATH_LANGUAGE,
 } from '@moabualruz/rice-flow-bpmn';
 import type { Json } from '@moabualruz/rice-flow-feel';
+import { juelCompiler } from '@moabualruz/rice-flow-juel';
+import { JUEL_LANGUAGE } from './camunda7/ingest.js';
 import type { BpmnCompile, CompileInput, CompileOutput } from './convert.js';
 import type { ConversionDiagnostic } from './diagnostics.js';
 import { isFeelProgram } from './feel.js';
 import type { ElementFragment, ExpressionSite } from './fragment.js';
 import { type ModdleElement, parseBpmn } from './moddle.js';
 import { child, many } from './moddle-util.js';
-import { JUEL_LANGUAGE } from './camunda7/ingest.js';
-import { juelCompiler } from '@moabualruz/rice-flow-juel';
 
 const NO_IO: IoMapping = { inputs: [], outputs: [] };
 

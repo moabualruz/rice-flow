@@ -26,26 +26,39 @@ const OUTCOMES = {
   [`${C7}testProcess.bpmn`]: { testProcess: 'completed' },
   [`${PLATFORM}ScriptTaskTest.testGroovyScriptExecution.bpmn20.xml`]: { scriptExecution: 'completed' },
   'camunda7/camunda__camunda-modeler__c7-service-task-impl.bpmn': { Process_1: 'completed' },
-  [`${MIGRATION}CallActivityComplex.bpmn`]: { CallActivityComplexChild: 'juel', CallActivityComplexGrandChild: 'juel', CallActivityComplexParent: 'u08' },
-  [`${MIGRATION}MultiInstancesCallActivity.bpmn`]: { MultiInstancesCallActivityChild: 'juel', MultiInstancesCallActivity: 'u08' },
-  [`${MIGRATION}payment_process.bpmn`]: { PaymentProcess: 'juel' },
-  [`${MIGRATION}process.bpmn`]: { 'sample-process-solution-process': 'juel' },
-  [`${C7}TwitterDemoProcess.bpmn`]: { TwitterDemoProcess: 'juel' },
-  [`${C7}camunda-testing-job-announcement-publication.bpmn`]: { 'camunda-testing-job-announcement-publication': 'juel' },
-  [`${C7}camunda-testing-job-announcement.bpmn`]: { 'camunda-testing-job-announcement': 'juel' },
-  [`${C7}invokeRestService.bpmn`]: { holiday: 'juel+script' },
-  [`${C7}xslt-example.bpmn`]: { 'xslt-example': 'juel' },
-  [`${PLATFORM}InputOutputTest.testInputScriptValue.bpmn`]: { testProcess: 'script' },
-  [`${PLATFORM}invoice.v2.bpmn`]: { invoice: 'juel' },
-  [`${PLATFORM}reviewInvoice.bpmn`]: { ReviewInvoice: 'juel' },
-  'camunda7/camunda__camunda-bpmn-moddle__inputOutput-nestedList.bpmn': { testProcess: 'script' },
+  // JUEL guards, mappings, collections and assignees evaluated by rice-flow-juel.
+  [`${MIGRATION}payment_process.bpmn`]: { PaymentProcess: 'completed' },
+  [`${C7}TwitterDemoProcess.bpmn`]: { TwitterDemoProcess: 'completed' },
+  [`${C7}camunda-testing-job-announcement-publication.bpmn`]: { 'camunda-testing-job-announcement-publication': 'completed' },
+  [`${C7}xslt-example.bpmn`]: { 'xslt-example': 'completed' },
+  // The parents call children (U08); each child runs on its own.
+  [`${MIGRATION}CallActivityComplex.bpmn`]: { CallActivityComplexParent: 'u08', CallActivityComplexChild: 'u08', CallActivityComplexGrandChild: 'completed' },
+  [`${MIGRATION}MultiInstancesCallActivity.bpmn`]: { MultiInstancesCallActivity: 'u08', MultiInstancesCallActivityChild: 'completed' },
+  // Beans are resolved by the host (a JuelResolver); this test provides none, so JUEL reports the bean unknown.
+  [`${MIGRATION}process.bpmn`]: { 'sample-process-solution-process': 'juel incident: juel.unknown-identifier sampleBean' },
+  [`${C7}camunda-testing-job-announcement.bpmn`]: { 'camunda-testing-job-announcement': 'juel incident: juel.unknown-identifier jobAnnouncementService' },
+  // Camunda 7's dateTime() JUEL function is not mapped in rice-flow-juel's function registry.
+  [`${PLATFORM}invoice.v2.bpmn`]: { invoice: 'juel incident: juel.unknown-function dateTime' },
+  [`${PLATFORM}reviewInvoice.bpmn`]: { ReviewInvoice: 'juel incident: juel.unknown-function dateTime' },
+  // Script parameters compile to unevaluable programs: an incident when the mapping runs (ADR 0001).
+  [`${C7}invokeRestService.bpmn`]: { holiday: 'script incident' },
+  [`${PLATFORM}InputOutputTest.testInputScriptValue.bpmn`]: { testProcess: 'script incident' },
+  'camunda7/camunda__camunda-bpmn-moddle__inputOutput-nestedList.bpmn': { testProcess: 'script incident' },
   // A receive task without a message reference is valid BPMN; the U07 engine core does not run it yet.
   [`${PLATFORM}InputOutputTest.testInputNested.bpmn`]: { testProcess: 'engine: receive task without a message' },
-  // loan-granting and order-handling do not compile: a Quartz cron timeCycle needs IR timer cron support (U05/U06).
-  [`${C7}loan-granting.bpmn`]: {},
-  [`${C7}order-handling.bpmn`]: {},
+  // A Quartz cron timeCycle needs IR timer cron support (U05/U06), so these do not compile yet.
+  [`${C7}loan-granting.bpmn`]: { 'error bpmn.timer.value': 'StartEvent_1' },
+  [`${C7}order-handling.bpmn`]: { 'error bpmn.timer.value': 'StartEvent_1' },
 };
-const VARIABLES = {};
+const VARIABLES = {
+  [`${MIGRATION}payment_process.bpmn`]: { orderTotal: 10, customerCredit: 50, errorResolved: true },
+  [`${C7}TwitterDemoProcess.bpmn`]: { approved: true },
+  [`${C7}camunda-testing-job-announcement-publication.bpmn`]: { twitter: true, facebook: false, jobAnnouncementId: 1 },
+  [`${C7}xslt-example.bpmn`]: { customers: ['a', 'b'] },
+  [`${PLATFORM}reviewInvoice.bpmn`]: { reviewer: 'demo' },
+  [`${MIGRATION}CallActivityComplex.bpmn`]: { region: 'USA', automaticAccept: true, accountFrom: 'a', accountTo: 'b', amountTransfer: 5 },
+  [`${MIGRATION}MultiInstancesCallActivity.bpmn`]: { callActivityMarker: 'LoopPara', listOfColors: ['red', 'blue'] },
+};
 
 async function outcomes(file) {
   const xml = readFileSync(new URL(file, root), 'utf8');
@@ -67,7 +80,11 @@ async function outcomes(file) {
     } else if (/model-embedded script/.test(result.incident?.errorMessage ?? '')) {
       out[ir.bpmnProcessId] = 'script incident';
     } else if (/JUEL|juel\./.test(result.incident?.errorMessage ?? '')) {
-      out[ir.bpmnProcessId] = `juel incident: ${result.incident.errorMessage}`;
+      // The failure code and its subject: the unresolved identifier or the unmapped function.
+      const message = result.incident.errorMessage;
+      const code = /juel\.[\w-]+/.exec(message)?.[0] ?? 'juel';
+      const subject = /identifier '([^']+)'|function (\S+) is not mapped/.exec(message);
+      out[ir.bpmnProcessId] = `juel incident: ${code}${subject ? ` ${subject[1] ?? subject[2]}` : ''}`;
     } else out[ir.bpmnProcessId] = `${result.status}: ${JSON.stringify(result.incident ?? null)}`;
   }
   return out;

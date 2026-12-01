@@ -53,7 +53,8 @@ const checks = {
   AsyncCapable: () => {
     assert.deepEqual(f('charge').async, { before: true, after: true });
     assert.equal(f('charge').extensions.exclusive, false);
-    assert.deepEqual(f('split').async, { before: true, after: false });
+    // The IR has async on activities only: a gateway keeps it as extension data.
+    assert.deepEqual(f('split').extensions.async, { before: true, after: false });
   },
   JobPriorized: () => assert.equal(f('charge').extensions.jobPriority, '10'),
   SignalEventDefinitionExtension: () => assert.equal(f('raise').extensions.eventDefinition.signalAsync, true),
@@ -152,7 +153,10 @@ const checks = {
   OutputParameter: () => assert.deepEqual(f('charge').io.outputs, [{ target: 'receipt', source: { juel: '${result}' } }]),
   Collectable: () => {
     const loop = f('each').loop;
-    assert.deepEqual([loop.inputCollection, loop.inputElement, loop.sequential, loop.completionCondition], [{ juel: '${items}' }, 'item', true, { juel: '${nrOfCompletedInstances >= 3}' }]);
+    assert.deepEqual(
+      [loop.inputCollection, loop.inputElement, loop.sequential, loop.completionCondition],
+      [{ juel: '${items}' }, 'item', true, { juel: '${nrOfCompletedInstances >= 3}' }],
+    );
     assert.deepEqual(f('each').extensions.multiInstanceAsync, { before: true, after: false });
   },
   FailedJobRetryTimeCycle: () => {
@@ -392,6 +396,7 @@ test('JUEL programs record the expected type of their site', async () => {
 function juelText(value, path = '') {
   if (typeof value === 'string') return /[$#]\{/.test(value) ? [path] : [];
   if (!value || typeof value !== 'object') return [];
-  if (value.kind === 'juel' || value.kind === 'unevaluable') return [];
+  // A compiled program is in its own language (a FEEL string literal may contain `${`).
+  if (typeof value.kind === 'string' && typeof value.source === 'string') return [];
   return Object.entries(value).flatMap(([key, inner]) => (key === 'headers' || key === 'extensions' ? [] : juelText(inner, `${path}.${key}`)));
 }

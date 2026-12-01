@@ -380,7 +380,9 @@ class Camunda7Reader {
     if (ASYNC_CAPABLE.has(element.$type)) {
       const before = (flag('asyncBefore') ?? false) || (flag('async') ?? false);
       const after = flag('asyncAfter') ?? false;
-      if (before || after) fragment.async = { before, after };
+      // The IR has asynchronous continuations on activities only; on events and gateways they are kept as extension data.
+      if ((before || after) && ACTIVITY_TYPES.has(element.$type)) fragment.async = { before, after };
+      else if (before || after) extensions.async = { before, after };
       if (flag('exclusive') === false) extensions.exclusive = false;
       const priority = attr('jobPriority');
       if (priority !== undefined) extensions.jobPriority = priority;
@@ -784,7 +786,11 @@ class Camunda7Reader {
         return undefined;
       }
       this.parameterSites[site] = toJson(definition);
-      this.diagnostics.warning('camunda7.script-parameter', `${site}: a ${language} script parameter raises an incident when it runs; rice-flow never runs model-embedded code`, id);
+      this.diagnostics.warning(
+        'camunda7.script-parameter',
+        `${site}: a ${language} script parameter raises an incident when it runs; rice-flow never runs model-embedded code`,
+        id,
+      );
       const unevaluable: IrUnevaluableProgram = { kind: 'unevaluable', source: scriptSource(definition), language, reason: SCRIPT_PARAMETER_REASON };
       return unevaluable;
     }
@@ -794,10 +800,16 @@ class Camunda7Reader {
     if (!translate && definitionTexts(definition).some((text) => text !== undefined && isJuelExpression(text) && juelConstant(text) === undefined)) {
       // Interim (owner ruling): an unevaluable program until rice-flow-juel offers compileJuelCollection.
       this.parameterSites[site] = toJson(definition);
-      this.diagnostics.warning('camunda7.juel-collection', `${site}: a ${localType(definition).toLowerCase()} with JUEL entries raises an incident when it runs until rice-flow-juel compiles JUEL collections`, id);
+      this.diagnostics.warning(
+        'camunda7.juel-collection',
+        `${site}: a ${localType(definition).toLowerCase()} with JUEL entries raises an incident when it runs until rice-flow-juel compiles JUEL collections`,
+        id,
+      );
       const unevaluable: IrUnevaluableProgram = {
         kind: 'unevaluable',
-        source: definitionTexts(definition).filter((t) => t !== undefined).join(', '),
+        source: definitionTexts(definition)
+          .filter((t) => t !== undefined)
+          .join(', '),
         language: JUEL_LANGUAGE,
         reason: JUEL_COLLECTION_REASON,
       };
@@ -875,8 +887,7 @@ class Camunda7Reader {
       if (businessKey !== undefined) {
         // The IR keeps a business id the Camunda 8 way: `=` and FEEL, or a literal; carried JUEL keeps its raw text.
         const value = this.value(businessKey, id, 'camunda:in businessKey');
-        if (value !== undefined)
-          extensions.businessId = typeof value === 'string' ? `=${JSON.stringify(value)}` : isFeelProgram(value) ? `=${value.source}` : value.source;
+        if (value !== undefined) extensions.businessId = typeof value === 'string' ? `=${JSON.stringify(value)}` : isFeelProgram(value) ? `=${value.source}` : value.source;
         continue;
       }
       if (str(b, 'variables') === 'all') {
