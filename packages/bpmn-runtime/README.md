@@ -64,7 +64,7 @@ Additions to the plan's C4 sketch, recorded in the plan:
 | Boundary events | Armed when the activity (or its loop body) activates and closed when it ends. Interrupting: the activity is terminated first. Non-interrupting: the activity keeps running and the trigger stays open |
 | Error | Innermost catch wins: at each level event subprocesses of the scope come before boundary events of the activity, and a matching code before a catch-all. A job or child error reports `errorThrown` and the activity is terminated by the catch; an error end event reports `errorThrown` and completes. Uncaught: an `UNHANDLED_ERROR_EVENT` incident |
 | Escalation | Same search; non-interrupting catches let the throw continue; an uncaught escalation just completes |
-| Compensation | Completed activities with a handler enter the log; a completed subprocess or loop body without its own handler stands for its inner entries. A compensation throw runs the handlers one at a time in reverse completion order (boundary event `activated` and `completed`, handler, then `compensated` on the compensated activity) and completes after the last when it waits |
+| Compensation | Completed activities with a handler enter the log; a completed subprocess or loop body without its own handler stands for its inner entries. A compensation throw runs the handlers one at a time in reverse completion order (boundary event `activated` and `completed`, handler, then `compensated` on the compensated activity) and completes after the last when it waits. A subprocess holding a compensation event subprocess is compensated by running that event subprocess |
 | Transaction | A cancel end event ends the other tokens of the transaction, compensates it, completes, then the transaction is `terminated` and its cancel boundary fires |
 | Loops | Multi-instance (parallel or sequential; collection or cardinality; `inputElement`, `outputCollection`, `outputElement`; completion condition with `numberOfInstances`, `numberOfActiveInstances`, `numberOfCompletedInstances`, `numberOfTerminatedInstances`, `loopCounter`) and standard loops (pre- or post-tested, `maximum`) run inner instances under a body instance of the same element id; boundary events attach to the body |
 | Call activity | `startChild` with the called process id, its binding and the variables (all visible ones unless `propagateAll.toChild` is false, plus mapped inputs); on completion all child variables merge unless `propagateAll.toParent` is false, then output mappings apply. A child failure with an error code is a BPMN error at the call activity. A started child keeps the key its parent allocated (`start.processInstanceKey`) |
@@ -72,7 +72,6 @@ Additions to the plan's C4 sketch, recorded in the plan:
 ### Known gaps
 
 - Ad hoc subprocesses raise `UNSUPPORTED_ELEMENT` (corpus clause 13.3.5 is an owner question with no owning unit).
-- A compensation event subprocess is not run as a handler; its scope compensates through its inner entries instead.
 - An error uncaught at a child's process level becomes an incident in the child; it reaches the parent only when the
   adapter reports `childFailed` with the error code.
 - `async` before and after are not modeled: every step is already durable in Temporal history.
