@@ -37,7 +37,8 @@ order, `{ bpmnProcessId, isExecutable, ir?, diagnostics }`. It is strict:
   `expressionLanguage`, else `defaultExpressionLanguage`, else XPath (the BPMN 2.0.2 default), so an undeclared
   expression is refused unless the producer says it is FEEL (Camunda 8 does). FEEL is compiled through the injected C1
   `FeelCompiler`.
-- Timer values are FEEL, or ISO 8601 date-time, duration or repeating interval literals.
+- Timer values are ISO 8601 date-time, duration or repeating interval literals (taken as literals whatever the declared
+  language, since read as FEEL `PT5M` would be a variable reference), or else FEEL.
 - Every flow element type is compiled, knowingly ignored (data object and data store references, resolved where used;
   lanes, diagram interchange, text annotations and groups are never read) or reported with `bpmn.element.unsupported`.
 - A process with any error yields no IR; its diagnostics carry stable codes from `BPMN_COMPILE_CODES`, each classed as

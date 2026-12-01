@@ -41,6 +41,9 @@ export interface TextQuery {
   readonly mode?: TextMode;
   /** Restrict to these text fields; default every text field of the entity. */
   readonly fields?: readonly string[];
+  /** match and prefix only: a text search configuration with stemming (PostgreSQL: the store's configured language;
+   * OpenSearch: `english`). Default `simple`. The memory reference supports `simple` only. */
+  readonly language?: string;
 }
 
 export type Predicate =
@@ -52,7 +55,7 @@ export type Predicate =
   | { readonly kind: 'containsAll'; readonly field: string; readonly values: readonly string[] }
   | { readonly kind: 'related'; readonly entity: Entity; readonly on: readonly (readonly [local: string, remote: string])[]; readonly where: Predicate }
   | { readonly kind: 'latest'; readonly group: readonly string[]; readonly version: string }
-  | { readonly kind: 'text'; readonly query: string; readonly mode: TextMode; readonly fields: readonly string[] };
+  | { readonly kind: 'text'; readonly query: string; readonly mode: TextMode; readonly fields: readonly string[]; readonly language?: string };
 
 export interface SortSpec {
   readonly field: string;
@@ -93,3 +96,15 @@ export interface SearchBackend {
 }
 
 export const ALL: Predicate = { kind: 'all' };
+
+/** A search backend kept outside the primary store (OpenSearch): the primary feeds it rows through its outbox. */
+export interface ExternalSearchBackend extends SearchBackend {
+  /** Create indices and mappings when missing. */
+  ensure(): Promise<void>;
+  /** Index rows. A `version` (external versioning) makes an older write lose to a newer one already indexed. */
+  upsert(rows: readonly { readonly entity: Entity; readonly key: string; readonly row: EntityRow<Entity>; readonly version?: number }[]): Promise<void>;
+  remove(refs: readonly (readonly [entity: Entity, key: string, version?: number])[]): Promise<void>;
+  /** Make every indexed change visible to search. */
+  refresh(): Promise<void>;
+  rank<E extends Entity>(entity: E, query: import('./store.js').RankedTextQuery): Promise<import('./store.js').RankedHit<E>[]>;
+}

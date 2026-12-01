@@ -9,6 +9,8 @@ import type { ElementFragment, IngestResult } from './fragment.js';
 import type { ModdleElement } from './moddle.js';
 
 export interface CompileInput {
+  /** The resource text; a compiler that rewrites the tree parses its own copy from it. */
+  readonly xml: string;
   readonly definitions: ModdleElement;
   readonly format: IrSource['format'];
   readonly resourceSha256: string;
@@ -22,7 +24,7 @@ export interface CompileOutput {
   readonly diagnostics: readonly ConversionDiagnostic[];
 }
 
-export type BpmnCompile = (input: CompileInput) => CompileOutput;
+export type BpmnCompile = (input: CompileInput) => CompileOutput | Promise<CompileOutput>;
 
 export interface ConvertResult {
   readonly ingest: IngestResult;
@@ -35,10 +37,10 @@ export function resourceSha256(xml: string): string {
 }
 
 /** Compiles an ingest result. Ingest errors stop the conversion before the compiler runs. */
-export function compileIngest(xml: string, ingest: IngestResult, feel: FeelCompiler, compile: BpmnCompile): ConvertResult {
+export async function compileIngest(xml: string, ingest: IngestResult, feel: FeelCompiler, compile: BpmnCompile): Promise<ConvertResult> {
   if (ingest.diagnostics.some((d) => d.severity === 'error')) return { ingest, irs: [], diagnostics: ingest.diagnostics };
   if (ingest.dialect === 'bpmn') throw new Error('compileIngest: plain BPMN goes to the bpmn compiler directly');
-  const output = compile({ definitions: ingest.definitions, format: ingest.dialect, resourceSha256: resourceSha256(xml), fragments: ingest.fragments, feel });
+  const output = await compile({ xml, definitions: ingest.definitions, format: ingest.dialect, resourceSha256: resourceSha256(xml), fragments: ingest.fragments, feel });
   return { ingest, irs: output.irs, diagnostics: [...ingest.diagnostics, ...output.diagnostics, ...droppedByCompile(ingest.fragments, output.irs)] };
 }
 
@@ -52,7 +54,18 @@ export function droppedByCompile(fragments: ReadonlyMap<string, ElementFragment>
   const out: ConversionDiagnostic[] = [];
   const report = (id: string, field: string) =>
     out.push({ code: 'ir.fragment-dropped', severity: 'warning', lossy: true, element: id, message: `${field} has no form in the compiled IR; it is not executed or exported` });
+  const roots = new Set(irs.flatMap((ir) => [...ir.messages, ...ir.signals, ...ir.errors, ...ir.escalations].map((r) => r.id)));
   for (const [id, fragment] of fragments) {
+    if (ROOT_TYPES.has(fragment.bpmnType) && !roots.has(id)) {
+      out.push({
+        code: 'ir.unreferenced-root',
+        severity: 'info',
+        lossy: true,
+        element: id,
+        message: `${fragment.bpmnType} is referenced by no compiled process, so the IR does not carry it`,
+      });
+      continue;
+    }
     const got = back.get(id) as Record<string, unknown> | undefined;
     for (const [key, value] of Object.entries(fragment)) {
       if (key === 'element' || key === 'bpmnType') continue;
@@ -66,6 +79,8 @@ export function droppedByCompile(fragments: ReadonlyMap<string, ElementFragment>
   }
   return out;
 }
+
+const ROOT_TYPES = new Set(['bpmn:Message', 'bpmn:Signal', 'bpmn:Error', 'bpmn:Escalation']);
 
 function canonical(value: unknown): string {
   if (value === undefined) return 'undefined';

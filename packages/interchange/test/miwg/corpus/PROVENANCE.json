@@ -1,0 +1,45 @@
+{
+  "source": "https://github.com/bpmn-miwg/bpmn-miwg-test-suite.git",
+  "commit": "deaaeab5b5003a10da283256ae4a9100529437fb",
+  "committed": "2026-11-30T18:55:05Z",
+  "license": "CC-BY-3.0 (LICENSE.txt)",
+  "selection": "Reference/*.bpmn plus the imported companions present in Reference; pictures, PDFs and Visio files omitted",
+  "unresolvedImports": {
+    "Reference/C.8.0.bpmn": [
+      "Vacation Approval.dmn"
+    ],
+    "Reference/C.8.1.bpmn": [
+      "Vacation Approval.dmn"
+    ],
+    "Reference/C.10.0.bpmn": [
+      "Travel Planning.sdmn (the suite holds it as C.10.0.sdmn)"
+    ]
+  },
+  "files": {
+    "LICENSE.txt": "c2d2fd90db5f6fd71d942918bf935ab393d0826c3e354c7e32f065b902899755",
+    "Reference/A.1.0.bpmn": "be6a37ead9860ba929c66e51640fb3e6300865c499aabde9ab6752dda1aa9795",
+    "Reference/A.2.0.bpmn": "5f824e7616dfcd9e562252247d186971709cdcbd3b61f967b918e499257240b6",
+    "Reference/A.2.1.bpmn": "ace5e6bf0f28cb2ba3c3bd4d7f4b31945bfa849a9b84858f31464f2247c7814e",
+    "Reference/A.3.0.bpmn": "eb9ddc217212014b9c158e2f785fedd11f52c2d9fc2577195e50d587f1e0a2ad",
+    "Reference/A.4.0.bpmn": "45966eb46eefe3c8aea3da98931c3494740e206beada06afc6b92a197f6ad0fd",
+    "Reference/A.4.1.bpmn": "99546cb45a277e0cbf8c32f196628925d06fb963738d824f428e1d6849918840",
+    "Reference/B.1.0.bpmn": "cf3764f7a15a7f3402eabcc0a90dd67c81d29a3512e3cf959792dd1d27fe77e2",
+    "Reference/B.2.0.bpmn": "1e4472cec448c41caad5345e46019ee913fb2df5bc904ab6f29c99c27131908d",
+    "Reference/C.1.0.bpmn": "b05ff7b0734a7926a1bc49348ff332c05fea773ce2c2bd31e6a857eb732f252b",
+    "Reference/C.1.1.bpmn": "fecf49f1498ef349547ade27efc73264aa691809198d1bc47ad938ad7b926fb2",
+    "Reference/C.10.0.bpmn": "eeb77396d9331d3e45778b2bd022504cbc6ec7c00422e7cf75b98fb24d5998db",
+    "Reference/C.10.0.sdmn": "778dedfddd4f19fab2849df2e299bc99fc32a75a2e3262b6d9e46c39c93d3b53",
+    "Reference/C.2.0.bpmn": "2146a5c6edb181562598918cfbe4797fbf6e4c081532303f1a901faf8a26e956",
+    "Reference/C.3.0.bpmn": "90cb9c0513fef6e5393208883627c28e1925b3a6af6ac02cbb7e71df521aaab2",
+    "Reference/C.4.0.bpmn": "7edfadee4c488f7192bca9313613e2b3fb14634c073bc9d759823d0cc8a7faf7",
+    "Reference/C.5.0.bpmn": "f8c125a7c492d218d1f6962fe03920bec4b1e4a9c2efae0746926667a67f44cc",
+    "Reference/C.6.0.bpmn": "0802745ef6f15c2dcdd77dfbffd76265da352fb20b782dbfa1ff1f8539d3371b",
+    "Reference/C.7.0.bpmn": "21ec44b748dd0522ee01de3bce0df9b93f825e91cb1c0cbad993bb6854a649d5",
+    "Reference/C.8.0.bpmn": "464bf6dd4e89a7a0e125cefe9feef0eaef7018fee5867ed20111323cda2f7981",
+    "Reference/C.8.1.bpmn": "1e4045e6cc995409591403e2215e60d10b097afbba6cf34b3d88ef89f06335ab",
+    "Reference/C.9.0.bpmn": "a752214b12e7e58f55f51a090a662817e199e2f73c17dd80c3dff9bfc1aa2848",
+    "Reference/C.9.1.bpmn": "2f9bd5c5362e1f2a82a9b9fe1c075b0f58fb2138fb05524a6df1761d62a9e64c",
+    "Reference/C.9.2.bpmn": "c486cceecdcfb6cab0247a6557deb0d42c1cbbf3d68d4ea054e4e574ddee07f1",
+    "Reference/xsdTypes.xsd": "8edb5d17913e645a13a57d6e60e4ba4bd61832ebb04e92ae110a9477e6781cda"
+  }
+}
