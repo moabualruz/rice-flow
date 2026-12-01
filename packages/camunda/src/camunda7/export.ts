@@ -146,7 +146,8 @@ export async function convertCamunda7ToCamunda8(source: IngestResult, options: {
       continue;
     }
     const { startForm: _s, ...rest } = fragment.extensions ?? {};
-    const value = isFeelProgram(startForm.value) ? `=${startForm.value.source}` : startForm.value;
+    // XPath, JUEL and unevaluable programs (ADR 0001 2026-12-01) keep their source text.
+    const value = typeof startForm.value === 'string' ? startForm.value : isFeelProgram(startForm.value) ? `=${startForm.value.source}` : startForm.value.source;
     fragments.set(id, { ...fragment, extensions: { ...rest, startForm: { $type: 'zeebe:FormDefinition', [startForm.kind]: value } } });
   }
   const result = await exportCamunda8(rootElement, 'camunda7', fragments);
@@ -249,6 +250,12 @@ class Camunda7Writer {
 
   /** JUEL for an IR expression: the original text when it translates to the same value, else a path or literal form. */
   private juel(id: string, value: IrExpression, original: string | undefined, field: string): string | undefined {
+    if (typeof value !== 'string' && !isFeelProgram(value)) {
+      // A JUEL program is JUEL already; XPath and unevaluable programs have no Camunda 7 form.
+      if (value.kind === 'juel') return value.source;
+      this.lossy(id, 'language', `${field}: a ${value.kind} expression has no Camunda 7 form`);
+      return undefined;
+    }
     if (!isFeelProgram(value)) {
       if (!/[$#]\{/.test(value)) return value;
       if (original !== undefined && original === value) return value;

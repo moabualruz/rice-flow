@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { BpmnModdle } from 'bpmn-moddle';
 import { BPMN_COMPILE_CODES, compileBpmn, compileCodeClass, FEEL_LANGUAGE, validateIr } from '../src/index.ts';
+import { fakeJuel, fakeXPath } from './support/fake-languages.mjs';
 import { standInFeel } from './support/feelin-compiler.mjs';
 
 const options = { feel: standInFeel, resourceSha256: 'b'.repeat(64) };
@@ -115,42 +116,101 @@ test('the IR hash is stable across separate parses and compiles', async () => {
   assert.deepEqual(first.ir, second.ir);
 });
 
-test('an undeclared expression language defaults to XPath per BPMN 2.0.2 and is refused, unless the producer sets FEEL', async () => {
-  const xml = model(
-    `<startEvent id="s"/><endEvent id="e"/><sequenceFlow id="f" sourceRef="s" targetRef="e"><conditionExpression xsi:type="tFormalExpression">ok</conditionExpression></sequenceFlow>`,
+const flowWith = (condition, attributes = '') =>
+  model(
+    `<startEvent id="s"/><endEvent id="e"/><sequenceFlow id="f" sourceRef="s" targetRef="e"><conditionExpression xsi:type="tFormalExpression"${attributes}>${condition}</conditionExpression></sequenceFlow>`,
   );
-  const [refused] = compileBpmn(await parse(xml), options);
-  assert.deepEqual(codesOf(refused), ['bpmn.expression.language@f']);
-  assert.equal(refused.ir, undefined);
-  const [accepted] = compileBpmn(await parse(xml), { ...options, defaultExpressionLanguage: FEEL_LANGUAGE });
-  assert.deepEqual(accepted.diagnostics, []);
-  assert.equal(accepted.ir.flows[0].condition.source, 'ok');
+const JUEL_BODY = ['$', '{approved}'].join('');
+const withLanguages = { ...options, languages: { xpath: fakeXPath, juel: fakeJuel } };
+const conditionOf = (result) => result.ir.flows.find((flow) => flow.id === 'f').condition;
+
+test('an undeclared expression language is XPath per BPMN 2.0.2, compiled by the injected XPath compiler and pinned in the IR', async () => {
+  const [result] = compileBpmn(await parse(flowWith("bpmn:getDataObject('ok')")), withLanguages);
+  assert.deepEqual(result.diagnostics, []);
+  assert.deepEqual({ kind: conditionOf(result).kind, result: conditionOf(result).result }, { kind: 'xpath', result: 'boolean' });
+  assert.deepEqual(result.ir.evaluators, { xpath: fakeXPath.identity });
+  const [feel] = compileBpmn(await parse(flowWith('ok')), { ...withLanguages, defaultExpressionLanguage: FEEL_LANGUAGE });
+  assert.deepEqual(feel.diagnostics, []);
+  assert.equal(conditionOf(feel).kind, 'expression');
+  assert.equal(feel.ir.evaluators, undefined);
+});
+
+test('namespace declarations reach XPath programs', async () => {
+  const xml = flowWith("m:getDataObject('ok')").replace('id="d"', 'id="d" xmlns:m="http://www.omg.org/spec/BPMN/20100524/MODEL"');
+  const [result] = compileBpmn(await parse(xml), withLanguages);
+  assert.equal(conditionOf(result).namespaces.m, 'http://www.omg.org/spec/BPMN/20100524/MODEL');
+});
+
+const warnings = [
+  ['a Camunda 8 = body is FEEL', flowWith('= amount &gt; 3'), 'expression', ['bpmn.expression.language-inferred@f']],
+  ['a $-brace body is JUEL', flowWith(JUEL_BODY), 'juel', ['bpmn.expression.language-inferred@f']],
+  ['an undeclared non-XPath body is FEEL', flowWith('Vacation Approval = "Approved"'), 'expression', ['bpmn.expression.language-inferred@f']],
+  [
+    'a DMN MODEL literal expression unwraps to FEEL',
+    flowWith(
+      '&lt;dmn:literalExpression xmlns:dmn="https://www.omg.org/spec/DMN/20191111/MODEL/" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/"&gt;&lt;dmn:text&gt;x &amp;gt; 1&lt;/dmn:text&gt;&lt;/dmn:literalExpression&gt;',
+      ' language="https://www.omg.org/spec/DMN/20191111/MODEL/"',
+    ),
+    'expression',
+    ['bpmn.expression.language-inferred@f'],
+  ],
+  ['a body valid in no language is unevaluable', flowWith("Service Level == 'Premium'"), 'unevaluable', ['bpmn.expression.unevaluable@f']],
+  ['a language no compiler handles is unevaluable', flowWith('x', ' language="http://groovy.codehaus.org/"'), 'unevaluable', ['bpmn.expression.unevaluable@f']],
+];
+
+for (const [label, xml, kind, expected] of warnings) {
+  test(`compiles with a warning: ${label}`, async () => {
+    const [result] = compileBpmn(await parse(xml), withLanguages);
+    assert.deepEqual(codesOf(result), expected);
+    for (const entry of result.diagnostics) assert.equal(entry.severity, 'warning');
+    assert.equal(conditionOf(result).kind, kind);
+    // Camunda 7 coerces a JUEL condition to boolean.
+    if (kind === 'juel') assert.equal(conditionOf(result).expectedType, 'boolean');
+  });
+}
+
+test('the DMN literal expression text is decoded before compiling', async () => {
+  const xml = flowWith(
+    '&lt;dmn:literalExpression xmlns:dmn="https://www.omg.org/spec/DMN/20191111/MODEL/"&gt;&lt;dmn:text&gt;x &amp;gt; 1&lt;/dmn:text&gt;&lt;/dmn:literalExpression&gt;',
+    ' language="https://www.omg.org/spec/DMN/20191111/MODEL/"',
+  );
+  const [result] = compileBpmn(await parse(xml), withLanguages);
+  assert.equal(conditionOf(result).source, 'x > 1');
+});
+
+test('empty conditions are no condition, empty timers and conditions never fire, each with a warning', async () => {
+  const xml = model(
+    '<startEvent id="s"/><endEvent id="e"/><sequenceFlow id="f" sourceRef="s" targetRef="e"><conditionExpression xsi:type="tFormalExpression"/></sequenceFlow>' +
+      '<intermediateCatchEvent id="t1"><timerEventDefinition><timeDate/></timerEventDefinition></intermediateCatchEvent>' +
+      '<intermediateCatchEvent id="t2"><timerEventDefinition/></intermediateCatchEvent>' +
+      '<intermediateCatchEvent id="c"><conditionalEventDefinition><condition xsi:type="tFormalExpression"/></conditionalEventDefinition></intermediateCatchEvent>',
+    FEEL_DEFS,
+  );
+  const [result] = compileBpmn(await parse(xml), withLanguages);
+  assert.deepEqual(codesOf(result), ['bpmn.expression.empty-ignored@c', 'bpmn.expression.empty-ignored@f', 'bpmn.timer.never-fires@t1', 'bpmn.timer.never-fires@t2']);
+  const element = (id) => result.ir.elements.find((entry) => entry.id === id);
+  assert.equal(conditionOf(result), undefined);
+  assert.deepEqual(element('t1').event, { type: 'timer', timer: { kind: 'date' } });
+  assert.deepEqual(element('t2').event, { type: 'timer', timer: {} });
+  assert.deepEqual(element('c').event, { type: 'conditional' });
+});
+
+test('a producer can ask for errors instead of unevaluable programs, and JUEL needs a JUEL compiler', async () => {
+  const [strict] = compileBpmn(await parse(flowWith('a &gt;', ' language="https://www.omg.org/spec/DMN/20191111/FEEL/"')), { ...withLanguages, onInvalidExpression: 'error' });
+  assert.deepEqual(codesOf(strict), ['bpmn.expression.syntax@f']);
+  assert.equal(strict.ir, undefined);
+  const [noJuel] = compileBpmn(await parse(flowWith(JUEL_BODY)), { ...options, languages: { xpath: fakeXPath } });
+  assert.deepEqual(codesOf(noJuel), ['bpmn.expression.language@f']);
+  assert.equal(noJuel.ir, undefined);
 });
 
 const failing = [
+  ['a conditional event with no condition', `<intermediateCatchEvent id="c"><conditionalEventDefinition/></intermediateCatchEvent>`, ['bpmn.condition.missing@c']],
   [
-    'a non-FEEL language on the expression',
-    `<startEvent id="s"/><endEvent id="e"/><sequenceFlow id="f" sourceRef="s" targetRef="e"><conditionExpression xsi:type="tFormalExpression" language="http://www.w3.org/1999/XPath">bpmn:getDataObject('a')</conditionExpression></sequenceFlow>`,
-    ['bpmn.expression.language@f'],
-  ],
-  [
-    'a FEEL syntax error',
-    `<startEvent id="s"/><endEvent id="e"/><sequenceFlow id="f" sourceRef="s" targetRef="e"><conditionExpression xsi:type="tFormalExpression">a &gt;</conditionExpression></sequenceFlow>`,
-    ['bpmn.expression.syntax@f'],
-  ],
-  [
-    'an empty condition',
-    `<startEvent id="s"/><endEvent id="e"/><sequenceFlow id="f" sourceRef="s" targetRef="e"><conditionExpression xsi:type="tFormalExpression"/></sequenceFlow>`,
-    ['bpmn.expression.empty@f'],
-  ],
-  ['an empty timer', `<startEvent id="s"><timerEventDefinition><timeDate/></timerEventDefinition></startEvent>`, ['bpmn.expression.empty@s']],
-  ['a timer with no value element', `<startEvent id="s"><timerEventDefinition/></startEvent>`, ['bpmn.timer.missing@s']],
-  [
-    'a non-ISO literal timer',
-    `<startEvent id="s"><timerEventDefinition><timeDuration xsi:type="tFormalExpression" language="http://www.w3.org/1999/XPath">five minutes</timeDuration></timerEventDefinition></startEvent>`,
+    'a timer value that is neither an ISO 8601 literal nor a valid expression',
+    '<startEvent id="s"><timerEventDefinition><timeCycle xsi:type="tFormalExpression">* * * ? ? ?</timeCycle></timerEventDefinition></startEvent>',
     ['bpmn.timer.value@s'],
   ],
-  ['a conditional event with no condition', `<intermediateCatchEvent id="c"><conditionalEventDefinition/></intermediateCatchEvent>`, ['bpmn.condition.missing@c']],
   ['a call activity with no called element', `<callActivity id="c"/>`, ['bpmn.call.called-element-missing@c']],
   ['a script with no format', `<scriptTask id="t"><script>x</script></scriptTask>`, ['bpmn.script.format-missing@t']],
   ['an unresolved link', `<intermediateThrowEvent id="l"><linkEventDefinition name="nowhere"/></intermediateThrowEvent>`, ['bpmn.link.unresolved@l']],
@@ -164,7 +224,7 @@ const failing = [
 
 for (const [label, body, expected] of failing) {
   test(`fails with a stable code: ${label}`, async () => {
-    const [result] = compileBpmn(await parseLenient(model(body, FEEL_DEFS)), options);
+    const [result] = compileBpmn(await parseLenient(model(body, FEEL_DEFS)), withLanguages);
     assert.deepEqual(codesOf(result), expected);
     assert.equal(result.ir, undefined);
     for (const entry of result.diagnostics) assert.ok(compileCodeClass(entry.code), `${entry.code} is a documented code`);
@@ -178,7 +238,7 @@ async function parseLenient(xml) {
 test('every code is documented with a class, and codes are unique', () => {
   const codes = Object.values(BPMN_COMPILE_CODES).map((entry) => entry.code);
   assert.equal(new Set(codes).size, codes.length);
-  for (const entry of Object.values(BPMN_COMPILE_CODES)) assert.match(entry.class, /^(expression|value|structure)$/);
+  for (const entry of Object.values(BPMN_COMPILE_CODES)) assert.match(entry.class, /^(expression|value|structure|warning)$/);
 });
 
 test('a non-executable process still compiles and reports isExecutable', async () => {
