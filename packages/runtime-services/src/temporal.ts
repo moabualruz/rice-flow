@@ -86,7 +86,9 @@ export function createTemporalGateway(options: TemporalOptions): ProcessInstance
       await client.workflow.executeUpdateWithStart(deliverMessage, { args: [updateInput(message)], startWorkflowOperation: startOperation });
     },
     async signal(processInstanceKey, input) {
-      await client.workflow.getHandle(processInstanceWorkflowId(processInstanceKey)).signal(broadcastSignal, { inputId: input.inputId, name: input.name, variables: input.variables });
+      await client.workflow
+        .getHandle(processInstanceWorkflowId(processInstanceKey))
+        .signal(broadcastSignal, { inputId: input.inputId, name: input.name, variables: input.variables });
     },
   };
 }

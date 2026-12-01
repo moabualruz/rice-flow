@@ -44,8 +44,14 @@ test('prepareChild resolves latest, version, versionTag and deployment bindings'
   assert.equal(sameDeployment.definitionKey, v1.processDefinitionKey);
   const legacy = await h.instances.prepareChild({ parentDefinitionKey: v2.processDefinitionKey, child: { ...child(undefined), binding: 'version', version: 1 } });
   assert.equal(legacy.definitionKey, v1.processDefinitionKey);
-  await assert.rejects(h.instances.prepareChild({ parentDefinitionKey: v2.processDefinitionKey, child: child({ mode: 'versionTag', versionTag: 'nope' }) }), (e) => e.code === 'not-found');
-  await assert.rejects(h.instances.prepareChild({ parentDefinitionKey: v2.processDefinitionKey, child: { ...child({ mode: 'latest' }), bpmnProcessId: undefined } }), (e) => e.code === 'invalid-argument');
+  await assert.rejects(
+    h.instances.prepareChild({ parentDefinitionKey: v2.processDefinitionKey, child: child({ mode: 'versionTag', versionTag: 'nope' }) }),
+    (e) => e.code === 'not-found',
+  );
+  await assert.rejects(
+    h.instances.prepareChild({ parentDefinitionKey: v2.processDefinitionKey, child: { ...child({ mode: 'latest' }), bpmnProcessId: undefined } }),
+    (e) => e.code === 'invalid-argument',
+  );
 });
 
 test('broadcastSignal and publishMessage carry an instance throw to the router', async () => {

@@ -66,9 +66,7 @@ export class NotCorrelatedError extends Error {
 
 /** Definition metadata a message or signal start needs (the deployment service provides it). */
 export interface StartResolver {
-  definition(
-    processDefinitionKey: string,
-  ): Promise<{ readonly irSha256: string; readonly bpmnProcessId: string; readonly processDefinitionVersion: number } | undefined>;
+  definition(processDefinitionKey: string): Promise<{ readonly irSha256: string; readonly bpmnProcessId: string; readonly processDefinitionVersion: number } | undefined>;
 }
 
 export interface MessageRouterOptions {

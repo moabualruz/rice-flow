@@ -122,7 +122,7 @@ test('message start: one instance per correlation key while it is active; a buff
   assert.equal(started.start.startEvent, 'onPaid');
   assert.equal(started.message.messageKey, first.messageKey);
   assert.equal(started.start.processDefinitionVersion, 1);
-  assert.ok(!('processInstanceKey' in started.start), 'the instance key is the key block's first key');
+  assert.ok(!('processInstanceKey' in started.start), 'the instance key is the first key of the key block');
   const second = await h.router.publish({ name: 'paid', correlationKey: 'o-1', timeToLive: 60_000, variables: { n: 2 } });
   assert.equal(h.calls.starts.length, 1, 'no second instance while the first is active');
   await h.router.publish({ name: 'paid', correlationKey: 'o-2', timeToLive: 60_000 });

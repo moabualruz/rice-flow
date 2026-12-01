@@ -42,7 +42,11 @@ export function createInstanceActivities(options: { readonly store: RiceFlowStor
     const filter: Record<string, unknown> = { processDefinitionId: bpmnProcessId, tenantId };
     if (binding.mode === 'version') filter.version = binding.version;
     if (binding.mode === 'versionTag') filter.versionTag = binding.versionTag;
-    const page = await store.projections.search('processDefinition', { filter, sort: [{ field: 'version', order: 'DESC' }], page: { limit: binding.mode === 'deployment' ? 1000 : 1 } });
+    const page = await store.projections.search('processDefinition', {
+      filter,
+      sort: [{ field: 'version', order: 'DESC' }],
+      page: { limit: binding.mode === 'deployment' ? 1000 : 1 },
+    });
     const candidates = page.items as Record<string, unknown>[];
     for (const candidate of candidates) {
       const row = await definitionRow(String(candidate.processDefinitionKey));
@@ -95,13 +99,13 @@ export function createInstanceActivities(options: { readonly store: RiceFlowStor
       if (typeof payload.name !== 'string' || payload.name.length === 0) throw new StoreError('invalid-argument', 'a message throw needs a name');
       try {
         await router.publish({
-        name: payload.name,
-        ...(payload.correlationKey !== undefined && payload.correlationKey !== null ? { correlationKey: String(payload.correlationKey) } : {}),
-        ...(typeof payload.timeToLive === 'number' ? { timeToLive: payload.timeToLive } : {}),
-        ...(typeof payload.messageId === 'string' ? { messageId: payload.messageId } : {}),
-        variables: (payload.variables ?? {}) as Record<string, never>,
-        tenantId: input.tenantId ?? DEFAULT_TENANT,
-      });
+          name: payload.name,
+          ...(payload.correlationKey !== undefined && payload.correlationKey !== null ? { correlationKey: String(payload.correlationKey) } : {}),
+          ...(typeof payload.timeToLive === 'number' ? { timeToLive: payload.timeToLive } : {}),
+          ...(typeof payload.messageId === 'string' ? { messageId: payload.messageId } : {}),
+          variables: (payload.variables ?? {}) as Record<string, never>,
+          tenantId: input.tenantId ?? DEFAULT_TENANT,
+        });
       } catch (error) {
         // A retried activity republishing its own message id finds the first one buffered: already done.
         if (!(error instanceof DuplicateMessageError)) throw error;
