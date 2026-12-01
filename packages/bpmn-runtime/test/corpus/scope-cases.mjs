@@ -1,7 +1,6 @@
 // Owned execution cases for the scopes unit (U08) beyond the shared corpus, in the contract C5 format with inline IR.
 import {
   and,
-  terminateDef,
   boundary,
   callActivity,
   cancelDef,
@@ -25,6 +24,7 @@ import {
   start,
   subProcess,
   task,
+  terminateDef,
   throwEvent,
   timer,
   transaction,
@@ -474,15 +474,21 @@ export const scopeCases = [
   }),
 ];
 const terminatingSub = process({
-  elements: [
-    start('s'),
-    subProcess('sub'),
-    ...inside('sub', start('ss'), and('sf'), serviceTask('slow'), end('stop', terminateDef())),
-    end('e'),
-  ],
+  elements: [start('s'), subProcess('sub'), ...inside('sub', start('ss'), and('sf'), serviceTask('slow'), end('stop', terminateDef())), end('e')],
   flows: [...chain('s', 'sub', 'e'), flow('ss', 'sf'), flow('sf', 'slow'), flow('sf', 'stop')],
 });
-const subOpening = [...andThen('p', 's'), el('sub', 'activated'), el('ss', 'activated'), el('ss', 'completed'), el('sf', 'activated'), el('sf', 'completed'), el('slow', 'activated'), el('stop', 'activated'), el('stop', 'completed'), el('slow', 'terminated')];
+const subOpening = [
+  ...andThen('p', 's'),
+  el('sub', 'activated'),
+  el('ss', 'activated'),
+  el('ss', 'completed'),
+  el('sf', 'activated'),
+  el('sf', 'completed'),
+  el('slow', 'activated'),
+  el('stop', 'activated'),
+  el('slow', 'terminated'),
+  el('stop', 'completed'),
+];
 
 scopeCases.push(
   scoped('scopes', {
