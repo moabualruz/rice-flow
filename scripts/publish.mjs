@@ -15,7 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const PACKAGES = ['model', 'decision-engine', 'workflow-engine', 'camunda', 'bpmn', 'bpmn-runtime', 'bpmn-temporal'];
+export const PACKAGES = ['model', 'decision-engine', 'workflow-engine', 'camunda', 'bpmn', 'bpmn-runtime', 'bpmn-temporal', 'juel'];
 export const HOSTED_PATH = '/repository/npm-hosted/';
 const PUBLIC_HOST = /(?:^|\.)(?:npmjs\.(?:org|com)|yarnpkg\.com)\.?$/i;
 

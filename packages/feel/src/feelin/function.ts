@@ -2,6 +2,11 @@ import { isArray, isNil } from './types.js';
 
 import { isRange } from './range.js';
 
+// rice-flow: typed parameters convert their arguments (DMN 1.5 10.3.2.9.4)
+import { conformsWithConversion, type TypeEnvironment } from './conformance.js';
+
+import type { FeelType } from '../types.js';
+
 /**
  * This module is the single place in the code base that deals with FEEL
  * <function> values.
@@ -72,11 +77,18 @@ export class FeelFunction {
   fn: (...args) => any;
   parameterNames: string[];
 
+  /**
+   * rice-flow: declared parameter types (undefined entries are untyped)
+   */
+  parameterTypes: (FeelType | undefined)[];
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  constructor(fn: (...args) => any, parameterNames: string[]) {
+  constructor(fn: (...args) => any, parameterNames: string[], parameterTypes: (FeelType | undefined)[] = []) {
 
     this.fn = fn;
     this.parameterNames = parameterNames;
+    this.parameterTypes = parameterTypes;
+    Object.defineProperty(this, 'parameterTypes', { enumerable: false });
 
     // the wrapped implementation is an internal detail; keep it
     // non-enumerable so serialization and structural comparison rely on
@@ -84,7 +96,7 @@ export class FeelFunction {
     Object.defineProperty(this, 'fn', { enumerable: false });
   }
 
-  invoke(contextOrArgs) {
+  invoke(contextOrArgs, types?: TypeEnvironment) {
 
     let params;
 
@@ -140,6 +152,28 @@ export class FeelFunction {
 
         params.push(contextOrArgs[name]);
       }
+    }
+
+    // rice-flow: a FEEL function definition takes exactly its parameters
+    if (this.parameterTypes.length === this.parameterNames.length && this.parameterNames.length > 0 && params.length < this.parameterNames.length && isArray(contextOrArgs)) {
+      return parameterMismatch(this, contextOrArgs);
+    }
+
+    // rice-flow: convert typed arguments; a non-conforming argument is an error
+    for (let i = 0; i < this.parameterTypes.length; i++) {
+      const type = this.parameterTypes[i];
+
+      if (type === undefined || params[i] === undefined || params[i] === null) {
+        continue;
+      }
+
+      const converted = conformsWithConversion(params[i], type, types);
+
+      if (converted === undefined) {
+        return new InvocationFailure('INVALID_ARGUMENTS', 'Argument {value} does not conform to the parameter type', { value: params[i] });
+      }
+
+      params[i] = converted.value;
     }
 
     return this.fn.call(null, ...params);
