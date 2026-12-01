@@ -188,20 +188,20 @@ table and id list sorted by id, optional fields omitted, scope ids are the proce
 `defaultExpressionLanguage` (BPMN default XPath); the execution corpus declares FEEL, so its runner needs no default, and
 Camunda 8 producers pass FEEL.
 
-Expression languages (ADR 0001 ruling 2026-12-01; proposed, lands with the U05 follow-up). Additive, so existing IR hashes
+Expression languages (ADR 0001 ruling 2026-12-01; landed with `rice-flow-xpath` and the `rice-flow-juel` compiler seam). Additive, so existing IR hashes
 stay: `FeelProgram` is unchanged (U01 owns it); every expression slot widens from `FeelProgram` to
-`IrProgram = FeelProgram | XPathProgram | JuelProgram`, discriminated by `kind`. `XPathProgram { kind: 'xpath'; source;
-version: '1.0' | '2.0'; namespaces: Record<prefix, uri>; ast: Json; evaluator }` carries the in-scope namespace bindings
-because the XML is gone at runtime; `JuelProgram` is the C-contract type of `rice-flow-juel` (U14). The IR pins one
+`IrProgram = FeelProgram | IrXPathProgram | IrJuelProgram | IrUnevaluableProgram`, discriminated by `kind`. `IrXPathProgram { kind: 'xpath'; source;
+namespaces: Record<prefix, uri>; result: 'boolean' | 'value'; ast: Json; evaluator }` (plus `IrUnevaluableProgram { kind:
+'unevaluable'; source; language; reason }` for a body valid in no language) carries the in-scope namespace bindings
+because the XML is gone at runtime; `IrJuelProgram` is re-exported from the C10 contract of `rice-flow-juel` (U14). The IR pins one
 evaluator identity per language used (`BpmnIr.evaluators`, omitted when only FEEL). `compileBpmn` takes per-language
 compilers by injection (`languages: { xpath?, juel? }`, like `feel`), so `bpmn` imports no evaluator. Compile-time
-rewrites with no IR change: a DMN MODEL `literalExpression` body unwraps to its declared language (other boxed kinds report
-a stable code); a body that fails in its declared language and has the Camunda 8 `=` form is FEEL, and the `${...}` form is
-JUEL. Runtime: one `evaluate(program, env)` dispatcher in `bpmn-runtime` (C4 `env` gains the per-language evaluators), so
-U07 and U11 do not switch on `kind`. The BPMN XPath extension functions (`bpmn:getDataObject` and the rest of the spec's
+rewrites with no IR change: a DMN MODEL `literalExpression` body unwraps to its declared language (other boxed kinds are unevaluable); a body that fails in its declared language and has the Camunda 8 `=` form is FEEL, and the `${...}` form is
+JUEL. Runtime: `byLanguage({ feel, xpath?, juel? })` in `bpmn-runtime` is the one dispatcher behind `env.feel` (an unevaluable
+program or a missing evaluator fails, which the engine raises as an incident), so U07 and U11 do not switch on `kind`. The BPMN XPath extension functions (`bpmn:getDataObject` and the rest of the spec's
 table) resolve against the variable scope; the JSON to XPath value mapping is documented with the evaluator. Empty timers
 and empty conditions follow the ADR 0001 coordinator defaults: an empty timer compiles to a timer event that never fires
-(`IrTimer.value` becomes optional; absent means never) with a warning, and an empty condition compiles to no condition with
+(`IrTimer.kind` and `value` become optional; no value means never; an empty conditional event condition likewise) with a warning, and an empty condition compiles to no condition with
 a warning. G2 runs are proven by the reducer corpus and by U11 running the 39 MIWG processes on a Temporal dev server.
 
 ### C4 Token engine (`rice-flow-bpmn-runtime`)
