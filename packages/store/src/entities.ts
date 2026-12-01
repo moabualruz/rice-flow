@@ -73,6 +73,8 @@ export const ENTITIES = {
       deploymentKey: internal(k(true)),
       irSha256: internal(s(true)),
       elementNames: internal(j(true)),
+      ir: internal(j(true)),
+      xml: internal(s(true)),
     },
     sortable: ['processDefinitionKey', 'name', 'resourceName', 'version', 'versionTag', 'processDefinitionId', 'tenantId'],
     text: ['name', 'processDefinitionId', 'resourceName'],
