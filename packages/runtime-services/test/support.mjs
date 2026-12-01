@@ -23,16 +23,18 @@ export function makeHarness({ reject = () => false, transport = () => {}, evalua
       calls.deliveries.push({ processInstanceKey, ...delivery, verdict });
       return verdict;
     },
-    async startInstance(start, message) {
-      calls.starts.push({ start, message });
+    async startInstance(start) {
+      calls.starts.push({ start });
     },
     async signal(processInstanceKey, input) {
       calls.signals.push({ processInstanceKey, ...input });
     },
   };
   const gone = new Set();
+  const failOnce = new Set();
   const completion = {
     async complete(taskToken, result) {
+      if (failOnce.delete(taskToken)) throw new Error('temporal unreachable');
       if (gone.has(taskToken)) return 'gone';
       calls.completions.push({ taskToken, result });
       return 'completed';
@@ -64,7 +66,7 @@ export function makeHarness({ reject = () => false, transport = () => {}, evalua
     dmn: createDmnReader(),
     ...(evaluator ? { evaluator } : {}),
   });
-  return { store, clock, calls, gone, ...services };
+  return { store, clock, calls, gone, failOnce, ...services };
 }
 
 export const flush = () => new Promise((r) => setImmediate(r));

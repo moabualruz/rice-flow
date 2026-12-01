@@ -287,10 +287,12 @@ export interface ProjectionStore {
   query<E extends Entity>(entity: E, query: NormalizedQuery): Promise<BackendPage<E>>; // rice-flow native surfaces
   rank<E extends Entity>(entity: E, query: RankedTextQuery): Promise<RankedHit<E>[]>;  // relevance ranked text search
   get<E extends Entity>(entity: E, key: string): Promise<EntityRow<E> | undefined>;
-  allocateKeys(count: number): Promise<KeyBlock>;                    // bpmn-runtime KeyBlock: half-open [start, end)
+  latestVersion(entity, id, tenantId): Promise<EntityRow | undefined>; // primary read, never a lagging index
+  allocateKeys(count: number, operationId?: string): Promise<KeyBlock>; // bpmn-runtime KeyBlock [start, end); idempotent per id
 }
 export interface JobTable { insert(job: JobInsert): Promise<JobRow>; claim(type, worker, max, leaseMs, waitMs, options?): Promise<JobRow[]>;
-  resolve(jobKey, outcome: JobOutcome): Promise<JobRow>; get(jobKey); pendingOutcomes(limit); acknowledgeOutcome(outcomeId) }
+  resolve(jobKey, outcome: JobOutcome): Promise<JobRow>; get(jobKey); pendingOutcomes(limit);
+  acknowledgeOutcome(outcomeId, handedToken); releaseToken(jobKey, token) }
 export interface CorrelationTable { publish(message): Promise<PublishResult>; correlate(message): Promise<CorrelateResult | undefined>;
   subscribe(sub: Subscription): Promise<MessageRow | undefined>; unsubscribe(id); acknowledge(deliveryId): Promise<Delivery | undefined>;
   reject(deliveryId): Promise<Delivery | undefined>; replaceStartSubscriptions(bpmnProcessId, tenantId, starts);
@@ -314,7 +316,8 @@ export interface SearchBackend { search(entity, query: NormalizedQuery): Promise
   `KeyBlock` and the base `Subscription` are bpmn-runtime's types.
 - Jobs keep Camunda pull semantics: claims with `SKIP LOCKED`, Camunda 8.10 job leasing (lease tokens fence stale
   commands), retries with back-off and fail variables, the zero-retry incident state, signed 32-bit priorities, and pending
-  outcomes (own ids, current task token) the broker acknowledges after the Temporal async completion call.
+  outcomes (own ids) the broker acknowledges after the Temporal async completion call. A task token carries exactly one
+  outcome: later outcomes of a job wait until the workflow schedules it again, so none is ever lost to a spent token.
 - Projection rows change only under their own process instance; global entities take a null instance.
 - Correlation follows Zeebe publish semantics: buffer while the time to live lasts, deliver at most once per process,
   one delivery per subscription at a time (interrupting subscriptions are consumed, non-interrupting ones reopen),

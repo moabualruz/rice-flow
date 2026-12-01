@@ -50,8 +50,9 @@ export function createDecisionActivity(options: { readonly store: RiceFlowStore;
       input: input.variables,
       now: input.now,
     });
-    const keys = await store.projections.allocateKeys(Math.max(1, evaluation.decisions.length) + 1);
-    const evaluationKey = keys.start;
+    // Stable per request: a retried activity reuses the evaluation key and rewrites the same decision instance rows.
+    const scope = input.processInstanceKey ?? 'none';
+    const evaluationKey = (await store.projections.allocateKeys(1, `decision/${scope}/${input.requestId}`)).start;
     const writes: RowWrite[] = evaluation.decisions.map((d, i) => ({
       entity: 'decisionInstance',
       row: {

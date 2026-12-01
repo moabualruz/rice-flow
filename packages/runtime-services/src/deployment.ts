@@ -8,7 +8,7 @@
 // removed for start events the new version dropped). A deployment is all or nothing: every resource compiles before any
 // row is written.
 import type { BpmnIr, IrEventDefinition, IrExpression } from '@moabualruz/rice-flow-bpmn';
-import { type EntityRow, type RiceFlowStore, type RowWrite, type StartSubscription, StoreError } from '@moabualruz/rice-flow-store';
+import { type EntityRow, isStoreError, type RiceFlowStore, type RowWrite, type StartSubscription, StoreError } from '@moabualruz/rice-flow-store';
 import { DEFAULT_TENANT, type StartResolver } from './messages.js';
 import type { TimerSchedules, TimerStartDefinition } from './ports.js';
 
@@ -179,17 +179,9 @@ function readForm(resource: DeploymentResource, diagnostics: Diagnostic[]): Form
 export function createDeploymentService(options: DeploymentServiceOptions): DeploymentService {
   const { store, schedules } = options;
 
-  async function latest<E extends 'processDefinition' | 'decisionRequirements' | 'decisionDefinition' | 'form'>(entity: E, idField: string, id: string, tenantId: string) {
-    const page = await store.projections.search(entity, {
-      filter: { [idField]: id, tenantId },
-      sort: [{ field: 'version', order: 'DESC' }],
-      page: { limit: 1 },
-    });
-    return page.items[0] as Record<string, unknown> | undefined;
-  }
-
-  async function full<E extends 'processDefinition' | 'decisionRequirements' | 'decisionDefinition' | 'form'>(entity: E, key: unknown) {
-    return (await store.projections.get(entity, String(key))) as Record<string, unknown> | undefined;
+  /** The latest version, read from the primary store: a lagging search index must never decide a version number. */
+  async function latest<E extends 'processDefinition' | 'decisionRequirements' | 'decisionDefinition' | 'form'>(entity: E, id: string, tenantId: string) {
+    return (await store.projections.latestVersion(entity, id, tenantId)) as Record<string, unknown> | undefined;
   }
 
   return {
@@ -239,135 +231,149 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
       }
       if (diagnostics.length > 0) throw new DeploymentError(diagnostics);
 
-      // Version and write.
-      const deploymentKey = (await store.projections.allocateKeys(1)).start;
-      const writes: RowWrite[] = [];
-      const metadata: DeploymentMetadata[] = [];
-      const empty = { processDefinition: null, decisionDefinition: null, decisionRequirements: null, form: null, resource: null } as const;
-      const startChanges: { bpmnProcessId: string; definitionKey: string; irSha256: string; version: number; starts: StartEvents }[] = [];
+      // Version and write. A concurrent deployment of the same definition makes the store refuse a duplicate version
+      // (`conflict`): version again from the new latest.
+      const versionAndWrite = async () => {
+        const deploymentKey = (await store.projections.allocateKeys(1)).start;
+        const writes: RowWrite[] = [];
+        const metadata: DeploymentMetadata[] = [];
+        const empty = { processDefinition: null, decisionDefinition: null, decisionRequirements: null, form: null, resource: null } as const;
+        const startChanges: { bpmnProcessId: string; definitionKey: string; irSha256: string; version: number; starts: StartEvents }[] = [];
 
-      for (const { resource, process, starts } of processes) {
-        const current = await latest('processDefinition', 'processDefinitionId', process.bpmnProcessId, tenantId);
-        const currentFull = current ? await full('processDefinition', current.processDefinitionKey) : undefined;
-        let key: string;
-        let version: number;
-        if (currentFull && currentFull.irSha256 === process.ir.sha256) {
-          key = String(currentFull.processDefinitionKey);
-          version = Number(currentFull.version);
-        } else {
-          key = (await store.projections.allocateKeys(1)).start;
-          version = current ? Number(current.version) + 1 : 1;
-          writes.push({
-            entity: 'processDefinition',
-            row: {
-              name: process.name,
-              resourceName: resource,
-              version,
-              versionTag: process.versionTag,
-              processDefinitionId: process.bpmnProcessId,
-              tenantId,
-              processDefinitionKey: key,
-              hasStartForm: process.hasStartForm,
-              state: 'ACTIVE',
-              deploymentKey,
-              irSha256: process.ir.sha256,
-              elementNames: process.elementNames,
-              ir: process.ir as unknown as EntityRow<'processDefinition'>['ir'],
-              xml: request.resources.find((r) => r.name === resource)?.content ?? null,
-            },
-          });
-          startChanges.push({ bpmnProcessId: process.bpmnProcessId, definitionKey: key, irSha256: process.ir.sha256, version, starts });
-        }
-        metadata.push({
-          ...empty,
-          processDefinition: { processDefinitionId: process.bpmnProcessId, processDefinitionVersion: version, resourceName: resource, tenantId, processDefinitionKey: key },
-        });
-      }
-
-      for (const { resource, drg } of drgs) {
-        const current = await latest('decisionRequirements', 'decisionRequirementsId', drg.decisionRequirementsId, tenantId);
-        const currentFull = current ? await full('decisionRequirements', current.decisionRequirementsKey) : undefined;
-        const unchanged = currentFull && currentFull.xml === resource.content;
-        const drgKey = unchanged ? String(currentFull.decisionRequirementsKey) : (await store.projections.allocateKeys(1)).start;
-        const drgVersion = unchanged ? Number(currentFull.version) : current ? Number(current.version) + 1 : 1;
-        if (!unchanged) {
-          writes.push({
-            entity: 'decisionRequirements',
-            row: {
-              decisionRequirementsId: drg.decisionRequirementsId,
-              decisionRequirementsKey: drgKey,
-              decisionRequirementsName: drg.decisionRequirementsName,
-              resourceName: resource.name,
-              tenantId,
-              version: drgVersion,
-              deploymentKey,
-              xml: resource.content,
-            },
-          });
-        }
-        for (const decision of drg.decisions) {
-          const currentDecision = await latest('decisionDefinition', 'decisionDefinitionId', decision.decisionDefinitionId, tenantId);
-          const reuse = unchanged && currentDecision && currentDecision.decisionRequirementsKey === drgKey;
-          const decisionKey = reuse ? String(currentDecision.decisionDefinitionKey) : (await store.projections.allocateKeys(1)).start;
-          const decisionVersion = reuse ? Number(currentDecision.version) : currentDecision ? Number(currentDecision.version) + 1 : 1;
-          if (!reuse) {
+        for (const { resource, process, starts } of processes) {
+          const current = await latest('processDefinition', process.bpmnProcessId, tenantId);
+          const currentFull = current;
+          let key: string;
+          let version: number;
+          if (currentFull && currentFull.irSha256 === process.ir.sha256) {
+            key = String(currentFull.processDefinitionKey);
+            version = Number(currentFull.version);
+          } else {
+            key = (await store.projections.allocateKeys(1)).start;
+            version = current ? Number(current.version) + 1 : 1;
             writes.push({
-              entity: 'decisionDefinition',
+              entity: 'processDefinition',
               row: {
-                decisionDefinitionId: decision.decisionDefinitionId,
-                decisionDefinitionKey: decisionKey,
+                name: process.name,
+                resourceName: resource,
+                version,
+                versionTag: process.versionTag,
+                processDefinitionId: process.bpmnProcessId,
+                tenantId,
+                processDefinitionKey: key,
+                hasStartForm: process.hasStartForm,
+                state: 'ACTIVE',
+                deploymentKey,
+                irSha256: process.ir.sha256,
+                elementNames: process.elementNames,
+                ir: process.ir as unknown as EntityRow<'processDefinition'>['ir'],
+                xml: request.resources.find((r) => r.name === resource)?.content ?? null,
+              },
+            });
+          }
+          startChanges.push({ bpmnProcessId: process.bpmnProcessId, definitionKey: key, irSha256: process.ir.sha256, version, starts });
+          metadata.push({
+            ...empty,
+            processDefinition: { processDefinitionId: process.bpmnProcessId, processDefinitionVersion: version, resourceName: resource, tenantId, processDefinitionKey: key },
+          });
+        }
+
+        for (const { resource, drg } of drgs) {
+          const current = await latest('decisionRequirements', drg.decisionRequirementsId, tenantId);
+          const currentFull = current;
+          const unchanged = currentFull && currentFull.xml === resource.content;
+          const drgKey = unchanged ? String(currentFull.decisionRequirementsKey) : (await store.projections.allocateKeys(1)).start;
+          const drgVersion = unchanged ? Number(currentFull.version) : current ? Number(current.version) + 1 : 1;
+          if (!unchanged) {
+            writes.push({
+              entity: 'decisionRequirements',
+              row: {
                 decisionRequirementsId: drg.decisionRequirementsId,
                 decisionRequirementsKey: drgKey,
                 decisionRequirementsName: drg.decisionRequirementsName,
-                decisionRequirementsVersion: drgVersion,
+                resourceName: resource.name,
+                tenantId,
+                version: drgVersion,
+                deploymentKey,
+                xml: resource.content,
+              },
+            });
+          }
+          for (const decision of drg.decisions) {
+            const currentDecision = await latest('decisionDefinition', decision.decisionDefinitionId, tenantId);
+            const reuse = unchanged && currentDecision && currentDecision.decisionRequirementsKey === drgKey;
+            const decisionKey = reuse ? String(currentDecision.decisionDefinitionKey) : (await store.projections.allocateKeys(1)).start;
+            const decisionVersion = reuse ? Number(currentDecision.version) : currentDecision ? Number(currentDecision.version) + 1 : 1;
+            if (!reuse) {
+              writes.push({
+                entity: 'decisionDefinition',
+                row: {
+                  decisionDefinitionId: decision.decisionDefinitionId,
+                  decisionDefinitionKey: decisionKey,
+                  decisionRequirementsId: drg.decisionRequirementsId,
+                  decisionRequirementsKey: drgKey,
+                  decisionRequirementsName: drg.decisionRequirementsName,
+                  decisionRequirementsVersion: drgVersion,
+                  name: decision.name,
+                  tenantId,
+                  version: decisionVersion,
+                  deploymentKey,
+                },
+              });
+            }
+            metadata.push({
+              ...empty,
+              decisionDefinition: {
+                decisionDefinitionId: decision.decisionDefinitionId,
+                version: decisionVersion,
                 name: decision.name,
                 tenantId,
-                version: decisionVersion,
-                deploymentKey,
+                decisionRequirementsId: drg.decisionRequirementsId,
+                decisionDefinitionKey: decisionKey,
+                decisionRequirementsKey: drgKey,
               },
             });
           }
           metadata.push({
             ...empty,
-            decisionDefinition: {
-              decisionDefinitionId: decision.decisionDefinitionId,
-              version: decisionVersion,
-              name: decision.name,
-              tenantId,
+            decisionRequirements: {
               decisionRequirementsId: drg.decisionRequirementsId,
-              decisionDefinitionKey: decisionKey,
+              decisionRequirementsName: drg.decisionRequirementsName,
+              version: drgVersion,
+              resourceName: resource.name,
+              tenantId,
               decisionRequirementsKey: drgKey,
             },
           });
         }
-        metadata.push({
-          ...empty,
-          decisionRequirements: {
-            decisionRequirementsId: drg.decisionRequirementsId,
-            decisionRequirementsName: drg.decisionRequirementsName,
-            version: drgVersion,
-            resourceName: resource.name,
-            tenantId,
-            decisionRequirementsKey: drgKey,
-          },
-        });
+
+        for (const { resource, form } of forms) {
+          const current = await latest('form', form.id, tenantId);
+          const currentFull = current;
+          const unchanged = currentFull && currentFull.schema === resource.content;
+          const formKey = unchanged ? String(currentFull.formKey) : (await store.projections.allocateKeys(1)).start;
+          const version = unchanged ? Number(currentFull.version) : current ? Number(current.version) + 1 : 1;
+          if (!unchanged) writes.push({ entity: 'form', row: { tenantId, formId: form.id, schema: resource.content, version, formKey, deploymentKey } });
+          metadata.push({ ...empty, form: { formId: form.id, version, resourceName: resource.name, tenantId, formKey } });
+        }
+
+        const result: DeploymentResult = { deploymentKey, tenantId, deployments: metadata };
+        writes.push({ entity: 'deployment', row: { deploymentKey, tenantId, deployments: metadata as unknown as EntityRow<'deployment'>['deployments'] } });
+        await store.projections.write(writes);
+        return { result, startChanges };
+      };
+      let written: Awaited<ReturnType<typeof versionAndWrite>> | undefined;
+      for (let attempt = 0; !written; attempt++) {
+        try {
+          written = await versionAndWrite();
+        } catch (error) {
+          if (attempt >= 4 || !isStoreError(error, 'conflict')) throw error;
+        }
       }
+      const { result, startChanges } = written;
 
-      for (const { resource, form } of forms) {
-        const current = await latest('form', 'formId', form.id, tenantId);
-        const currentFull = current ? await full('form', current.formKey) : undefined;
-        const unchanged = currentFull && currentFull.schema === resource.content;
-        const formKey = unchanged ? String(currentFull.formKey) : (await store.projections.allocateKeys(1)).start;
-        const version = unchanged ? Number(currentFull.version) : current ? Number(current.version) + 1 : 1;
-        if (!unchanged) writes.push({ entity: 'form', row: { tenantId, formId: form.id, schema: resource.content, version, formKey, deploymentKey } });
-        metadata.push({ ...empty, form: { formId: form.id, version, resourceName: resource.name, tenantId, formKey } });
-      }
-
-      const result: DeploymentResult = { deploymentKey, tenantId, deployments: metadata };
-      writes.push({ entity: 'deployment', row: { deploymentKey, tenantId, deployments: metadata as unknown as EntityRow<'deployment'>['deployments'] } });
-      await store.projections.write(writes);
-
-      // Start events of each changed process: subscriptions in the store, Schedules in Temporal.
+      // Start events of every deployed process, also an unchanged one (a retried deployment repairs registrations a failed
+      // attempt left behind): subscriptions in the store, Schedules in Temporal. Every step is idempotent.
       for (const change of startChanges) {
         const subscriptions: StartSubscription[] = [];
         for (const m of change.starts.message) {
@@ -378,7 +384,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
             bpmnProcessId: change.bpmnProcessId,
             processDefinitionKey: change.definitionKey,
             elementId: m.elementId,
-            subscriptionKey: (await store.projections.allocateKeys(1)).start,
+            subscriptionKey: (await store.projections.allocateKeys(1, `start-subscription/${change.definitionKey}/${m.elementId}`)).start,
           });
         }
         for (const s of change.starts.signal) {
@@ -389,7 +395,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
             bpmnProcessId: change.bpmnProcessId,
             processDefinitionKey: change.definitionKey,
             elementId: s.elementId,
-            subscriptionKey: (await store.projections.allocateKeys(1)).start,
+            subscriptionKey: (await store.projections.allocateKeys(1, `start-subscription/${change.definitionKey}/${s.elementId}`)).start,
           });
         }
         await store.correlation.replaceStartSubscriptions(change.bpmnProcessId, tenantId, subscriptions);
