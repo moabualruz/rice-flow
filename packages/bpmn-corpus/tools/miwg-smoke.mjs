@@ -5,11 +5,11 @@
 // complete with no variables, timers fire, open message and signal subscriptions receive their trigger, children
 // complete. It stops when the process ends, when nothing is left to answer (idle), at an incident, or at a step bound.
 //
-//   node --import tsx tools/miwg-smoke.mjs [--json] [--pin [--engine-issue <n>]]
+//   node --import tsx tools/miwg-smoke.mjs [--json] [--pin]
 //
 // --pin writes corpus/miwg-blocked.json from a run: every failing process with its reason. A compile failure on JUEL or
-// XPath gets `juel` or `xpath`; any other failure needs `--engine-issue <n>`, an open rice-flow issue (checked with gh),
-// and is pinned as `engine:#<n>`. Without it the failure is refused: it is a defect to fix, not a blocker.
+// XPath gets `juel` or `xpath`; a failure matching a known gap in ENGINE_ISSUES gets `engine:#<issue>` (the issue must be
+// open, checked with gh). Anything else is refused: it is a defect to fix, not a blocker.
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -40,6 +40,21 @@ export const isAllowedBlocker = (reason) => BLOCKERS.includes(reason) || ENGINE_
 const byKey = (a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -1 : a > b ? 1 : 0);
 
 /** Classifies compile diagnostics into a blocker kind, or returns undefined for anything else (a defect). */
+/**
+ * Known engine and compiler gaps, each with the open issue that tracks it. A failure whose detail matches is pinned as
+ * `engine:#<issue>`; an unmatched failure is never pinned. Remove an entry once its issue closes.
+ */
+export const ENGINE_ISSUES = [
+  { match: /(user|send|service|business rule) task '[^']*' has no binding/, issue: 31 },
+  { match: /subprocess '[^']*' is not supported yet/, issue: 37 },
+  { match: /bpmn\.expression\.empty|bpmn\.timer\.missing|DMN\/20191111\/MODEL/, issue: 38 },
+];
+
+export function engineBlockerOf(detail = '') {
+  const known = ENGINE_ISSUES.find((entry) => entry.match.test(detail));
+  return known ? `engine:#${known.issue}` : undefined;
+}
+
 export function blockerOf(diagnostics) {
   const text = diagnostics.map((d) => `${d.code} ${d.message}`).join('\n');
   if (/juel/i.test(text)) return 'juel';
@@ -69,7 +84,12 @@ function nextEvent(state, index) {
 export function drive(ir) {
   let now = CLOCK;
   let state = initialState();
-  let event = { type: 'start', variables: {}, key: KEY_BLOCK };
+  // A process with no none start event (a collaboration participant started by a message, a signal or a timer) starts at
+  // its first start event in document order, as its trigger would.
+  const starts = ir.elements.filter((element) => element.kind === 'startEvent' && ir.scopes.find((scope) => scope.id === element.scope)?.kind === 'process');
+  const none = starts.find((element) => element.event?.type === 'none');
+  const chosen = none ?? starts[0];
+  let event = { type: 'start', variables: {}, key: KEY_BLOCK, ...(chosen && !none ? { startEvent: chosen.id } : {}) };
   for (let steps = 0; steps < STEP_BOUND; steps += 1) {
     if (event.now) now = event.now;
     const { now: _ignored, ...input } = event;
@@ -111,7 +131,7 @@ export async function runMiwg(dir = MIWG_DIR) {
       const process = result.bpmnProcessId;
       if (!result.ir) {
         const errors = result.diagnostics.filter((d) => d.severity !== 'warning' && d.severity !== 'info');
-        rows.push({ file, process, ok: false, outcome: 'compile', blocker: blockerOf(errors), detail: errors.map((d) => d.code).join(', ') });
+        rows.push({ file, process, ok: false, outcome: 'compile', blocker: blockerOf(errors), detail: [...new Set(errors.map((d) => `${d.code}: ${d.message}`))].join('; ') });
         continue;
       }
       const run = drive(result.ir);
@@ -125,7 +145,7 @@ export async function runMiwg(dir = MIWG_DIR) {
 export const rowKey = (row) => `${row.file}#${row.process}`;
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({ options: { json: { type: 'boolean' }, pin: { type: 'boolean' }, 'engine-issue': { type: 'string' } } });
+  const { values } = parseArgs({ options: { json: { type: 'boolean' }, pin: { type: 'boolean' } } });
   const rows = await runMiwg();
   if (values.json) console.log(JSON.stringify(rows, null, 2));
   else {
@@ -134,13 +154,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(`${rows.filter((row) => row.ok).length}/${rows.length} MIWG processes ran with no incident`);
   }
   if (values.pin) {
-    const issue = values['engine-issue'];
-    if (issue !== undefined) {
-      if (!/^[1-9][0-9]*$/.test(issue)) throw new Error(`--engine-issue must be an issue number, got ${issue}`);
+    const failing = rows.filter((row) => !row.ok).map((row) => (row.blocker ? row : { ...row, blocker: engineBlockerOf(row.detail) }));
+    for (const issue of new Set(failing.map((row) => ENGINE_BLOCKER.exec(row.blocker ?? '')?.[1]).filter(Boolean))) {
       const state = execFileSync('gh', ['issue', 'view', issue, '--repo', 'moabualruz/rice-flow', '--json', 'state', '--jq', '.state'], { encoding: 'utf8' }).trim();
-      if (state !== 'OPEN') throw new Error(`issue #${issue} is ${state}, not open`);
+      if (state !== 'OPEN') throw new Error(`issue #${issue} is ${state}, not open: update ENGINE_ISSUES`);
     }
-    const failing = rows.filter((row) => !row.ok).map((row) => (row.blocker || issue === undefined ? row : { ...row, blocker: `engine:#${issue}` }));
     const unblocked = failing.filter((row) => !isAllowedBlocker(row.blocker));
     if (unblocked.length) {
       console.error(

@@ -208,8 +208,9 @@ open subscriptions receive their trigger, children complete. An incident, an eng
 failure. `test/miwg-smoke.test.mjs` gates it: every process passes except those pinned in `corpus/miwg-blocked.json`
 with an allowed blocker: `juel` until `rice-flow-juel` (U14), `xpath` until `rice-flow-xpath` reaches main, or
 `engine:#<n>` naming an open engine issue (U07, U08). The pinned list only shrinks: a pinned process that runs cleanly
-fails the test until it is removed. `node --import tsx tools/miwg-smoke.mjs --pin [--engine-issue <n>]` rewrites the list;
-it checks with `gh` that the issue is open and refuses any failure without an allowed blocker.
+fails the test until it is removed. `node --import tsx tools/miwg-smoke.mjs --pin` rewrites the list: an
+engine or compiler gap is classified by the reviewed `ENGINE_ISSUES` table (each entry names its open issue, checked with
+`gh`), and any failure that matches no blocker is refused.
 
 ## Running the reducer
 
