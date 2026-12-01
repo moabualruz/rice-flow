@@ -44,7 +44,7 @@ if (process.argv.includes('--check')) {
     actual = readFileSync(target, 'utf8');
   } catch {}
   if (actual !== expected) {
-    console.error('identity: src/identity.generated.ts is stale; run npm run build -w @moabualruz/rice-flow-feel');
+    console.error('identity: src/identity.generated.ts is stale; run npm run identity -w @moabualruz/rice-flow-feel and commit it');
     process.exit(1);
   }
 } else writeFileSync(target, expected);

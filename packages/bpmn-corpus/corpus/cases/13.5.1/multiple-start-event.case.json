@@ -1,0 +1,18 @@
+{
+  "id": "13.5.1/multiple-start-event",
+  "clause": "13.5.1",
+  "title": "A multiple start event (a message and a signal definition) creates an instance on either trigger",
+  "bpmn": "multiple-start-event.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "startEvent": "multiStart", "variables": { "orderId": "o-9" } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "multiStart", "transition": "activated", "instance": 1 },
+    { "element": "multiStart", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "orderId": "o-9" } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

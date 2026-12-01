@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/">
+  <process id="p" isExecutable="true">
+    <startEvent id="start" />
+    <sequenceFlow id="f1" sourceRef="start" targetRef="fork" />
+    <parallelGateway id="fork" />
+    <sequenceFlow id="f2" sourceRef="fork" targetRef="a" />
+    <sequenceFlow id="f3" sourceRef="fork" targetRef="b" />
+    <sequenceFlow id="f4" sourceRef="fork" targetRef="c" />
+    <serviceTask id="a" />
+    <serviceTask id="b" />
+    <serviceTask id="c" />
+    <sequenceFlow id="inA" sourceRef="a" targetRef="cx" />
+    <sequenceFlow id="inB" sourceRef="b" targetRef="cx" />
+    <sequenceFlow id="inC" sourceRef="c" targetRef="cx" />
+    <complexGateway id="cx">
+      <activationCondition xsi:type="tFormalExpression">inA + inB &gt;= 2</activationCondition>
+    </complexGateway>
+    <sequenceFlow id="out" sourceRef="cx" targetRef="end">
+      <conditionExpression xsi:type="tFormalExpression">waitingForStart</conditionExpression>
+    </sequenceFlow>
+    <endEvent id="end" />
+  </process>
+</definitions>

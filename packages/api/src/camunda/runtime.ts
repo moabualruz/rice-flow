@@ -23,6 +23,13 @@ export const reasons = {
   processDefinitionIdNotFound: (id: string) => `Expected to find process definition with process ID '${id}', but none found`,
   processDefinitionKeyNotFound: (key: string) => `Expected to find process definition with key '${key}', but none found`,
   processInstanceNotFound: (key: string) => `Expected to cancel a process instance with key '${key}', but no such process was found`,
+  suspendNotFound: (key: string) => `Expected to suspend a process instance with key '${key}', but no such process was found`,
+  alreadySuspended: (key: string) => `Expected to suspend a process instance with key '${key}', but it is already suspended`,
+  resumeNotFound: (key: string) => `Expected to resume a process instance with key '${key}', but no such process was found`,
+  notSuspended: (key: string) => `Expected to resume a process instance with key '${key}', but it is not currently suspended`,
+  deleteStillActive: (key: string) => `Expected to delete history for process instance with key '${key}', but it is still active.`,
+  businessIdNotFound: (key: string) => `Expected to assign a business id to process instance with key '${key}', but no such process instance was found`,
+  businessIdAlreadyAssigned: (key: string) => `Expected to assign a business id to process instance with key '${key}', but it already has a business id assigned`,
   jobNotFound: (action: 'complete' | 'fail' | 'update', key: string) => `Expected to ${action} job with key '${key}', but no such job was found`,
   jobErrorNotFound: (key: string) => `Expected to throw an error for job with key '${key}', but no such job was found`,
   incidentNotFound: (key: string) => `Expected to resolve incident with key '${key}', but no such incident was found`,
@@ -217,6 +224,18 @@ export interface CamundaRuntime {
   deploy(resources: readonly DeploymentResource[], tenantId: string): Promise<DeploymentResult>;
   createProcessInstance(request: CreateProcessInstance): Promise<CreatedProcessInstance>;
   cancelProcessInstance(processInstanceKey: string, scope: TenantScope): Promise<void>;
+  /** Rejections: SUSPEND NOT_FOUND (`suspendNotFound`), SUSPEND INVALID_STATE (`alreadySuspended`). */
+  suspendProcessInstance(processInstanceKey: string, scope: TenantScope): Promise<void>;
+  /** Rejections: RESUME NOT_FOUND (`resumeNotFound`), RESUME INVALID_STATE (`notSuspended`). */
+  resumeProcessInstance(processInstanceKey: string, scope: TenantScope): Promise<void>;
+  /** Deletes the history of a completed or terminated instance; idempotent. Rejection: DELETE INVALID_STATE (`deleteStillActive`). */
+  deleteProcessInstance(processInstanceKey: string, scope: TenantScope): Promise<void>;
+  /** Rejections: ASSIGN NOT_FOUND (`businessIdNotFound`), ASSIGN INVALID_STATE (`businessIdAlreadyAssigned`, also for the same id). */
+  assignBusinessId(processInstanceKey: string, businessId: string, scope: TenantScope): Promise<void>;
+  /** Starts a batch operation resolving every incident of the instance. */
+  resolveProcessInstanceIncidents(processInstanceKey: string, scope: TenantScope): Promise<{ readonly batchOperationKey: string; readonly batchOperationType: 'RESOLVE_INCIDENT' }>;
+  /** Sets variables on a scope (process or element instance), propagating unless `local`. */
+  setVariables(elementInstanceKey: string, request: { readonly variables: Readonly<Record<string, unknown>>; readonly local?: boolean }, scope: TenantScope): Promise<void>;
   activateJobs(request: ActivateJobs, signal: AbortSignal): Promise<readonly ActivatedJob[]>;
   completeJob(jobKey: string, variables: Readonly<Record<string, unknown>> | undefined, scope: TenantScope): Promise<void>;
   failJob(
