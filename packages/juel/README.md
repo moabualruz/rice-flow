@@ -37,8 +37,13 @@ rice-flow-bpmn-runtime's `LanguageEvaluator<IrJuelProgram>` (without depending o
 
 - Without a resolver, `execution` is a built-in read-only Camunda execution over the variables: `getVariable`,
   `getVariableLocal`, `hasVariable`, `hasVariableLocal`, `hasVariables`, `getVariables`, `getVariablesLocal`,
-  `getVariableNames`, `getVariableNamesLocal` and the `variables` and `variableNames` properties. Local and non-local
-  reads see the same variables. Any bean is an unknown identifier.
+  `getVariableNames`, `getVariableNamesLocal`, `hasVariables`, `hasVariablesLocal` and the `variables`, `variablesLocal`,
+  `variableNames` and `variableNamesLocal` properties. Any bean is an unknown identifier.
+- The context may carry `local`, the evaluating scope's own variables, beside `variables` (the visible scope chain).
+  With it, the `*Local` reads answer from that scope only, as Camunda 7 does. Limitation: the token engine passes only
+  the visible variables today, so without `local` the `*Local` reads fall back to the visible set and can see a variable
+  of an outer scope (issue #43, https://github.com/moabualruz/rice-flow/issues/43; a pinned test records the current
+  answer until U07 passes `local`).
 - The dispatcher cannot apply effects, so a program that reports one (`execution.setVariable`, `removeVariable`, a host
   effect from an injected bean) fails closed with a message naming the effect, instead of losing the write.
 - `createJuelLanguageEvaluator({ resolver, functions, limits })` injects engine objects and beans (replacing the built-in

@@ -40,6 +40,32 @@ test('the built-in read-only execution reads the variables', () => {
   assert.match(unknown.message, /juel\.property-not-found/);
 });
 
+// The process scope holds `outer`; the evaluating element's own scope holds `inner`. Visible = both.
+const VISIBLE = { outer: 'O', inner: 'I' };
+const LOCAL = { inner: 'I' };
+const evaluateScoped = (source, local) => juelLanguageEvaluator.evaluate(compile(source), { variables: VISIBLE, now: NOW, ...(local ? { local } : {}) });
+
+test('with local provided, the *Local reads answer from the evaluating scope only (Camunda 7)', () => {
+  assert.deepEqual(evaluateScoped("${execution.getVariableLocal('outer')}", LOCAL), { ok: true, value: null });
+  assert.deepEqual(evaluateScoped("${execution.getVariableLocal('inner')}", LOCAL), { ok: true, value: 'I' });
+  assert.deepEqual(evaluateScoped("${execution.getVariable('outer')}", LOCAL), { ok: true, value: 'O' });
+  assert.deepEqual(evaluateScoped("${execution.hasVariableLocal('outer')}", LOCAL), { ok: true, value: false });
+  assert.deepEqual(evaluateScoped("${execution.hasVariable('outer')}", LOCAL), { ok: true, value: true });
+  assert.deepEqual(evaluateScoped('${execution.getVariablesLocal()}', LOCAL), { ok: true, value: { inner: 'I' } });
+  assert.deepEqual(evaluateScoped('${execution.getVariableNamesLocal()}', LOCAL), { ok: true, value: ['inner'] });
+  assert.deepEqual(evaluateScoped('${execution.variablesLocal}', LOCAL), { ok: true, value: { inner: 'I' } });
+  assert.deepEqual(evaluateScoped('${execution.hasVariablesLocal()}', {}), { ok: true, value: false });
+});
+
+test('PINNED, issue #43: without local, the *Local reads fall back to the visible set (not Camunda 7 semantics)', () => {
+  // Camunda 7 answers null for getVariableLocal('outer') and false for hasVariableLocal('outer'): `outer` lives on the
+  // process scope, not the element's. The token engine passes only the visible variables today (issue #43, U07), so the
+  // adapter cannot tell. This pins the current wrong answer; when U07 passes `local`, remove this test.
+  assert.deepEqual(evaluateScoped("${execution.getVariableLocal('outer')}"), { ok: true, value: 'O' });
+  assert.deepEqual(evaluateScoped("${execution.hasVariableLocal('outer')}"), { ok: true, value: true });
+  assert.deepEqual(evaluateScoped('${execution.getVariableNamesLocal()}'), { ok: true, value: ['outer', 'inner'] });
+});
+
 test('an unknown identifier or bean fails with its stable code', () => {
   const missing = evaluate('${nope > 1}', {}, 'boolean');
   assert.equal(missing.ok, false);

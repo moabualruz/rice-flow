@@ -15,6 +15,7 @@ export { METHOD_TABLE } from './methods.js';
 export {
   createJuelLanguageEvaluator,
   executionResolver,
+  type JuelLanguageContext,
   type JuelLanguageEvaluator,
   type JuelLanguageEvaluatorOptions,
   type JuelLanguageResult,

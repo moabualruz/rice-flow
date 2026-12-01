@@ -19,8 +19,19 @@ export interface JuelLanguageEvaluatorOptions {
   readonly limits?: JuelLimits;
 }
 
+/**
+ * The dispatcher context: the visible variables (the scope chain, inner scopes shadowing outer ones), the engine clock
+ * (unused), and optionally the evaluating scope's own variables. Without `local`, the `*Local` reads fall back to the
+ * visible set, which is not Camunda 7 semantics (issue #43: the token engine does not pass `local` yet).
+ */
+export interface JuelLanguageContext {
+  readonly variables: { readonly [name: string]: Json };
+  readonly now: string;
+  readonly local?: { readonly [name: string]: Json };
+}
+
 export interface JuelLanguageEvaluator {
-  evaluate(program: IrJuelProgram | JuelProgram, context: { readonly variables: { readonly [name: string]: Json }; readonly now: string }): JuelLanguageResult;
+  evaluate(program: IrJuelProgram | JuelProgram, context: JuelLanguageContext): JuelLanguageResult;
 }
 
 const ok = (value: JuelValue): JuelHostResult => ({ ok: true, value });
@@ -37,36 +48,38 @@ function variablesMap(variables: { readonly [name: string]: Json }): JuelValue {
 }
 
 /**
- * A read-only Camunda `DelegateExecution` over the expression's variables. Local and non-local reads see the same
- * variables (the dispatcher passes the variables visible at the element). Writes report effects, which the language
- * evaluator refuses.
+ * A read-only Camunda `DelegateExecution`: `getVariable` and friends read the visible variables, the `*Local` reads read
+ * `local` (the evaluating scope's own variables) and fall back to the visible set when `local` is absent (issue #43).
+ * Writes report effects, which the language evaluator refuses.
  */
-export function readOnlyExecution(variables: { readonly [name: string]: Json }): JuelHostObject {
-  const names = (): JuelValue => listValue(Object.keys(variables));
-  const read = (args: readonly JuelValue[], method: string): JuelHostResult => {
+export function readOnlyExecution(variables: { readonly [name: string]: Json }, local: { readonly [name: string]: Json } = variables): JuelHostObject {
+  type Scope = { readonly [name: string]: Json };
+  const names = (scope: Scope) => (): JuelValue => listValue(Object.keys(scope));
+  const read = (scope: Scope, args: readonly JuelValue[], method: string): JuelHostResult => {
     const name = variableName(args, method);
-    return ok(Object.hasOwn(variables, name) ? fromJson(variables[name]) : null);
+    return ok(Object.hasOwn(scope, name) ? fromJson(scope[name]) : null);
   };
-  const has = (args: readonly JuelValue[], method: string): JuelHostResult => ok(Object.hasOwn(variables, variableName(args, method)));
-  const write = (args: readonly JuelValue[], method: string, local: boolean): JuelHostResult => {
+  const has = (scope: Scope, args: readonly JuelValue[], method: string): JuelHostResult => ok(Object.hasOwn(scope, variableName(args, method)));
+  const write = (args: readonly JuelValue[], method: string, isLocal: boolean): JuelHostResult => {
     const name = variableName(args, method);
-    return { ok: true, value: null, effects: [{ kind: 'setVariable', name, value: toJson(args[1] ?? null), local }] };
+    return { ok: true, value: null, effects: [{ kind: 'setVariable', name, value: toJson(args[1] ?? null), local: isLocal }] };
   };
-  const remove = (args: readonly JuelValue[], method: string, local: boolean): JuelHostResult => ({
+  const remove = (args: readonly JuelValue[], method: string, isLocal: boolean): JuelHostResult => ({
     ok: true,
     value: null,
-    effects: [{ kind: 'removeVariable', name: variableName(args, method), local }],
+    effects: [{ kind: 'removeVariable', name: variableName(args, method), local: isLocal }],
   });
   const methods: Readonly<Record<string, (args: readonly JuelValue[]) => JuelHostResult>> = {
-    'getVariable/1': (args) => read(args, 'getVariable'),
-    'getVariableLocal/1': (args) => read(args, 'getVariableLocal'),
-    'hasVariable/1': (args) => has(args, 'hasVariable'),
-    'hasVariableLocal/1': (args) => has(args, 'hasVariableLocal'),
+    'getVariable/1': (args) => read(variables, args, 'getVariable'),
+    'getVariableLocal/1': (args) => read(local, args, 'getVariableLocal'),
+    'hasVariable/1': (args) => has(variables, args, 'hasVariable'),
+    'hasVariableLocal/1': (args) => has(local, args, 'hasVariableLocal'),
     'hasVariables/0': () => ok(Object.keys(variables).length > 0),
+    'hasVariablesLocal/0': () => ok(Object.keys(local).length > 0),
     'getVariables/0': () => ok(variablesMap(variables)),
-    'getVariablesLocal/0': () => ok(variablesMap(variables)),
-    'getVariableNames/0': names,
-    'getVariableNamesLocal/0': names,
+    'getVariablesLocal/0': () => ok(variablesMap(local)),
+    'getVariableNames/0': names(variables),
+    'getVariableNamesLocal/0': names(local),
     'setVariable/2': (args) => write(args, 'setVariable', false),
     'setVariableLocal/2': (args) => write(args, 'setVariableLocal', true),
     'removeVariable/1': (args) => remove(args, 'removeVariable', false),
@@ -75,9 +88,9 @@ export function readOnlyExecution(variables: { readonly [name: string]: Json }):
   };
   const properties: Readonly<Record<string, () => JuelValue>> = {
     variables: () => variablesMap(variables),
-    variablesLocal: () => variablesMap(variables),
-    variableNames: names,
-    variableNamesLocal: names,
+    variablesLocal: () => variablesMap(local),
+    variableNames: names(variables),
+    variableNamesLocal: names(local),
   };
   return {
     type: 'execution',
@@ -99,8 +112,8 @@ export function readOnlyExecution(variables: { readonly [name: string]: Json }):
 }
 
 /** The default resolver: `execution` only, resolved ahead of a variable of the same name as Camunda 7 does. */
-export function executionResolver(variables: { readonly [name: string]: Json }): JuelResolver {
-  const execution = readOnlyExecution(variables);
+export function executionResolver(variables: { readonly [name: string]: Json }, local?: { readonly [name: string]: Json }): JuelResolver {
+  const execution = readOnlyExecution(variables, local);
   return { contextNames: ['execution'], resolve: (name) => (name === 'execution' ? { kind: 'object', object: execution } : undefined) };
 }
 
@@ -113,7 +126,7 @@ export function createJuelLanguageEvaluator(options: JuelLanguageEvaluatorOption
   const limits = options.limits ?? DEFAULT_JUEL_LIMITS;
   return {
     evaluate(program, context) {
-      const resolver = options.resolver ?? executionResolver(context.variables);
+      const resolver = options.resolver ?? executionResolver(context.variables, context.local);
       const result = evaluateProgram(program, { variables: context.variables, resolver, functions: options.functions, limits });
       const label = `JUEL ${JSON.stringify(program.source)}`;
       if (!result.ok) return { ok: false, message: `${label}: ${result.failure.code}: ${result.failure.message}` };
