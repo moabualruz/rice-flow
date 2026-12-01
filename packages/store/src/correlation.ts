@@ -61,6 +61,8 @@ export interface MessageInput {
   readonly variables: JsonObject;
   readonly timeToLiveMs: number;
   readonly messageId?: string;
+  /** A retried publisher's stable id: a second publish with it returns the first message and routes nothing. */
+  readonly operationId?: string;
 }
 
 export interface MessageRow extends MessageInput {

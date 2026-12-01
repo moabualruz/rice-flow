@@ -32,8 +32,8 @@ export interface MessageDelivery {
 export interface ProcessInstanceGateway {
   /** Deliver to a waiting subscription through the acknowledged Update; `rejected` when the subscription closed. */
   deliverMessage(processInstanceKey: string, delivery: MessageDelivery): Promise<'accepted' | 'rejected'>;
-  /** Start an instance; with `message`, atomically deliver it (update-with-start). Idempotent on the instance key. */
-  startInstance(start: StartInstance, message?: MessageDelivery): Promise<void>;
+  /** Start an instance. Idempotent on the instance key (the first key of its block). */
+  startInstance(start: StartInstance): Promise<void>;
   /** Fire-and-forget BPMN signal to one instance. */
   signal(processInstanceKey: string, input: { readonly inputId: string; readonly name: string; readonly variables: JsonObject }): Promise<void>;
 }

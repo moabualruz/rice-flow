@@ -14,7 +14,7 @@ workflow sandbox.
   partition 1 of the Camunda key layout).
 - `JobTable`: idempotent insert, leased claims with long polling, complete, fail with retries and back-off, BPMN error,
   cancel, retry, timeout and priority updates, and pending outcomes the job broker acknowledges after the Temporal async
-  completion call.
+  completion call. A task token carries exactly one outcome; later outcomes of a job wait for its next activity.
 - `CorrelationTable`: Zeebe publish semantics with a time to live buffer, at most one delivery per process, correlate,
   acknowledged deliveries with reject to re-route or re-buffer, message start uniqueness per correlation key, start
   subscription replacement on redeploy, signal targets and lease based redelivery.

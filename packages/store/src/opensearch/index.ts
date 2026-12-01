@@ -5,11 +5,12 @@
 // the adapter derives in TypeScript (words, folded text, Soundex codes), so match, prefix, substring, fuzzy and phonetic
 // select exactly what the reference does; `language` matches go through an analyzed English field.
 import { compileTextPredicate } from '../camunda.js';
+import { LATEST_FLAGGED } from '../core/apply.js';
 import { ENTITY_NAMES, type Entity, type EntityRow, entitySpec, type FieldSpec } from '../entities.js';
 import { StoreError } from '../errors.js';
 import { compareKeys } from '../keys.js';
 import type { BackendPage, Condition, ExternalSearchBackend, NormalizedQuery, Predicate, Scalar, SortSpec, SortValues } from '../query.js';
-import { fuzzyBudget, JSON_NUMBER, normalizeText, soundex, words } from '../semantics.js';
+import { fuzzyBudget, JSON_NUMBER, normalizeText, scalarMatches, sortableDecimal, soundex, words } from '../semantics.js';
 import type { RankedHit, RankedTextQuery } from '../store.js';
 
 export interface OpenSearchOptions {
@@ -72,7 +73,8 @@ function mappings(entity: Entity): Json {
   for (const [name, field] of Object.entries(spec.fields)) {
     const m = fieldMapping(field);
     if (m) f[name] = m;
-    if (field.type === 'value') f[`${name}__num`] = { type: 'double' };
+    // Numeric variable values as an exact, byte-ordered string (a double would merge 2^53 and 2^53 + 1).
+    if (field.type === 'value') f[`${name}__num`] = { type: 'keyword' };
   }
   const t: Json = {};
   for (const name of spec.text) {
@@ -104,7 +106,7 @@ export function document(entity: Entity, row: EntityRow<Entity>): Json {
     if (field.type === 'json' || v === undefined || v === null) continue;
     if (field.type === 'list' && Array.isArray(v) && v.length === 0) continue;
     f[name] = v;
-    if (field.type === 'value' && typeof v === 'string' && JSON_NUMBER.test(v)) f[`${name}__num`] = Number(v);
+    if (field.type === 'value' && typeof v === 'string' && JSON_NUMBER.test(v)) f[`${name}__num`] = sortableDecimal(v);
   }
   const t: Json = {};
   for (const name of spec.text) {
@@ -124,12 +126,49 @@ function scalar(spec: FieldSpec, v: Scalar): Scalar {
   return spec.type === 'key' ? String(v) : v;
 }
 
+/**
+ * A list field matches by element: neq and notIn need no element to match, and every positive operator must hold for the
+ * same element. Each clause on a multi-valued keyword field matches any element on its own, so positive operators
+ * combine before they reach OpenSearch: eq or in fix the candidate values and the others filter them here.
+ */
+function listCondition(path: string, cond: Condition): Json[] {
+  const out: Json[] = [];
+  if (cond.exists !== undefined) out.push(cond.exists ? { exists: { field: path } } : bool({ must_not: [{ exists: { field: path } }] }));
+  if (cond.neq !== undefined) out.push(bool({ must_not: [{ term: { [path]: String(cond.neq) } }] }));
+  if (cond.notIn !== undefined && cond.notIn.length > 0) out.push(bool({ must_not: [{ terms: { [path]: cond.notIn.map(String) } }] }));
+  const rest: Condition = {
+    ...(cond.like !== undefined ? { like: cond.like } : {}),
+    ...(cond.gt !== undefined ? { gt: cond.gt } : {}),
+    ...(cond.gte !== undefined ? { gte: cond.gte } : {}),
+    ...(cond.lt !== undefined ? { lt: cond.lt } : {}),
+    ...(cond.lte !== undefined ? { lte: cond.lte } : {}),
+  };
+  const ranged = rest.gt !== undefined || rest.gte !== undefined || rest.lt !== undefined || rest.lte !== undefined;
+  if (cond.eq !== undefined || cond.in !== undefined) {
+    let candidates = cond.eq !== undefined ? [String(cond.eq)] : (cond.in?.map(String) ?? []);
+    if (cond.eq !== undefined && cond.in !== undefined) candidates = candidates.filter((c) => cond.in?.some((i) => String(i) === c));
+    candidates = candidates.filter((c) => scalarMatches('string', c, rest));
+    out.push(candidates.length === 0 ? MATCH_NONE : { terms: { [path]: candidates } });
+  } else if (rest.like !== undefined && ranged) {
+    throw new StoreError('unsupported', 'a list filter cannot combine $like with a range on the same element');
+  } else if (rest.like !== undefined) {
+    out.push({ wildcard: { [path]: { value: luceneWildcard(rest.like), case_insensitive: false } } });
+  } else if (ranged) {
+    // One range clause holds all bounds, so they apply to the same element.
+    const range: Json = {};
+    for (const op of ['gt', 'gte', 'lt', 'lte'] as const) if (rest[op] !== undefined) range[op] = String(rest[op]);
+    out.push({ range: { [path]: range } });
+  }
+  return out;
+}
+
 function condition(entity: Entity, field: string, cond: Condition): Json[] {
   const spec = entitySpec(entity).fields[field];
   if (!spec || spec.type === 'json') throw new StoreError('invalid-query', `${entity}.${field} is not filterable`);
   const path = F(field);
   const out: Json[] = [];
   const v = (x: Scalar) => scalar(spec, x);
+  if (spec.type === 'list') return listCondition(path, cond);
   if (cond.exists !== undefined) out.push(cond.exists ? { exists: { field: path } } : bool({ must_not: [{ exists: { field: path } }] }));
   if (cond.eq !== undefined) out.push({ term: { [path]: v(cond.eq) } });
   if (cond.neq !== undefined) out.push(bool({ must_not: [{ term: { [path]: v(cond.neq) } }] }));
@@ -139,7 +178,7 @@ function condition(entity: Entity, field: string, cond: Condition): Json[] {
   for (const op of ['gt', 'gte', 'lt', 'lte'] as const) {
     const x = cond[op];
     if (x === undefined) continue;
-    if (spec.type === 'value' && JSON_NUMBER.test(String(x))) out.push({ range: { [`${path}__num`]: { [op]: Number(x) } } });
+    if (spec.type === 'value' && JSON_NUMBER.test(String(x))) out.push({ range: { [`${path}__num`]: { [op]: sortableDecimal(String(x)) } } });
     else out.push({ range: { [path]: { [op]: v(x) } } });
   }
   return out;
@@ -263,26 +302,11 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
         const values = await distinct(p.entity, remote, await compile(p.entity, p.where));
         return values.length === 0 ? MATCH_NONE : { terms: { [F(local)]: values.map(String) } };
       }
-      case 'latest': {
-        const sources = p.group.map((g) => ({ [g]: { terms: { field: F(g), missing_bucket: true } } }));
-        const groups: Json[] = [];
-        let after: Json | undefined;
-        for (;;) {
-          const r = await search(entity, {
-            size: 0,
-            aggs: { g: { composite: { size: 1000, sources, ...(after ? { after } : {}) }, aggs: { top: { max: { field: F(p.version) } } } } },
-          });
-          const agg = (r.aggregations as Json).g as { buckets: { key: Record<string, Scalar | null>; top: { value: number | null } }[]; after_key?: Json };
-          for (const b of agg.buckets) {
-            const must: Json[] = p.group.map((g) => (b.key[g] === null ? bool({ must_not: [{ exists: { field: F(g) } }] }) : { term: { [F(g)]: b.key[g] } }));
-            if (b.top.value !== null) must.push({ term: { [F(p.version)]: b.top.value } });
-            groups.push(bool({ must }));
-          }
-          if (!agg.after_key || agg.buckets.length === 0) break;
-          after = agg.after_key;
-        }
-        return groups.length === 0 ? MATCH_NONE : bool({ should: groups, minimum_should_match: 1 });
-      }
+      case 'latest':
+        // The primary store maintains the `latest` flag on definition rows (it writes every version of a group), so the
+        // latest-version filter is one term, never one clause per group.
+        if (!(LATEST_FLAGGED as readonly string[]).includes(entity)) throw new StoreError('unsupported', `${entity} has no latest-version flag`);
+        return { term: { [F('latest')]: true } };
       case 'text':
         return text(entity, p);
     }
