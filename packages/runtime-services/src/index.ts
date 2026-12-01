@@ -2,6 +2,7 @@ export * from './activities.js';
 export * from './compiler.js';
 export * from './decision.js';
 export * from './deployment.js';
+export * from './history.js';
 export * from './jobs.js';
 export * from './messages.js';
 export * from './ports.js';
