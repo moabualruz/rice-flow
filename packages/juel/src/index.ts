@@ -1,4 +1,6 @@
 // @moabualruz/rice-flow-juel: Jakarta Expression Language 2.2 as Camunda 7 models use it (plan contract C10).
+
+export { compileJuelCollection, juelCollectionSource } from './collection.js';
 export {
   compileJuel,
   createJuelEvaluator,
