@@ -2,6 +2,7 @@
 
 import { compileTextPredicate } from '../camunda.js';
 import { type Entity, type EntityRow, entitySpec } from '../entities.js';
+import { StoreError } from '../errors.js';
 import { compareKeys } from '../keys.js';
 import type { BackendPage, NormalizedQuery, Predicate, SearchBackend, SortSpec, SortValues, TextMode } from '../query.js';
 import { compareForSort, conditionMatches, textMatcher, words } from '../semantics.js';
@@ -60,6 +61,7 @@ function evaluate(tables: Tables, entity: Entity, row: Row, p: Predicate): boole
       return true;
     }
     case 'text':
+      if (p.language !== undefined) throw new StoreError('unsupported', 'the memory store supports the simple text configuration only');
       return textMatcher(p.query, p.mode)(p.fields.map((f) => row[f]).filter((v): v is string => typeof v === 'string'));
   }
 }

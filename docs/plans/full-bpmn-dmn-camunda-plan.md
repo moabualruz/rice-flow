@@ -13,7 +13,7 @@ named gate script it calls) and the existing bounded packages are byte-identical
 | Gate | Pass condition |
 | --- | --- |
 | G1 DMN TCK | Every compliance level 2 and 3 test of the pinned DMN TCK passes; unsupported, skipped or erroring counts as failure |
-| G2 BPMN interchange | Every MIWG reference model imports, compiles and exports round trip with no semantic diff |
+| G2 BPMN interchange | Every MIWG reference model imports and exports round trip with no semantic diff beyond documented vendor-data losses, and every one of its 39 processes compiles to the IR and runs (ADR 0001 ruling 2026-12-01) |
 | G3 BPMN execution | Every case of the owned execution corpus produces its expected trace, on the pure reducer and on a Temporal test server |
 | G4 Camunda ingest | Every license-cleared Camunda 7 and Camunda 8 fixture converts, runs and exports; lossy conversions report, never drop |
 | G5 Camunda API | Apache-licensed Camunda 8 clients run their end-to-end scenarios against `/v2` |
@@ -152,7 +152,25 @@ narrows; `callActivity.binding` is a `ResourceBinding`; a multi-instance `LoopSp
 `{ kind, value: IrExpression }`; the IR adds `dataObjects`, `dataStores`, `name` and `versionTag`. Canonical form: every
 table and id list sorted by id, optional fields omitted, scope ids are the process id, the subprocess id or
 `<activityId>#body`. Producers seal with `sealIr` and check with `validateIr` (schema in
-`packages/bpmn/schema/bpmn-ir.schema.json`).
+`packages/bpmn/schema/bpmn-ir.schema.json`). `compileBpmn` takes the language of undeclared expressions from
+`defaultExpressionLanguage` (BPMN default XPath); the execution corpus declares FEEL, so its runner needs no default, and
+Camunda 8 producers pass FEEL.
+
+Expression languages (ADR 0001 ruling 2026-12-01; proposed, lands with the U05 follow-up). Additive, so existing IR hashes
+stay: `FeelProgram` is unchanged (U01 owns it); every expression slot widens from `FeelProgram` to
+`IrProgram = FeelProgram | XPathProgram | JuelProgram`, discriminated by `kind`. `XPathProgram { kind: 'xpath'; source;
+version: '1.0' | '2.0'; namespaces: Record<prefix, uri>; ast: Json; evaluator }` carries the in-scope namespace bindings
+because the XML is gone at runtime; `JuelProgram` is the C-contract type of `rice-flow-juel` (U14). The IR pins one
+evaluator identity per language used (`BpmnIr.evaluators`, omitted when only FEEL). `compileBpmn` takes per-language
+compilers by injection (`languages: { xpath?, juel? }`, like `feel`), so `bpmn` imports no evaluator. Compile-time
+rewrites with no IR change: a DMN MODEL `literalExpression` body unwraps to its declared language (other boxed kinds report
+a stable code); a body that fails in its declared language and has the Camunda 8 `=` form is FEEL, and the `${...}` form is
+JUEL. Runtime: one `evaluate(program, env)` dispatcher in `bpmn-runtime` (C4 `env` gains the per-language evaluators), so
+U07 and U11 do not switch on `kind`. The BPMN XPath extension functions (`bpmn:getDataObject` and the rest of the spec's
+table) resolve against the variable scope; the JSON to XPath value mapping is documented with the evaluator. Empty timers
+and empty conditions follow the ADR 0001 coordinator defaults: an empty timer compiles to a timer event that never fires
+(`IrTimer.value` becomes optional; absent means never) with a warning, and an empty condition compiles to no condition with
+a warning. G2 runs are proven by the reducer corpus and by U11 running the 39 MIWG processes on a Temporal dev server.
 
 ### C4 Token engine (`rice-flow-bpmn-runtime`)
 
@@ -280,9 +298,17 @@ parse, convert, compile, hash, version, store, create or update timer start Sche
 
 Workflow type `bpmnProcessInstance(input: { definitionKey, irSha256, variables, startEvent?, keyBlock, resumed?: EngineState })`.
 Updates: `deliverMessage` (rejects when the subscription is closed, so the router re-buffers), `completeUserTask`,
-`setVariables`, `modify`, `migrate`, `resolveIncident`. Signals: `broadcastSignal`, `cancel`. Queries: `elementInstances`, `variables`, `tokens`, `state`. Patch ids
+`setVariables`, `modify`, `migrate`, `resolveIncident`. Signals: `broadcastSignal`, `cancel`, and `childFinished` (a child
+instance reports its end to the parent's current run, which survives the parent's continue-as-new). Queries: `elementInstances`, `variables`, `tokens`, `state`. Patch ids
 under `rice-flow.bpmn.*`. Search attributes (within the self-hosted SQL limit of 10 Keyword): `RfProcessDefinitionKey`,
-`RfBpmnProcessId`, `RfTenantId`, `RfParentProcessInstanceKey`.
+`RfBpmnProcessId`, `RfTenantId`, `RfParentProcessInstanceKey`. Timer start Schedules start the launcher workflow
+`bpmnTimerStart`, which allocates the key and starts `pi-<key>`.
+
+Activities the workflow calls by name, implemented by U12 (`BpmnInstanceActivities` in `bpmn-temporal`): `rf.loadDefinition`
+(refuses a hash mismatch), `rf.job` (async completion, idempotent on `jobKey`: after continue-as-new the workflow schedules
+open jobs again and the broker replaces only the task token), `rf.decision`, `rf.project` (local activity, idempotent on
+`(processInstanceKey, sequence)`, also carries opened and closed subscriptions), `rf.prepareChild` (resolves the called
+definition and allocates the child's key block), `rf.allocateInstance`, `rf.broadcastSignal`, `rf.publishMessage`.
 
 ### C9 API (`rice-flow-api`)
 
@@ -366,7 +392,7 @@ U11, U12, U15, U16 -> U19 end to end                 U18 coexistence: independen
 | U02 | Runner reproduces the published pass count of a known engine result file format; refuses a missing or altered corpus; counts unsupported as failure (mutation test) |
 | U03 | Every TCK `.dmn` file parses to `DmnDefinitions` and writes back with no semantic diff |
 | U04 | G1 green: every compliance level 2 and 3 test; differential run against `dmn-elements` and Floken with every divergence explained |
-| U05 | Every MIWG and corpus model compiles or fails with a stable code; IR hash stable across runs; schema validation of every emitted IR |
+| U05 | Every MIWG and corpus model compiles (the MIWG through every expression language, ADR 0001 ruling 2026-12-01); IR hash stable across runs; schema validation of every emitted IR |
 | U06 | G2 green |
 | U07 | Corpus cases tagged core produce their expected traces on the pure reducer; property tests (token conservation at parallel joins, inclusive join never deadlocks on reachable tokens) |
 | U08 | Corpus cases tagged scopes, compensation, transaction, multi-instance green |
