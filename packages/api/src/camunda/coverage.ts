@@ -37,13 +37,8 @@ export const DEFERRED: readonly (readonly [RegExp, string])[] = [
     'batch operations need the batch operation service',
   ],
   [/^POST \/v2\/process-instances\/\{processInstanceKey\}\/(migration|modification)$/, 'instance migration and modification are plan unit U17'],
-  [
-    /^POST \/v2\/process-instances\/\{processInstanceKey\}\/(suspension|resumption|deletion|business-id-assignment|incident-resolution)$/,
-    'remaining U15 work: the runtime port gains these process instance operations next',
-  ],
   [/^GET \/v2\/process-instances\/\{processInstanceKey\}\/(call-hierarchy|sequence-flows)$/, 'needs element instance history queries on the store'],
   [/^POST \/v2\/decision-instances\/\{decisionEvaluationKey\}\/deletion$/, 'needs history deletion in the store'],
-  [/^PUT \/v2\/element-instances\/\{elementInstanceKey\}\/variables$/, 'remaining U15 work: the runtime port gains the set-variables update next'],
   [/^POST \/v2\/element-instances\/ad-hoc-activities\//, 'ad-hoc sub-process activation needs the token engine scope support (U08)'],
   [/^POST \/v2\/(expression|conditionals)\/evaluation$/, 'needs the FEEL evaluator (U01) behind the runtime port'],
   [/^(GET|POST) \/v2\/resources\//, 'generic resources need the deployment service resource store'],
