@@ -1,0 +1,2795 @@
+{
+  "scenario": "search-filter-fields",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:41:33.988Z",
+  "exchanges": [
+    {
+      "name": "process-instances filter processDefinitionId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "processDefinitionId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-instances filter processDefinitionName",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "processDefinitionName": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-instances filter processDefinitionVersion",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "processDefinitionVersion": 987654
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-instances filter processDefinitionVersionTag",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "processDefinitionVersionTag": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-instances filter startDate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "startDate": "2000-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-instances filter endDate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "endDate": "2000-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-instances filter state",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "state": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rf-probe-none' for enum field 'state'. Use any of the following values: [ACTIVE, COMPLETED, SUSPENDED, TERMINATED]\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "process-instances filter suspendedDate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "suspendedDate": "2000-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-instances filter hasIncident",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "hasIncident": false
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-instances filter tenantId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "tenantId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-instances filter processInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-instances filter processDefinitionKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "processDefinitionKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-instances filter parentProcessInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "parentProcessInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-instances filter parentElementInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "parentElementInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-instances filter rootProcessInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "rootProcessInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rootProcessInstanceKey] cannot be parsed\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "process-instances filter tags",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "tags": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.tags] cannot be parsed\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "process-instances filter businessId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "businessId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-definitions filter name",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/search",
+        "body": {
+          "filter": {
+            "name": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-definitions filter resourceName",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/search",
+        "body": {
+          "filter": {
+            "resourceName": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-definitions filter version",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/search",
+        "body": {
+          "filter": {
+            "version": 987654
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-definitions filter versionTag",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/search",
+        "body": {
+          "filter": {
+            "versionTag": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-definitions filter processDefinitionId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/search",
+        "body": {
+          "filter": {
+            "processDefinitionId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-definitions filter tenantId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/search",
+        "body": {
+          "filter": {
+            "tenantId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-definitions filter processDefinitionKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/search",
+        "body": {
+          "filter": {
+            "processDefinitionKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-definitions filter hasStartForm",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/search",
+        "body": {
+          "filter": {
+            "hasStartForm": false
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "process-definitions filter state",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/search",
+        "body": {
+          "filter": {
+            "state": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rf-probe-none' for enum field 'state'. Use any of the following values: [ACTIVE, DRAINING, DELETED]\",\"instance\":\"/v2/process-definitions/search\"}"
+      }
+    },
+    {
+      "name": "element-instances filter processDefinitionId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "filter": {
+            "processDefinitionId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "element-instances filter startDate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "filter": {
+            "startDate": "2000-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "element-instances filter endDate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "filter": {
+            "endDate": "2000-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "element-instances filter elementId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "filter": {
+            "elementId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "element-instances filter elementName",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "filter": {
+            "elementName": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "element-instances filter type",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "filter": {
+            "type": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rf-probe-none' for enum field 'type'. Use any of the following values: [UNSPECIFIED, PROCESS, SUB_PROCESS, EVENT_SUB_PROCESS, AD_HOC_SUB_PROCESS, AD_HOC_SUB_PROCESS_INNER_INSTANCE, START_EVENT, INTERMEDIATE_CATCH_EVENT, INTERMEDIATE_THROW_EVENT, BOUNDARY_EVENT, END_EVENT, SERVICE_TASK, RECEIVE_TASK, USER_TASK, MANUAL_TASK, TASK, EXCLUSIVE_GATEWAY, INCLUSIVE_GATEWAY, PARALLEL_GATEWAY, EVENT_BASED_GATEWAY, SEQUENCE_FLOW, MULTI_INSTANCE_BODY, CALL_ACTIVITY, BUSINESS_RULE_TASK, SCRIPT_TASK, SEND_TASK, UNKNOWN]\",\"instance\":\"/v2/element-instances/search\"}"
+      }
+    },
+    {
+      "name": "element-instances filter state",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "filter": {
+            "state": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rf-probe-none' for enum field 'state'. Use any of the following values: [ACTIVE, COMPLETED, TERMINATED]\",\"instance\":\"/v2/element-instances/search\"}"
+      }
+    },
+    {
+      "name": "element-instances filter hasIncident",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "filter": {
+            "hasIncident": false
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "element-instances filter tenantId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "filter": {
+            "tenantId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "element-instances filter elementInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "filter": {
+            "elementInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "element-instances filter processInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "element-instances filter rootProcessInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "filter": {
+            "rootProcessInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rootProcessInstanceKey] cannot be parsed\",\"instance\":\"/v2/element-instances/search\"}"
+      }
+    },
+    {
+      "name": "element-instances filter processDefinitionKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "filter": {
+            "processDefinitionKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "element-instances filter incidentKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "filter": {
+            "incidentKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks filter name",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "name": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks filter state",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "state": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rf-probe-none' for enum field 'state'. Use any of the following values: [CREATING, CREATED, ASSIGNING, UPDATING, COMPLETING, COMPLETED, CANCELING, CANCELED, FAILED]\",\"instance\":\"/v2/user-tasks/search\"}"
+      }
+    },
+    {
+      "name": "user-tasks filter assignee",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "assignee": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks filter elementId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "elementId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks filter candidateGroups",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "candidateGroups": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.candidateGroups] cannot be parsed\",\"instance\":\"/v2/user-tasks/search\"}"
+      }
+    },
+    {
+      "name": "user-tasks filter candidateUsers",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "candidateUsers": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.candidateUsers] cannot be parsed\",\"instance\":\"/v2/user-tasks/search\"}"
+      }
+    },
+    {
+      "name": "user-tasks filter processDefinitionId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "processDefinitionId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks filter creationDate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "creationDate": "2000-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks filter completionDate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "completionDate": "2000-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks filter followUpDate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "followUpDate": "2000-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks filter dueDate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "dueDate": "2000-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks filter tenantId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "tenantId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks filter externalFormReference",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "externalFormReference": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.externalFormReference] cannot be parsed\",\"instance\":\"/v2/user-tasks/search\"}"
+      }
+    },
+    {
+      "name": "user-tasks filter processDefinitionVersion",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "processDefinitionVersion": 987654
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.processDefinitionVersion] cannot be parsed\",\"instance\":\"/v2/user-tasks/search\"}"
+      }
+    },
+    {
+      "name": "user-tasks filter customHeaders",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "customHeaders": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.customHeaders] cannot be parsed\",\"instance\":\"/v2/user-tasks/search\"}"
+      }
+    },
+    {
+      "name": "user-tasks filter priority",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "priority": 987654
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks filter userTaskKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "userTaskKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks filter elementInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "elementInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks filter processName",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "processName": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.processName] cannot be parsed\",\"instance\":\"/v2/user-tasks/search\"}"
+      }
+    },
+    {
+      "name": "user-tasks filter processDefinitionKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "processDefinitionKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks filter processInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks filter rootProcessInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "rootProcessInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rootProcessInstanceKey] cannot be parsed\",\"instance\":\"/v2/user-tasks/search\"}"
+      }
+    },
+    {
+      "name": "user-tasks filter businessId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "businessId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "user-tasks filter formKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "formKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.formKey] cannot be parsed\",\"instance\":\"/v2/user-tasks/search\"}"
+      }
+    },
+    {
+      "name": "user-tasks filter tags",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "tags": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.tags] cannot be parsed\",\"instance\":\"/v2/user-tasks/search\"}"
+      }
+    },
+    {
+      "name": "variables filter value",
+      "request": {
+        "method": "POST",
+        "path": "/v2/variables/search",
+        "body": {
+          "filter": {
+            "value": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "variables filter isTruncated",
+      "request": {
+        "method": "POST",
+        "path": "/v2/variables/search",
+        "body": {
+          "filter": {
+            "isTruncated": false
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "variables filter name",
+      "request": {
+        "method": "POST",
+        "path": "/v2/variables/search",
+        "body": {
+          "filter": {
+            "name": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "variables filter tenantId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/variables/search",
+        "body": {
+          "filter": {
+            "tenantId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "variables filter variableKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/variables/search",
+        "body": {
+          "filter": {
+            "variableKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "variables filter scopeKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/variables/search",
+        "body": {
+          "filter": {
+            "scopeKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "variables filter processInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/variables/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "variables filter rootProcessInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/variables/search",
+        "body": {
+          "filter": {
+            "rootProcessInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rootProcessInstanceKey] cannot be parsed\",\"instance\":\"/v2/variables/search\"}"
+      }
+    },
+    {
+      "name": "incidents filter processDefinitionId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "filter": {
+            "processDefinitionId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "incidents filter errorType",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "filter": {
+            "errorType": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rf-probe-none' for enum field 'errorType'. Use any of the following values: [AD_HOC_SUB_PROCESS_NO_RETRIES, CALLED_DECISION_ERROR, CALLED_ELEMENT_ERROR, CONDITION_ERROR, DECISION_EVALUATION_ERROR, EXECUTION_LISTENER_NO_RETRIES, EXTRACT_VALUE_ERROR, FORM_NOT_FOUND, IO_MAPPING_ERROR, JOB_NO_RETRIES, MESSAGE_SIZE_EXCEEDED, RESOURCE_NOT_FOUND, SECRET_RESOLUTION_ERROR, TASK_LISTENER_NO_RETRIES, UNHANDLED_ERROR_EVENT, UNKNOWN, UNSPECIFIED]\",\"instance\":\"/v2/incidents/search\"}"
+      }
+    },
+    {
+      "name": "incidents filter errorMessage",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "filter": {
+            "errorMessage": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "incidents filter elementId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "filter": {
+            "elementId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "incidents filter creationTime",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "filter": {
+            "creationTime": "2000-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "incidents filter state",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "filter": {
+            "state": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rf-probe-none' for enum field 'state'. Use any of the following values: [ACTIVE, MIGRATED, PENDING, RESOLVED, UNKNOWN]\",\"instance\":\"/v2/incidents/search\"}"
+      }
+    },
+    {
+      "name": "incidents filter tenantId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "filter": {
+            "tenantId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "incidents filter incidentKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "filter": {
+            "incidentKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "incidents filter processDefinitionKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "filter": {
+            "processDefinitionKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "incidents filter processInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "incidents filter rootProcessInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "filter": {
+            "rootProcessInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rootProcessInstanceKey] cannot be parsed\",\"instance\":\"/v2/incidents/search\"}"
+      }
+    },
+    {
+      "name": "incidents filter elementInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "filter": {
+            "elementInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "incidents filter jobKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "filter": {
+            "jobKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter customHeaders",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "customHeaders": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.customHeaders] cannot be parsed\",\"instance\":\"/v2/jobs/search\"}"
+      }
+    },
+    {
+      "name": "jobs filter deadline",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "deadline": "2000-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter deniedReason",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "deniedReason": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter elementId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "elementId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter elementInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "elementInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter endTime",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "endTime": "2000-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter errorCode",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "errorCode": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter errorMessage",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "errorMessage": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter hasFailedWithRetriesLeft",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "hasFailedWithRetriesLeft": false
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter isDenied",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "isDenied": false
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter jobKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "jobKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter kind",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "kind": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rf-probe-none' for enum field 'kind'. Use any of the following values: [BPMN_ELEMENT, EXECUTION_LISTENER, TASK_LISTENER, AD_HOC_SUB_PROCESS]\",\"instance\":\"/v2/jobs/search\"}"
+      }
+    },
+    {
+      "name": "jobs filter listenerEventType",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "listenerEventType": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rf-probe-none' for enum field 'listenerEventType'. Use any of the following values: [ASSIGNING, BEFORE_ALL, CANCEL, CANCELING, COMPLETING, CREATING, END, START, UNSPECIFIED, UPDATING]\",\"instance\":\"/v2/jobs/search\"}"
+      }
+    },
+    {
+      "name": "jobs filter processDefinitionId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "processDefinitionId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter processDefinitionKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "processDefinitionKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter processInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter rootProcessInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "rootProcessInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rootProcessInstanceKey] cannot be parsed\",\"instance\":\"/v2/jobs/search\"}"
+      }
+    },
+    {
+      "name": "jobs filter businessId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "businessId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.businessId] cannot be parsed\",\"instance\":\"/v2/jobs/search\"}"
+      }
+    },
+    {
+      "name": "jobs filter retries",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "retries": 987654
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter state",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "state": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rf-probe-none' for enum field 'state'. Use any of the following values: [CANCELED, COMPLETED, CREATED, ERROR_THROWN, FAILED, MIGRATED, PRIORITY_UPDATED, RETRIES_UPDATED, TIMEOUT_UPDATED, TIMED_OUT]\",\"instance\":\"/v2/jobs/search\"}"
+      }
+    },
+    {
+      "name": "jobs filter tenantId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "tenantId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter type",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "type": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter worker",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "worker": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter creationTime",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "creationTime": "2000-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter lastUpdateTime",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "lastUpdateTime": "2000-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs filter priority",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "priority": 987654
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-definitions filter decisionDefinitionId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/search",
+        "body": {
+          "filter": {
+            "decisionDefinitionId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-definitions filter decisionDefinitionKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/search",
+        "body": {
+          "filter": {
+            "decisionDefinitionKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-definitions filter decisionRequirementsId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/search",
+        "body": {
+          "filter": {
+            "decisionRequirementsId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-definitions filter decisionRequirementsKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/search",
+        "body": {
+          "filter": {
+            "decisionRequirementsKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-definitions filter decisionRequirementsName",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/search",
+        "body": {
+          "filter": {
+            "decisionRequirementsName": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-definitions filter decisionRequirementsVersion",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/search",
+        "body": {
+          "filter": {
+            "decisionRequirementsVersion": 987654
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-definitions filter name",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/search",
+        "body": {
+          "filter": {
+            "name": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-definitions filter tenantId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/search",
+        "body": {
+          "filter": {
+            "tenantId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-definitions filter version",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/search",
+        "body": {
+          "filter": {
+            "version": 987654
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-instances filter businessId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "businessId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-instances filter decisionDefinitionId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "decisionDefinitionId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-instances filter decisionDefinitionKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "decisionDefinitionKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-instances filter decisionDefinitionName",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "decisionDefinitionName": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-instances filter decisionDefinitionType",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "decisionDefinitionType": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rf-probe-none' for enum field 'decisionDefinitionType'. Use any of the following values: [DECISION_TABLE, LITERAL_EXPRESSION, UNSPECIFIED, UNKNOWN]\",\"instance\":\"/v2/decision-instances/search\"}"
+      }
+    },
+    {
+      "name": "decision-instances filter decisionDefinitionVersion",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "decisionDefinitionVersion": 987654
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-instances filter decisionEvaluationInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "decisionEvaluationInstanceKey": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-instances filter decisionEvaluationKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "decisionEvaluationKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-instances filter elementInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "elementInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-instances filter evaluationDate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "evaluationDate": "2000-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-instances filter evaluationFailure",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "evaluationFailure": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-instances filter processDefinitionKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "processDefinitionKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-instances filter processInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-instances filter result",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "result": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.result] cannot be parsed\",\"instance\":\"/v2/decision-instances/search\"}"
+      }
+    },
+    {
+      "name": "decision-instances filter rootDecisionDefinitionKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "rootDecisionDefinitionKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-instances filter rootProcessInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "rootProcessInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rootProcessInstanceKey] cannot be parsed\",\"instance\":\"/v2/decision-instances/search\"}"
+      }
+    },
+    {
+      "name": "decision-instances filter state",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "state": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rf-probe-none' for enum field 'state'. Use any of the following values: [EVALUATED, FAILED, UNSPECIFIED, UNKNOWN]\",\"instance\":\"/v2/decision-instances/search\"}"
+      }
+    },
+    {
+      "name": "decision-instances filter tenantId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-instances/search",
+        "body": {
+          "filter": {
+            "tenantId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-requirements filter decisionRequirementsId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-requirements/search",
+        "body": {
+          "filter": {
+            "decisionRequirementsId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-requirements filter decisionRequirementsKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-requirements/search",
+        "body": {
+          "filter": {
+            "decisionRequirementsKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-requirements filter decisionRequirementsName",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-requirements/search",
+        "body": {
+          "filter": {
+            "decisionRequirementsName": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-requirements filter resourceName",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-requirements/search",
+        "body": {
+          "filter": {
+            "resourceName": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-requirements filter tenantId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-requirements/search",
+        "body": {
+          "filter": {
+            "tenantId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "decision-requirements filter version",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-requirements/search",
+        "body": {
+          "filter": {
+            "version": 987654
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter businessId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "businessId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter messageSubscriptionKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "messageSubscriptionKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter processDefinitionId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "processDefinitionId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter processDefinitionKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "processDefinitionKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter processInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter rootProcessInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "rootProcessInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.rootProcessInstanceKey] cannot be parsed\",\"instance\":\"/v2/message-subscriptions/search\"}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter elementId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "elementId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter elementInstanceKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "elementInstanceKey": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter messageSubscriptionState",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "messageSubscriptionState": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rf-probe-none' for enum field 'messageSubscriptionState'. Use any of the following values: [CORRELATED, CREATED, DELETED, MIGRATED]\",\"instance\":\"/v2/message-subscriptions/search\"}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter lastUpdatedDate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "lastUpdatedDate": "2000-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter messageName",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "messageName": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter correlationKey",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "correlationKey": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter messageSubscriptionType",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "messageSubscriptionType": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Unexpected value 'rf-probe-none' for enum field 'messageSubscriptionType'. Use any of the following values: [START_EVENT, PROCESS_EVENT]\",\"instance\":\"/v2/message-subscriptions/search\"}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter toolProperties",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "toolProperties": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [filter.toolProperties] cannot be parsed\",\"instance\":\"/v2/message-subscriptions/search\"}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter processDefinitionName",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "processDefinitionName": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter processDefinitionVersion",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "processDefinitionVersion": 987654
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter toolName",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "toolName": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter inboundConnectorType",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "inboundConnectorType": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "message-subscriptions filter tenantId",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "tenantId": "rf-probe-none"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    }
+  ]
+}
