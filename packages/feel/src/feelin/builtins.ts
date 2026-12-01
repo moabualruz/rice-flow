@@ -193,7 +193,8 @@ const DEFAULT_TYPES: Record<string, FeelType> = {
   entries: LIST,
   contexts: LIST,
   context: CONTEXT,
-  m: CONTEXT
+  m: CONTEXT,
+  string: { kind: 'string' }
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

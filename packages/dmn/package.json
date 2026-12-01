@@ -1,0 +1,52 @@
+{
+  "name": "@moabualruz/rice-flow-dmn",
+  "version": "0.1.0",
+  "description": "Full DMN 1.5 evaluator for rice-flow (C2): the DRG, every boxed expression, all hit policies and aggregations, business knowledge models, decision services, item definitions and imports, over rice-flow-feel.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "prepublishOnly": "node ../../scripts/publish.mjs guard",
+    "differential": "node test/differential.mjs"
+  },
+  "dependencies": {
+    "@moabualruz/rice-flow-feel": "0.1.0",
+    "@moabualruz/rice-flow-interchange": "0.1.0",
+    "@moabualruz/rice-flow-model": "0.2.0"
+  },
+  "devDependencies": {
+    "@floken-io/dmn": "0.0.3",
+    "@moabualruz/rice-flow-dmn-tck": "0.1.0",
+    "dmn-elements": "0.4.1",
+    "dmn-moddle": "12.2.1",
+    "feelin": "8.2.2"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  },
+  "riceFlow": {
+    "portable": {
+      "entries": [
+        "src/index.ts"
+      ],
+      "allowedModules": [
+        "@moabualruz/rice-flow-model"
+      ]
+    }
+  }
+}
