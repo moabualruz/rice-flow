@@ -49,6 +49,16 @@ rice-flow-bpmn-runtime's `LanguageEvaluator<IrJuelProgram>` (without depending o
 - `createJuelLanguageEvaluator({ resolver, functions, limits })` injects engine objects and beans (replacing the built-in
   execution), a function registry and limits (default `DEFAULT_JUEL_LIMITS`).
 
+## Collection parameters
+
+EL 2.2 has no collection literal, so a Camunda 7 `camunda:list` or `camunda:map` parameter whose entries are JUEL becomes
+one program through `compileJuelCollection({ kind: 'list', items } | { kind: 'map', entries })`: each string entry is a
+JUEL template (literal text stays text, `${...}` is evaluated with expected type `object`), null stays null, and nested
+shapes recurse. The AST root is a rice-flow `list` or `map` node, which the EL parser never produces; the value is a JSON
+array or object, and a failing entry fails the whole program with its own code. The source is the canonical JSON of the
+shape (`juelCollectionSource`), and a template that does not parse answers `juel.syntax` naming its path, for example
+`items[1].entries["k"]`.
+
 ## Coverage
 
 | EL 2.2 section | Behavior |
