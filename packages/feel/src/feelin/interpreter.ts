@@ -1,31 +1,37 @@
-import { Tree, SyntaxNodeRef, SyntaxNode } from '@lezer/common';
+import { SyntaxNodeRef, SyntaxNode, Tree } from '@lezer/common';
 
 import { builtins } from './builtins.js';
 
-import { has } from 'min-dash';
-
 import {
   equals,
+  compare,
   isArray,
   getType,
   isDuration,
   isNumber,
   isContext,
-  isBoolean
+  isBoolean,
+  isString,
+  isNil
 } from './types.js';
 
 import {
   isRange,
-  createRange
+  createRange,
+  setEquals,
+  FeelRange
 } from './range.js';
 
 import {
+  FeelFunction,
+  isFunction,
   isInvocationFailure,
   wrapFunction
 } from './function.js';
 
 import {
-  getFromContext
+  getFromContext,
+  has
 } from './utils.js';
 
 import {
@@ -35,11 +41,28 @@ import {
 
 import {
   isTemporal,
+  isDate,
   addDuration,
   subtractTemporals,
   addDurations,
+  negateDuration,
+  scaleDuration,
+  divideDurations,
+  dateFrom,
+  setClock,
   toFeel
 } from './temporal.js';
+
+// rice-flow: decimal128 numbers, the conformance checks, limits and the injected environment
+import { Decimal, Num, dec, num, parseNumber } from '../number.js';
+
+import { conformsTo, conformsWithConversion, type TypeEnvironment } from './conformance.js';
+
+import type { FeelDateTime as DateTimeData, FeelType } from '../types.js';
+
+import * as C from '../calendar.js';
+
+setEquals((a, b) => equals(a, b));
 
 
 export type WarningType =
@@ -51,7 +74,14 @@ export type WarningType =
   | 'INVALID_ARGUMENTS'
   | 'NO_FUNCTION_FOUND'
   | 'FUNCTION_INVOCATION_FAILURE'
-  | 'UNSUPPORTED';
+  | 'UNSUPPORTED'
+
+  // rice-flow
+  | 'NULL_OPERAND'
+  | 'DIVISION_BY_ZERO'
+  | 'INVALID_RANGE'
+  | 'INVALID_ITERATION'
+  | 'DUPLICATE_KEY';
 
 export type SourceLocation = {
   from: number,
@@ -97,6 +127,37 @@ export class SyntaxError extends Error {
   }
 }
 
+/**
+ * rice-flow: thrown when an evaluation exceeds one of its limits; aborts
+ * the evaluation instead of producing a value.
+ */
+export class LimitExceeded extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+export type Limits = {
+  maxSteps: number,
+  maxListLength: number,
+  maxDepth: number
+};
+
+/**
+ * rice-flow: what one evaluation runs with besides its variables.
+ */
+export type RunOptions = {
+  limits: Limits,
+
+  /** the instant `now()` and `today()` return */
+  clock: DateTimeData | null,
+
+  types?: TypeEnvironment,
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  externalFunction?: (definition: Record<string, any>) => ((...args: any[]) => any) | undefined
+};
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function formatDetails(template: string, values: Record<string, any>) {
 
@@ -108,7 +169,17 @@ function formatDetails(template: string, values: Record<string, any>) {
 class InterpreterContext {
   warnings: Warning[] = [];
 
+  steps = 0;
+
+  depth = 0;
+
+  constructor(readonly options: RunOptions) {}
+
   addWarning(node: Node, type: WarningType, details: { template: string, values: Record<string, unknown> }): void {
+
+    if (this.warnings.length >= 100) {
+      return;
+    }
 
     this.warnings.push({
       type,
@@ -122,6 +193,29 @@ class InterpreterContext {
     return this.warnings;
   }
 
+  tick(): void {
+    if (++this.steps > this.options.limits.maxSteps) {
+      throw new LimitExceeded('feel.limit.steps', `evaluation exceeded ${this.options.limits.maxSteps} steps`);
+    }
+  }
+
+  checkSize(value: unknown): void {
+    const size = Array.isArray(value) || typeof value === 'string' ? value.length : 0;
+
+    if (size > this.options.limits.maxListLength) {
+      throw new LimitExceeded('feel.limit.length', `a list or string exceeded ${this.options.limits.maxListLength} elements`);
+    }
+  }
+
+  enter(): void {
+    if (++this.depth > this.options.limits.maxDepth) {
+      throw new LimitExceeded('feel.limit.depth', `evaluation exceeded depth ${this.options.limits.maxDepth}`);
+    }
+  }
+
+  leave(): void {
+    this.depth--;
+  }
 }
 
 type Node = {
@@ -135,11 +229,62 @@ type StackEntry = {
   node: Node
 };
 
+/**
+ * rice-flow: the JSON-storable compiled form, the syntax tree without
+ * skipped nodes: `[name, from, to, children]`.
+ */
+export type CompiledNode = [ string, number, number, CompiledNode[] ];
+
+/**
+ * Converts a lezer syntax tree to the compiled form; throws a
+ * {@link SyntaxError} for the first error node.
+ */
+export function compileTree(tree: Tree, input: string) : CompiledNode {
+
+  const root: CompiledNode = [ '__ROOT', 0, input.length, [] ];
+
+  const stack: CompiledNode[] = [ root ];
+
+  tree.iterate({
+    enter(nodeRef) {
+
+      const {
+        isError,
+        isSkipped
+      } = nodeRef.type;
+
+      if (isError) {
+        throw lintError(input, nodeRef);
+      }
+
+      if (isSkipped) {
+        return false;
+      }
+
+      const node: CompiledNode = [ nodeRef.name, nodeRef.from, nodeRef.to, [] ];
+
+      stack[stack.length - 1][3].push(node);
+      stack.push(node);
+    },
+
+    leave(nodeRef) {
+
+      if (nodeRef.type.isSkipped) {
+        return;
+      }
+
+      stack.pop();
+    }
+  });
+
+  return root[3][0];
+}
+
 class Interpreter {
 
-  _buildExecutionTree(tree: Tree, input: string, interpreterContext: InterpreterContext) {
+  _buildExecutionTree(compiled: CompiledNode, input: string, interpreterContext: InterpreterContext) {
 
-    const root = {
+    const root: StackEntry = {
       args: [],
       node: {
         name: '__ROOT',
@@ -151,117 +296,131 @@ class Interpreter {
       }
     };
 
-    const stack: StackEntry[] = [ root ];
+    // rice-flow: walk the compiled form instead of the lezer tree, so a
+    // stored program evaluates without re-parsing
+    const visit = (entry: CompiledNode, parent: StackEntry) => {
 
-    tree.iterate({
-      enter(nodeRef) {
+      const [ name, from, to, children ] = entry;
 
-        const {
-          isError,
-          isSkipped
-        } = nodeRef.type;
+      const current: StackEntry = {
+        args: [],
+        node: {
+          name,
 
-        if (isError) {
-          throw lintError(input, nodeRef);
-        }
-
-        if (isSkipped) {
-          return false;
-        }
-
-        const {
-          from,
-          to,
-          name
-        } = nodeRef;
-
-        stack.push({
-          args: [],
-          node: {
-            name,
-
-            // materialize the node text only when actually inspected
-            // (operator dispatch, literals, error messages)
-            get input() {
-              return input.slice(from, to);
-            },
-            position: {
-              from,
-              to
-            }
+          // materialize the node text only when actually inspected
+          // (operator dispatch, literals, error messages)
+          get input() {
+            return input.slice(from, to);
+          },
+          position: {
+            from,
+            to
           }
-        });
-      },
-
-      leave(nodeRef) {
-
-        if (nodeRef.type.isSkipped) {
-          return;
         }
+      };
 
-        const {
-          node,
-          args
-        } = stack.pop();
-
-        const parent = stack[stack.length - 1];
-
-        const expr = evalNode(node, args, interpreterContext);
-
-        parent.args.push(expr);
+      for (const child of children) {
+        visit(child, current);
       }
-    });
+
+      const expr = guard(evalNode(current.node, current.args, interpreterContext), interpreterContext);
+
+      parent.args.push(expr);
+    };
+
+    visit(compiled, root);
 
     return {
       root: root.args[root.args.length - 1]
     };
   }
+}
 
-  evaluate(
-      expression: string,
-      evalContext: EvalContext,
-      dialect: string | undefined,
-      interpreterContext: InterpreterContext
-  ) {
+/**
+ * rice-flow: counts steps, depth and result sizes around every evaluation
+ * function, keeping the tags enclosing nodes read.
+ */
+function guard(expr, interpreterContext: InterpreterContext) {
 
-    const parseTree = parseExpression(expression, evalContext, dialect);
-
-    const { root } = this._buildExecutionTree(parseTree, expression, interpreterContext);
-
-    return {
-      parseTree,
-      root
-    };
+  if (typeof expr !== 'function') {
+    return expr;
   }
 
-  unaryTest(
-      expression: string,
-      evalContext: EvalContext,
-      dialect: string | undefined,
-      interpreterContext: InterpreterContext
-  ) {
+  const guarded = function(...args) {
+    interpreterContext.tick();
+    interpreterContext.enter();
 
-    const parseTree = parseUnaryTests(expression, evalContext, dialect);
+    try {
+      const result = expr.apply(this, args);
 
-    const { root } = this._buildExecutionTree(parseTree, expression, interpreterContext);
+      interpreterContext.checkSize(result);
 
-    return {
-      parseTree,
-      root
-    };
-  }
+      return result;
+    } finally {
+      interpreterContext.leave();
+    }
+  };
 
+  return Object.assign(guarded, expr);
 }
 
 const interpreter = new Interpreter();
 
-const TEMPORAL_TYPES = new Set([ 'date', 'time', 'date time', 'duration' ]);
-
 const NUMBER_ONLY = [ 'number' ];
 
-const FILTER_INDEX_TYPES = new Set([ 'number', 'boolean', 'any' ]);
-
 const LIST_OR_RANGE = new Set([ 'list', 'range' ]);
+
+/**
+ * rice-flow: parses source to the compiled form. `names` are the names in
+ * scope, so names with spaces and operator characters parse.
+ */
+export function compile(expression: string, kind: 'expression' | 'unaryTests', names: readonly string[], dialect?: string) : CompiledNode {
+
+  const parseContext = Object.fromEntries(names.map(name => [ name, null ]));
+
+  const tree = kind === 'expression'
+    ? parseExpression(expression, parseContext, dialect)
+    : parseUnaryTests(expression, parseContext, dialect);
+
+  return compileTree(tree, expression);
+}
+
+/**
+ * rice-flow: evaluates a compiled program. For unary tests, `evalContext['?']`
+ * is the tested value.
+ */
+export function run(
+    compiled: CompiledNode,
+    expression: string,
+    kind: 'expression' | 'unaryTests',
+    evalContext: EvalContext,
+    options: RunOptions
+) : EvaluationResult<unknown> {
+
+  const interpreterContext = new InterpreterContext(options);
+
+  setClock(options.clock);
+
+  try {
+    const { root } = interpreter._buildExecutionTree(compiled, expression, interpreterContext);
+
+    const result = (root as (context: EvalContext) => any)(evalContext);
+
+    const value = kind === 'unaryTests' ? result(has(evalContext, '?') ? evalContext['?'] : null) : result;
+
+    return {
+      value,
+      warnings: interpreterContext.getWarnings()
+    };
+  } finally {
+    setClock(null);
+  }
+}
+
+const DEFAULT_OPTIONS: RunOptions = {
+  limits: { maxSteps: 1_000_000, maxListLength: 1_000_000, maxDepth: 512 },
+  clock: null
+};
 
 export function unaryTest(
     expression: string,
@@ -269,25 +428,11 @@ export function unaryTest(
     dialect?: string
 ) : EvaluationResult<boolean | null> {
 
-  const interpreterContext = new InterpreterContext();
-
   evalContext = coerceContext(evalContext);
 
-  const value = evalContext['?'] !== undefined ? evalContext['?'] : null;
+  const compiled = compile(expression, 'unaryTests', Object.keys(evalContext), dialect);
 
-  const {
-    root
-  } = interpreter.unaryTest(expression, evalContext, dialect, interpreterContext);
-
-  // root = fn(ctx) => test(val)
-  const test = root(evalContext);
-
-  const testResult = test(value);
-
-  return {
-    value: testResult,
-    warnings: interpreterContext.getWarnings()
-  };
+  return run(compiled, expression, 'unaryTests', evalContext, DEFAULT_OPTIONS) as EvaluationResult<boolean | null>;
 }
 
 export function evaluate(
@@ -296,26 +441,15 @@ export function evaluate(
     dialect?: string
 ): EvaluationResult<unknown> {
 
-  const interpreterContext = new InterpreterContext();
-
   evalContext = coerceContext(evalContext);
 
-  const {
-    root
-  } = interpreter.evaluate(expression, evalContext, dialect, interpreterContext);
+  const compiled = compile(expression, 'expression', Object.keys(evalContext), dialect);
 
-  // root = Expression :: fn(ctx)
-
-  const result = root(evalContext);
-
-  return {
-    value: result,
-    warnings: interpreterContext.getWarnings()
-  };
+  return run(compiled, expression, 'expression', evalContext, DEFAULT_OPTIONS);
 }
 
 /**
- * Deep-coerce raw Temporal and JS Date values in a user context into
+ * Deep-coerce plain temporal data values in a user context into
  * FEEL-native wrapper values, so that consumers may pass either flavor.
  */
 function coerceContext(value) {
@@ -324,7 +458,7 @@ function coerceContext(value) {
     return value.map(coerceContext);
   }
 
-  if (isContext(value)) {
+  if (isContext(value) && typeof value.kind !== 'string') {
     return Object.fromEntries(
       Object.entries(value).map(([ key, entry ]) => [ key, coerceContext(entry) ])
     );
@@ -334,8 +468,150 @@ function coerceContext(value) {
 }
 
 
+// rice-flow: operators //////////////////////////////////////////////
+
+type Warn = (type: WarningType, template: string, values?: Record<string, unknown>) => null;
+
+/**
+ * Binary arithmetic on decimal numbers, strings, temporal values and
+ * durations (DMN 1.5 10.3.2.3). Invalid operands warn and give null.
+ */
+function arithmetic(op: string, a, b, warn: Warn) {
+
+  if (isNil(a) || isNil(b)) {
+    return warn('NULL_OPERAND', `Can't ${op} {left} and {right}`, { left: a, right: b });
+  }
+
+  const invalid = () => warn('INVALID_TYPE', `Can't ${op} {left} and {right}`, { left: a, right: b });
+
+  if (isNumber(a) && isNumber(b)) {
+    const x = dec(a);
+    const y = dec(b);
+
+    switch (op) {
+    case '+': return num(x.plus(y));
+    case '-': return num(x.minus(y));
+    case '*': return num(x.times(y));
+    case '/': return y.isZero() ? warn('DIVISION_BY_ZERO', 'Division of {left} by zero', { left: a }) : num(x.div(y));
+    default: {
+      if (x.isZero() && y.isNeg()) {
+        return warn('DIVISION_BY_ZERO', 'Zero to a negative power', {});
+      }
+
+      const r = x.pow(y);
+
+      return r.isFinite() ? num(r) : invalid();
+    }
+    }
+  }
+
+  if (op === '+' && isString(a) && isString(b)) {
+    return a + b;
+  }
+
+  if (op === '+' || op === '-') {
+    const sign = op === '+' ? 1 : -1;
+
+    if (isDuration(a) && isDuration(b)) {
+      return addDurations(a, b, sign) ?? invalid();
+    }
+
+    if (isTemporal(a) && isDuration(b)) {
+      return addDuration(a, b, sign) ?? invalid();
+    }
+
+    if (op === '+' && isDuration(a) && isTemporal(b)) {
+      return addDuration(b, a, 1) ?? invalid();
+    }
+
+    if (op === '-' && isTemporal(a) && isTemporal(b)) {
+      return subtractTemporals(a, b) ?? invalid();
+    }
+
+    return invalid();
+  }
+
+  if (op === '*') {
+    if (isDuration(a) && isNumber(b)) {
+      return scaleDuration(a, dec(b)) ?? invalid();
+    }
+
+    if (isNumber(a) && isDuration(b)) {
+      return scaleDuration(b, dec(a)) ?? invalid();
+    }
+
+    return invalid();
+  }
+
+  if (op === '/') {
+    if (isDuration(a) && isNumber(b)) {
+      return dec(b).isZero() ? invalid() : scaleDuration(a, dec(b), true) ?? invalid();
+    }
+
+    if (isDuration(a) && isDuration(b)) {
+      return divideDurations(a, b) ?? invalid();
+    }
+  }
+
+  return invalid();
+}
+
+function negate(value, warn: Warn) {
+
+  if (isNumber(value)) {
+    return num(dec(value).neg());
+  }
+
+  if (isDuration(value)) {
+    return negateDuration(value);
+  }
+
+  return warn('INVALID_TYPE', 'Can\'t negate {value}', { value });
+}
+
+/**
+ * A comparison: equality is defined for every pair (null when the types
+ * differ), ordering only for comparable values.
+ */
+function comparison(op: string, a, b) : boolean | null {
+
+  if (op === '=') {
+    return equals(a, b);
+  }
+
+  if (op === '!=') {
+    const e = equals(a, b);
+
+    return e === null ? null : !e;
+  }
+
+  if (isNil(a) || isNil(b)) {
+    return null;
+  }
+
+  const c = compare(a, b);
+
+  if (c === undefined) {
+    return null;
+  }
+
+  switch (op) {
+  case '<': return c < 0;
+  case '<=': return c <= 0;
+  case '>': return c > 0;
+  default: return c >= 0;
+  }
+}
+
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function evalNode(node: Node, args: any[], interpreterContext: InterpreterContext) {
+
+  const warn: Warn = (type, template, values = {}) => {
+    interpreterContext.addWarning(node, type, { template, values });
+
+    return null;
+  };
 
   // resolve a raw function invocation result: emit the appropriate
   // warning for a failure signal and normalise it to `null`, so the
@@ -354,112 +630,58 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
     return result;
   };
 
+  // rice-flow: binds and converts typed parameters, then invokes
+  const invoke = (target, contextOrArgs) => {
+
+    const wrappedFn = wrapFunction(target);
+
+    if (!wrappedFn) {
+      return warn('NO_FUNCTION_FOUND', 'Cannot invoke {target}', { target });
+    }
+
+    if (contextOrArgs === DUPLICATE_PARAMETER) {
+      return warn('FUNCTION_INVOCATION_FAILURE', 'Repeated parameter name', {});
+    }
+
+    return resolveInvocation(wrappedFn.invoke(contextOrArgs, interpreterContext.options.types));
+  };
+
   switch (node.name) {
   case 'ArithOp': return (context) => {
 
-    const invalidType = (opName, left, right) => {
-      interpreterContext.addWarning(node, 'INVALID_TYPE', {
-        template: `Can't ${opName} {right} to {left}`,
-        values: {
-          left,
-          right
-        }
-      });
-    };
-
-    const nullable = (op, opName, types = NUMBER_ONLY) => (a, b) => {
-
-      const left = a(context);
-      const right = b(context);
-
-      if (isArray(left) || isArray(right)) {
-        invalidType(opName, left, right);
-
-        return null;
-      }
-
-      const leftType = getType(left);
-      const rightType = getType(right);
-
-      if (TEMPORAL_TYPES.has(leftType)) {
-        if (!TEMPORAL_TYPES.has(rightType)) {
-          invalidType(opName, left, right);
-
-          return null;
-        }
-      } else if (leftType !== rightType || !types.includes(leftType)) {
-        invalidType(opName, left, right);
-
-        return null;
-      }
-
-      return op(left, right);
-    };
-
-    switch (node.input) {
-    case '+': return nullable((a, b) => {
-
-      // flip these as temporal + duration operations aren't commutative
-      if (isDuration(a) && !isDuration(b)) {
-        const tmp = a;
-        a = b;
-        b = tmp;
-      }
-
-      if (isTemporal(a) && isDuration(b)) {
-        return addDuration(a, b, 1);
-      } else if (isTemporal(a) && isTemporal(b)) {
-        return null;
-      } else if (isDuration(a) && isDuration(b)) {
-        const result = addDurations(a, b, 1);
-
-        if (result === null) {
-          invalidType('add', a, b);
-        }
-
-        return result;
-      }
-
-      return a + b;
-    }, 'add', [ 'string', 'number', 'date', 'time', 'duration', 'date time' ]);
-    case '-': return nullable((a, b) => {
-      if (isTemporal(a) && isDuration(b)) {
-        return addDuration(a, b, -1);
-      } else if (isTemporal(a) && isTemporal(b)) {
-        return subtractTemporals(a, b);
-      } else if (isDuration(a) && isDuration(b)) {
-        const result = addDurations(a, b, -1);
-
-        if (result === null) {
-          invalidType('subtract', a, b);
-        }
-
-        return result;
-      }
-
-      return a - b;
-    }, 'subtract', [ 'number', 'date', 'time', 'duration', 'date time' ]);
-    case '*': return nullable((a, b) => a * b, 'multiply', [ 'number' ]);
-    case '/': return nullable((a, b) => !b ? null : a / b, 'divide', [ 'number' ]);
-    case '**':
-    case '^': return nullable((a, b) => a ** b, 'exponentiate', [ 'number' ]);
-    }
+    // rice-flow: decimal, string and temporal arithmetic in one place
+    return (a, b) => arithmetic(node.input === '^' ? '**' : node.input, a(context), b(context), warn);
   };
 
   case 'CompareOp': return tag(() => {
 
-    switch (node.input) {
-    case '>': return (b) => createRange(b, null, false, false);
-    case '>=': return (b) => createRange(b, null, true, false);
-    case '<': return (b) => createRange(null, b, false, false);
-    case '<=': return (b) => createRange(null, b, false, true);
-    case '=': return (b) => (a) => equals(a, b);
-    case '!=': return (b) => (a) => {
-      const result = equals(a, b);
-      return result === null ? null : !result;
-    };
-    }
+    const op = node.input;
 
+    // rice-flow: unary comparisons are range values; `= e` and `!= e`
+    // carry their operator. An unbounded side is `undefined`.
+    const unaryRange = (b) => {
+
+      if (isNil(b)) {
+        return warn('INVALID_RANGE', 'A range bound is null', {});
+      }
+
+      if (op === '=' || op === '!=') {
+        return createRange(b, b, true, true, op);
+      }
+
+      try {
+        switch (op) {
+        case '>': return createRange(b, undefined, false, false);
+        case '>=': return createRange(b, undefined, true, false);
+        case '<': return createRange(undefined, b, false, false);
+        default: return createRange(undefined, b, false, true);
+        }
+      } catch {
+        return warn('INVALID_RANGE', 'Range bounds must be comparable values', {});
+      }
+    };
+
+    return Object.assign(unaryRange, { op });
   }, 'test');
 
   case 'BacktickIdentifier': return node.input.replace(/`/g, '');
@@ -473,6 +695,12 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
   case 'Disjunction': return tag((context) => {
 
     const left = args[0](context);
+
+    // rice-flow: short-circuit, so the right side's errors only count when it decides
+    if (left === true) {
+      return true;
+    }
+
     const right = args[2](context);
 
     const a = typeof left === 'boolean' ? left : null;
@@ -492,6 +720,11 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
 
   case 'Conjunction': return tag((context) => {
     const left = args[0](context);
+
+    if (left === false) {
+      return false;
+    }
+
     const right = args[2](context);
 
     const a = typeof left === 'boolean' ? left : null;
@@ -523,6 +756,11 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
       for (const arg of entries) {
         const [ key, value ] = arg(merged);
 
+        // rice-flow: a duplicate key is an error
+        if (has(result, key)) {
+          return warn('DUPLICATE_KEY', `Duplicate context key '${key}'`, {});
+        }
+
         merged[key] = value;
         result[key] = value;
       }
@@ -533,40 +771,52 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
 
   case 'FunctionBody': return args[0];
 
-  case 'FormalParameters': return args;
+  case 'FormalParameters': return args.filter(arg => arg !== ',');
 
-  case 'FormalParameter': return args[0];
+  // rice-flow: a parameter keeps its declared type
+  case 'FormalParameter': return {
+    name: args[0],
+    type: args.find(isTypeDescriptor) ? toFeelType(args.find(isTypeDescriptor)) : undefined
+  };
 
   case 'ParameterName': return args.join(' ');
 
   case 'FunctionDefinition': return (context) => {
-    const parameterNames = args[2];
+    const parameters: { name: string, type?: FeelType }[] = isArray(args[2]) ? args[2] : [];
+
+    const parameterNames = parameters.map(p => p.name);
 
     const external = args[4] === 'external';
 
-    if (external) {
-      interpreterContext.addWarning(node, 'UNSUPPORTED', {
-        template: 'External functions are not supported',
-        values: {}
-      });
-
-      return null;
-    }
-
     const fnBody = args[external ? 5 : 4];
 
-    return wrapFunction((...args) => {
+    // rice-flow: external functions resolve through the host registry
+    if (external) {
+      const definition = fnBody(context);
 
-      const fnContext = parameterNames.reduce((context, name, idx) => {
+      const resolved = isContext(definition) && interpreterContext.options.externalFunction
+        ? interpreterContext.options.externalFunction(definition)
+        : undefined;
+
+      if (!resolved) {
+        return warn('UNSUPPORTED', 'The external function {definition} is not available', { definition });
+      }
+
+      return new FeelFunction(resolved, parameterNames);
+    }
+
+    return new FeelFunction((...args) => {
+
+      const fnContext = parameters.reduce((context, { name }, idx) => {
 
         // support positional parameters
-        context[name] = args[idx];
+        context[name] = args[idx] === undefined ? null : args[idx];
 
         return context;
       }, { ...context });
 
       return fnBody(fnContext);
-    }, parameterNames);
+    }, parameterNames, parameters.map(p => p.type));
   };
 
   case 'ContextEntry': return (context) => {
@@ -594,7 +844,7 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
   // spaces into one (token)
   case 'Name': return node.input.replace(/\s{2,}/g, ' ');
 
-  case 'PathName': return tag((context) => {
+  case 'PathName': return tag((context, quiet = false) => {
     const name = args.join(' ');
 
     const contextValue = getFromContext(name, context);
@@ -603,21 +853,21 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
       return contextValue;
     }
 
-    if (isContext(context)) {
-      interpreterContext.addWarning(node, 'NO_CONTEXT_ENTRY_FOUND', {
-        template: `Key '${name}' not found in {target}`,
-        values: {
-          target: context
-        }
-      });
-    } else {
-      interpreterContext.addWarning(node, 'NO_PROPERTY_FOUND', {
-        template: `Property '${name}' not found in {target}`,
-        values: {
-          target: context
-        }
-      });
+    // rice-flow: a missing key of a list item is null without an error
+    if (quiet) {
+      return null;
     }
+
+    if (isNil(context)) {
+      return warn('NO_PROPERTY_FOUND', `Property '${name}' not found in null`, {});
+    }
+
+    interpreterContext.addWarning(node, 'NO_PROPERTY_FOUND', {
+      template: `Property '${name}' not found in {target}`,
+      values: {
+        target: context
+      }
+    });
 
     return null;
   }, 'any');
@@ -640,6 +890,12 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
         return builtin;
       }
 
+      // rice-flow: inside a filter over context items, a name an item
+      // lacks is null
+      if (has(context, FILTER_ITEM)) {
+        return null;
+      }
+
       interpreterContext.addWarning(node, 'NO_VARIABLE_FOUND', {
         template: `Variable '${name}' not found`,
         values: {}
@@ -651,14 +907,7 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
 
   case 'QualifiedName': return {
     kind: 'name',
-    name: normalizeTypeName(node.input),
-
-    // fall back to a user-provided constructor / value resolved from
-    // context, preserving the historic `x instance of SomeClass` behavior
-    resolve: (context) => args.reduce(
-      (context, arg) => typeof arg === 'function' ? arg(context) : context,
-      context
-    )
+    name: normalizeTypeName(node.input)
   };
 
   case '?': return (context) => getFromContext('?', context);
@@ -669,9 +918,28 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
 
     const a = args[0](context);
 
-    const b = args[2] && args[2](context);
+    // rice-flow: `a..b` iterates the integers or dates between a and b
+    if (args.length === 3) {
+      return iterationValues(a, args[2](context), true, true, warn);
+    }
 
-    return b ? createRange(a, b) : a;
+    if (isArray(a)) {
+      return a;
+    }
+
+    if (isRange(a)) {
+      if (isNil(a.start) || isNil(a.end)) {
+        return warn('INVALID_ITERATION', 'Cannot iterate the unbounded range {range}', { range: a });
+      }
+
+      return iterationValues(a.start, a.end, a['start included'], a['end included'], warn);
+    }
+
+    if (isNil(a)) {
+      return warn('INVALID_ITERATION', 'The iteration context is null', {});
+    }
+
+    return [ a ];
   };
 
   case 'Type': return args[0];
@@ -716,8 +984,12 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
         }
 
         for (const bContext of bContexts) {
+          interpreterContext.tick();
+
           result.push({ ...aContext, ...bContext });
         }
+
+        interpreterContext.checkSize(result);
       }
 
       return result;
@@ -749,7 +1021,7 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
       return cartesian(aContexts, ...otherContextProducers);
     };
 
-    const product = cartesianProduct(args);
+    const product = cartesianProduct(args.filter(arg => typeof arg === 'function'));
 
     return product && product.map(p => {
       return { ...context, ...p };
@@ -771,6 +1043,12 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
     element: args.find(isTypeDescriptor)
   };
 
+  // rice-flow: range<T>
+  case 'RangeType': return {
+    kind: 'range',
+    element: args.find(isTypeDescriptor)
+  };
+
   case 'ContextType': return {
     kind: 'context',
     entries: args.find(Array.isArray) || []
@@ -785,26 +1063,59 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
     type: args.find(isTypeDescriptor)
   };
 
+  // rice-flow: function<T, ...> -> R keeps its signature
   case 'FunctionType': return {
-    kind: 'function'
+    kind: 'function',
+    parameters: (args.find(Array.isArray) || []),
+    result: args.filter(isTypeDescriptor).pop()
   };
+
+  case 'ArgumentTypes': return args.filter(isTypeDescriptor);
+
+  case 'ArgumentType': return args.find(isTypeDescriptor);
 
   case 'InstanceOfExpression': return tag((context) => {
 
     const value = args[0](context);
 
-    return matchesType(value, args[3], context);
+    // rice-flow: DMN 1.5 type conformance, named types through the host registry
+    const type = toFeelType(args[3]);
+
+    if (type.kind === 'any') {
+      return !isNil(value);
+    }
+
+    if (isNil(value)) {
+      return type.kind === 'null';
+    }
+
+    return conformsTo(value, type, interpreterContext.options.types);
   }, 'test');
 
+  // rice-flow: three-valued quantifiers (DMN 1.5 10.3.2.13)
   case 'every': return tag((context) => {
     return (_contexts, _condition) => {
       const contexts = _contexts(context);
 
       if (getType(contexts) !== 'list') {
-        return contexts;
+        return null;
       }
 
-      return contexts.every(ctx => isTruthy(_condition(ctx)));
+      let unknown = false;
+
+      for (const ctx of contexts) {
+        const r = _condition(ctx);
+
+        if (r === false) {
+          return false;
+        }
+
+        if (r !== true) {
+          unknown = true;
+        }
+      }
+
+      return unknown ? null : true;
     };
 
   }, 'test');
@@ -814,19 +1125,33 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
       const contexts = _contexts(context);
 
       if (getType(contexts) !== 'list') {
-        return contexts;
+        return null;
       }
 
-      return contexts.some(ctx => isTruthy(_condition(ctx)));
+      let unknown = false;
+
+      for (const ctx of contexts) {
+        const r = _condition(ctx);
+
+        if (r === true) {
+          return true;
+        }
+
+        if (r !== false) {
+          unknown = true;
+        }
+      }
+
+      return unknown ? null : false;
     };
   }, 'test');
 
   case 'NumericLiteral': {
 
-    // parse once at build time, not per evaluation
-    const value = node.input.includes('.') ? parseFloat(node.input) : parseInt(node.input);
+    // rice-flow: parse once at build time to a decimal128 number
+    const value = parseNumber(node.input.replace(/\s+/g, ''));
 
-    return constant(value, 'number');
+    return constant(value ?? null, 'number');
   }
 
   case 'BooleanLiteral': {
@@ -845,13 +1170,15 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
 
   case 'PositionalParameters': {
 
+    const params = args.filter(arg => arg !== ',');
+
     // constant parameters: enable constant folding of the enclosing
     // invocation (e.g. date("2026-12-12"))
-    if (args.every(isConstant)) {
-      return constant(args.map(arg => arg.constantValue), 'parameters');
+    if (params.every(isConstant)) {
+      return constant(params.map(arg => arg.constantValue), 'parameters');
     }
 
-    return (context) => args.map(arg => arg(context));
+    return (context) => params.map(arg => arg(context));
   }
 
   case 'NamedParameter': return (context) => {
@@ -862,13 +1189,23 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
     return [ name, value ];
   };
 
-  case 'NamedParameters': return (context) => args.reduce((args, arg) => {
-    const [ name, value ] = arg(context);
+  case 'NamedParameters': return (context) => {
 
-    args[name] = value;
+    const named = {};
 
-    return args;
-  }, {});
+    for (const arg of args.filter(arg => arg !== ',')) {
+      const [ name, value ] = arg(context);
+
+      // rice-flow: a repeated parameter name is an error
+      if (has(named, name)) {
+        return DUPLICATE_PARAMETER;
+      }
+
+      named[name] = value;
+    }
+
+    return named;
+  };
 
   case 'DateTimeConstructor':
 
@@ -877,20 +1214,6 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
     return constant(getBuiltin(node.input, null), 'function');
 
   case 'DateTimeLiteral': {
-
-    // fold constant constructor invocations, e.g. date("2026-12-12")
-    if (args.length !== 1 && isConstant(args[0]) && isConstant(args[2])) {
-      const wrappedFn = wrapFunction(args[0].constantValue);
-
-      if (wrappedFn) {
-        const result = wrappedFn.invoke(args[2].constantValue);
-
-        // keep the runtime path (and its warning) on invocation failure
-        if (!isInvocationFailure(result)) {
-          return constant(result, 'date');
-        }
-      }
-    }
 
     return tag((context) => {
 
@@ -902,24 +1225,8 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
       // FunctionInvocation
       else {
         const target = args[0](context);
-        const wrappedFn = wrapFunction(target);
 
-        if (!wrappedFn) {
-          interpreterContext.addWarning(node, 'NO_FUNCTION_FOUND', {
-            template: 'Cannot invoke {target}',
-            values: {
-              target
-            }
-          });
-
-          return null;
-        }
-
-        const contextOrArgs = args[2](context);
-
-        const result = wrappedFn.invoke(contextOrArgs);
-
-        return resolveInvocation(result);
+        return invoke(target, args[2](context));
       }
 
     }, 'date');
@@ -927,62 +1234,19 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
 
   case 'AtLiteral': {
 
-    const arg = args[0];
-
-    // fold constant @"..." literals: parse once at build time
-    if (isConstant(arg)) {
-      const wrappedFn = wrapFunction(getBuiltin('@', null));
-
-      if (wrappedFn) {
-        const value = wrappedFn.invoke([ arg.constantValue ]);
-
-        // keep the runtime path (and its warning) on invocation failure
-        if (!isInvocationFailure(value)) {
-          return constant(value, 'date');
-        }
-      }
-    }
+    const arg = args[1] ?? args[0];
 
     // builtins are fixed; resolve and wrap '@' once at build time
-    const wrappedFn = wrapFunction(getBuiltin('@', null));
+    const at = getBuiltin('@', null);
 
-    return tag((context) => {
-
-      if (!wrappedFn) {
-        interpreterContext.addWarning(node, 'NO_FUNCTION_FOUND', {
-          template: "Cannot invoke '@'",
-          values: {}
-        });
-
-        return null;
-      }
-
-      return resolveInvocation(wrappedFn.invoke([ arg(context) ]));
-    }, 'date');
+    return tag((context) => invoke(at, [ arg(context) ]), 'date');
   }
 
   case 'FunctionInvocation': return tag((context) => {
 
     const target = args[0](context);
 
-    const wrappedFn = wrapFunction(target);
-
-    if (!wrappedFn) {
-      interpreterContext.addWarning(node, 'NO_FUNCTION_FOUND', {
-        template: 'Cannot invoke {target}',
-        values: {
-          target
-        }
-      });
-
-      return null;
-    }
-
-    const contextOrArgs = args[2](context);
-
-    const result = wrappedFn.invoke(contextOrArgs);
-
-    return resolveInvocation(result);
+    return invoke(target, args[2](context));
   }, 'any');
 
   case 'IfExpression': return (function() {
@@ -996,7 +1260,8 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
 
     return tag((context) => {
 
-      if (isTruthy(ifCondition(context))) {
+      // rice-flow: only true selects the then branch
+      if (ifCondition(context) === true) {
         return thenValue(context);
       } else {
         return elseValue ? elseValue(context) : null;
@@ -1014,20 +1279,37 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
     // expression !compare kw<"in"> PositiveUnaryTest |
     // expression !compare kw<"in"> !unaryTest "(" PositiveUnaryTests ")"
     if (operator === 'in') {
-      return compareIn(args[0](context), (args[3] || args[2])(context));
+      const value = args[0](context);
+
+      if (isNil(value)) {
+        return warn('NULL_OPERAND', 'in with a null operand', {});
+      }
+
+      // `in (a, b)` lists tests; `in [a, b]` is one test whose value is a list
+      const tests = args[2] === '(' ? args[3](context) : [ args[2](context) ];
+
+      return compareIn(value, tests, warn);
     }
 
     // expression !compare kw<"between"> expression kw<"and"> expression
     if (operator === 'between') {
 
+      const value = args[0](context);
       const start = args[2](context);
       const end = args[4](context);
 
-      if (start === null || end === null) {
-        return null;
+      if (isNil(value) || isNil(start) || isNil(end)) {
+        return warn('NULL_OPERAND', 'between with a null operand', {});
       }
 
-      return createRange(start, end).includes(args[0](context));
+      const lower = comparison('>=', value, start);
+      const upper = comparison('<=', value, end);
+
+      if (lower === null || upper === null) {
+        return warn('NOT_COMPARABLE', 'Cannot compare {value} with {start} and {end}', { value, start, end });
+      }
+
+      return lower && upper;
     }
 
     // expression !compare CompareOp<"=" | "!="> expression |
@@ -1035,9 +1317,16 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
     const left = args[0](context);
     const right = args[2](context);
 
-    const test = operator()(right);
+    // rice-flow: compare directly; incomparable non-null operands warn
+    const op = operator().op;
 
-    return compareValue(test, left);
+    const result = comparison(op, left, right);
+
+    if (result === null && !isNil(left) && !isNil(right)) {
+      warn('NOT_COMPARABLE', `Cannot compare {left} ${op} {right}`, { left, right });
+    }
+
+    return result;
   }, 'test');
 
   case 'QuantifiedExpression': return tag((context) => {
@@ -1069,7 +1358,7 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
       // iteration contexts are fresh objects (created by InExpressions),
       // so expose the partial results by mutation instead of copying
       // the context per iteration
-      ctx.partial = partial;
+      ctx.partial = partial.slice();
 
       partial.push(extractor(ctx));
     }
@@ -1092,23 +1381,20 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
     if (args.length === 2) {
       const [ op, value ] = args;
 
+      // rice-flow: negation of numbers and durations
       return tag((context) => {
+        const v = value(context);
 
-        return op(context)(() => 0, value);
+        return node.input.trimStart().startsWith('+') ? v : negate(v, warn);
       }, value.type);
     }
   })();
 
-  case 'PositiveUnaryTest': return (context) => {
-
-    // ensure that we strictly compare boolean values
-    // with the implicit context value, if we match a unary test
-    if (args[0].type === 'boolean' && has(context, '?')) {
-      return args[0](context) === context['?'];
-    }
-
-    return args[0](context);
-  };
+  // rice-flow: a boolean test result counts as the result only when the
+  // test reads the tested value (`? > 3`); otherwise it is compared
+  case 'PositiveUnaryTest': return Object.assign((context) => args[0](context), {
+    usesInput: /\?/.test(node.input.replace(/"(?:[^"\\]|\\.)*"/g, ''))
+  });
 
   case 'ParenthesizedExpression': return args[1];
 
@@ -1121,7 +1407,7 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
     const pathProp = args[2];
 
     if (isArray(pathTarget)) {
-      return pathTarget.map(value => pathProp(value));
+      return pathTarget.map(value => isNil(value) ? null : pathProp(value, true));
     } else {
       return pathProp(pathTarget);
     }
@@ -1134,87 +1420,62 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
 
     const filterFn = args[2];
 
-    const filterTarget = isArray(target) ? target : [ target ];
-
     // null[..]
     if (target === null) {
       return null;
     }
 
-    const type = filterFn.type;
+    const filterTarget = isArray(target) ? target : [ target ];
 
-    // a[1]
-    // a[true]
-    // a[b]
-    // a[b()]
-    // a[1 + 3]
-    if (FILTER_INDEX_TYPES.has(type)) {
-      const idx = filterFn(context);
+    // rice-flow: the filter decides per item. A number selects by index
+    // (decided on the first item), true keeps the item, anything else
+    // drops it. Context items expose their entries as names.
+    const itemContext = (el) => ({
+      ...context,
+      [FILTER_ITEM]: true,
+      item: el,
+      ...(isContext(el) ? el : {})
+    });
 
-      if (isBoolean(idx)) {
-        if (idx === true) {
-          return target;
-        } else {
-          return [];
+    if (filterTarget.length === 0) {
+      const probe = filterFn(itemContext(null));
+
+      return isNumber(probe) ? null : [];
+    }
+
+    const result = [];
+
+    for (let i = 0; i < filterTarget.length; i++) {
+
+      const el = filterTarget[i];
+
+      let r = filterFn(itemContext(el));
+
+      if (i === 0 && isNumber(r)) {
+        const index = dec(r);
+
+        if (!index.isInteger()) {
+          return null;
         }
+
+        const n = index.toNumber();
+
+        const value = filterTarget[n < 0 ? filterTarget.length + n : n - 1];
+
+        return n === 0 || value === undefined ? null : value;
       }
 
-      if (!isNumber(idx)) {
-        return [];
+      // test is fn(val) => boolean SimpleUnaryTest
+      if (isRange(r)) {
+        r = r.includes(el);
       }
 
-      const value = filterTarget[idx < 0 ? filterTarget.length + idx : idx - 1];
-
-      if (typeof value === 'undefined') {
-        return null;
-      } else {
-        return value;
+      if (r === true) {
+        result.push(el);
       }
     }
 
-    // TODO(nikku): not covered by spec
-    // a["attr"]
-    if (type === 'string') {
-
-      const value = filterFn(context);
-
-      return filterTarget.filter(el => el === value);
-    }
-
-    // a[b=c]
-    // a[>10]
-    if (type === 'test') {
-
-      return filterTarget.map(el => {
-
-        const iterationContext = {
-          ...context,
-          item: el,
-          ...el
-        };
-
-        let result = filterFn(iterationContext);
-
-        // test is fn(val) => boolean SimpleUnaryTest
-        if (typeof result === 'function') {
-          result = result(el);
-        }
-
-        if (isRange(result)) {
-          result = result.includes(el);
-        }
-
-        if (result === true) {
-          return el;
-        }
-
-        return result;
-      }).filter(isTruthy);
-    }
-
-    // a[null]
-    // a[@"2026-12-12"]
-    return null;
+    return result;
   }, 'any');
 
   case 'SimplePositiveUnaryTest': return tag((context) => {
@@ -1230,7 +1491,7 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
 
   case 'List': {
 
-    const elements = args.slice(1, -1);
+    const elements = args.slice(1, -1).filter(arg => arg !== ',');
 
     return (context) => {
       return elements.map(arg => arg(context));
@@ -1248,17 +1509,31 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
       const left = args[1](context);
       const right = args[3](context);
 
-      const startIncluded = left !== null && startBracket;
-      const endIncluded = right !== null && endBracket;
+      // rice-flow: a null end point is a bound whose value is null
+      if (isNil(left) && isNil(right)) {
+        return warn('INVALID_RANGE', 'A range needs at least one bound', {});
+      }
 
-      return createRange(left, right, startIncluded, endIncluded);
+      try {
+        const range = createRange(left, right, startBracket, endBracket);
+
+        if (!isNil(left) && !isNil(right) && compare(left, right) > 0) {
+          return warn('INVALID_RANGE', 'A range start must not exceed its end', {});
+        }
+
+        return range;
+      } catch {
+        return warn('INVALID_RANGE', 'Range bounds must be comparable values of one type', {});
+      }
     }, 'test');
   }
 
   case 'PositiveUnaryTests':
-  case 'Expressions': return (context) => {
-    return args.map(a => a(context));
-  };
+  case 'Expressions': {
+    const items = args.filter(a => a !== ',');
+
+    return Object.assign((context) => items.map(a => a(context)), { items });
+  }
 
   case 'Expression': return (context) => {
     return args[0](context);
@@ -1268,26 +1543,40 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
 
     const negate = args[0] === 'not';
 
-    const tests = negate ? args.slice(2, -1) : args;
+    const tests = negate ? args[2] : args[0];
 
     return (context) => {
 
       return (value = null) => {
 
-        const matches = tests.map(test => test(context)).flat(1).map(test => {
+        // rice-flow: the tested value is `?` inside the tests
+        const testContext = { ...context, '?': value };
 
-          if (isArray(test)) {
-            return test.includes(value);
+        let unknown = false;
+        let result: boolean | null = false;
+
+        // `-` (Wildcard) matches anything
+        if (!tests.items) {
+          return tests(testContext);
+        }
+
+        for (const test of tests.items) {
+          const v = test(testContext);
+          const r = typeof v === 'boolean' && test.usesInput ? v : testMatch(value, v);
+
+          if (r === true) {
+            result = true;
+            break;
           }
 
-          if (typeof test === 'boolean') {
-            return test;
+          if (r === null) {
+            unknown = true;
           }
+        }
 
-          return compareValue(test, value);
-        }).some(v => v === true);
+        result = result === true ? true : (unknown ? null : false);
 
-        return matches === null ? null : (negate ? !matches : matches);
+        return result === null ? null : (negate ? !result : result);
       };
     };
   }
@@ -1295,6 +1584,12 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
   default: return node.name;
   }
 }
+
+/** Marks named parameters that repeat a name. */
+const DUPLICATE_PARAMETER = Object.freeze({});
+
+/** Marks the context of a filter over context items. */
+const FILTER_ITEM = '\u0000filter item';
 
 function getBuiltin(name, _context) {
   return getFromContext(name, builtins);
@@ -1313,29 +1608,87 @@ function extractValue(context, prop, _target) {
   return null;
 }
 
-function compareIn(value, tests) {
+/**
+ * rice-flow: the values of `a..b` iteration: integers or dates, ascending
+ * or descending.
+ */
+function iterationValues(start, end, startIncluded: boolean, endIncluded: boolean, warn: Warn) {
 
-  if (!isArray(tests)) {
+  if (isNumber(start) && isNumber(end)) {
+    const a = dec(start);
+    const b = dec(end);
 
-    if (getType(tests) === 'nil') {
-      return null;
+    if (!a.isInteger() || !b.isInteger()) {
+      return warn('INVALID_ITERATION', 'Range iteration needs integer bounds', {});
     }
 
+    const step = a.lte(b) ? 1 : -1;
+    const count = a.minus(b).abs().toNumber() + 1;
+    const out = [];
+
+    for (let i = 0, x = a; i < count; i++, x = x.plus(step)) {
+      if ((i === 0 && !startIncluded) || (i === count - 1 && !endIncluded)) {
+        continue;
+      }
+
+      out.push(num(x));
+    }
+
+    return out;
+  }
+
+  if (isDate(start) && isDate(end)) {
+    const a = C.dateDays(start.data);
+    const b = C.dateDays(end.data);
+    const step = a <= b ? 1 : -1;
+    const count = Math.abs(b - a) + 1;
+    const out = [];
+
+    for (let i = 0; i < count; i++) {
+      if ((i === 0 && !startIncluded) || (i === count - 1 && !endIncluded)) {
+        continue;
+      }
+
+      const d = C.civilFromDays(a + i * step);
+
+      out.push(dateFrom(d.year, d.month, d.day));
+    }
+
+    return out;
+  }
+
+  return warn('INVALID_ITERATION', 'Range iteration needs number or date bounds', {});
+}
+
+/**
+ * rice-flow: `value in tests`. A range test with an included null bound is
+ * an error, a list test checks membership, anything else equality.
+ */
+function compareIn(value, tests, warn: Warn) {
+
+  if (!isArray(tests)) {
     tests = [ tests ];
   }
 
-  // three-valued membership: a matching test wins, otherwise any
-  // incomparable (null) test makes the whole result unknown (null)
+  for (const test of tests) {
+    if (isRange(test) && !test.operator && ((test['start included'] && test.start === null) || (test['end included'] && test.end === null))) {
+      warn('NULL_OPERAND', 'A range end point is null', {});
+    }
+  }
+
+  return testsMatch(value, tests);
+}
+
+/**
+ * rice-flow: unary test semantics. A matching test wins; otherwise any
+ * null test result makes the whole result null.
+ */
+function testsMatch(value, tests) : boolean | null {
+
   let unknown = false;
 
   for (const test of tests) {
-    let result = compareValue(test, value);
-
-    // scalar equality is two-valued in a membership test: an
-    // incomparable (null) comparison of plain values means not equal
-    if (result === null && !isRange(test) && typeof test !== 'function') {
-      result = false;
-    }
+    const result = testMatch(value, test);
 
     if (result === true) {
       return true;
@@ -1349,19 +1702,35 @@ function compareIn(value, tests) {
   return unknown ? null : false;
 }
 
-function compareValue(test, value) {
-
-  if (typeof test === 'function') {
-    return test(value);
-  }
+function testMatch(value, test) : boolean | null {
 
   if (isRange(test)) {
     return test.includes(value);
   }
 
-  return equals(test, value);
-}
+  if (isArray(test)) {
+    if (isArray(value) && equals(value, test) === true) {
+      return true;
+    }
 
+    // list membership: an item that is not comparable simply does not match
+    for (const item of test) {
+      if ((isRange(item) ? item.includes(value) : equals(value, item)) === true) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  if (isFunction(test)) {
+    const r = test.invoke([ value ]);
+
+    return typeof r === 'boolean' ? r : null;
+  }
+
+  return equals(value, test);
+}
 
 function coalecenseTypes(a, b) {
 
@@ -1408,11 +1777,7 @@ function constant<Z>(value: Z, type: string) : ContextFn<Z> & TaggedFn {
  * Whether an evaluation function carries a build-time constant value.
  */
 function isConstant(fn: ContextFn<unknown> & TaggedFn) : boolean {
-  return 'constantValue' in fn;
-}
-
-function isTruthy(obj) {
-  return obj !== false && obj !== null;
+  return typeof fn === 'function' && 'constantValue' in fn;
 }
 
 
@@ -1423,36 +1788,29 @@ function isTruthy(obj) {
  * `instance of` expression.
  *
  * @typedef {(
- *   { kind: 'name', name: string, resolve?: (context) => any } |
+ *   { kind: 'name', name: string } |
  *   { kind: 'list', element: TypeDescriptor } |
+ *   { kind: 'range', element: TypeDescriptor } |
  *   { kind: 'context', entries: { name: string, type: TypeDescriptor }[] } |
- *   { kind: 'function' }
+ *   { kind: 'function', parameters?: TypeDescriptor[], result?: TypeDescriptor }
  * )} TypeDescriptor
  */
 
-const anyType = (value) => getType(value) !== 'nil';
-
-/**
- * Predicates for the named FEEL types, all built on the {@link getType}
- * oracle (the single source of truth for type identity). The two duration
- * variants additionally inspect the duration's kind.
- */
-const NAMED_TYPE_CHECKS = {
-  'Any': anyType,
-  'Null': (value) => value === null,
-  'number': (value) => getType(value) === 'number',
-  'string': (value) => getType(value) === 'string',
-  'boolean': (value) => getType(value) === 'boolean',
-  'date': (value) => getType(value) === 'date',
-  'time': (value) => getType(value) === 'time',
-  'date and time': (value) => getType(value) === 'date time',
-  'duration': (value) => getType(value) === 'duration',
-  'days and time duration': (value) => isDuration(value) && !value.yearsMonths,
-  'years and months duration': (value) => isDuration(value) && value.yearsMonths,
-  'context': (value) => getType(value) === 'context',
-  'list': (value) => getType(value) === 'list',
-  'range': (value) => getType(value) === 'range',
-  'function': (value) => getType(value) === 'function'
+const NAMED_TYPES: Record<string, FeelType> = {
+  'Any': { kind: 'any' },
+  'Null': { kind: 'null' },
+  'number': { kind: 'number' },
+  'string': { kind: 'string' },
+  'boolean': { kind: 'boolean' },
+  'date': { kind: 'date' },
+  'time': { kind: 'time' },
+  'date and time': { kind: 'dateTime' },
+  'days and time duration': { kind: 'daysTimeDuration' },
+  'years and months duration': { kind: 'yearsMonthsDuration' },
+  'context': { kind: 'context', fields: [] },
+  'list': { kind: 'list', item: { kind: 'any' } },
+  'range': { kind: 'range', item: { kind: 'any' } },
+  'function': { kind: 'function', result: { kind: 'any' } }
 };
 
 function normalizeTypeName(name: string) : string {
@@ -1464,56 +1822,32 @@ function isTypeDescriptor(obj) : boolean {
 }
 
 /**
- * Whether `value` is an instance of the given FEEL type, per the DMN
- * `instance of` operator. Composite types (`list<T>`, `context<...>`) are
- * matched structurally; named types delegate to {@link getType}, and an
- * unknown name falls back to a JavaScript constructor resolved from the
- * evaluation context.
- *
- * A top-level `null` is an instance of `Null` only, but a `null` list
- * element or context entry value conforms to any type.
+ * rice-flow: converts a parsed type descriptor to the serializable C1
+ * FeelType.
  */
-function matchesType(value, descriptor, context) : boolean {
+export function toFeelType(descriptor) : FeelType {
 
   if (!isTypeDescriptor(descriptor)) {
-    return false;
+    return { kind: 'any' };
   }
 
   switch (descriptor.kind) {
-  case 'name': {
-    const check = NAMED_TYPE_CHECKS[descriptor.name];
-
-    if (check) {
-      return check(value);
-    }
-
-    const target = descriptor.resolve ? descriptor.resolve(context) : null;
-
-    return typeof target === 'function' && value instanceof target;
+  case 'name': return NAMED_TYPES[descriptor.name] ?? { kind: 'named', name: descriptor.name };
+  case 'list': return { kind: 'list', item: toFeelType(descriptor.element) };
+  case 'range': return { kind: 'range', item: toFeelType(descriptor.element) };
+  case 'context': return { kind: 'context', fields: descriptor.entries.map(({ name, type }) => ({ name, type: toFeelType(type) })) };
+  default: return { kind: 'function', parameters: (descriptor.parameters ?? []).map(toFeelType), result: toFeelType(descriptor.result) };
   }
-  case 'list':
-    return getType(value) === 'list' && value.every(
-      element => conformsToType(element, descriptor.element, context)
-    );
-  case 'context':
-    return getType(value) === 'context' && descriptor.entries.every(
-      ({ name, type }) => has(value, name) && conformsToType(value[name], type, context)
-    );
-  case 'function':
-    return getType(value) === 'function';
-  }
-
-  return false;
 }
+
+export { conformsWithConversion };
 
 /**
- * Whether a value nested in a composite type (a list element or a context
- * entry value) conforms to the given type: `null` conforms to any type.
+ * Parses a FEEL string literal: the DMN 1.5 escapes (`\"`, `\\`, `\n`,
+ * `\r`, `\t`, `\uXXXX` including surrogate pairs, `\UXXXXXX`); any other
+ * backslash sequence is kept as written, so regular expressions such as
+ * `"\d"` read naturally.
  */
-function conformsToType(value, descriptor, context) : boolean {
-  return getType(value) === 'nil' || matchesType(value, descriptor, context);
-}
-
 function parseString(str: string) {
 
   if (str.startsWith('"')) {
@@ -1524,59 +1858,21 @@ function parseString(str: string) {
     str = str.slice(0, -1);
   }
 
-  return str.replace(/(\\")|(\\\\)|(\\n)|(\\r)|(\\t)|(\\u[a-fA-F0-9]{5,6})|((?:\\u[a-fA-F0-9]{1,4})+)/ig, function(substring: string, ...groups: any[]) {
+  return str.replace(/\\(["\\nrt'bf/]|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{6})/g, (_m, esc: string) => {
+    switch (esc[0]) {
+    case 'n': return '\n';
+    case 'r': return '\r';
+    case 't': return '\t';
+    case 'b': return '\b';
+    case 'f': return '\f';
+    case 'u': return String.fromCharCode(parseInt(esc.slice(1), 16));
+    case 'U': {
+      const cp = parseInt(esc.slice(1), 16);
 
-    const [
-      quotes,
-      backslash,
-      newline,
-      carriageReturn,
-      tab,
-      codePoint,
-      charCodes
-    ] = groups;
-
-    if (quotes) {
-      return '"';
+      return cp > 0x10ffff ? _m : String.fromCodePoint(cp);
     }
-
-    if (newline) {
-      return '\n';
+    default: return esc;
     }
-
-    if (carriageReturn) {
-      return '\r';
-    }
-
-    if (tab) {
-      return '\t';
-    }
-
-    if (backslash) {
-      return '\\';
-    }
-
-    const escapePattern = /\\u([a-fA-F0-9]+)/ig;
-
-    if (codePoint) {
-      const codePointMatch = escapePattern.exec(codePoint);
-
-      return String.fromCodePoint(parseInt(codePointMatch[1], 16));
-    }
-
-    if (charCodes) {
-      const chars = [];
-
-      let charCodeMatch;
-
-      while ((charCodeMatch = escapePattern.exec(substring)) !== null) {
-        chars.push(parseInt(charCodeMatch[1], 16));
-      }
-
-      return String.fromCharCode(...chars);
-    }
-
-    throw new Error('illegal match');
   });
 }
 
@@ -1698,4 +1994,6 @@ function formatValue(value: any) {
   }
 
   return String(value);
-};
+}
+
+export { Num, Decimal, FeelRange, NUMBER_ONLY };

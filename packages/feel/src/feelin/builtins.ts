@@ -1,34 +1,36 @@
 import {
-  isType,
   isArray,
   equals,
+  compare,
   isString,
   isNumber,
+  isContext,
   getType,
-  typeCast,
   isDate,
   isTime,
   isDateTime,
-  isDuration
+  isDuration,
+  isNil
 } from './types.js';
 
 import {
-  before,
-  meets,
-  includes as includesRange
+  createRange,
+  isRange,
+  relations,
+  FeelRange
 } from './range.js';
 
 import {
+  FeelFunction,
+  InvocationFailure,
   invalidArguments,
-  isInvocationFailure,
-  parseParameterNames
+  isFunction,
+  parameterMismatch
 } from './function.js';
 
 import {
   getFromContext,
-  has,
-  isNotImplemented,
-  notImplemented
+  has
 } from './utils.js';
 
 import {
@@ -44,11 +46,30 @@ import {
   timeOf,
   timeOfDate,
   combine,
+  dateToDateTime,
   yearsAndMonthsDuration,
   absDuration,
-  isZoned,
-  toComparable
+  durationNs,
+  FeelDate
 } from './temporal.js';
+
+// rice-flow: decimal128 numbers, typed parameters and the calendar
+import { Decimal, type Dec, type Rounding, dec, int, num } from '../number.js';
+
+import { conformsWithConversion, type TypeEnvironment } from './conformance.js';
+
+import type { FeelType } from '../types.js';
+
+import * as C from '../calendar.js';
+
+/**
+ * rice-flow: the built-ins follow DMN 1.5 10.3.4 with decimal128 numbers.
+ * Each is a {@link BuiltinFunction}: one or more signatures with the
+ * parameter names the specification gives (so named invocation works),
+ * optional parameters, and parameter types that drive the implicit
+ * conversions. Invalid arguments are an {@link InvocationFailure}, which
+ * the interpreter reports as a warning and evaluates to null.
+ */
 
 
 const names = [
@@ -109,6 +130,10 @@ const names = [
   'decimal',
   'floor',
   'ceiling',
+  'round up',
+  'round down',
+  'round half up',
+  'round half down',
   'abs',
   'modulo',
   'sqrt',
@@ -135,6 +160,7 @@ const names = [
   'starts',
   'started by',
   'coincides',
+  'range',
 
   // 10.3.4.8 Temporal built-in functions
   'day of year',
@@ -144,8 +170,6 @@ const names = [
 
   // 10.3.4.9 Sort
   'sort',
-  'list',
-  'precedes',
 
   // 10.3.4.10 Context function
   'get value',
@@ -156,871 +180,1345 @@ const names = [
 ];
 
 
+// signatures ////////////////////////////////////////////////////////
+
+const ANY: FeelType = { kind: 'any' };
+const LIST: FeelType = { kind: 'list', item: ANY };
+const RANGE: FeelType = { kind: 'range', item: ANY };
+const CONTEXT: FeelType = { kind: 'context', fields: [] };
+
+/** Parameter types implied by the specification's parameter names. */
+const DEFAULT_TYPES: Record<string, FeelType> = {
+  list: LIST,
+  entries: LIST,
+  contexts: LIST,
+  context: CONTEXT,
+  m: CONTEXT
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Impl = (args: any[], types?: TypeEnvironment) => any;
+
+type Sig = {
+  params: string[],
+  types?: Record<string, FeelType>,
+  variadic?: boolean,
+  impl: Impl
+};
+
+type Param = { name: string, optional: boolean, type?: FeelType };
+
+/**
+ * A built-in function with one or more signatures; the first signature
+ * that binds and converts the arguments wins.
+ */
+export class BuiltinFunction extends FeelFunction {
+
+  readonly signatures: { params: Param[], variadic: boolean, impl: Impl }[];
+
+  constructor(readonly name: string, sigs: Sig[]) {
+
+    const signatures = sigs.map(sig => ({
+      variadic: sig.variadic ?? false,
+      impl: sig.impl,
+      params: sig.params.map(p => {
+        const optional = p.endsWith('?');
+        const name = optional ? p.slice(0, -1) : p;
+        const type = sig.types?.[name] ?? (sig.variadic ? undefined : DEFAULT_TYPES[name]);
+
+        return { name, optional, ...(type ? { type } : {}) };
+      })
+    }));
+
+    super(() => null, signatures[0].params.map(p => p.name));
+
+    this.signatures = signatures;
+    Object.defineProperty(this, 'signatures', { enumerable: false });
+  }
+
+  invoke(contextOrArgs, types?: TypeEnvironment) {
+
+    let failure: InvocationFailure | null = null;
+
+    for (const sig of this.signatures) {
+
+      const bound = bind(sig, contextOrArgs);
+
+      if (bound === undefined) {
+        continue;
+      }
+
+      const converted = [];
+      let ok = true;
+
+      for (let i = 0; i < bound.length; i++) {
+        const type = sig.params[Math.min(i, sig.params.length - 1)]?.type;
+
+        if (type === undefined || type.kind === 'any' || isNil(bound[i])) {
+          converted.push(bound[i]);
+          continue;
+        }
+
+        const c = conformsWithConversion(bound[i], type, types);
+
+        if (c === undefined) {
+          ok = false;
+          break;
+        }
+
+        converted.push(c.value);
+      }
+
+      if (!ok) {
+        failure = bad(this.name);
+        continue;
+      }
+
+      return sig.impl(converted, types);
+    }
+
+    return failure ?? parameterMismatch(this, contextOrArgs);
+  }
+}
+
+function bind(sig: { params: Param[], variadic: boolean }, contextOrArgs) : unknown[] | undefined {
+
+  const params = sig.params;
+  const required = params.filter(p => !p.optional).length;
+
+  if (isArray(contextOrArgs)) {
+    const args = contextOrArgs;
+
+    if (sig.variadic) {
+      return args.length >= required ? [ ...args ] : undefined;
+    }
+
+    if (args.length < required || args.length > params.length) {
+      return undefined;
+    }
+
+    return [ ...args ];
+  }
+
+  const named = contextOrArgs ?? {};
+  const keys = Object.keys(named);
+
+  if (keys.some(k => !params.some(p => p.name === k))) {
+    return undefined;
+  }
+
+  const out = [];
+  let last = -1;
+
+  for (let i = 0; i < params.length; i++) {
+    const p = params[i];
+
+    if (has(named, p.name)) {
+      out[i] = named[p.name];
+      last = i;
+    } else if (!p.optional) {
+      out[i] = null;
+      last = Math.max(last, i);
+    }
+  }
+
+  for (let i = 0; i <= last; i++) {
+    if (out[i] === undefined) {
+      return undefined;
+    }
+  }
+
+  return out.slice(0, last + 1);
+}
+
+function def(name: string, ...sigs: Sig[]) : BuiltinFunction {
+  return new BuiltinFunction(name, sigs);
+}
+
+
+// helpers ///////////////////////////////////////////////////////////
+
+const str = (v): v is string => isString(v);
+const n = (v) => dec(v);
+const whole = (v) => dec(v).trunc().toNumber();
+const isInteger = (v) => isNumber(v) && dec(v).isInteger();
+const codePoints = (s: string) => Array.from(s);
+
+function bad(name: string) : InvocationFailure {
+  return invalidArguments(`invalid arguments for ${name}`);
+}
+
+/** Varargs or a single list argument, as `min`, `max`, `sum` and friends accept. */
+function items(args: unknown[]) : unknown[] | undefined {
+
+  if (args.length === 1 && isArray(args[0])) {
+    return args[0] as unknown[];
+  }
+
+  if (args.length === 1 && args[0] === null) {
+    return undefined;
+  }
+
+  return args;
+}
+
+function numeric(values: unknown[] | undefined) : Dec[] | undefined {
+
+  if (values === undefined) {
+    return undefined;
+  }
+
+  const out: Dec[] = [];
+
+  for (const v of values) {
+    if (!isNumber(v)) {
+      return undefined;
+    }
+
+    out.push(dec(v));
+  }
+
+  return out;
+}
+
+function sortValues(values: unknown[]) : unknown[] | undefined {
+
+  let failed = false;
+
+  const out = [ ...values ].sort((a, b) => {
+    const c = compare(a, b);
+
+    if (c === undefined) {
+      failed = true;
+    }
+
+    return c ?? 0;
+  });
+
+  return failed ? undefined : out;
+}
+
+function distinct(values: unknown[]) : unknown[] {
+
+  const out = [];
+
+  for (const item of values) {
+    if (!out.some(x => equals(x, item) === true)) {
+      out.push(item);
+    }
+  }
+
+  return out;
+}
+
+function position(list: unknown[], p) : number | undefined {
+
+  const pos = whole(p);
+
+  if (pos === 0 || Math.abs(pos) > list.length) {
+    return undefined;
+  }
+
+  return pos > 0 ? pos - 1 : list.length + pos;
+}
+
+function extreme(name: string, sign: number) : Sig {
+  return {
+    params: [ 'list' ],
+    variadic: true,
+    impl: (args) => {
+      const values = items(args);
+
+      if (values === undefined) {
+        return bad(name);
+      }
+
+      if (values.length === 0) {
+        return null;
+      }
+
+      let best = values[0];
+
+      for (const v of values) {
+        const c = compare(v, best);
+
+        if (c === undefined) {
+          return bad(name);
+        }
+
+        if (c * sign > 0) {
+          best = v;
+        }
+      }
+
+      return best;
+    }
+  };
+}
+
+function scaled(name: string, rounding: Rounding, scaleOptional: boolean) : Sig {
+  return {
+    params: [ 'n', scaleOptional ? 'scale?' : 'scale' ],
+    impl: ([ v, s ]) => {
+
+      if (!isNumber(v) || s === null) {
+        return bad(name);
+      }
+
+      let scale = 0;
+
+      if (s !== undefined) {
+        if (!isNumber(s)) {
+          return bad(name);
+        }
+
+        scale = whole(s);
+
+        if (scale < -6111 || scale > 6176) {
+          return bad(name);
+        }
+      }
+
+      const d = n(v);
+
+      if (scale >= 0) {
+        return num(d.toDecimalPlaces(scale, rounding));
+      }
+
+      const factor = new Decimal(10).pow(-scale);
+
+      return num(d.div(factor).toDecimalPlaces(0, rounding).times(factor));
+    }
+  };
+}
+
+function asDateTime(v) {
+  if (isDateTime(v)) {
+    return v;
+  }
+
+  if (isDate(v)) {
+    return dateToDateTime(v, false);
+  }
+
+  return undefined;
+}
+
+const dateLike = (v) => isDate(v) || isDateTime(v);
+
+const WEEKDAY_NAMES = [
+  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'
+];
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+const DURATION_START_PATTERN = /^-?P/;
+
+const TIME_START_PATTERN = /^\d{2}:\d{2}:\d{2}/;
+
+const DATE_TIME_PATTERN = /^-?\d{4,}-\d{2}-\d{2}T/;
+
+function rangeRelation(name: string, sigs: { params: [ string, string ], kinds: [ 'range' | 'point', 'range' | 'point' ], test: (a, b) => boolean | null }[]) : Sig[] {
+  return sigs.map(s => ({
+    params: s.params,
+    types: Object.fromEntries(s.params.map((p, i) => [ p, s.kinds[i] === 'range' ? RANGE : ANY ])),
+    impl: ([ a, b ]) => {
+
+      if (isNil(a) || isNil(b)) {
+        return bad(name);
+      }
+
+      if ((s.kinds[0] === 'point' && isRange(a)) || (s.kinds[1] === 'point' && isRange(b))) {
+        return bad(name);
+      }
+
+      const r = s.test(a, b);
+
+      return r === null ? bad(name) : r;
+    }
+  }));
+}
+
+
 // 10.3.4 Built-in functions
 
 const builtins = {
 
   // 10.3.4.1 Conversion functions
 
-  'number': fn(function(from, groupingSeparator, decimalSeparator) {
+  'number': def('number', {
+    params: [ 'from', 'grouping separator?', 'decimal separator?' ],
+    impl: ([ from, group, decimal ]) => {
+      if (!str(from)) {
+        return bad('number');
+      }
 
-    // must always provide three arguments
-    if (arguments.length !== 3) {
-      return null;
+      const g = group ?? null;
+      const d = decimal ?? null;
+
+      if ((g !== null && (!str(g) || ![ ' ', ',', '.' ].includes(g))) || (d !== null && (!str(d) || ![ '.', ',' ].includes(d))) || (g !== null && g === d)) {
+        return bad('number');
+      }
+
+      let text = from;
+
+      if (g !== null) {
+        text = text.split(g).join('');
+      }
+
+      if (d !== null && d !== '.') {
+        if (text.includes('.')) {
+          return bad('number');
+        }
+
+        text = text.replace(d, '.');
+      }
+
+      if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(text)) {
+        return bad('number');
+      }
+
+      return num(new Decimal(text));
     }
+  }),
 
-    const original = from;
-
-    if (groupingSeparator) {
-      from = from.split(groupingSeparator).join('');
-    }
-
-    if (decimalSeparator && decimalSeparator !== '.') {
-      from = from.split('.').join('#').split(decimalSeparator).join('.');
-    }
-
-    const number = +from;
-
-    if (isNaN(number)) {
-      return invalidArguments('number(from) expects a numeric string, got {from}', {
-        from: original
-      });
-    }
-
-    return number;
-  }, [ 'string', 'string?', 'string?' ], [ 'from', 'grouping separator', 'decimal separator' ]),
-
-  'string': fn(function(from) {
-    if (from === null) {
-      return null;
-    }
-
-    return toString(from);
-  }, [ 'any' ], [ 'from' ]),
+  'string': def('string', {
+    params: [ 'from' ],
+    impl: ([ from ]) => from === null ? null : toString(from)
+  }),
 
   // date(from) => date string
   // date(from) => date and time
   // date(year, month, day)
-  'date': fn(function(year, month, day, from) {
-
-    if (!from && !isNumber(year)) {
-      from = year;
-      year = null;
-    }
-
-    let d;
-
-    if (isString(from)) {
-      d = parseDate(from);
-    } else if (isDate(from)) {
-      d = from;
-    } else if (isDateTime(from)) {
-      d = dateOf(from);
-    }
-
-    if (isNumber(year)) {
-
-      const error =
-        guard(from == null, 'date(year, month, day) does not accept a <from> argument') ||
-        guard(isNumber(month) && isNumber(day), 'date(year, month, day) expects <month> and <day> to be numbers');
-
-      if (error) {
-        return error;
+  'date': def('date', {
+    params: [ 'from' ],
+    impl: ([ v ]) => {
+      if (str(v)) {
+        return parseDate(v) ?? bad('date');
       }
 
-      d = dateFrom(year, month, day);
-
-      if (!d) {
-        return invalidArguments('{year}, {month}, {day} is not a valid date', {
-          year,
-          month,
-          day
-        });
+      if (isDate(v)) {
+        return v;
       }
-    }
 
-    if (d) {
-      return d;
-    }
+      if (isDateTime(v)) {
+        return dateOf(v);
+      }
 
-    return invalidArguments('date({from}) is not a valid date', { from });
-  }, [ 'any?', 'number?', 'number?', 'any?' ], [ 'year', 'month', 'day', 'from' ]),
+      return bad('date');
+    }
+  }, {
+    params: [ 'year', 'month', 'day' ],
+    impl: ([ y, m, d ]) => {
+      if (![ y, m, d ].every(isInteger)) {
+        return bad('date');
+      }
+
+      return dateFrom(n(y).toNumber(), n(m).toNumber(), n(d).toNumber()) ?? bad('date');
+    }
+  }),
 
   // date and time(from) => date time string
   // date and time(date, time)
-  'date and time': fn(function(d, time, from) {
+  'date and time': def('date and time', {
+    params: [ 'from' ],
+    impl: ([ v ]) => {
+      if (str(v)) {
+        return parseDateTime(v) ?? bad('date and time');
+      }
 
-    const dateArg = d;
+      if (isDateTime(v)) {
+        return v;
+      }
 
-    let dt;
+      if (isDate(v)) {
+        return dateToDateTime(v, false);
+      }
 
-    if ((isDate(d) || isDateTime(d)) && isTime(time)) {
-      dt = combine(d, time);
+      return bad('date and time');
     }
-
-    if (isString(d)) {
-      from = d;
-      d = null;
-    }
-
-    if (isString(from)) {
-      dt = parseDateTime(from);
-    }
-
-    if (dt) {
-      return dt;
-    }
-
-    return invalidArguments('date and time({from}) is not a valid date time', {
-      from: isString(from) ? from : dateArg
-    });
-  }, [ 'any?', 'time?', 'string?' ], [ 'date', 'time', 'from' ]),
+  }, {
+    params: [ 'date', 'time' ],
+    impl: ([ d, t ]) => dateLike(d) && isTime(t) ? combine(d, t) ?? bad('date and time') : bad('date and time')
+  }),
 
   // time(from) => time string
   // time(from) => time, date and time
   // time(hour, minute, second, offset?) => ...
-  'time': fn(function(hour, minute, second, offset, from) {
-
-    let t;
-
-    if (isString(hour) || isDate(hour) || isDateTime(hour) || isTime(hour)) {
-      from = hour;
-      hour = null;
-    }
-
-    if (isString(from) && from) {
-      t = parseTime(from);
-    }
-
-    if (isTime(from)) {
-      t = from;
-    }
-
-    if (isDateTime(from)) {
-      t = timeOf(from);
-    }
-
-    // a date converts to its midnight (UTC) time
-    if (isDate(from)) {
-      t = timeOfDate(from);
-    }
-
-    if (isNumber(hour)) {
-
-      const error =
-        guard(isNumber(minute) && isNumber(second), 'time(hour, minute, second) expects <minute> and <second> to be numbers') ||
-        guard(offset == null || isDuration(offset), 'time(hour, minute, second, offset) expects <offset> to be a duration');
-
-      if (error) {
-        return error;
+  'time': def('time', {
+    params: [ 'from' ],
+    impl: ([ v ]) => {
+      if (str(v)) {
+        return parseTime(v) ?? bad('time');
       }
 
-      t = timeFrom(hour, minute, second, offset);
-
-      if (!t) {
-        return invalidArguments('{hour}, {minute}, {second} is not a valid time', {
-          hour,
-          minute,
-          second
-        });
+      if (isTime(v)) {
+        return v;
       }
+
+      if (isDateTime(v)) {
+        return timeOf(v);
+      }
+
+      // a date converts to its midnight (UTC) time
+      if (isDate(v)) {
+        return timeOfDate(v);
+      }
+
+      return bad('time');
     }
+  }, {
+    params: [ 'hour', 'minute', 'second', 'offset?' ],
+    impl: ([ h, m, s, offset ]) => {
+      if (!isInteger(h) || !isInteger(m) || !isNumber(s) || (!isNil(offset) && !isDuration(offset))) {
+        return bad('time');
+      }
 
-    if (t) {
-      return t;
+      return timeFrom(n(h).toNumber(), n(m).toNumber(), s, offset ?? null) ?? bad('time');
     }
+  }),
 
-    return invalidArguments('time({from}) is not a valid time', { from: from ?? hour });
-  }, [ 'any?', 'number?', 'number?', 'any?', 'any?' ], [ 'hour', 'minute', 'second', 'offset', 'from' ]),
+  'duration': def('duration', {
+    params: [ 'from' ],
+    impl: ([ from ]) => str(from) ? duration(from) ?? bad('duration') : bad('duration')
+  }),
 
-  'duration': fn(function(from) {
+  'years and months duration': def('years and months duration', {
+    params: [ 'from', 'to' ],
+    impl: ([ from, to ]) => {
+      const a = asDateTime(from);
+      const b = asDateTime(to);
 
-    const d = duration(from);
-
-    if (!d) {
-      return invalidArguments('duration({from}) is not a valid duration', { from });
+      return a && b ? yearsAndMonthsDuration(a, b) ?? bad('years and months duration') : bad('years and months duration');
     }
+  }),
 
-    return d;
-  }, [ 'string' ], [ 'from' ]),
+  '@': def('@', {
+    params: [ 'string' ],
+    impl: ([ string ]) => {
 
-  'years and months duration': fn(function(from, to) {
-    return yearsAndMonthsDuration(from, to);
-  }, [ 'date', 'date' ], [ 'from', 'to' ]),
+      if (!str(string)) {
+        return bad('@');
+      }
 
-  '@': fn(function(string) {
+      let t;
 
-    let t;
+      if (DURATION_START_PATTERN.test(string)) {
+        t = duration(string);
+      } else if (TIME_START_PATTERN.test(string)) {
+        t = parseTime(string);
+      } else if (DATE_TIME_PATTERN.test(string)) {
+        t = parseDateTime(string);
+      } else {
+        t = parseDate(string);
+      }
 
-    if (DURATION_START_PATTERN.test(string)) {
-      t = duration(string);
+      return t ?? invalidArguments('@"{string}" is not a valid temporal literal', { string });
     }
+  }),
 
-    else if (TIME_START_PATTERN.test(string)) {
-      t = parseTime(string);
-    }
+  'now': def('now', {
+    params: [],
+    impl: () => now() ?? invalidArguments('now() has no clock')
+  }),
 
-    else if (string.includes('T')) {
-      t = parseDateTime(string);
-    }
-
-    else {
-      t = parseDate(string);
-    }
-
-    if (!t) {
-      return invalidArguments('@"{string}" is not a valid temporal literal', { string });
-    }
-
-    return t;
-  }, [ 'string' ]),
-
-  'now': fn(function() {
-    return now();
-  }, [], []),
-
-  'today': fn(function() {
-    return today();
-  }, [], []),
+  'today': def('today', {
+    params: [],
+    impl: () => today() ?? invalidArguments('today() has no clock')
+  }),
 
   // 10.3.4.2 Boolean function
-  'not': fn(function(negand) {
-    return isType(negand, 'boolean') ? !negand : null;
-  }, [ 'any' ], [ 'negand' ]),
+  'not': def('not', {
+    params: [ 'negand' ],
+    impl: ([ v ]) => typeof v === 'boolean' ? !v : (v === null ? null : bad('not'))
+  }),
 
   // 10.3.4.3 String functions
-  'substring': fn(function(string, start, length) {
+  'substring': def('substring', {
+    params: [ 'string', 'start position', 'length?' ],
+    impl: ([ s, start, length ]) => {
 
-    const _start = (start < 0 ? string.length + start : start - 1);
+      if (!str(s) || !isNumber(start) || (!isNil(length) && !isNumber(length))) {
+        return bad('substring');
+      }
 
-    const arr = Array.from(string);
+      const cps = codePoints(s);
 
-    return (
-      typeof length !== 'undefined'
-        ? arr.slice(_start, _start + length)
-        : arr.slice(_start)
-    ).join('');
-  }, [ 'string', 'number', 'number?' ], [ 'string', 'start position', 'length' ]),
+      let from = whole(start);
 
-  'string length': fn(function(string) {
-    return countSymbols(string);
-  }, [ 'string' ], [ 'string' ]),
+      if (from === 0) {
+        return bad('substring');
+      }
 
-  'upper case': fn(function(string) {
-    return string.toUpperCase();
-  }, [ 'string' ], [ 'string' ]),
+      from = Math.max(0, from > 0 ? from - 1 : cps.length + from);
 
-  'lower case': fn(function(string) {
-    return string.toLowerCase();
-  }, [ 'string' ], [ 'string' ]),
+      if (isNil(length)) {
+        return cps.slice(from).join('');
+      }
 
-  'substring before': fn(function(string, match) {
+      const len = whole(length);
 
-    const index = string.indexOf(match);
-
-    if (index === -1) {
-      return '';
+      return len < 0 ? bad('substring') : cps.slice(from, from + len).join('');
     }
+  }),
 
-    return string.substring(0, index);
-  }, [ 'string', 'string' ], [ 'string', 'match' ]),
+  'string length': def('string length', {
+    params: [ 'string' ],
+    impl: ([ s ]) => str(s) ? int(codePoints(s).length) : bad('string length')
+  }),
 
-  'substring after': fn(function(string, match) {
+  'upper case': def('upper case', {
+    params: [ 'string' ],
+    impl: ([ s ]) => str(s) ? s.toUpperCase() : bad('upper case')
+  }),
 
-    const index = string.indexOf(match);
+  'lower case': def('lower case', {
+    params: [ 'string' ],
+    impl: ([ s ]) => str(s) ? s.toLowerCase() : bad('lower case')
+  }),
 
-    if (index === -1) {
-      return '';
+  'substring before': def('substring before', {
+    params: [ 'string', 'match' ],
+    impl: ([ s, m ]) => {
+      if (!str(s) || !str(m)) {
+        return bad('substring before');
+      }
+
+      const index = s.indexOf(m);
+
+      return index === -1 ? '' : s.substring(0, index);
     }
+  }),
 
-    return string.substring(index + match.length);
-  }, [ 'string', 'string' ], [ 'string', 'match' ]),
+  'substring after': def('substring after', {
+    params: [ 'string', 'match' ],
+    impl: ([ s, m ]) => {
+      if (!str(s) || !str(m)) {
+        return bad('substring after');
+      }
 
-  'replace': fn(function(input, pattern, replacement, flags) {
-    const regexp = createRegexp(pattern, flags || '', 'g');
+      const index = s.indexOf(m);
 
-    if (!regexp) {
-      return invalidArguments('replace(input, pattern, replacement) expects a valid pattern, got {pattern}', {
-        pattern
-      });
+      return index === -1 ? '' : s.substring(index + m.length);
     }
+  }),
 
-    return input.replace(regexp, replacement.replace(/\$0/g, '$$&'));
-  }, [ 'string', 'string', 'string', 'string?' ], [ 'input', 'pattern', 'replacement', 'flags' ]),
+  'replace': def('replace', {
+    params: [ 'input', 'pattern', 'replacement', 'flags?' ],
+    impl: ([ input, pattern, replacement, flags ]) => {
 
-  'contains': fn(function(string, match) {
-    return string.includes(match);
-  }, [ 'string', 'string' ], [ 'string', 'match' ]),
+      if (!str(input) || !str(pattern) || !str(replacement) || (!isNil(flags) && !str(flags))) {
+        return bad('replace');
+      }
 
-  'matches': fn(function(input, pattern, flags) {
-    const regexp = createRegexp(pattern, flags || '', '');
+      const f = flags ?? null;
+      const regexp = createRegexp(pattern, f, true);
 
-    if (!regexp) {
-      return invalidArguments('matches(input, pattern) expects a valid pattern, got {pattern}', {
-        pattern
-      });
+      if (!regexp || regexp.test('')) {
+        return invalidArguments('replace(input, pattern, replacement) expects a valid pattern, got {pattern}', { pattern });
+      }
+
+      regexp.lastIndex = 0;
+
+      const r = f?.includes('q') ? replacement.replace(/\$/g, '$$$$') : xpathReplacement(replacement);
+
+      return r === undefined ? bad('replace') : input.replace(regexp, r);
     }
+  }),
 
-    return regexp.test(input);
-  }, [ 'string', 'string', 'string?' ], [ 'input', 'pattern', 'flags' ]),
+  'contains': def('contains', {
+    params: [ 'string', 'match' ],
+    impl: ([ s, m ]) => str(s) && str(m) ? s.includes(m) : bad('contains')
+  }),
 
-  'starts with': fn(function(string, match) {
-    return string.startsWith(match);
-  }, [ 'string', 'string' ], [ 'string', 'match' ]),
+  'matches': def('matches', {
+    params: [ 'input', 'pattern', 'flags?' ],
+    impl: ([ input, pattern, flags ]) => {
 
-  'ends with': fn(function(string, match) {
-    return string.endsWith(match);
-  }, [ 'string', 'string' ], [ 'string', 'match' ]),
+      if (!str(input) || !str(pattern) || (!isNil(flags) && !str(flags))) {
+        return bad('matches');
+      }
 
-  'split': fn(function(string, delimiter) {
-    const regexp = createRegexp(delimiter, '', '');
+      const regexp = createRegexp(pattern, flags ?? null, false);
 
-    if (!regexp) {
-      return invalidArguments('split(string, delimiter) expects a valid pattern, got {delimiter}', {
-        delimiter
-      });
+      if (!regexp) {
+        return invalidArguments('matches(input, pattern) expects a valid pattern, got {pattern}', { pattern });
+      }
+
+      return regexp.test(input);
     }
+  }),
 
-    return string.split(regexp);
-  }, [ 'string', 'string' ], [ 'string', 'delimiter' ]),
+  'starts with': def('starts with', {
+    params: [ 'string', 'match' ],
+    impl: ([ s, m ]) => str(s) && str(m) ? s.startsWith(m) : bad('starts with')
+  }),
 
-  'string join': fn(function(list, delimiter) {
+  'ends with': def('ends with', {
+    params: [ 'string', 'match' ],
+    impl: ([ s, m ]) => str(s) && str(m) ? s.endsWith(m) : bad('ends with')
+  }),
 
-    const invalidItem = list.find(e => !isString(e) && e !== null);
+  'split': def('split', {
+    params: [ 'string', 'delimiter' ],
+    impl: ([ s, delimiter ]) => {
 
-    if (invalidItem !== undefined) {
-      return invalidArguments('string join(list) expects a list of strings, got {item}', {
-        item: invalidItem
-      });
+      if (!str(s) || !str(delimiter)) {
+        return bad('split');
+      }
+
+      const regexp = createRegexp(delimiter, null, true);
+
+      if (!regexp || regexp.test('')) {
+        return invalidArguments('split(string, delimiter) expects a valid pattern, got {delimiter}', { delimiter });
+      }
+
+      regexp.lastIndex = 0;
+
+      const out = [];
+
+      let last = 0;
+
+      for (const m of s.matchAll(regexp)) {
+        out.push(s.slice(last, m.index));
+        last = m.index + m[0].length;
+      }
+
+      out.push(s.slice(last));
+
+      return out;
     }
+  }),
 
-    return list.filter(l => l !== null).join(delimiter || '');
-  }, [ 'list', 'string?' ], [ 'list', 'delimiter' ]),
+  'string join': def('string join', {
+    params: [ 'list', 'delimiter?' ],
+    impl: ([ list, delimiter ]) => {
+
+      if (!isArray(list) || (!isNil(delimiter) && !str(delimiter))) {
+        return bad('string join');
+      }
+
+      const invalidItem = list.find(e => !isString(e) && e !== null);
+
+      if (invalidItem !== undefined) {
+        return invalidArguments('string join(list) expects a list of strings, got {item}', { item: invalidItem });
+      }
+
+      return list.filter(l => l !== null).join(delimiter ?? '');
+    }
+  }),
 
   // 10.3.4.4 List functions
 
-  'list contains': fn(function(list, element) {
-    return list.some(el => matches(el, element));
-  }, [ 'list', 'any?' ], [ 'list', 'element' ]),
+  'list contains': def('list contains', {
+    params: [ 'list', 'element' ],
+    impl: ([ list, element ]) => isArray(list) ? list.some(el => equals(el, element) === true) : bad('list contains')
+  }),
 
   // list replace(list, position, newItem)
   // list replace(list, match, newItem)
-  'list replace': fn(function(list, position, newItem, match) {
+  'list replace': def('list replace', {
+    params: [ 'list', 'position', 'newItem' ],
+    types: { list: LIST, position: { kind: 'number' } },
+    impl: ([ list, p, item ]) => {
+      const at = isArray(list) && isNumber(p) ? position(list, p) : undefined;
 
-    const matcher = position || match;
+      if (at === undefined) {
+        return bad('list replace');
+      }
 
-    if (![ 'number', 'function' ].includes(getType(matcher))) {
-      return invalidArguments('list replace expects a numeric position or a match function, got {matcher}', {
-        matcher
-      });
+      const out = [ ...list ];
+
+      out[at] = item;
+
+      return out;
     }
+  }, {
+    params: [ 'list', 'match', 'newItem' ],
+    types: { list: LIST, match: { kind: 'function', result: ANY } },
+    impl: ([ list, match, item ], types) => {
 
-    return listReplace(list, position || match, newItem);
-  }, [ 'list', 'any?', 'any', 'function?' ], [ 'list', 'position', 'newItem', 'match' ]),
-
-  'count': fn(function(list) {
-    return list.length;
-  }, [ 'list' ], [ 'list' ]),
-
-  'min': listFn(function(...list) {
-    return list.reduce((min, el) => min === null ? el : Math.min(min, el), null);
-  }, 'number', [ '...list' ]),
-
-  'max': listFn(function(...list) {
-    return list.reduce((max, el) => max === null ? el : Math.max(max, el), null);
-  }, 'number', [ '...list' ]),
-
-  'sum': listFn(function(...list) {
-    return sum(list);
-  }, 'number', [ '...list' ]),
-
-  'mean': listFn(function(...list) {
-    const s = sum(list);
-
-    return s === null ? s : s / list.length;
-  }, 'number', [ '...list' ]),
-
-  'all': listFn(function(...list) {
-
-    let nonBool = false;
-
-    for (const o of list) {
-
-      if (o === false) {
-        return false;
+      if (!isArray(list) || !isFunction(match)) {
+        return bad('list replace');
       }
 
-      if (typeof o !== 'boolean') {
-        nonBool = true;
-      }
-    }
+      const out = [];
 
-    return nonBool ? null : true;
+      for (const x of list) {
+        const r = match.invoke([ x, item ], types);
 
-  }, 'any?', [ '...list' ]),
-
-  'any': listFn(function(...list) {
-
-    let nonBool = false;
-
-    for (const o of list) {
-
-      if (o === true) {
-        return true;
-      }
-
-      if (typeof o !== 'boolean') {
-        nonBool = true;
-      }
-    }
-
-    return nonBool ? null : false;
-  }, 'any?', [ '...list' ]),
-
-  'sublist': fn(function(list, start, length) {
-
-    const _start = (start < 0 ? list.length + start : start - 1);
-
-    return (
-      typeof length !== 'undefined'
-        ? list.slice(_start, _start + length)
-        : list.slice(_start)
-    );
-
-  }, [ 'list', 'number', 'number?' ], [ 'list', 'start', 'length' ]),
-
-  'append': fn(function(list, ...items) {
-    return list.concat(items);
-  }, [ 'list', 'any?' ], [ 'list', '...item' ]),
-
-  'concatenate': fn(function(...list) {
-
-    const result = [];
-
-    for (const arg of list) {
-      if (isArray(arg)) {
-        for (const item of arg) {
-          result.push(item);
+        if (typeof r !== 'boolean') {
+          return bad('list replace');
         }
-      } else {
-        result.push(arg);
-      }
-    }
 
-    return result;
-
-  }, [ 'any' ], [ '...list' ]),
-
-  'insert before': fn(function(list, position, newItem) {
-
-    // single-copy equivalent of
-    // list.slice(0, position - 1).concat([ newItem ], list.slice(position - 1))
-    const len = list.length;
-
-    let p = position - 1;
-
-    if (p < 0) {
-      p = Math.max(0, len + p);
-    } else if (p > len) {
-      p = len;
-    }
-
-    const result = new Array(len + 1);
-
-    for (let i = 0; i < p; i++) {
-      result[i] = list[i];
-    }
-
-    result[p] = newItem;
-
-    for (let i = p; i < len; i++) {
-      result[i + 1] = list[i];
-    }
-
-    return result;
-  }, [ 'list', 'number', 'any?' ], [ 'list', 'position', 'newItem' ]),
-
-  'remove': fn(function(list, position) {
-
-    // single-copy equivalent of
-    // list.slice(0, position - 1).concat(list.slice(position))
-    const len = list.length;
-
-    const head = Math.min(Math.max(position - 1, -len), len);
-    const tail = Math.min(Math.max(position, -len), len);
-
-    const a = head < 0 ? len + head : head;
-    const b = tail < 0 ? len + tail : tail;
-
-    const result = new Array(a + (len - b));
-
-    for (let i = 0; i < a; i++) {
-      result[i] = list[i];
-    }
-
-    for (let i = b; i < len; i++) {
-      result[a + (i - b)] = list[i];
-    }
-
-    return result;
-  }, [ 'list', 'number' ], [ 'list', 'position' ]),
-
-  'reverse': fn(function(list) {
-    return list.slice().reverse();
-  }, [ 'list' ], [ 'list' ]),
-
-  'index of': fn(function(list, match) {
-
-    return list.reduce(function(result, element, index) {
-
-      if (matches(element, match)) {
-        result.push(index + 1);
+        out.push(r ? item : x);
       }
 
-      return result;
-    }, []);
-  }, [ 'list', 'any' ], [ 'list', 'match' ]),
-
-  'union': listFn(function(...lists) {
-
-    return distinctLists(lists);
-
-  }, 'list', [ '...list' ]),
-
-  'distinct values': fn(function(list) {
-    return distinctLists([ list ]);
-  }, [ 'list' ], [ 'list' ]),
-
-  'flatten': fn(function(list) {
-    return flatten(list);
-  }, [ 'list' ], [ 'list' ]),
-
-  'product': listFn(function(...list) {
-
-    if (list.length === 0) {
-      return null;
+      return out;
     }
+  }),
 
-    return list.reduce((result, n) => {
-      return result * n;
-    }, 1);
-  }, 'number', [ '...list' ]),
+  'count': def('count', {
+    params: [ 'list' ],
+    variadic: true,
+    impl: (args) => {
+      const values = items(args);
 
-  'median': listFn(function(...list) {
-
-    if (list.length === 0) {
-      return null;
+      return values === undefined ? bad('count') : int(values.length);
     }
+  }),
 
-    return median(list);
-  }, 'number', [ '...list' ]),
+  'min': def('min', extreme('min', -1)),
 
-  'stddev': listFn(function(...list) {
+  'max': def('max', extreme('max', 1)),
 
-    if (list.length < 2) {
-      return null;
+  'sum': def('sum', {
+    params: [ 'list' ],
+    variadic: true,
+    impl: (args) => {
+      const values = numeric(items(args));
+
+      if (values === undefined) {
+        return bad('sum');
+      }
+
+      return values.length === 0 ? null : num(values.reduce((a, b) => a.plus(b), new Decimal(0)));
     }
+  }),
 
-    return stddev(list);
-  }, 'number', [ '...list' ]),
+  'mean': def('mean', {
+    params: [ 'list' ],
+    variadic: true,
+    impl: (args) => {
+      const values = numeric(items(args));
 
-  'mode': listFn(function(...list) {
-    return mode(list);
-  }, 'number', [ '...list' ]),
+      if (values === undefined) {
+        return bad('mean');
+      }
+
+      return values.length === 0 ? null : num(values.reduce((a, b) => a.plus(b), new Decimal(0)).div(values.length));
+    }
+  }),
+
+  'all': def('all', {
+    params: [ 'list' ],
+    variadic: true,
+    impl: (args) => {
+      const values = items(args);
+
+      if (values === undefined) {
+        return bad('all');
+      }
+
+      let unknown = false;
+      let result = true;
+
+      for (const v of values) {
+        if (v !== null && typeof v !== 'boolean') {
+          return bad('all');
+        }
+
+        if (v === false) {
+          result = false;
+        }
+
+        if (v === null) {
+          unknown = true;
+        }
+      }
+
+      return result === false ? false : (unknown ? null : true);
+    }
+  }),
+
+  'any': def('any', {
+    params: [ 'list' ],
+    variadic: true,
+    impl: (args) => {
+      const values = items(args);
+
+      if (values === undefined) {
+        return bad('any');
+      }
+
+      let unknown = false;
+      let result = false;
+
+      for (const v of values) {
+        if (v !== null && typeof v !== 'boolean') {
+          return bad('any');
+        }
+
+        if (v === true) {
+          result = true;
+        }
+
+        if (v === null) {
+          unknown = true;
+        }
+      }
+
+      return result === true ? true : (unknown ? null : false);
+    }
+  }),
+
+  'sublist': def('sublist', {
+    params: [ 'list', 'start position', 'length?' ],
+    impl: ([ list, start, length ]) => {
+
+      if (!isArray(list) || !isNumber(start) || (!isNil(length) && !isNumber(length))) {
+        return bad('sublist');
+      }
+
+      const from = position(list, start);
+
+      if (from === undefined) {
+        return bad('sublist');
+      }
+
+      if (isNil(length)) {
+        return list.slice(from);
+      }
+
+      const len = whole(length);
+
+      return len < 0 || from + len > list.length ? bad('sublist') : list.slice(from, from + len);
+    }
+  }),
+
+  'append': def('append', {
+    params: [ 'list', 'item' ],
+    variadic: true,
+    impl: ([ list, ...rest ]) => isArray(list) ? [ ...list, ...rest ] : bad('append')
+  }),
+
+  'concatenate': def('concatenate', {
+    params: [ 'list' ],
+    variadic: true,
+    impl: (args) => {
+      const out = [];
+
+      for (const a of args) {
+        if (!isArray(a)) {
+          return bad('concatenate');
+        }
+
+        out.push(...a);
+      }
+
+      return out;
+    }
+  }),
+
+  'insert before': def('insert before', {
+    params: [ 'list', 'position', 'newItem' ],
+    impl: ([ list, p, item ]) => {
+      const at = isArray(list) && isNumber(p) ? position(list, p) : undefined;
+
+      return at === undefined ? bad('insert before') : [ ...list.slice(0, at), item, ...list.slice(at) ];
+    }
+  }),
+
+  'remove': def('remove', {
+    params: [ 'list', 'position' ],
+    impl: ([ list, p ]) => {
+      const at = isArray(list) && isNumber(p) ? position(list, p) : undefined;
+
+      return at === undefined ? bad('remove') : [ ...list.slice(0, at), ...list.slice(at + 1) ];
+    }
+  }),
+
+  'reverse': def('reverse', {
+    params: [ 'list' ],
+    impl: ([ list ]) => isArray(list) ? list.slice().reverse() : bad('reverse')
+  }),
+
+  'index of': def('index of', {
+    params: [ 'list', 'match' ],
+    impl: ([ list, match ]) => {
+
+      if (!isArray(list)) {
+        return bad('index of');
+      }
+
+      const out = [];
+
+      list.forEach((element, index) => {
+        if (equals(element, match) === true) {
+          out.push(int(index + 1));
+        }
+      });
+
+      return out;
+    }
+  }),
+
+  'union': def('union', {
+    params: [ 'list' ],
+    variadic: true,
+    impl: (args) => args.every(isArray) ? distinct(args.flat(1)) : bad('union')
+  }),
+
+  'distinct values': def('distinct values', {
+    params: [ 'list' ],
+    impl: ([ list ]) => isArray(list) ? distinct(list) : bad('distinct values')
+  }),
+
+  'flatten': def('flatten', {
+    params: [ 'list' ],
+    impl: ([ list ]) => isArray(list) ? flatten(list) : bad('flatten')
+  }),
+
+  'product': def('product', {
+    params: [ 'list' ],
+    variadic: true,
+    impl: (args) => {
+      const values = numeric(items(args));
+
+      return values === undefined || values.length === 0 ? bad('product') : num(values.reduce((a, b) => a.times(b), new Decimal(1)));
+    }
+  }),
+
+  'median': def('median', {
+    params: [ 'list' ],
+    variadic: true,
+    impl: (args) => {
+      const values = numeric(items(args));
+
+      if (values === undefined) {
+        return bad('median');
+      }
+
+      if (values.length === 0) {
+        return null;
+      }
+
+      const sorted = [ ...values ].sort((a, b) => a.cmp(b));
+      const mid = Math.floor(sorted.length / 2);
+
+      return num(sorted.length % 2 === 1 ? sorted[mid] : sorted[mid - 1].plus(sorted[mid]).div(2));
+    }
+  }),
+
+  'stddev': def('stddev', {
+    params: [ 'list' ],
+    variadic: true,
+    impl: (args) => {
+      const values = numeric(items(args));
+
+      if (values === undefined || values.length < 2) {
+        return bad('stddev');
+      }
+
+      const mean = values.reduce((a, b) => a.plus(b), new Decimal(0)).div(values.length);
+      const variance = values.reduce((a, b) => a.plus(b.minus(mean).pow(2)), new Decimal(0)).div(values.length - 1);
+
+      return num(variance.sqrt());
+    }
+  }),
+
+  'mode': def('mode', {
+    params: [ 'list' ],
+    variadic: true,
+    impl: (args) => {
+      const values = items(args);
+
+      if (values === undefined) {
+        return bad('mode');
+      }
+
+      const groups: { v: unknown, c: number }[] = [];
+
+      for (const v of values) {
+        if (!isNumber(v)) {
+          return bad('mode');
+        }
+
+        const g = groups.find(x => equals(x.v, v) === true);
+
+        if (g) {
+          g.c++;
+        } else {
+          groups.push({ v, c: 1 });
+        }
+      }
+
+      const max = Math.max(0, ...groups.map(g => g.c));
+
+      return sortValues(groups.filter(g => g.c === max).map(g => g.v)) ?? [];
+    }
+  }),
 
 
   // 10.3.4.5 Numeric functions
-  'decimal': fn(function(n, scale) {
-    if (n === null || scale === null) return null;
-    return offsetted(bankersRound, n, scale);
-  }, [ 'number', 'number' ], [ 'n', 'scale' ]),
+  'decimal': def('decimal', scaled('decimal', Decimal.ROUND_HALF_EVEN, false)),
 
-  'floor': fn(function(n, scale = 0) {
+  'floor': def('floor', scaled('floor', Decimal.ROUND_FLOOR, true)),
 
-    if (scale === null) {
-      return null;
+  'ceiling': def('ceiling', scaled('ceiling', Decimal.ROUND_CEIL, true)),
+
+  'abs': def('abs', {
+    params: [ 'n' ],
+    impl: ([ v ]) => isNumber(v) ? num(n(v).abs()) : isDuration(v) ? absDuration(v) : bad('abs')
+  }),
+
+  'round up': def('round up', scaled('round up', Decimal.ROUND_UP, false)),
+
+  'round down': def('round down', scaled('round down', Decimal.ROUND_DOWN, false)),
+
+  'round half up': def('round half up', scaled('round half up', Decimal.ROUND_HALF_UP, false)),
+
+  'round half down': def('round half down', scaled('round half down', Decimal.ROUND_HALF_DOWN, false)),
+
+  'modulo': def('modulo', {
+    params: [ 'dividend', 'divisor' ],
+    impl: ([ a, b ]) => {
+
+      if (!isNumber(a) || !isNumber(b) || n(b).isZero()) {
+        return invalidArguments('modulo(dividend, divisor) does not accept {divisor} as a divisor', { divisor: b });
+      }
+
+      const x = n(a);
+      const y = n(b);
+
+      return num(x.minus(y.times(x.div(y).floor())));
     }
+  }),
 
-    const adjust = 10 ** scale;
+  'sqrt': def('sqrt', {
+    params: [ 'number' ],
+    impl: ([ v ]) => isNumber(v) && !n(v).isNeg() ? num(n(v).sqrt()) : bad('sqrt')
+  }),
 
-    return Math.floor(n * adjust) / adjust;
-  }, [ 'number', 'number?' ], [ 'n', 'scale' ]),
+  'log': def('log', {
+    params: [ 'number' ],
+    impl: ([ v ]) => isNumber(v) && n(v).gt(0) ? num(n(v).ln()) : bad('log')
+  }),
 
-  'ceiling': fn(function(n, scale = 0) {
+  'exp': def('exp', {
+    params: [ 'number' ],
+    impl: ([ v ]) => isNumber(v) ? num(n(v).exp()) : bad('exp')
+  }),
 
-    if (scale === null) {
-      return null;
-    }
+  'odd': def('odd', {
+    params: [ 'number' ],
+    impl: ([ v ]) => isInteger(v) ? n(v).mod(2).abs().eq(1) : bad('odd')
+  }),
 
-    const adjust = 10 ** scale;
-
-    return Math.ceil(n * adjust) / adjust;
-  }, [ 'number', 'number?' ], [ 'n', 'scale' ]),
-
-  'abs': fn(function(n) {
-
-    if (isNumber(n)) {
-      return Math.abs(n);
-    }
-
-    if (isDuration(n)) {
-      return absDuration(n);
-    }
-
-    if (n === null) {
-      return null;
-    }
-
-    return invalidArguments('abs(n) expects a number or duration, got {n}', {
-      n
-    });
-  }, [ 'any' ], [ 'n' ]),
-
-  'round up': fn(function(n, scale) {
-    if (n === null || scale === null) return null;
-    return n > 0 ? offsetted(Math.ceil, n, scale) : offsetted(Math.floor, n, scale);
-  }, [ 'number', 'number' ], [ 'n', 'scale' ]),
-
-  'round down': fn(function(n, scale) {
-    if (n === null || scale === null) return null;
-    return n > 0 ? offsetted(Math.floor, n, scale) : offsetted(Math.ceil, n, scale);
-  }, [ 'number', 'number' ], [ 'n', 'scale' ]),
-
-  'round half up': fn(function(n, scale) {
-    if (n === null || scale === null) return null;
-    const remainder = (n * 10 ** scale) % 1;
-    if (Math.abs(remainder) === 0.5) {
-      return offsetted(n > 0 ? Math.ceil : Math.floor, n, scale);
-    }
-    return offsetted(Math.round, n, scale);
-  }, [ 'number', 'number' ], [ 'n', 'scale' ]),
-
-  'round half down': fn(function(n, scale) {
-    if (n === null || scale === null) return null;
-    const remainder = (n * 10 ** scale) % 1;
-    if (Math.abs(remainder) === 0.5) {
-      return offsetted(n > 0 ? Math.floor : Math.ceil, n, scale);
-    }
-    return offsetted(Math.round, n, scale);
-  }, [ 'number', 'number' ], [ 'n', 'scale' ]),
-
-  'modulo': fn(function(dividend, divisor) {
-
-    if (!divisor) {
-      return invalidArguments('modulo(dividend, divisor) does not accept {divisor} as a divisor', {
-        divisor
-      });
-    }
-
-    const adjust = 1000000000;
-
-    // cf. https://dustinpfister.github.io/2017/09/02/js-whats-wrong-with-modulo/
-    //
-    // need to round here as using this custom modulo
-    // variant is prone to rounding errors
-    return Math.round((dividend % divisor + divisor) % divisor * adjust) / adjust;
-  }, [ 'number', 'number' ], [ 'dividend', 'divisor' ]),
-
-  'sqrt': fn(function(number) {
-
-    if (number < 0) {
-      return invalidArguments('sqrt(number) expects a non-negative number, got {number}', {
-        number
-      });
-    }
-
-    return Math.sqrt(number);
-  }, [ 'number' ], [ 'number' ]),
-
-  'log': fn(function(number) {
-    if (number <= 0) {
-      return invalidArguments('log(number) expects a positive number, got {number}', {
-        number
-      });
-    }
-
-    return Math.log(number);
-  }, [ 'number' ], [ 'number' ]),
-
-  'exp': fn(function(number) {
-    return Math.exp(number);
-  }, [ 'number' ], [ 'number' ]),
-
-  'odd': fn(function(number) {
-    return Math.abs(number) % 2 === 1;
-  }, [ 'number' ], [ 'number' ]),
-
-  'even': fn(function(number) {
-    return Math.abs(number) % 2 === 0;
-  }, [ 'number' ], [ 'number' ]),
+  'even': def('even', {
+    params: [ 'number' ],
+    impl: ([ v ]) => isInteger(v) ? n(v).mod(2).isZero() : bad('even')
+  }),
 
 
   // 10.3.4.6 Date and time functions
 
-  'is': fn(function(value1, value2) {
-
-    if (typeof value1 === 'undefined' || typeof value2 === 'undefined') {
-      return false;
-    }
-
-    return equals(value1, value2, true);
-  }, [ 'any?', 'any?' ], [ 'value1', 'value2' ]),
+  'is': def('is', {
+    params: [ 'value1', 'value2' ],
+    impl: ([ a, b ]) => equals(a, b, true) === true
+  }),
 
   // 10.3.4.7 Range Functions
 
-  'before': fn(function(a, b) {
-    return before(a, b);
-  }, [ 'any', 'any' ], [ 'a', 'b' ]),
+  'before': def('before', ...rangeRelation('before', [
+    { params: [ 'range1', 'range2' ], kinds: [ 'range', 'range' ], test: relations.before },
+    { params: [ 'range', 'point' ], kinds: [ 'range', 'point' ], test: relations.before },
+    { params: [ 'point', 'range' ], kinds: [ 'point', 'range' ], test: relations.before },
+    { params: [ 'point1', 'point2' ], kinds: [ 'point', 'point' ], test: relations.before }
+  ])),
 
-  'after': fn(function(a, b) {
-    return before(b, a);
-  }, [ 'any', 'any' ], [ 'a', 'b' ]),
+  'after': def('after', ...rangeRelation('after', [
+    { params: [ 'range1', 'range2' ], kinds: [ 'range', 'range' ], test: relations.after },
+    { params: [ 'range', 'point' ], kinds: [ 'range', 'point' ], test: relations.after },
+    { params: [ 'point', 'range' ], kinds: [ 'point', 'range' ], test: relations.after },
+    { params: [ 'point1', 'point2' ], kinds: [ 'point', 'point' ], test: relations.after }
+  ])),
 
-  'meets': fn(function(range1, range2) {
-    return meets(range1, range2);
-  }, [ 'range', 'range' ], [ 'range1', 'range2' ]),
+  'meets': def('meets', ...rangeRelation('meets', [
+    { params: [ 'range1', 'range2' ], kinds: [ 'range', 'range' ], test: relations.meets }
+  ])),
 
-  'met by': fn(function(range1, range2) {
-    return meets(range2, range1);
-  }, [ 'range', 'range' ], [ 'range1', 'range2' ]),
+  'met by': def('met by', ...rangeRelation('met by', [
+    { params: [ 'range1', 'range2' ], kinds: [ 'range', 'range' ], test: relations.metBy }
+  ])),
 
-  'overlaps': fn(function(range1, range2) {
-    return !before(range1, range2) && !before(range2, range1);
-  }, [ 'range', 'range' ], [ 'range1', 'range2' ]),
+  'overlaps': def('overlaps', ...rangeRelation('overlaps', [
+    { params: [ 'range1', 'range2' ], kinds: [ 'range', 'range' ], test: relations.overlaps }
+  ])),
 
-  'overlaps before': fn(function() {
-    throw notImplemented('overlaps before');
-  }, [ 'any?' ]),
+  'overlaps before': def('overlaps before', ...rangeRelation('overlaps before', [
+    { params: [ 'range1', 'range2' ], kinds: [ 'range', 'range' ], test: relations.overlapsBefore }
+  ])),
 
-  'overlaps after': fn(function() {
-    throw notImplemented('overlaps after');
-  }, [ 'any?' ]),
+  'overlaps after': def('overlaps after', ...rangeRelation('overlaps after', [
+    { params: [ 'range1', 'range2' ], kinds: [ 'range', 'range' ], test: relations.overlapsAfter }
+  ])),
 
-  'finishes': fn(function() {
-    throw notImplemented('finishes');
-  }, [ 'any?' ]),
+  'finishes': def('finishes', ...rangeRelation('finishes', [
+    { params: [ 'range1', 'range2' ], kinds: [ 'range', 'range' ], test: relations.finishes },
+    { params: [ 'point', 'range' ], kinds: [ 'point', 'range' ], test: relations.finishes }
+  ])),
 
-  'finished by': fn(function() {
-    throw notImplemented('finished by');
-  }, [ 'any?' ]),
+  'finished by': def('finished by', ...rangeRelation('finished by', [
+    { params: [ 'range1', 'range2' ], kinds: [ 'range', 'range' ], test: relations.finishedBy },
+    { params: [ 'range', 'point' ], kinds: [ 'range', 'point' ], test: relations.finishedBy }
+  ])),
 
-  'includes': fn(function(range, value) {
-    return includesRange(range, value);
-  }, [ 'range', 'any' ], [ 'range', 'value' ]),
+  'includes': def('includes', ...rangeRelation('includes', [
+    { params: [ 'range1', 'range2' ], kinds: [ 'range', 'range' ], test: relations.includes },
+    { params: [ 'range', 'point' ], kinds: [ 'range', 'point' ], test: relations.includes }
+  ])),
 
-  'during': fn(function() {
-    throw notImplemented('during');
-  }, [ 'any?' ]),
+  'during': def('during', ...rangeRelation('during', [
+    { params: [ 'range1', 'range2' ], kinds: [ 'range', 'range' ], test: relations.during },
+    { params: [ 'point', 'range' ], kinds: [ 'point', 'range' ], test: relations.during }
+  ])),
 
-  'starts': fn(function() {
-    throw notImplemented('starts');
-  }, [ 'any?' ]),
+  'starts': def('starts', ...rangeRelation('starts', [
+    { params: [ 'range1', 'range2' ], kinds: [ 'range', 'range' ], test: relations.starts },
+    { params: [ 'point', 'range' ], kinds: [ 'point', 'range' ], test: relations.starts }
+  ])),
 
-  'started by': fn(function() {
-    throw notImplemented('started by');
-  }, [ 'any?' ]),
+  'started by': def('started by', ...rangeRelation('started by', [
+    { params: [ 'range1', 'range2' ], kinds: [ 'range', 'range' ], test: relations.startedBy },
+    { params: [ 'range', 'point' ], kinds: [ 'range', 'point' ], test: relations.startedBy }
+  ])),
 
-  'coincides': fn(function() {
-    throw notImplemented('coincides');
-  }, [ 'any?' ]),
+  'coincides': def('coincides', ...rangeRelation('coincides', [
+    { params: [ 'range1', 'range2' ], kinds: [ 'range', 'range' ], test: relations.coincides },
+    { params: [ 'point1', 'point2' ], kinds: [ 'point', 'point' ], test: relations.coincides }
+  ])),
+
+  'range': def('range', {
+    params: [ 'from' ],
+    impl: ([ from ]) => str(from) ? parseRangeString(from) ?? bad('range') : bad('range')
+  }),
 
 
   // 10.3.4.8 Temporal built-in functions
 
-  'day of year': fn(function(date) {
-    return date.value.dayOfYear;
-  }, [ 'date time' ], [ 'date' ]),
+  'day of year': def('day of year', {
+    params: [ 'date' ],
+    impl: ([ d ]) => dateLike(d) ? int(C.dayOfYear(d.data)) : bad('day of year')
+  }),
 
-  'day of week': fn(function(date) {
-    return WEEKDAY_NAMES[date.value.dayOfWeek - 1];
-  }, [ 'date time' ], [ 'date' ]),
+  'day of week': def('day of week', {
+    params: [ 'date' ],
+    impl: ([ d ]) => dateLike(d) ? WEEKDAY_NAMES[C.weekday(C.dateDays(d.data)) - 1] : bad('day of week')
+  }),
 
-  'month of year': fn(function(date) {
-    return MONTH_NAMES[date.value.month - 1];
-  }, [ 'date time' ], [ 'date' ]),
+  'month of year': def('month of year', {
+    params: [ 'date' ],
+    impl: ([ d ]) => dateLike(d) ? MONTH_NAMES[d.data.month - 1] : bad('month of year')
+  }),
 
-  'week of year': fn(function(date) {
-    return date.value.weekOfYear;
-  }, [ 'date time' ], [ 'date' ]),
+  'week of year': def('week of year', {
+    params: [ 'date' ],
+    impl: ([ d ]) => dateLike(d) ? int(C.isoWeek(d.data)) : bad('week of year')
+  }),
 
 
   // 10.3.4.9 Sort
 
-  'sort': fn(function(list, precedes) {
+  'sort': def('sort', {
+    params: [ 'list', 'precedes?' ],
+    impl: ([ list, precedes ], types) => {
 
-    // fast path: positional two-parameter functions can be invoked
-    // directly, skipping FeelFunction#invoke argument binding overhead
-    // on every comparison
-    const compare = precedes.parameterNames.length === 2
-      ? (a, b) => precedes.fn(a, b) ? -1 : 1
-      : (a, b) => precedes.invoke([ a, b ]) ? -1 : 1;
+      if (!isArray(list)) {
+        return bad('sort');
+      }
 
-    return Array.from(list).sort(compare);
-  }, [ 'list', 'function' ], [ 'list', 'precedes' ]),
+      if (isNil(precedes)) {
+        return sortValues(list) ?? bad('sort');
+      }
+
+      if (!isFunction(precedes)) {
+        return bad('sort');
+      }
+
+      let failed = false;
+
+      const out = mergeSort([ ...list ], (a, b) => {
+        const r = precedes.invoke([ a, b ], types);
+
+        if (typeof r !== 'boolean') {
+          failed = true;
+        }
+
+        return r === true;
+      });
+
+      return failed ? bad('sort') : out;
+    }
+  }),
 
 
   // 10.3.4.10 Context function
 
-  'get value': fn(function(m, key) {
-    const value = getFromContext(key, m);
-    return value != undefined ? value : null;
-  }, [ 'context', 'string' ], [ 'm', 'key' ]),
-
-  'get entries': fn(function(m) {
-
-    if (arguments.length !== 1) {
-      return null;
-    }
-
-    if (Array.isArray(m)) {
-      return null;
-    }
-
-    return Object.entries(m).map(([ key, value ]) => ({ key, value }));
-  }, [ 'context' ], [ 'm' ]),
-
-  'context': listFn(function(...entries) {
-
-    const context = {};
-
-    for (const entry of entries) {
-
-      if (![ 'key', 'value' ].every(e => e in entry)) {
-        return invalidArguments('context(entries) expects each entry to have a key and value, got {entry}', {
-          entry
-        });
+  'get value': def('get value', {
+    params: [ 'm', 'key' ],
+    impl: ([ m, key ]) => {
+      if (!isContext(m) || !str(key)) {
+        return bad('get value');
       }
 
-      const key = entry.key;
+      return has(m, key) ? m[key] : null;
+    }
+  }),
 
-      if (key === null) {
-        return invalidArguments('context(entries) does not accept a null key');
+  'get entries': def('get entries', {
+    params: [ 'm' ],
+    impl: ([ m ]) => isContext(m) ? Object.entries(m).map(([ key, value ]) => ({ key, value })) : bad('get entries')
+  }),
+
+  'context': def('context', {
+    params: [ 'entries' ],
+    impl: ([ entries ]) => {
+
+      if (!isArray(entries)) {
+        return bad('context');
       }
 
-      if (has(context, key)) {
-        return invalidArguments('context(entries) expects unique keys, got {key}', {
-          key
-        });
+      const context = {};
+
+      for (const entry of entries) {
+
+        if (!isContext(entry) || !has(entry, 'key') || !has(entry, 'value')) {
+          return invalidArguments('context(entries) expects each entry to have a key and value, got {entry}', { entry });
+        }
+
+        const key = entry.key;
+
+        if (!str(key) || has(context, key)) {
+          return invalidArguments('context(entries) expects unique string keys, got {key}', { key });
+        }
+
+        context[key] = entry.value;
       }
 
-      context[key] = entry.value;
+      return context;
     }
+  }),
 
-    return context;
-  }, 'context', [ '...entries' ]),
+  'context merge': def('context merge', {
+    params: [ 'contexts' ],
+    impl: ([ contexts ]) => isArray(contexts) && contexts.every(isContext) ? Object.assign({}, ...contexts) : bad('context merge')
+  }),
 
-  'context merge': listFn(function(...contexts) {
-    return Object.assign({}, ...contexts);
-  }, 'context', [ '...contexts' ]),
-
-  'context put': fn(function(context, keys, value, key) {
-
-    if (typeof keys === 'undefined' && typeof key === 'undefined') {
-      return invalidArguments('context put(context, value) expects a key or keys');
-    }
-
-    return contextPut(context, keys || [ key ], value);
-  }, [ 'context', 'list?', 'any', 'string?' ], [ 'context', 'keys', 'value', 'key' ])
+  'context put': def('context put', {
+    params: [ 'context', 'key', 'value' ],
+    types: { context: CONTEXT, key: { kind: 'string' } },
+    impl: ([ context, key, value ]) => isContext(context) && str(key) ? contextPut(context, [ key ], value) ?? bad('context put') : bad('context put')
+  }, {
+    params: [ 'context', 'keys', 'value' ],
+    types: { context: CONTEXT, keys: { kind: 'list', item: { kind: 'string' } } },
+    impl: ([ context, keys, value ]) => isContext(context) && isArray(keys) && keys.length > 0 && keys.every(str)
+      ? contextPut(context, keys, value) ?? bad('context put')
+      : bad('context put')
+  })
 
 };
 
@@ -1037,23 +1535,17 @@ export {
 function contextPut(context, keys, value) {
   const [ key, ...remainingKeys ] = keys;
 
-  if (getType(key) !== 'string') {
-    return invalidArguments('context put expects a string key, got {key}', {
-      key
-    });
-  }
-
-  if (getType(context) === 'nil') {
-    return invalidArguments('context put expects an existing context, got {context}', {
-      context
-    });
-  }
-
   if (remainingKeys.length) {
-    value = contextPut(context[key], remainingKeys, value);
+    const inner = context[key];
 
-    if (isInvocationFailure(value)) {
-      return value;
+    if (!isContext(inner)) {
+      return null;
+    }
+
+    value = contextPut(inner, remainingKeys, value);
+
+    if (value === null) {
+      return null;
     }
   }
 
@@ -1061,254 +1553,6 @@ function contextPut(context, keys, value) {
     ...context,
     [key]: value
   };
-}
-
-function matches(a, b) {
-  return a === b;
-}
-
-const FALSE = {};
-
-const DURATION_START_PATTERN = /^-?P/;
-
-const TIME_START_PATTERN = /^\d{1,2}:\d{1,2}:\d{1,2}/;
-
-const NON_WORD_PATTERN = /\W/;
-
-const SUPPORTED_FLAGS_PATTERN = /[smix]/g;
-
-const EXTENDED_FLAG_PATTERN = /x/;
-
-function createArgTester(arg) {
-  const optional = arg.endsWith('?');
-
-  const type = optional ? arg.substring(0, arg.length - 1) : arg;
-
-  return function(obj) {
-
-    const arr = Array.isArray(obj);
-
-    if (type === 'list') {
-      if (arr || optional && typeof obj === 'undefined') {
-        return obj;
-      } else if (typeof obj === 'undefined') {
-
-        // reject a missing required list argument
-        return FALSE;
-      } else {
-
-        // implicit conversion obj => [ obj ]
-        return obj === null ? FALSE : [ obj ];
-      }
-    }
-
-    if (type !== 'any' && arr && obj.length === 1) {
-
-      // implicit conversion [ obj ] => obj
-      obj = obj[0];
-    }
-
-    const objType = getType(obj);
-
-    if (type === 'any' || type === objType) {
-      return optional ? obj : typeof obj !== 'undefined' ? obj : FALSE;
-    }
-
-    if (objType === 'nil') {
-      return (optional ? obj : FALSE);
-    }
-
-    return typeCast(obj, type) || FALSE;
-  };
-}
-
-function createArgsValidator(argDefinitions) {
-
-  const tests = argDefinitions.map(createArgTester);
-
-  return function(args) {
-
-    const result = [];
-
-    // validate provided args; pad and validate missing trailing args
-    // (without mutating the caller's array)
-    const length = Math.max(args.length, argDefinitions.length);
-
-    for (let index = 0; index < length; index++) {
-
-      const test = tests[index];
-
-      const conversion = test ? test(args[index]) : args[index];
-
-      if (conversion === FALSE) {
-        return false;
-      }
-
-      result.push(conversion);
-    }
-
-    return result;
-
-  };
-}
-
-/**
- * @param {Function} fnDefinition
- * @param {string} type
- * @param {string[]} [parameterNames]
- *
- * @return {Function}
- */
-function listFn(fnDefinition, type, parameterNames = null) {
-
-  const tester = createArgTester(type);
-
-  const wrappedFn = function(...args) {
-
-    if (args.length === 0) {
-      return null;
-    }
-
-    // unwrap first arg
-    if (Array.isArray(args[0]) && args.length === 1) {
-      args = args[0];
-    }
-
-    if (!args.every(arg => tester(arg) !== FALSE)) {
-      return null;
-    }
-
-    return fnDefinition(...args);
-  };
-
-  wrappedFn.$args = parameterNames || parseParameterNames(fnDefinition);
-
-  return wrappedFn;
-}
-
-/**
- * Return an {@link invalidArguments} signal unless the condition holds,
- * so builtins can express argument validation as a flat guard chain
- * (`guard(...) || guard(...)`), short-circuiting on the first failure.
- *
- * @param {boolean} condition
- * @param {string} template
- * @param {Record<string, unknown>} [values]
- *
- * @return {import('./function.js').InvocationFailure | null}
- */
-function guard(condition, template, values = {}) {
-  return condition ? null : invalidArguments(template, values);
-}
-
-/**
- * @param {Function} fnDefinition
- * @param {string[]} argDefinitions
- * @param {string[]} [parameterNames]
- *
- * @return {Function}
- */
-function fn(fnDefinition, argDefinitions, parameterNames = null) {
-  const checkArgs = createArgsValidator(argDefinitions);
-
-  parameterNames = parameterNames || parseParameterNames(fnDefinition);
-
-  const wrappedFn = function(...args) {
-
-    const convertedArgs = checkArgs(args);
-
-    if (!convertedArgs) {
-      return null;
-    }
-
-    return fnDefinition(...convertedArgs);
-  };
-
-  wrappedFn.$args = parameterNames;
-
-  return wrappedFn;
-}
-
-function sum(list) {
-  return list.reduce((sum, el) => sum === null ? el : sum + el, null);
-}
-
-/**
- * Deduplicate the concatenation of `lists`, preserving FEEL `equals`
- * semantics and first-occurrence order.
- *
- * @param {any[][]} lists
- *
- * @return {any[]}
- */
-function distinctLists(lists) {
-
-  // hash-bucket scalars and temporals for O(1) probes; complex values
-  // (lists, contexts, ranges, durations) fall back to linear equals() scans
-  const result = [];
-  const seenScalars = new Set();
-  const seenTemporals = new Set();
-  const complex = [];
-
-  const temporalKey = (e) => {
-    const type = getType(e);
-
-    if (type === 'date' || type === 'time' || type === 'date time') {
-      return `${type}|${isZoned(e) ? 1 : 0}|${toComparable(e)}`;
-    }
-
-    return null;
-  };
-
-  for (const list of lists) {
-    for (const e of list) {
-
-      // NaN excluded: it is never equal to itself per equals() and
-      // thus never deduplicated
-      const scalar = (
-        typeof e === 'number' && !Number.isNaN(e) ||
-        typeof e === 'string' ||
-        typeof e === 'boolean' ||
-        e === null ||
-        e === undefined
-      );
-
-      // complex values are probed against scalars, too: equals() unwraps
-      // single-element lists, so [ 1 ] equals 1
-      if (scalar) {
-        if (seenScalars.has(e) || complex.some(c => equals(e, c))) {
-          continue;
-        }
-
-        seenScalars.add(e);
-        result.push(e);
-
-        continue;
-      }
-
-      const key = temporalKey(e);
-
-      if (key !== null) {
-        if (seenTemporals.has(key) || complex.some(c => equals(e, c))) {
-          continue;
-        }
-
-        seenTemporals.add(key);
-        result.push(e);
-
-        continue;
-      }
-
-      if (result.some(r => equals(e, r))) {
-        continue;
-      }
-
-      complex.push(e);
-      result.push(e);
-    }
-  }
-
-  return result;
 }
 
 function flatten<T>(list: (T | T[])[]): T[] {
@@ -1341,23 +1585,52 @@ function flatten<T>(list: (T | T[])[]): T[] {
   return result;
 }
 
-function toKeyString(key) {
-  if (typeof key === 'string' && NON_WORD_PATTERN.test(key)) {
-    return toString(key, true);
+/** A stable merge sort driven by a `precedes` predicate. */
+function mergeSort<T>(xs: T[], precedes: (a: T, b: T) => boolean) : T[] {
+
+  if (xs.length < 2) {
+    return xs;
   }
 
-  return key;
+  const mid = Math.floor(xs.length / 2);
+  const a = mergeSort(xs.slice(0, mid), precedes);
+  const b = mergeSort(xs.slice(mid), precedes);
+  const out: T[] = [];
+
+  let i = 0;
+  let j = 0;
+
+  while (i < a.length && j < b.length) {
+    out.push(precedes(b[j], a[i]) ? b[j++] : a[i++]);
+  }
+
+  return out.concat(a.slice(i), b.slice(j));
 }
 
-function toDeepString(obj) {
-  return toString(obj, true);
-}
+
+// string conversion /////////////////////////////////////////////////
+
+const NAME_PATTERN = /^[\p{L}_?][\p{L}\p{N}_?]*$/u;
 
 function escapeStr(str) {
   return str.replace(/("|\\)/g, '\\$1');
 }
 
-function toString(obj, wrap = false) {
+/**
+ * rice-flow: plain decimal notation for numbers within 34 digits of the
+ * decimal point, scientific notation beyond.
+ */
+function numberText(value) : string {
+  const d = dec(value);
+
+  if (d.isZero()) {
+    return '0';
+  }
+
+  return d.e >= -34 && d.e < 34 ? d.toFixed() : d.toString().replace('e', 'E');
+}
+
+export function toString(obj, wrap = false) {
 
   const type = getType(obj);
 
@@ -1369,176 +1642,269 @@ function toString(obj, wrap = false) {
     return wrap ? `"${ escapeStr(obj) }"` : obj;
   }
 
-  if (type === 'boolean' || type === 'number') {
+  if (type === 'boolean') {
     return String(obj);
   }
 
+  if (type === 'number') {
+    return numberText(obj);
+  }
+
   if (type === 'list') {
-    return '[' + obj.map(toDeepString).join(', ') + ']';
+    return '[' + obj.map(o => toString(o, true)).join(', ') + ']';
   }
 
   if (type === 'context') {
     return '{' + Object.entries(obj).map(([ key, value ]) => {
-      return toKeyString(key) + ': ' + toDeepString(value);
+      return (NAME_PATTERN.test(key) ? key : toString(key, true)) + ': ' + toString(value, true);
     }).join(', ') + '}';
   }
 
-  if (type === 'duration') {
-    return obj.toString();
-  }
-
-  if (type === 'date time') {
-    return obj.toString();
-  }
-
-  if (type === 'date') {
-    return obj.toString();
-  }
-
   if (type === 'range') {
-    return '<range>';
-  }
+    const r = obj as FeelRange;
 
-  if (type === 'time') {
-    return obj.toString();
+    if (r.operator) {
+      return `${r.operator} ${toString(r.start, true)}`;
+    }
+
+    const bound = (v) => v === undefined ? '' : toString(v, true);
+
+    return `${r['start included'] ? '[' : '('}${bound(r.start)}..${bound(r.end)}${r['end included'] ? ']' : ')'}`;
   }
 
   if (type === 'function') {
-    return '<function>';
+    return `function(${ obj.parameterNames.join(', ') })`;
   }
 
-  throw notImplemented('string(' + type + ')');
+  return obj.toString();
 }
 
-function countSymbols(str) {
 
-  // cf. https://mathiasbynens.be/notes/javascript-unicode
-  return str.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '_').length;
-}
+// regular expressions ///////////////////////////////////////////////
 
-function offsetted(func, n, scale) {
-  const result = func(n * 10 ** scale) / 10 ** scale;
+/**
+ * rice-flow: translates an XPath regular expression and its flags
+ * (`s m i x q`) to a JavaScript RegExp; null when invalid. Handles
+ * `\p{IsBlock}` and character class subtraction `[a-z-[aeiou]]`.
+ */
+function createRegexp(pattern: string, flags: string | null, allMatches: boolean) : RegExp | null {
 
-  return isNaN(result) ? n : result;
-}
-
-function bankersRound(n) {
-  const floored = Math.floor(n);
-  const decimalPart = n - floored;
-
-  if (decimalPart === 0.5) {
-    return (floored % 2 === 0) ? floored : floored + 1;
+  if (flags !== null && !/^[smixq]*$/.test(flags)) {
+    return null;
   }
 
-  return Math.round(n);
-}
+  const f = flags ?? '';
 
-// adapted from https://stackoverflow.com/a/53577159
+  let source = pattern;
 
-function stddev(array) {
-  const n = array.length;
-  const mean = array.reduce((a, b) => a + b) / n;
-
-  return Math.sqrt(
-    array.map(
-      x => Math.pow(x - mean, 2)
-    ).reduce(
-      (a, b) => a + b
-    ) / (n - 1)
-  );
-}
-
-function listReplace(list, matcher, newItem) {
-
-  if (isNumber(matcher)) {
-    return [ ...list.slice(0, matcher - 1), newItem, ...list.slice(matcher) ];
-  }
-
-  return list.map((item, _idx) => {
-
-    if (matcher.invoke([ item, newItem ])) {
-      return newItem;
-    } else {
-      return item;
+  if (f.includes('q')) {
+    source = source.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
+  } else {
+    if (f.includes('x')) {
+      source = stripRegexWhitespace(source);
     }
-  });
-}
 
-function median(array) {
-  const n = array.length;
-  const sorted = array.slice().sort();
+    if (/\(\?[^:]|\\0/.test(source)) {
+      return null;
+    }
 
-  const mid = n / 2 - 1;
-  const index = Math.ceil(mid);
+    source = translateBlocks(source);
 
-  // even
-  if (mid === index) {
-    return (sorted[index] + sorted[index + 1]) / 2;
+    if (source === null) {
+      return null;
+    }
   }
 
-  // uneven
-  return sorted[index];
-}
+  const subtraction = !f.includes('q') && /\[[^\]]*-\[/.test(source);
 
-function mode(array: number[]) {
-
-  if (array.length < 2) {
-    return array;
+  if (subtraction) {
+    source = source.replace(/\[([^\][]*)-\[([^\]]*)\]\]/g, (_m, base: string, minus: string) => `[[${base}]--[${minus}]]`);
   }
 
-  const buckets: Record<number, number> = {};
+  let js = subtraction ? 'v' : 'u';
 
-  for (const n of array) {
-    buckets[n] = (buckets[n] || 0) + 1;
+  for (const flag of [ 's', 'm', 'i' ]) {
+    if (f.includes(flag)) {
+      js += flag;
+    }
   }
 
-  const sorted = Object.entries(buckets).sort((a, b) => b[1] - a[1]);
-
-  return sorted.filter(s => s[1] === sorted[0][1]).map(e => +e[0]);
-}
-
-const WEEKDAY_NAMES = [
-  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'
-];
-
-const MONTH_NAMES = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December'
-];
-
-/**
- * Concatenates flags for a regular expression.
- *
- * Ensures that default flags are included without duplication, even if
- * user-specified flags overlap with the defaults.
- */
-export function buildFlags(flags: string, defaultFlags: string) {
-
-  const unsupportedFlags = flags.replace(SUPPORTED_FLAGS_PATTERN, '');
-
-  if (unsupportedFlags) {
-    throw new Error('illegal flags: ' + unsupportedFlags);
+  if (allMatches) {
+    js += 'g';
   }
 
-  // we don't implement the <x> flag
-  if (EXTENDED_FLAG_PATTERN.test(flags)) {
-    throw notImplemented('matches <x> flag');
-  }
-
-  return flags + defaultFlags;
-}
-
-/**
- * Creates a regular expression from a given pattern
- */
-function createRegexp(pattern: string, flags: string, defaultFlags: string = '') : RegExp | null {
   try {
-    return new RegExp(pattern, 'u' + buildFlags(flags, defaultFlags));
-  } catch (_err) {
-    if (isNotImplemented(_err)) {
-      throw _err;
+    return new RegExp(source, js);
+  } catch {
+    return null;
+  }
+}
+
+/** Unicode blocks XPath names with \p{IsBlock}; JavaScript has no block escapes, so they become ranges. */
+const BLOCKS: Record<string, string> = {
+  'BasicLatin': '\\u0000-\\u007F',
+  'Latin-1Supplement': '\\u0080-\\u00FF',
+  'LatinExtended-A': '\\u0100-\\u017F',
+  'LatinExtended-B': '\\u0180-\\u024F',
+  'Greek': '\\u0370-\\u03FF',
+  'GreekandCoptic': '\\u0370-\\u03FF',
+  'Cyrillic': '\\u0400-\\u04FF',
+  'Hebrew': '\\u0590-\\u05FF',
+  'Arabic': '\\u0600-\\u06FF',
+  'CJKUnifiedIdeographs': '\\u4E00-\\u9FFF'
+};
+
+function translateBlocks(source: string) : string | null {
+  let failed = false;
+
+  const out = source.replace(/\\([pP])\{Is([A-Za-z0-9-]+)\}/g, (_m, p: string, name: string) => {
+    const range = BLOCKS[name];
+
+    if (range === undefined) {
+      failed = true;
+
+      return '';
+    }
+
+    return p === 'p' ? `[${range}]` : `[^${range}]`;
+  });
+
+  return failed ? null : out;
+}
+
+function stripRegexWhitespace(source: string) : string {
+  let out = '';
+  let inClass = false;
+
+  for (const c of source) {
+    if (c === '[') {
+      inClass = true;
+    }
+
+    if (c === ']') {
+      inClass = false;
+    }
+
+    if (!inClass && /\s/.test(c)) {
+      continue;
+    }
+
+    out += c;
+  }
+
+  return out;
+}
+
+/** An XPath replacement string (`$1`, `\$`, `\\`) as a JavaScript replacement; undefined when invalid. */
+function xpathReplacement(r: string) : string | undefined {
+  let out = '';
+
+  for (let i = 0; i < r.length; i++) {
+    const c = r[i];
+
+    if (c === '\\') {
+      const next = r[i + 1];
+
+      if (next !== '\\' && next !== '$') {
+        return undefined;
+      }
+
+      out += next === '$' ? '$$' : '\\';
+      i++;
+    } else if (c === '$') {
+      if (!/[0-9]/.test(r[i + 1] ?? '')) {
+        return undefined;
+      }
+
+      if (r[i + 1] === '0') {
+        out += '$&';
+        i++;
+      } else {
+        out += '$';
+      }
+    } else {
+      out += c;
     }
   }
 
-  return null;
+  return out;
 }
+
+
+// range() ///////////////////////////////////////////////////////////
+
+/**
+ * rice-flow: parses the `range()` built-in's string, an interval whose
+ * end points are literals (numbers, strings, temporal literals or null).
+ */
+function parseRangeString(text: string) : FeelRange | null {
+
+  const literal = (t: string) => {
+    const x = t.trim();
+
+    if (x === '') {
+      return undefined;
+    }
+
+    if (x === 'null') {
+      return null;
+    }
+
+    if (/^-?(\d+(\.\d+)?|\.\d+)$/.test(x)) {
+      return num(new Decimal(x));
+    }
+
+    const string = /^"((?:[^"\\]|\\.)*)"$/.exec(x);
+
+    if (string) {
+      return string[1].replace(/\\(.)/g, '$1');
+    }
+
+    const at = /^@"(.*)"$/.exec(x);
+    const fn = /^(date and time|date|time|duration)\("(.*)"\)$/.exec(x);
+
+    const body = at ? at[1] : fn ? fn[2] : undefined;
+
+    if (body === undefined) {
+      return undefined;
+    }
+
+    if (fn) {
+      switch (fn[1]) {
+      case 'date': return parseDate(body) ?? undefined;
+      case 'time': return parseTime(body) ?? undefined;
+      case 'date and time': return parseDateTime(body) ?? undefined;
+      default: return duration(body) ?? undefined;
+      }
+    }
+
+    const value = builtins['@'].invoke([ body ]);
+
+    return value instanceof InvocationFailure ? undefined : value;
+  };
+
+  const m = /^([[(\]])(.*)\.\.(.*)([\])[])$/s.exec(text.trim());
+
+  if (!m) {
+    return null;
+  }
+
+  const a = literal(m[2]);
+  const b = literal(m[3]);
+
+  if (a === undefined || b === undefined || (a === null && b === null)) {
+    return null;
+  }
+
+  try {
+    if (a !== null && b !== null && compare(a, b) > 0) {
+      return null;
+    }
+
+    return createRange(a, b, m[1] === '[', m[4] === ']');
+  } catch {
+    return null;
+  }
+}
+
+export { getFromContext, FeelDate, durationNs };
