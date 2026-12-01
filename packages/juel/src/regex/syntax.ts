@@ -353,8 +353,7 @@ export function parseJavaRegex(source: string): Pattern {
     let result: CharSet | undefined;
     let first = true;
     for (;;) {
-      const c = peek();
-      if (c === undefined) fail('unclosed character class');
+      const c = peek() ?? fail('unclosed character class');
       if (c === ']' && !first) {
         pos++;
         break;
