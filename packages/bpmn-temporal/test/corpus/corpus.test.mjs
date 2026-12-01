@@ -107,9 +107,8 @@ const temporalSubject = {
     if (nonDefault.length) return { status: 'unsupported', reason: `engine options not available: ${nonDefault.map(([n, v]) => `${n}=${v}`).join(', ')}` };
     let irs;
     try {
-      // Without the default bindings, as the reducer baseline runs, until the compiler applies them (#31).
-      irs = await compile(readFileSync(testCase.bpmnPath), { defaultBindings: false });
-      for (const path of testCase.calledBpmnPaths ?? []) for (const called of await compile(readFileSync(path), { defaultBindings: false })) h.runtime.deploy(called);
+      irs = await compile(readFileSync(testCase.bpmnPath));
+      for (const path of testCase.calledBpmnPaths ?? []) for (const called of await compile(readFileSync(path))) h.runtime.deploy(called);
     } catch (error) {
       return { status: 'unsupported', reason: `compile: ${error instanceof Error ? error.message : String(error)}` };
     }
