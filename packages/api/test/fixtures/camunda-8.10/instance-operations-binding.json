@@ -232,9 +232,7 @@
         "method": "PUT",
         "path": "/v2/element-instances/1/variables",
         "body": {
-          "variables": [
-            1
-          ]
+          "variables": [1]
         }
       },
       "response": {

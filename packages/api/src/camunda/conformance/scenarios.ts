@@ -458,7 +458,13 @@ export const SCENARIOS: readonly Scenario[] = [
     requires: ['engine', 'store'],
     steps: [
       deploy('deploy', 'rf-ops.bpmn', serviceTaskProcess('rf-ops', 'rf-ops-work'), {}),
-      { name: 'create instance', method: 'POST', path: '/v2/process-instances', body: { processDefinitionId: 'rf-ops', variables: { n: 1 } }, capture: { processInstanceKey: '/processInstanceKey' } },
+      {
+        name: 'create instance',
+        method: 'POST',
+        path: '/v2/process-instances',
+        body: { processDefinitionId: 'rf-ops', variables: { n: 1 } },
+        capture: { processInstanceKey: '/processInstanceKey' },
+      },
       { name: 'resume while active', method: 'POST', path: '/v2/process-instances/{{processInstanceKey}}/resumption' },
       { name: 'suspend', method: 'POST', path: '/v2/process-instances/{{processInstanceKey}}/suspension' },
       { name: 'suspend again', method: 'POST', path: '/v2/process-instances/{{processInstanceKey}}/suspension' },
