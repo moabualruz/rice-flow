@@ -89,7 +89,7 @@ export interface DeploymentMetadata {
     readonly decisionRequirementsKey: string;
   } | null;
   readonly form: { readonly formId: string; readonly version: number; readonly resourceName: string; readonly tenantId: string; readonly formKey: string } | null;
-  readonly resource: null;
+  readonly resource: { readonly resourceId: string; readonly resourceName: string; readonly version: number; readonly tenantId: string; readonly resourceKey: string } | null;
 }
 
 export class DeploymentError extends Error {
@@ -110,18 +110,22 @@ export interface DeploymentServiceOptions {
 
 export interface DeploymentService extends StartResolver {
   deploy(request: DeployRequest): Promise<DeploymentResult>;
+  /** Re-register the start events of the highest remaining active version of a process (after a deletion). */
+  reconcileStarts(bpmnProcessId: string, tenantId: string): Promise<void>;
   /** The IR of a deployed definition, for `rf.loadDefinition`; refuses a hash mismatch. */
   loadDefinition(definitionKey: string, irSha256: string): Promise<BpmnIr>;
 }
 
-type Kind = 'bpmn' | 'dmn' | 'form' | 'resource';
+type Kind = 'bpmn' | 'dmn' | 'form' | 'resource' | 'unsupported';
 
 export function resourceKind(name: string): Kind {
   const lower = name.toLowerCase();
   if (lower.endsWith('.bpmn') || lower.endsWith('.bpmn20.xml')) return 'bpmn';
   if (lower.endsWith('.dmn') || lower.endsWith('.dmn11.xml')) return 'dmn';
   if (lower.endsWith('.form')) return 'form';
-  return 'resource';
+  // Generic resources Camunda 8.10 deploys: RPA scripts (JSON with an `id`).
+  if (lower.endsWith('.rpa')) return 'resource';
+  return 'unsupported';
 }
 
 const literal = (value: IrExpression | undefined): string | undefined => (typeof value === 'string' ? value : undefined);
@@ -162,13 +166,32 @@ export function startEvents(ir: BpmnIr, resource: string, diagnostics: Diagnosti
 
 interface FormJson {
   readonly id: string;
+  readonly versionTag: string | null;
+}
+
+interface GenericResource {
+  readonly id: string;
+  readonly versionTag: string | null;
+}
+
+/** An RPA script: JSON with an `id` (its resource id) and an optional `versionTag`. */
+function readGeneric(resource: DeploymentResource, diagnostics: Diagnostic[]): GenericResource | undefined {
+  try {
+    const parsed = JSON.parse(resource.content) as { id?: unknown; versionTag?: unknown };
+    if (typeof parsed?.id === 'string' && parsed.id.length > 0) return { id: parsed.id, versionTag: typeof parsed.versionTag === 'string' ? parsed.versionTag : null };
+  } catch {
+    // reported below
+  }
+  diagnostics.push({ resource: resource.name, code: 'deploy.resource-invalid', message: 'an RPA resource must be JSON with an id' });
+  return undefined;
 }
 
 function readForm(resource: DeploymentResource, diagnostics: Diagnostic[]): FormJson | undefined {
   try {
     const parsed = JSON.parse(resource.content) as unknown;
     const id = (parsed as { id?: unknown })?.id;
-    if (typeof id === 'string' && id.length > 0) return { id };
+    const versionTag = (parsed as { versionTag?: unknown })?.versionTag;
+    if (typeof id === 'string' && id.length > 0) return { id, versionTag: typeof versionTag === 'string' ? versionTag : null };
   } catch {
     // reported below
   }
@@ -180,8 +203,74 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
   const { store, schedules } = options;
 
   /** The latest version, read from the primary store: a lagging search index must never decide a version number. */
-  async function latest<E extends 'processDefinition' | 'decisionRequirements' | 'decisionDefinition' | 'form'>(entity: E, id: string, tenantId: string) {
+  async function latest<E extends 'processDefinition' | 'decisionRequirements' | 'decisionDefinition' | 'form' | 'resource'>(entity: E, id: string, tenantId: string) {
     return (await store.projections.latestVersion(entity, id, tenantId)) as Record<string, unknown> | undefined;
+  }
+
+  interface StartTarget {
+    readonly definitionKey: string;
+    readonly irSha256: string;
+    readonly version: number;
+    readonly starts: StartEvents;
+  }
+
+  /** Make the store's start subscriptions and Temporal's timer Schedules of a process those of `target` (none: clear). */
+  async function applyStarts(tenantId: string, bpmnProcessId: string, target: StartTarget | undefined): Promise<void> {
+    const subscriptions: StartSubscription[] = [];
+    const starts = target?.starts ?? { message: [], signal: [], timer: [] };
+    for (const [kind, list] of [
+      ['message', starts.message],
+      ['signal', starts.signal],
+    ] as const) {
+      for (const s of list) {
+        subscriptions.push({
+          kind,
+          name: s.name,
+          tenantId,
+          bpmnProcessId,
+          processDefinitionKey: target?.definitionKey ?? '',
+          elementId: s.elementId,
+          subscriptionKey: (await store.projections.allocateKeys(1, `start-subscription/${target?.definitionKey}/${s.elementId}`)).start,
+        });
+      }
+    }
+    await store.correlation.replaceStartSubscriptions(bpmnProcessId, tenantId, subscriptions);
+    const keep = new Set(starts.timer.map((t) => t.elementId));
+    for (const startEvent of await schedules.list({ tenantId, bpmnProcessId })) {
+      if (!keep.has(startEvent)) await schedules.remove({ tenantId, bpmnProcessId, startEvent });
+    }
+    if (!target) return;
+    for (const t of starts.timer) {
+      await schedules.upsert({
+        tenantId,
+        bpmnProcessId,
+        startEvent: t.elementId,
+        definitionKey: target.definitionKey,
+        irSha256: target.irSha256,
+        processDefinitionVersion: target.version,
+        timer: t.timer,
+      });
+    }
+  }
+
+  /** After a version left (deleted or draining): the highest remaining active version owns the start events again. */
+  async function reconcileStarts(bpmnProcessId: string, tenantId: string): Promise<void> {
+    const versions = await store.projections.search('processDefinition', {
+      filter: { processDefinitionId: bpmnProcessId, tenantId, state: 'ACTIVE' },
+      sort: [{ field: 'version', order: 'DESC' }],
+      page: { limit: 1 },
+    });
+    const top = versions.items[0] as Record<string, unknown> | undefined;
+    const row = top ? ((await store.projections.get('processDefinition', String(top.processDefinitionKey))) as Record<string, unknown> | undefined) : undefined;
+    const ir = row?.ir as BpmnIr | undefined;
+    if (!row || !ir) return applyStarts(tenantId, bpmnProcessId, undefined);
+    const ignored: Diagnostic[] = [];
+    await applyStarts(tenantId, bpmnProcessId, {
+      definitionKey: String(row.processDefinitionKey),
+      irSha256: ir.sha256,
+      version: Number(row.version),
+      starts: startEvents(ir, '', ignored),
+    });
   }
 
   return {
@@ -199,6 +288,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
       const processes: { resource: string; process: CompiledProcess; starts: StartEvents }[] = [];
       const drgs: { resource: DeploymentResource; drg: CompiledDecisionRequirements }[] = [];
       const forms: { resource: DeploymentResource; form: FormJson }[] = [];
+      const generics: { resource: DeploymentResource; generic: GenericResource }[] = [];
       for (const resource of request.resources) {
         const kind = resourceKind(resource.name);
         if (kind === 'bpmn') {
@@ -219,8 +309,11 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
         } else if (kind === 'form') {
           const form = readForm(resource, diagnostics);
           if (form) forms.push({ resource, form });
+        } else if (kind === 'resource') {
+          const generic = readGeneric(resource, diagnostics);
+          if (generic) generics.push({ resource, generic });
         } else {
-          diagnostics.push({ resource: resource.name, code: 'deploy.unsupported-resource', message: 'only .bpmn, .dmn and .form resources are deployed' });
+          diagnostics.push({ resource: resource.name, code: 'deploy.unsupported-resource', message: 'only .bpmn, .dmn, .form and .rpa resources are deployed' });
         }
       }
       const ids = new Map<string, string>();
@@ -353,8 +446,32 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
           const unchanged = currentFull && currentFull.schema === resource.content;
           const formKey = unchanged ? String(currentFull.formKey) : (await store.projections.allocateKeys(1)).start;
           const version = unchanged ? Number(currentFull.version) : current ? Number(current.version) + 1 : 1;
-          if (!unchanged) writes.push({ entity: 'form', row: { tenantId, formId: form.id, schema: resource.content, version, formKey, deploymentKey } });
+          if (!unchanged)
+            writes.push({ entity: 'form', row: { tenantId, formId: form.id, schema: resource.content, version, formKey, deploymentKey, versionTag: form.versionTag } });
           metadata.push({ ...empty, form: { formId: form.id, version, resourceName: resource.name, tenantId, formKey } });
+        }
+
+        for (const { resource, generic } of generics) {
+          const current = await latest('resource', generic.id, tenantId);
+          const unchanged = current && current.content === resource.content;
+          const resourceKey = unchanged ? String(current.resourceKey) : (await store.projections.allocateKeys(1)).start;
+          const version = unchanged ? Number(current.version) : current ? Number(current.version) + 1 : 1;
+          if (!unchanged) {
+            writes.push({
+              entity: 'resource',
+              row: {
+                resourceName: resource.name,
+                version,
+                versionTag: generic.versionTag,
+                resourceId: generic.id,
+                tenantId,
+                resourceKey,
+                deploymentKey,
+                content: resource.content,
+              },
+            });
+          }
+          metadata.push({ ...empty, resource: { resourceId: generic.id, resourceName: resource.name, version, tenantId, resourceKey } });
         }
 
         const result: DeploymentResult = { deploymentKey, tenantId, deployments: metadata };
@@ -373,48 +490,8 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
       const { result, startChanges } = written;
 
       // Start events of every deployed process, also an unchanged one (a retried deployment repairs registrations a failed
-      // attempt left behind): subscriptions in the store, Schedules in Temporal. Every step is idempotent.
-      for (const change of startChanges) {
-        const subscriptions: StartSubscription[] = [];
-        for (const m of change.starts.message) {
-          subscriptions.push({
-            kind: 'message',
-            name: m.name,
-            tenantId,
-            bpmnProcessId: change.bpmnProcessId,
-            processDefinitionKey: change.definitionKey,
-            elementId: m.elementId,
-            subscriptionKey: (await store.projections.allocateKeys(1, `start-subscription/${change.definitionKey}/${m.elementId}`)).start,
-          });
-        }
-        for (const s of change.starts.signal) {
-          subscriptions.push({
-            kind: 'signal',
-            name: s.name,
-            tenantId,
-            bpmnProcessId: change.bpmnProcessId,
-            processDefinitionKey: change.definitionKey,
-            elementId: s.elementId,
-            subscriptionKey: (await store.projections.allocateKeys(1, `start-subscription/${change.definitionKey}/${s.elementId}`)).start,
-          });
-        }
-        await store.correlation.replaceStartSubscriptions(change.bpmnProcessId, tenantId, subscriptions);
-        const keep = new Set(change.starts.timer.map((t) => t.elementId));
-        for (const startEvent of await schedules.list({ tenantId, bpmnProcessId: change.bpmnProcessId })) {
-          if (!keep.has(startEvent)) await schedules.remove({ tenantId, bpmnProcessId: change.bpmnProcessId, startEvent });
-        }
-        for (const t of change.starts.timer) {
-          await schedules.upsert({
-            tenantId,
-            bpmnProcessId: change.bpmnProcessId,
-            startEvent: t.elementId,
-            definitionKey: change.definitionKey,
-            irSha256: change.irSha256,
-            processDefinitionVersion: change.version,
-            timer: t.timer,
-          });
-        }
-      }
+      // attempt left behind). Every step is idempotent.
+      for (const change of startChanges) await applyStarts(tenantId, change.bpmnProcessId, change);
       return result;
     },
     async loadDefinition(definitionKey, irSha256) {
@@ -424,6 +501,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
       if (!ir || ir.sha256 !== irSha256 || row.irSha256 !== irSha256) throw new StoreError('conflict', `process definition ${definitionKey} does not have IR ${irSha256}`);
       return ir;
     },
+    reconcileStarts,
     async definition(processDefinitionKey) {
       const row = (await store.projections.get('processDefinition', processDefinitionKey)) as Record<string, unknown> | undefined;
       if (!row || typeof row.irSha256 !== 'string') return undefined;

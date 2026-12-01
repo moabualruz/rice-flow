@@ -22,6 +22,11 @@ API servers and activity workers, never in the workflow sandbox.
 - `createInstanceActivities`: `rf.allocateInstance` and `rf.allocateKeys` (half-open key blocks; the instance key is
   the block's first key), `rf.prepareChild` (latest, version, versionTag and deployment bindings) and `rf.broadcastSignal`
   and `rf.publishMessage` for an instance's own throws (a retried publish of the same message id is idempotent).
+- `createResourceService`: forms by key, the start form of a process and the form of a user task (linked forms only;
+  embedded and external forms answer no form), generic resources (RPA scripts) with their content, and resource
+  deletion: forms, resources and decision requirements go at once; a process definition drains while instances run,
+  then goes, and the highest remaining version owns the start events again. `deleteHistory` waits for the batch
+  operation service. The projection activity resolves a user task's form id to the deployed form key.
 - `createDecisionActivity` (`rf.decision`): evaluates through the injected DMN evaluator (C2) and writes decision
   instance rows.
 - `createRuntimeServices` wires all of them; `./temporal` holds the Temporal ports (`createTemporalGateway`,
