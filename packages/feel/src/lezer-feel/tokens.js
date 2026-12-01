@@ -1,4 +1,3 @@
-/* global process */
 
 import { has, isNil } from 'min-dash';
 
@@ -55,14 +54,14 @@ import {
   ExternalTokenizer
 } from '@lezer/lr';
 
-// @ts-expect-error env access
-const LOG_PARSE = typeof process != 'undefined' && process.env && /\bfparse(:dbg)?\b/.test(process.env.LOG);
+// rice-flow: no host environment reads (Temporal workflow sandbox); parse logging is off
+const LOG_PARSE = false;
 
-// @ts-expect-error env access
-const LOG_PARSE_DEBUG = typeof process != 'undefined' && process.env && /\bfparse:dbg\b/.test(process.env.LOG);
+// rice-flow: no host environment reads (Temporal workflow sandbox); parse logging is off
+const LOG_PARSE_DEBUG = false;
 
-// @ts-expect-error env access
-const LOG_VARS = typeof process != 'undefined' && process.env && /\bcontext\b/.test(process.env.LOG);
+// rice-flow: no host environment reads (Temporal workflow sandbox); parse logging is off
+const LOG_VARS = false;
 
 const spaceChars = [
   9, 11, 12, 32, 133, 160,

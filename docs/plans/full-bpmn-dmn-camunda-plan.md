@@ -59,6 +59,38 @@ export function toJson(value: FeelValue): Json; export function fromJson(json: J
 Programs are serializable (the IR stores them). Evaluation is pure and deterministic; it never reads host time, locale or
 random state.
 
+### C10 JUEL (`rice-flow-juel`)
+
+Owner decision 2026-12-01: every expression language a BPMN model uses runs, and Camunda 7 JUEL is executed as JUEL,
+never refused. `packages/juel` is portable (no rice-flow runtime dependency, no Node built-ins, DOM or host globals) and
+is consumed by the BPMN compiler (U05, U06) and the Camunda converters (U14).
+
+```ts
+export interface JuelProgram { readonly kind: 'juel'; readonly source: string; readonly ast: JuelNode /* JSON */;
+  readonly expectedType: 'object' | 'string' | 'boolean' | 'long' | 'double';
+  readonly identifiers: readonly string[]; readonly functions: readonly string[]; readonly literal: boolean;
+  readonly evaluator: EvaluatorIdentity }
+export interface JuelResolver { resolve(name: string): JuelValue | undefined }   // engine objects and beans
+export interface JuelHostObject { readonly type: string; get(property: string): JuelHostResult;
+  invoke(method: string, args: readonly JuelValue[]): JuelHostResult }      // execution, task, beans; may report effects
+export interface JuelEnvironment { readonly variables: { readonly [name: string]: Json }; readonly resolver?: JuelResolver;
+  readonly functions?: JuelFunctionRegistry; readonly limits: { maxSteps: number; maxDepth: number; maxStringLength: number } }
+export type JuelResult = { ok: true; value: Json; effects: readonly JuelEffect[] } | { ok: false; failure: { code: string; message: string } };
+export interface JuelEvaluator {
+  readonly identity: EvaluatorIdentity;
+  compileExpression(source: string, options?: { expectedType?: JuelProgram['expectedType'] }): JuelProgram | JuelDiagnostics;
+  evaluate(program: JuelProgram, env: JuelEnvironment): JuelResult;
+  toFeel(program: JuelProgram): string | undefined;                           // exact translation only; an optimization
+}
+```
+
+Coercion follows EL 2.2 section 1.18; Java String, Collection, Map and Number methods on values come from one fixed, tested
+table; `execution.setVariable` and similar host calls return effects the engine applies. An unknown identifier, function
+or method is a runtime failure with a stable code, which the engine raises as an incident. How an IR expression records
+its language (FEEL, JUEL or XPath) belongs to U05 and U06. The IR stores `IrJuelProgram` (`kind`, `source`, `ast`, an
+optional `expectedType`, `evaluator`): `toIrJuelProgram` drops the fields derivable from the AST, and `evaluate` accepts
+either form.
+
 ### C2 DMN (`rice-flow-dmn`)
 
 ```ts
@@ -330,6 +362,7 @@ dependents compile against them immediately.
 | Type | Owning unit and package | Used by |
 | --- | --- | --- |
 | `FeelValue`, `FeelProgram`, `FeelEvaluator`, `EvaluatorIdentity` | U01, `feel` | U04, U05, U07, U13, U14 |
+| `JuelProgram`, `JuelEvaluator`, `JuelResolver`, `JuelHostObject`, `JuelEnvironment` | U14, `juel` | U05, U06, U07, U11, U13 |
 | `DmnDefinitions` | U03, `interchange`, type-only entry `@moabualruz/rice-flow-interchange/dmn/types` (types re-exported by `dmn`; `interchange` depends on no standards package) | U04, U12, U13, U14 |
 | `BpmnIr` and every `Ir*` type, `JobBinding`, `IoMapping`, `LoopSpec` | U05, `bpmn` | U06, U07, U08, U11, U13, U14, U17 |
 | `EngineState`, `EngineEvent`, `EngineCommand`, `KeyBlock`, `Subscription`, `JobRequest`, `ChildRequest`, `DecisionRequest`, `UserTaskRequest`, `ProjectionRecord`, `Incident`, `ModificationPlan`, `MigrationPlan` | U07, `bpmn-runtime` | U08, U09, U10, U11, U12, U17 |

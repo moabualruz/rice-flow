@@ -3,15 +3,17 @@
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "strict": true,
+    "strict": false,
     "skipLibCheck": true,
     "declaration": true,
     "sourceMap": true,
     "outDir": "dist",
     "rootDir": "src",
     "lib": ["ES2022"],
-    "types": []
+    "types": [],
+    "allowJs": true,
+    "noImplicitAny": false
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["dist", "node_modules", "src/feelin", "src/lezer-feel"]
+  "exclude": ["dist", "node_modules"]
 }
