@@ -16,6 +16,7 @@ import {
   validateIr,
   XPATH_LANGUAGE,
 } from '@moabualruz/rice-flow-bpmn';
+import type { Json } from '@moabualruz/rice-flow-feel';
 import type { BpmnCompile, CompileInput, CompileOutput } from './convert.js';
 import type { ConversionDiagnostic } from './diagnostics.js';
 import { isFeelProgram } from './feel.js';
@@ -38,6 +39,8 @@ export const compileCamunda: BpmnCompile = async (input: CompileInput): Promise<
     resourceSha256: input.resourceSha256,
     format: input.format,
     defaultExpressionLanguage: FEEL_LANGUAGE,
+    // The fragments carry the Camunda bindings; the plan C5 defaults would bind tasks the converters chose to leave unbound.
+    defaultTaskBindings: false,
   });
   const diagnostics: ConversionDiagnostic[] = [];
   const irs: BpmnIr[] = [];
@@ -130,23 +133,39 @@ function overlay(ir: BpmnIr, fragments: ReadonlyMap<string, ElementFragment>): B
       ...message,
       ...(f.expressions?.name !== undefined ? { name: f.expressions.name } : {}),
       ...(f.correlationKey !== undefined && isFeelProgram(f.correlationKey) ? { correlationKey: f.correlationKey } : {}),
+      ...withExtensions(f),
     };
   });
   const signals = ir.signals.map((signal) => {
-    const name = fragments.get(signal.id)?.expressions?.name;
-    return name === undefined ? signal : { ...signal, name };
+    const f = fragments.get(signal.id);
+    return f ? { ...signal, ...(f.expressions?.name !== undefined ? { name: f.expressions.name } : {}), ...withExtensions(f) } : signal;
   });
   const errors = ir.errors.map((error) => {
-    const code = fragments.get(error.id)?.expressions?.errorCode;
-    return code === undefined ? error : { ...error, code };
+    const f = fragments.get(error.id);
+    return f ? { ...error, ...(f.expressions?.errorCode !== undefined ? { code: f.expressions.errorCode } : {}), ...withExtensions(f) } : error;
   });
   const escalations = ir.escalations.map((escalation) => {
-    const code = fragments.get(escalation.id)?.expressions?.escalationCode;
-    return code === undefined ? escalation : { ...escalation, code };
+    const f = fragments.get(escalation.id);
+    return f ? { ...escalation, ...(f.expressions?.escalationCode !== undefined ? { code: f.expressions.escalationCode } : {}), ...withExtensions(f) } : escalation;
   });
-  const versionTag = fragments.get(ir.bpmnProcessId)?.extensions?.versionTag;
+  const process = fragments.get(ir.bpmnProcessId);
+  const { versionTag, ...processExtensions } = process?.extensions ?? {};
   const { sha256: _old, ...rest } = ir;
-  return sealIr({ ...rest, ...(typeof versionTag === 'string' ? { versionTag } : {}), elements, messages, signals, errors, escalations });
+  return sealIr({
+    ...rest,
+    ...(typeof versionTag === 'string' ? { versionTag } : {}),
+    ...(process?.listeners?.length ? { listeners: process.listeners } : {}),
+    ...(Object.keys(processExtensions).length ? { extensions: processExtensions } : {}),
+    elements,
+    messages,
+    signals,
+    errors,
+    escalations,
+  });
+}
+
+function withExtensions(f: ElementFragment): { extensions?: Readonly<Record<string, Json>> } {
+  return f.extensions && Object.keys(f.extensions).length ? { extensions: f.extensions } : {};
 }
 
 function overlayElement(element: IrElement, f: ElementFragment): IrElement {
@@ -159,7 +178,15 @@ function overlayElement(element: IrElement, f: ElementFragment): IrElement {
     case 'task':
       return { ...element, ...common, ...async, ...(f.binding ? { binding: f.binding } : {}), ...(f.io ? { io: f.io } : {}), ...(f.loop ? { loop: f.loop } : {}) };
     case 'subProcess':
-      return { ...element, ...common, ...async, ...(f.io ? { io: f.io } : {}), ...(f.loop ? { loop: f.loop } : {}), ...(f.adHoc ? { adHoc: f.adHoc } : {}) };
+      return {
+        ...element,
+        ...common,
+        ...async,
+        ...(f.binding && f.binding.kind === 'job' ? { binding: f.binding } : {}),
+        ...(f.io ? { io: f.io } : {}),
+        ...(f.loop ? { loop: f.loop } : {}),
+        ...(f.adHoc ? { adHoc: f.adHoc } : {}),
+      };
     case 'callActivity':
       return {
         ...element,

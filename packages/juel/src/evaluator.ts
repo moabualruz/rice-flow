@@ -57,6 +57,12 @@ class Run {
 
   constructor(private readonly env: JuelEnvironment) {}
 
+  /** Charges steps spent outside node evaluation (a regex match), against the same `maxSteps` budget. */
+  readonly charge = (steps: number): void => {
+    this.steps += steps;
+    if (this.steps > this.env.limits.maxSteps) throw new JuelError('juel.limit', `evaluation exceeded maxSteps ${this.env.limits.maxSteps}`);
+  };
+
   private host(result: JuelHostResult): JuelValue {
     if (!result.ok) throw new JuelError(result.failure.code, result.failure.message);
     if (result.effects) this.effects.push(...result.effects);
@@ -108,7 +114,7 @@ class Run {
         const args = node.args.map((arg) => this.eval(arg));
         const name = coerceToString(method);
         if (isHost(base)) return this.host(base.object.invoke(name, args));
-        return invokeMethod(base, name, args, this.env.limits.maxStringLength);
+        return invokeMethod(base, name, args, { maxLength: this.env.limits.maxStringLength, charge: this.charge });
       }
       case 'function': {
         const key = node.prefix === '' ? node.name : `${node.prefix}:${node.name}`;
