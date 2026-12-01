@@ -1,0 +1,181 @@
+// Temporal implementations of the ports, with the official TypeScript SDK client (`@temporalio/client` 1.24.0), and the
+// activity bodies to register on the worker that runs the process instance workflow. Wire names, Schedule ids and the
+// timer start Schedule itself come from rice-flow-bpmn-temporal (plan contract C8).
+import type { Json } from '@moabualruz/rice-flow-bpmn-runtime';
+import {
+  type AllocateInstanceInput,
+  type BroadcastInput,
+  broadcastSignal,
+  deleteTimerStartSchedule,
+  deliverMessage,
+  type LoadDefinitionInput,
+  PROCESS_INSTANCE_WORKFLOW,
+  type PrepareChildInput,
+  processInstanceWorkflowId,
+  TIMER_START_WORKFLOW,
+  timerStartScheduleId,
+  upsertTimerStartSchedule,
+} from '@moabualruz/rice-flow-bpmn-temporal';
+import type { KeyBlock } from '@moabualruz/rice-flow-store';
+import { CompleteAsyncError, Context } from '@temporalio/activity';
+import {
+  ActivityNotFoundError,
+  type Client,
+  ScheduleNotFoundError,
+  WithStartWorkflowOperation,
+  WorkflowExecutionAlreadyStartedError,
+  WorkflowUpdateFailedError,
+} from '@temporalio/client';
+import type { AllocatedInstanceResult, PreparedChildResult } from './activities.js';
+import type { DecisionActivityInput, DecisionActivityResult } from './decision.js';
+import type { DeploymentService } from './deployment.js';
+import type { JobActivityInput, JobBroker } from './jobs.js';
+import type { AsyncCompletion, MessageDelivery, ProcessInstanceGateway, StartInstance, TimerSchedules } from './ports.js';
+import type { ProjectionBatch, ProjectionResult } from './projection.js';
+
+export interface TemporalOptions {
+  readonly client: Client;
+  /** Task queue of the process instance and timer start workflows. */
+  readonly taskQueue: string;
+}
+
+/** The workflow input of a started instance (C8 `bpmnProcessInstance`): the instance key is the key block's first key. */
+export function processInstanceInput(start: StartInstance) {
+  return {
+    definitionKey: start.definitionKey,
+    processDefinitionVersion: start.processDefinitionVersion,
+    irSha256: start.irSha256,
+    variables: start.variables,
+    ...(start.startEvent !== undefined ? { startEvent: start.startEvent } : {}),
+    keyBlock: start.keyBlock,
+    tenantId: start.tenantId,
+  };
+}
+
+export function createTemporalGateway(options: TemporalOptions): ProcessInstanceGateway {
+  const { client, taskQueue } = options;
+  const startOptions = (start: StartInstance) => ({
+    workflowId: processInstanceWorkflowId(start.keyBlock.start),
+    taskQueue,
+    args: [processInstanceInput(start)] as const,
+    searchAttributes: { RfProcessDefinitionKey: [start.definitionKey], RfBpmnProcessId: [start.bpmnProcessId], RfTenantId: [start.tenantId] },
+  });
+  const updateInput = (m: MessageDelivery) => ({ inputId: m.inputId, subscriptionId: m.subscriptionId, messageKey: m.messageKey, variables: m.variables });
+
+  return {
+    async deliverMessage(processInstanceKey, delivery) {
+      try {
+        await client.workflow.getHandle(processInstanceWorkflowId(processInstanceKey)).executeUpdate(deliverMessage, { args: [updateInput(delivery)] });
+        return 'accepted';
+      } catch (error) {
+        // The update validator refuses a closed subscription.
+        if (error instanceof WorkflowUpdateFailedError) return 'rejected';
+        throw error;
+      }
+    },
+    async startInstance(start, message) {
+      if (!message) {
+        try {
+          await client.workflow.start(PROCESS_INSTANCE_WORKFLOW, startOptions(start) as never);
+        } catch (error) {
+          if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;
+        }
+        return;
+      }
+      const startOperation = new WithStartWorkflowOperation(PROCESS_INSTANCE_WORKFLOW, { ...startOptions(start), workflowIdConflictPolicy: 'USE_EXISTING' } as never);
+      await client.workflow.executeUpdateWithStart(deliverMessage, { args: [updateInput(message)], startWorkflowOperation: startOperation });
+    },
+    async signal(processInstanceKey, input) {
+      await client.workflow
+        .getHandle(processInstanceWorkflowId(processInstanceKey))
+        .signal(broadcastSignal, { inputId: input.inputId, name: input.name, variables: input.variables });
+    },
+  };
+}
+
+export function createTemporalCompletion(client: Client): AsyncCompletion {
+  return {
+    async complete(taskToken, result) {
+      try {
+        await client.activity.complete(Buffer.from(taskToken, 'base64'), result);
+        return 'completed';
+      } catch (error) {
+        if (error instanceof ActivityNotFoundError) return 'gone';
+        throw error;
+      }
+    },
+  };
+}
+
+/** Timer start Schedules through rice-flow-bpmn-temporal's own upsert and delete; ids are `timerStartScheduleId`. */
+export function createTemporalSchedules(options: TemporalOptions): TimerSchedules {
+  const { client, taskQueue } = options;
+  const prefix = (ref: { tenantId: string; bpmnProcessId: string }) => timerStartScheduleId({ tenantId: ref.tenantId, bpmnProcessId: ref.bpmnProcessId, startEvent: '' });
+  return {
+    async upsert(schedule) {
+      await upsertTimerStartSchedule(client, {
+        taskQueue,
+        timer: schedule.timer,
+        tenantId: schedule.tenantId,
+        bpmnProcessId: schedule.bpmnProcessId,
+        startEvent: schedule.startEvent,
+        definitionKey: schedule.definitionKey,
+        irSha256: schedule.irSha256,
+        processDefinitionVersion: schedule.processDefinitionVersion,
+      } as Parameters<typeof upsertTimerStartSchedule>[1]);
+    },
+    async remove(ref) {
+      try {
+        await deleteTimerStartSchedule(client, timerStartScheduleId(ref));
+      } catch (error) {
+        if (!(error instanceof ScheduleNotFoundError)) throw error;
+      }
+    },
+    async list(ref) {
+      const p = prefix(ref);
+      const out: string[] = [];
+      for await (const s of client.schedule.list()) if (s.scheduleId.startsWith(p)) out.push(s.scheduleId.slice(p.length));
+      return out;
+    },
+  };
+}
+
+export { TIMER_START_WORKFLOW };
+
+export interface RuntimeActivityDeps {
+  readonly jobs: JobBroker;
+  readonly deployments: DeploymentService;
+  readonly project: (batch: ProjectionBatch) => Promise<ProjectionResult>;
+  readonly decide?: (input: DecisionActivityInput) => Promise<DecisionActivityResult>;
+  readonly instances: {
+    allocateInstance(input: AllocateInstanceInput): Promise<AllocatedInstanceResult>;
+    allocateKeys(input: { readonly count?: number }): Promise<KeyBlock>;
+    prepareChild(input: PrepareChildInput): Promise<PreparedChildResult>;
+    broadcastSignal(input: BroadcastInput): Promise<void>;
+    publishMessage(input: BroadcastInput): Promise<void>;
+  };
+}
+
+/** Every activity the process instance and timer start workflows call, by registered name. */
+export function createRuntimeActivities(deps: RuntimeActivityDeps) {
+  return {
+    async 'rf.job'(input: JobActivityInput): Promise<never> {
+      const info = Context.current().info;
+      await deps.jobs.register(input, Buffer.from(info.taskToken).toString('base64'));
+      throw new CompleteAsyncError();
+    },
+    async 'rf.loadDefinition'(input: LoadDefinitionInput): Promise<Json> {
+      return (await deps.deployments.loadDefinition(input.definitionKey, input.irSha256)) as unknown as Json;
+    },
+    'rf.project': deps.project,
+    async 'rf.decision'(input: DecisionActivityInput): Promise<DecisionActivityResult> {
+      if (!deps.decide) throw new Error('no decision activity is configured');
+      return deps.decide(input);
+    },
+    'rf.prepareChild': deps.instances.prepareChild,
+    'rf.allocateInstance': deps.instances.allocateInstance,
+    'rf.allocateKeys': deps.instances.allocateKeys,
+    'rf.broadcastSignal': deps.instances.broadcastSignal,
+    'rf.publishMessage': deps.instances.publishMessage,
+  };
+}

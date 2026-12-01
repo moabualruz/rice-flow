@@ -10,7 +10,7 @@ import { CORPUS_DIR, loadCorpus } from '@moabualruz/rice-flow-bpmn-corpus';
 
 const ratchet = join(CORPUS_DIR, 'reducer-passing.json');
 
-for (const tag of ['core', 'scopes', 'compensation', 'transaction', 'multi-instance']) {
+for (const tag of ['core', 'scopes', 'compensation', 'transaction', 'multi-instance', 'adhoc']) {
   test(`every corpus case tagged ${tag} is in the reducer ratchet`, { skip: existsSync(ratchet) ? false : 'the reducer ratchet has not landed' }, () => {
     const pinned = new Set(JSON.parse(readFileSync(ratchet, 'utf8')));
     const tagged = loadCorpus().cases.filter((c) => c.effectiveTags.includes(tag));

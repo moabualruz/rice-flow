@@ -1,0 +1,201 @@
+{
+  "scenario": "job-lifecycle",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:18:05.953Z",
+  "exchanges": [
+    {
+      "name": "deploy",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"deploymentKey\":\"2251799813685322\",\"tenantId\":\"<default>\",\"deployments\":[{\"processDefinition\":{\"processDefinitionId\":\"rf-job\",\"processDefinitionVersion\":1,\"resourceName\":\"rf-job.bpmn\",\"tenantId\":\"<default>\",\"processDefinitionKey\":\"2251799813685323\"},\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":null,\"resource\":null}]}"
+      }
+    },
+    {
+      "name": "create instance",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "processDefinitionId": "rf-job",
+          "variables": {
+            "orderId": "o-1",
+            "amount": 5
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-job\",\"processDefinitionVersion\":1,\"tenantId\":\"<default>\",\"variables\":{},\"processDefinitionKey\":\"2251799813685323\",\"processInstanceKey\":\"2251799813685324\",\"tags\":[],\"businessId\":null}"
+      }
+    },
+    {
+      "name": "activate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "type": "rf-job-work",
+          "worker": "rf-worker",
+          "timeout": 60000,
+          "maxJobsToActivate": 5,
+          "requestTimeout": 5000
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"jobs\":[{\"type\":\"rf-job-work\",\"processDefinitionId\":\"rf-job\",\"processDefinitionVersion\":1,\"elementId\":\"work\",\"customHeaders\":{},\"worker\":\"rf-worker\",\"retries\":2,\"deadline\":1796073544990,\"variables\":{\"amount\":5,\"orderId\":\"o-1\"},\"tenantId\":\"<default>\",\"physicalTenantId\":\"default\",\"jobKey\":\"2251799813685331\",\"processInstanceKey\":\"2251799813685324\",\"processDefinitionKey\":\"2251799813685323\",\"elementInstanceKey\":\"2251799813685330\",\"kind\":\"BPMN_ELEMENT\",\"listenerEventType\":\"UNSPECIFIED\",\"userTask\":null,\"tags\":[],\"rootProcessInstanceKey\":\"2251799813685324\",\"businessId\":null,\"priority\":0,\"jobLeaseToken\":null}]}"
+      }
+    },
+    {
+      "name": "complete",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/2251799813685331/completion",
+        "body": {
+          "variables": {
+            "done": true
+          }
+        }
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "complete again",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/2251799813685331/completion",
+        "body": {}
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'COMPLETE' rejected with code 'NOT_FOUND': Expected to complete job with key '2251799813685331', but no such job was found\",\"instance\":\"/v2/jobs/2251799813685331/completion\"}"
+      }
+    },
+    {
+      "name": "instance completed",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-instances/2251799813685324"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-job\",\"processDefinitionName\":\"rf-job process\",\"processDefinitionVersion\":1,\"processDefinitionVersionTag\":null,\"startDate\":\"2026-11-30T21:18:04.848Z\",\"endDate\":\"2026-11-30T21:18:05.099Z\",\"state\":\"COMPLETED\",\"suspendedDate\":null,\"hasIncident\":false,\"tenantId\":\"<default>\",\"processInstanceKey\":\"2251799813685324\",\"processDefinitionKey\":\"2251799813685323\",\"parentProcessInstanceKey\":null,\"parentElementInstanceKey\":null,\"rootProcessInstanceKey\":\"2251799813685324\",\"tags\":[],\"businessId\":null}"
+      }
+    },
+    {
+      "name": "search the instance",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "processDefinitionId": "rf-job"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"processDefinitionId\":\"rf-job\",\"processDefinitionName\":\"rf-job process\",\"processDefinitionVersion\":1,\"processDefinitionVersionTag\":null,\"startDate\":\"2026-11-30T21:18:04.848Z\",\"endDate\":\"2026-11-30T21:18:05.099Z\",\"state\":\"COMPLETED\",\"suspendedDate\":null,\"hasIncident\":false,\"tenantId\":\"<default>\",\"processInstanceKey\":\"2251799813685324\",\"processDefinitionKey\":\"2251799813685323\",\"parentProcessInstanceKey\":null,\"parentElementInstanceKey\":null,\"rootProcessInstanceKey\":\"2251799813685324\",\"tags\":[],\"businessId\":null}],\"page\":{\"totalItems\":1,\"hasMoreTotalItems\":false,\"startCursor\":\"WzIyNTE3OTk4MTM2ODUzMjRd\",\"endCursor\":\"WzIyNTE3OTk4MTM2ODUzMjRd\"}}"
+      }
+    },
+    {
+      "name": "definition",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-definitions/2251799813685323"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"name\":\"rf-job process\",\"resourceName\":\"rf-job.bpmn\",\"version\":1,\"versionTag\":null,\"processDefinitionId\":\"rf-job\",\"tenantId\":\"<default>\",\"processDefinitionKey\":\"2251799813685323\",\"hasStartForm\":false,\"state\":\"ACTIVE\"}"
+      }
+    },
+    {
+      "name": "definition xml",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-definitions/2251799813685323/xml"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "text/xml;charset=UTF-8",
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<bpmn:definitions xmlns:bpmn=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" xmlns:zeebe=\"http://camunda.org/schema/zeebe/1.0\" id=\"defs-rf-job\" targetNamespace=\"http://rice-flow.test\">\n  <bpmn:process id=\"rf-job\" name=\"rf-job process\" isExecutable=\"true\">\n    <bpmn:startEvent id=\"start\"><bpmn:outgoing>f1</bpmn:outgoing></bpmn:startEvent>\n    <bpmn:serviceTask id=\"work\" name=\"Work\">\n      <bpmn:extensionElements><zeebe:taskDefinition type=\"rf-job-work\" retries=\"2\" /></bpmn:extensionElements>\n      <bpmn:incoming>f1</bpmn:incoming><bpmn:outgoing>f2</bpmn:outgoing>\n    </bpmn:serviceTask>\n    <bpmn:endEvent id=\"end\"><bpmn:incoming>f2</bpmn:incoming></bpmn:endEvent>\n    <bpmn:sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"work\" />\n    <bpmn:sequenceFlow id=\"f2\" sourceRef=\"work\" targetRef=\"end\" />\n  </bpmn:process>\n</bpmn:definitions>\n"
+      }
+    },
+    {
+      "name": "variables of the instance",
+      "request": {
+        "method": "POST",
+        "path": "/v2/variables/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "2251799813685324"
+          },
+          "sort": [
+            {
+              "field": "name"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"value\":\"5\",\"isTruncated\":false,\"name\":\"amount\",\"tenantId\":\"<default>\",\"variableKey\":\"2251799813685325\",\"scopeKey\":\"2251799813685324\",\"processInstanceKey\":\"2251799813685324\",\"rootProcessInstanceKey\":\"2251799813685324\"},{\"value\":\"true\",\"isTruncated\":false,\"name\":\"done\",\"tenantId\":\"<default>\",\"variableKey\":\"2251799813685334\",\"scopeKey\":\"2251799813685324\",\"processInstanceKey\":\"2251799813685324\",\"rootProcessInstanceKey\":\"2251799813685324\"},{\"value\":\"\\\"o-1\\\"\",\"isTruncated\":false,\"name\":\"orderId\",\"tenantId\":\"<default>\",\"variableKey\":\"2251799813685326\",\"scopeKey\":\"2251799813685324\",\"processInstanceKey\":\"2251799813685324\",\"rootProcessInstanceKey\":\"2251799813685324\"}],\"page\":{\"totalItems\":3,\"hasMoreTotalItems\":false,\"startCursor\":\"WyJhbW91bnQiLDIyNTE3OTk4MTM2ODUzMjVd\",\"endCursor\":\"WyJvcmRlcklkIiwyMjUxNzk5ODEzNjg1MzI2XQ==\"}}"
+      }
+    },
+    {
+      "name": "element instances",
+      "request": {
+        "method": "POST",
+        "path": "/v2/element-instances/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "2251799813685324"
+          },
+          "sort": [
+            {
+              "field": "startDate"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"processDefinitionId\":\"rf-job\",\"startDate\":\"2026-11-30T21:18:04.848Z\",\"endDate\":\"2026-11-30T21:18:04.848Z\",\"elementId\":\"start\",\"elementName\":\"start\",\"type\":\"START_EVENT\",\"state\":\"COMPLETED\",\"hasIncident\":false,\"tenantId\":\"<default>\",\"elementInstanceKey\":\"2251799813685328\",\"processInstanceKey\":\"2251799813685324\",\"rootProcessInstanceKey\":\"2251799813685324\",\"processDefinitionKey\":\"2251799813685323\",\"incidentKey\":null},{\"processDefinitionId\":\"rf-job\",\"startDate\":\"2026-11-30T21:18:04.848Z\",\"endDate\":\"2026-11-30T21:18:05.099Z\",\"elementId\":\"work\",\"elementName\":\"Work\",\"type\":\"SERVICE_TASK\",\"state\":\"COMPLETED\",\"hasIncident\":false,\"tenantId\":\"<default>\",\"elementInstanceKey\":\"2251799813685330\",\"processInstanceKey\":\"2251799813685324\",\"rootProcessInstanceKey\":\"2251799813685324\",\"processDefinitionKey\":\"2251799813685323\",\"incidentKey\":null},{\"processDefinitionId\":\"rf-job\",\"startDate\":\"2026-11-30T21:18:05.099Z\",\"endDate\":\"2026-11-30T21:18:05.099Z\",\"elementId\":\"end\",\"elementName\":\"end\",\"type\":\"END_EVENT\",\"state\":\"COMPLETED\",\"hasIncident\":false,\"tenantId\":\"<default>\",\"elementInstanceKey\":\"2251799813685336\",\"processInstanceKey\":\"2251799813685324\",\"rootProcessInstanceKey\":\"2251799813685324\",\"processDefinitionKey\":\"2251799813685323\",\"incidentKey\":null}],\"page\":{\"totalItems\":3,\"hasMoreTotalItems\":false,\"startCursor\":\"WyIyMDI2LTExLTMwVDIxOjE4OjA0Ljg0OFoiLDIyNTE3OTk4MTM2ODUzMjhd\",\"endCursor\":\"WyIyMDI2LTExLTMwVDIxOjE4OjA1LjA5OVoiLDIyNTE3OTk4MTM2ODUzMzZd\"}}"
+      }
+    },
+    {
+      "name": "jobs of the instance",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "2251799813685324"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"customHeaders\":{},\"deadline\":\"2026-11-30T21:19:04.990Z\",\"deniedReason\":\"\",\"elementId\":\"work\",\"elementInstanceKey\":\"2251799813685330\",\"endTime\":\"2026-11-30T21:18:05.099Z\",\"errorCode\":\"\",\"errorMessage\":\"\",\"hasFailedWithRetriesLeft\":false,\"isDenied\":false,\"jobKey\":\"2251799813685331\",\"kind\":\"BPMN_ELEMENT\",\"listenerEventType\":\"UNSPECIFIED\",\"processDefinitionId\":\"rf-job\",\"processDefinitionKey\":\"2251799813685323\",\"processInstanceKey\":\"2251799813685324\",\"rootProcessInstanceKey\":\"2251799813685324\",\"businessId\":null,\"retries\":2,\"state\":\"COMPLETED\",\"tenantId\":\"<default>\",\"type\":\"rf-job-work\",\"worker\":\"rf-worker\",\"creationTime\":\"2026-11-30T21:18:04.848Z\",\"lastUpdateTime\":\"2026-11-30T21:18:05.099Z\",\"priority\":0}],\"page\":{\"totalItems\":1,\"hasMoreTotalItems\":false,\"startCursor\":\"WzIyNTE3OTk4MTM2ODUzMzFd\",\"endCursor\":\"WzIyNTE3OTk4MTM2ODUzMzFd\"}}"
+      }
+    }
+  ]
+}

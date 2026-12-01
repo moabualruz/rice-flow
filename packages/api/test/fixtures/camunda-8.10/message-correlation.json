@@ -1,0 +1,152 @@
+{
+  "scenario": "message-correlation",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:18:08.377Z",
+  "exchanges": [
+    {
+      "name": "deploy",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"deploymentKey\":\"2251799813685350\",\"tenantId\":\"<default>\",\"deployments\":[{\"processDefinition\":{\"processDefinitionId\":\"rf-msg\",\"processDefinitionVersion\":1,\"resourceName\":\"rf-msg.bpmn\",\"tenantId\":\"<default>\",\"processDefinitionKey\":\"2251799813685351\"},\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":null,\"resource\":null}]}"
+      }
+    },
+    {
+      "name": "create instance",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "processDefinitionId": "rf-msg",
+          "variables": {
+            "orderId": "o-7"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-msg\",\"processDefinitionVersion\":1,\"tenantId\":\"<default>\",\"variables\":{},\"processDefinitionKey\":\"2251799813685351\",\"processInstanceKey\":\"2251799813685352\",\"tags\":[],\"businessId\":null}"
+      }
+    },
+    {
+      "name": "subscription",
+      "request": {
+        "method": "POST",
+        "path": "/v2/message-subscriptions/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "2251799813685352"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"businessId\":null,\"messageSubscriptionKey\":\"2251799813685358\",\"processDefinitionId\":\"rf-msg\",\"processDefinitionKey\":\"2251799813685351\",\"processInstanceKey\":\"2251799813685352\",\"rootProcessInstanceKey\":\"2251799813685352\",\"elementId\":\"wait\",\"elementInstanceKey\":\"2251799813685357\",\"messageSubscriptionState\":\"CREATED\",\"lastUpdatedDate\":\"2026-11-30T21:18:07.470Z\",\"messageName\":\"rf-order-paid\",\"correlationKey\":\"o-7\",\"messageSubscriptionType\":\"PROCESS_EVENT\",\"toolProperties\":{},\"processDefinitionName\":\"\",\"processDefinitionVersion\":1,\"toolName\":null,\"inboundConnectorType\":null,\"tenantId\":\"<default>\"}],\"page\":{\"totalItems\":1,\"hasMoreTotalItems\":false,\"startCursor\":\"WzIyNTE3OTk4MTM2ODUzNThd\",\"endCursor\":\"WzIyNTE3OTk4MTM2ODUzNThd\"}}"
+      }
+    },
+    {
+      "name": "correlate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/messages/correlation",
+        "body": {
+          "name": "rf-order-paid",
+          "correlationKey": "o-7",
+          "variables": {
+            "paid": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"tenantId\":\"<default>\",\"messageKey\":\"2251799813685360\",\"processInstanceKey\":\"2251799813685352\"}"
+      }
+    },
+    {
+      "name": "correlate without subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/v2/messages/correlation",
+        "body": {
+          "name": "rf-order-paid",
+          "correlationKey": "o-none"
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'CORRELATE' rejected with code 'NOT_FOUND': Expected to find subscription for message with name 'rf-order-paid' and correlation key 'o-none', but none was found.\",\"instance\":\"/v2/messages/correlation\"}"
+      }
+    },
+    {
+      "name": "publish",
+      "request": {
+        "method": "POST",
+        "path": "/v2/messages/publication",
+        "body": {
+          "name": "rf-order-paid",
+          "correlationKey": "o-8",
+          "timeToLive": 60000,
+          "messageId": "rf-m-1"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"tenantId\":\"<default>\",\"messageKey\":\"2251799813685366\"}"
+      }
+    },
+    {
+      "name": "publish duplicate id",
+      "request": {
+        "method": "POST",
+        "path": "/v2/messages/publication",
+        "body": {
+          "name": "rf-order-paid",
+          "correlationKey": "o-8",
+          "timeToLive": 60000,
+          "messageId": "rf-m-1"
+        }
+      },
+      "response": {
+        "status": 409,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"ALREADY_EXISTS\",\"status\":409,\"detail\":\"Command 'PUBLISH' rejected with code 'ALREADY_EXISTS': Expected to publish a new message with id 'rf-m-1', but a message with that id was already published\",\"instance\":\"/v2/messages/publication\"}"
+      }
+    },
+    {
+      "name": "publish without name",
+      "request": {
+        "method": "POST",
+        "path": "/v2/messages/publication",
+        "body": {
+          "correlationKey": "o-8"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No name provided.\",\"instance\":\"/v2/messages/publication\"}"
+      }
+    },
+    {
+      "name": "instance completed",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-instances/2251799813685352"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-msg\",\"processDefinitionName\":null,\"processDefinitionVersion\":1,\"processDefinitionVersionTag\":null,\"startDate\":\"2026-11-30T21:18:07.470Z\",\"endDate\":\"2026-11-30T21:18:07.892Z\",\"state\":\"COMPLETED\",\"suspendedDate\":null,\"hasIncident\":false,\"tenantId\":\"<default>\",\"processInstanceKey\":\"2251799813685352\",\"processDefinitionKey\":\"2251799813685351\",\"parentProcessInstanceKey\":null,\"parentElementInstanceKey\":null,\"rootProcessInstanceKey\":\"2251799813685352\",\"tags\":[],\"businessId\":null}"
+      }
+    }
+  ]
+}

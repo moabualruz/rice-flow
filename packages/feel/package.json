@@ -21,8 +21,9 @@
     "upstream.json"
   ],
   "scripts": {
+    "identity": "node tools/identity.mjs",
     "grammar": "node tools/grammar.mjs",
-    "build": "node tools/grammar.mjs --check && node tools/identity.mjs && tsc -p tsconfig.json",
+    "build": "node tools/grammar.mjs --check && node tools/identity.mjs --check && tsc -p tsconfig.json",
     "typecheck": "node tools/grammar.mjs --check && node tools/identity.mjs --check && tsc -p tsconfig.json --noEmit",
     "test": "node --test test/*.test.mjs",
     "prepublishOnly": "node ../../scripts/publish.mjs guard"

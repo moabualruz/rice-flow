@@ -1,0 +1,80 @@
+{
+  "scenario": "decision-evaluation",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:18:09.915Z",
+  "exchanges": [
+    {
+      "name": "deploy",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"deploymentKey\":\"2251799813685383\",\"tenantId\":\"<default>\",\"deployments\":[{\"processDefinition\":null,\"decisionDefinition\":{\"decisionDefinitionId\":\"rf-tier\",\"version\":1,\"name\":\"rf-tier decision\",\"tenantId\":\"<default>\",\"decisionRequirementsId\":\"drg-rf-tier\",\"decisionDefinitionKey\":\"2251799813685385\",\"decisionRequirementsKey\":\"2251799813685384\"},\"decisionRequirements\":null,\"form\":null,\"resource\":null},{\"processDefinition\":null,\"decisionDefinition\":null,\"decisionRequirements\":{\"decisionRequirementsId\":\"drg-rf-tier\",\"decisionRequirementsName\":\"rf-tier requirements\",\"version\":1,\"resourceName\":\"rf-tier.dmn\",\"tenantId\":\"<default>\",\"decisionRequirementsKey\":\"2251799813685384\"},\"form\":null,\"resource\":null}]}"
+      }
+    },
+    {
+      "name": "evaluate",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/evaluation",
+        "body": {
+          "decisionDefinitionId": "rf-tier",
+          "variables": {
+            "amount": 150
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"decisionDefinitionId\":\"rf-tier\",\"decisionDefinitionKey\":\"2251799813685385\",\"decisionDefinitionName\":\"rf-tier decision\",\"decisionDefinitionVersion\":1,\"decisionEvaluationKey\":\"2251799813685386\",\"decisionInstanceKey\":\"2251799813685386\",\"decisionRequirementsId\":\"drg-rf-tier\",\"decisionRequirementsKey\":\"2251799813685384\",\"evaluatedDecisions\":[{\"decisionDefinitionId\":\"rf-tier\",\"decisionDefinitionName\":\"rf-tier decision\",\"decisionDefinitionVersion\":1,\"decisionDefinitionType\":\"DECISION_TABLE\",\"output\":\"\\\"large\\\"\",\"tenantId\":\"<default>\",\"matchedRules\":[{\"ruleId\":\"r2\",\"ruleIndex\":2,\"evaluatedOutputs\":[{\"outputId\":\"out1\",\"outputName\":\"tier\",\"outputValue\":\"\\\"large\\\"\",\"ruleId\":\"r2\",\"ruleIndex\":2}]}],\"evaluatedInputs\":[{\"inputId\":\"in1\",\"inputName\":\"Amount\",\"inputValue\":\"150\"}],\"decisionDefinitionKey\":\"2251799813685385\",\"decisionEvaluationInstanceKey\":\"2251799813685386-1\"}],\"failedDecisionDefinitionId\":null,\"failureMessage\":null,\"output\":\"\\\"large\\\"\",\"tenantId\":\"<default>\"}"
+      }
+    },
+    {
+      "name": "evaluate missing",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/evaluation",
+        "body": {
+          "decisionDefinitionId": "rf-missing-decision",
+          "variables": {}
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'EVALUATE' rejected with code 'NOT_FOUND': Expected to evaluate decision 'rf-missing-decision', but no decision found for id 'rf-missing-decision'\",\"instance\":\"/v2/decision-definitions/evaluation\"}"
+      }
+    },
+    {
+      "name": "evaluate without decision",
+      "request": {
+        "method": "POST",
+        "path": "/v2/decision-definitions/evaluation",
+        "body": {
+          "variables": {}
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"At least one of [decisionDefinitionId, decisionDefinitionKey] is required\",\"instance\":\"/v2/decision-definitions/evaluation\"}"
+      }
+    },
+    {
+      "name": "decision definition",
+      "request": {
+        "method": "GET",
+        "path": "/v2/decision-definitions/2251799813685385"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"decisionDefinitionId\":\"rf-tier\",\"decisionDefinitionKey\":\"2251799813685385\",\"decisionRequirementsId\":\"drg-rf-tier\",\"decisionRequirementsKey\":\"2251799813685384\",\"decisionRequirementsName\":\"rf-tier requirements\",\"decisionRequirementsVersion\":1,\"name\":\"rf-tier decision\",\"tenantId\":\"<default>\",\"version\":1}"
+      }
+    }
+  ]
+}

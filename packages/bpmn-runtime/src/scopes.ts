@@ -322,7 +322,10 @@ export class Engine extends Run {
     if (!isActivity(element) || ('isForCompensation' in element && element.isForCompensation)) return;
     if (element.kind === 'subProcess' && element.triggeredByEvent) return;
     const scopeKey = instance.parentKey ?? this.state.processInstanceKey;
-    const handler = instance.role !== 'body' && 'compensation' in element ? element.compensation : undefined;
+    const handler =
+      instance.role === 'body'
+        ? undefined
+        : ((element.kind === 'task' || element.kind === 'subProcess' || element.kind === 'callActivity' ? element.compensation : undefined) ?? this.compensationEventSub(element));
     const inner = this.state.compensation.some((e) => e.scopeKey === instance.key);
     if (handler !== undefined) {
       if (inner) this.dropEntries(instance.key);
@@ -389,6 +392,15 @@ export class Engine extends Run {
     else this.completeSoon(owner);
   }
 
+  // A subprocess whose scope holds an event subprocess with a compensation start event is compensated by running that event
+  // subprocess (BPMN 2.0.2 13.5.5), in place of compensating its inner activities one by one.
+  compensationEventSub(element: IrElement): string | undefined {
+    if (element.kind !== 'subProcess' || element.triggeredByEvent) return undefined;
+    return this.graph
+      .elementsIn(element.inner)
+      .find((e) => e.kind === 'subProcess' && e.triggeredByEvent && this.graph.elementsIn(e.inner).some((s) => s.kind === 'startEvent' && s.event.type === 'compensation'))?.id;
+  }
+
   runHandler(s: CompensationStep, hostKey: string, ownerKey: string): void {
     const boundary = this.graph.boundaries(s.elementId).find((b) => b.kind === 'boundaryEvent' && b.event.type === 'compensation');
     if (boundary) {
@@ -398,6 +410,14 @@ export class Engine extends Run {
     }
     const handler = this.createInstance(s.handler, hostKey, 'element');
     handler.attrs = { compensating: s.instanceKey, compensatedElement: s.elementId, compensationOwner: ownerKey };
+    const element = this.graph.element(s.handler);
+    if (element.kind === 'subProcess' && element.triggeredByEvent) {
+      // A compensation event subprocess runs from its compensation start event.
+      const startEvent = this.graph.elementsIn(element.inner).find((e) => e.kind === 'startEvent' && e.event.type === 'compensation');
+      if (!startEvent || !this.initScope(handler, element.inner)) return;
+      this.completeSoon(this.createInstance(startEvent.id, handler.key), {});
+      return;
+    }
     this.activate(handler);
   }
 

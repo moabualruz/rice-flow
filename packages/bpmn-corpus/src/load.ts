@@ -104,6 +104,7 @@ const INPUT_FIELDS: Record<CorpusInput['type'], { required: string[]; optional: 
   setVariables: { required: ['variables'], optional: ['element'] },
   resolveIncident: { required: ['element'], optional: ['instance'] },
   cancel: { required: [], optional: [] },
+  activateElements: { required: ['element', 'elements'], optional: ['instance', 'expectRejected'] },
 };
 
 function checkInputs(inputs: unknown, where: string, problems: string[]): void {
@@ -125,7 +126,7 @@ function checkInputs(inputs: unknown, where: string, problems: string[]): void {
   if (isObject(inputs[0]) && inputs[0].type !== 'start') problems.push(`${where}[0]: the first input must be start`);
 }
 
-const CASE_FIELDS = ['id', 'clause', 'title', 'bpmn', 'calledBpmn', 'dmn', 'clock', 'tags', 'options', 'inputs', 'expected', 'source'];
+const CASE_FIELDS = ['id', 'clause', 'title', 'bpmn', 'calledBpmn', 'dmn', 'clock', 'format', 'tags', 'options', 'inputs', 'expected', 'source'];
 
 export function validateCase(raw: unknown, file: string, root: string, clauses: ReadonlyMap<string, ClauseEntry>, provenance: Provenance): string[] {
   const where = relative(root, file);
@@ -138,6 +139,7 @@ export function validateCase(raw: unknown, file: string, root: string, clauses: 
   if (typeof raw.id === 'string' && typeof raw.clause === 'string' && !raw.id.startsWith(`${raw.clause}/`)) problems.push(`${where}: id must start with ${raw.clause}/`);
   if (typeof raw.id === 'string' && !where.endsWith(`${raw.id.split('/').pop()}${CASE_SUFFIX}`)) problems.push(`${where}: file name must be the id slug plus ${CASE_SUFFIX}`);
   if (!isIso(raw.clock)) problems.push(`${where}: clock must be ISO 8601 UTC`);
+  if ('format' in raw && raw.format !== 'bpmn' && raw.format !== 'camunda8') problems.push(`${where}: format must be bpmn or camunda8`);
   if ('options' in raw) {
     if (!isObject(raw.options)) problems.push(`${where}: options must be an object`);
     else {
@@ -272,6 +274,7 @@ export function referencedElements(testCase: ExecutionCase): string[] {
   for (const input of testCase.inputs) {
     if ('element' in input && typeof input.element === 'string') ids.add(input.element);
     if (input.type === 'start' && input.startEvent) ids.add(input.startEvent);
+    if (input.type === 'activateElements') for (const id of input.elements) ids.add(id);
   }
   return [...ids];
 }

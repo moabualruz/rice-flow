@@ -1,0 +1,115 @@
+{
+  "scenario": "get-not-found",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:18:02.634Z",
+  "exchanges": [
+    {
+      "name": "missing process instance",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-instances/1"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Process Instance with key '1' not found\",\"instance\":\"/v2/process-instances/1\"}"
+      }
+    },
+    {
+      "name": "missing process definition",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-definitions/1"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Process Definition with key '1' not found\",\"instance\":\"/v2/process-definitions/1\"}"
+      }
+    },
+    {
+      "name": "missing element instance",
+      "request": {
+        "method": "GET",
+        "path": "/v2/element-instances/1"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Element Instance with key '1' not found\",\"instance\":\"/v2/element-instances/1\"}"
+      }
+    },
+    {
+      "name": "missing user task",
+      "request": {
+        "method": "GET",
+        "path": "/v2/user-tasks/1"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"User Task with key '1' not found\",\"instance\":\"/v2/user-tasks/1\"}"
+      }
+    },
+    {
+      "name": "missing variable",
+      "request": {
+        "method": "GET",
+        "path": "/v2/variables/1"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Variable with key '1' not found\",\"instance\":\"/v2/variables/1\"}"
+      }
+    },
+    {
+      "name": "missing incident",
+      "request": {
+        "method": "GET",
+        "path": "/v2/incidents/1"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Incident with key '1' not found\",\"instance\":\"/v2/incidents/1\"}"
+      }
+    },
+    {
+      "name": "missing decision definition",
+      "request": {
+        "method": "GET",
+        "path": "/v2/decision-definitions/1"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Decision Definition with key '1' not found\",\"instance\":\"/v2/decision-definitions/1\"}"
+      }
+    },
+    {
+      "name": "missing decision instance",
+      "request": {
+        "method": "GET",
+        "path": "/v2/decision-instances/1"
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"The provided decisionEvaluationInstanceKey '1' is not a valid decision evaluation instance key. Expected a value matching the pattern '^\\\\d+-\\\\d+$' (e.g. '2251799813684367-1').\",\"instance\":\"/v2/decision-instances/1\"}"
+      }
+    },
+    {
+      "name": "missing decision requirements",
+      "request": {
+        "method": "GET",
+        "path": "/v2/decision-requirements/1"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Decision Requirements with key '1' not found\",\"instance\":\"/v2/decision-requirements/1\"}"
+      }
+    }
+  ]
+}

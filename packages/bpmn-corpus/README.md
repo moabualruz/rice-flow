@@ -6,8 +6,9 @@ section 12), so each case is a BPMN model, a list of inputs and the expected ele
 BPMN 2.0.2 clause it exercises. The package also holds the trace matcher and a runner that reports per clause for any
 engine: the pure reducer (U07, U08), the Temporal adapter (U11) and the end-to-end harness (U19) each plug in a subject.
 
-The corpus is a test fixture in a private workspace package (never published). It has no runtime dependency and no
-dependency on the engine it gates.
+The corpus is a test fixture in a private workspace package (never published). Its format, loader, matcher and runner
+(`src/`) have no runtime dependency and no dependency on any engine. Only the reducer subject (`tools/reducer-subject.mjs`)
+and its ratchet test import the BPMN compiler and the token engine from their sources.
 
 ## Layout
 
@@ -18,6 +19,7 @@ dependency on the engine it gates.
 | `corpus/PROVENANCE.json` | Upstream sources of adapted cases: repository, pinned commit, license, license text, sha256 per vendored file |
 | `corpus/upstream/<source>/` | Vendored upstream files, byte for byte, checked against their digests |
 | `corpus/licenses/` | License texts of upstream sources |
+| `format: camunda8` cases | Camunda 8 models (zeebe extensions, `=` FEEL), ingested by `rice-flow-camunda` before compiling |
 | `src/` | Types (`ExecutionCase`, `TraceEntry`, `CorpusInput`, `CorpusSubject`), loader, matcher, runner |
 
 ## Running an engine against the corpus
@@ -68,6 +70,9 @@ Case inputs never contain engine-generated ids. They name BPMN elements and the 
 - `message`: by `name` and optional `correlationKey`, delivered to the matching open subscription. With
   `expectDelivery: false` the case asserts that no open subscription matches.
 - `signal` (`name`), `setVariables` (optional `element` scope, default the process), `cancel`.
+- `activateElements` (`element`, `elements`, optional `expectRejected`): select inner activities of an ad-hoc
+  sub-process. With `expectRejected: true` the engine must refuse the selection; a subject that sees it accepted reports
+  `error`.
 - `now` on any input moves the subject clock first. The clock starts at the case `clock`.
 - An input the subject cannot resolve is a failure, never a skip: an element with no matching open item, a message with
   no matching subscription, or an `expectDelivery: false` message that does match makes the subject report `error`.
@@ -157,8 +162,9 @@ one reading where it is not; a reading that turns out wrong is fixed in the corp
 - A complex gateway activation condition reads `activationCount`, the number of tokens on its incoming flows, and each
   incoming sequence flow id as that gate's own count; outgoing conditions may read `waitingForStart` (clause 13.4.5).
 - Process variables are the data context: data objects and data inputs and outputs are names in their scope.
-- Plain service, script (non-FEEL) and business rule tasks without a binding are jobs; a script task's job type is
-  `script:<scriptFormat>` (ADR 0001 section 11). A send task with a message publishes it.
+- Plain service and business rule tasks without a binding are jobs whose type is the element id (3 retries, no headers);
+  a non-FEEL script task's job type is `script:<scriptFormat>` (ADR 0001 section 11); a user task without a binding is a
+  plain user task. A send task with a message publishes it.
 
 ## Provenance and licenses
 
@@ -182,11 +188,44 @@ JUEL or JavaScript expressions as FEEL, removes vendor extensions and diagram in
 where the note says so. Fixtures that the specification forbids are not adapted: for example the Operaton inclusive
 gateway merge tests put conditions on start event outgoing flows, which BPMN 2.0.2 does not allow.
 
-## Owner question
+## Ad-hoc sub-processes
 
-Clause 13.3.5 (ad-hoc sub-process) has status `owner-question`: no unit owns it in the plan, and clause 13.1 lists the
-Ad-Hoc Process as non-operational. Its cases, when written, carry the `adhoc` tag so they do not turn G3 red before the
-owner rules.
+Owner ruling 2026-12-01 (ADR 0001): ad-hoc sub-processes are supported, although clause 13.1 lists the Ad-Hoc Process
+as non-operational. The cases under 13.3.5 (tags `scopes`, `adhoc`; U08) cover the specification semantics (selection of
+enabled activities, repeat and skip, inner sequence flows, `completionCondition` after each inner completion,
+`cancelRemainingInstances`, `Parallel` and `Sequential` ordering) and Camunda 8 behavior (`format: camunda8`: the
+`zeebe:adHoc activeElementsCollection` selected on entry, completion when every activated element has completed absent a
+condition, and activation through the API). Selection is the `activateElements` input; `expectRejected` asserts that the
+engine refuses a selection (sequential ordering with an activity running, or after the completion condition held).
+
+## MIWG execution smoke (G2)
+
+Coordinator ruling 2026-12-01: G2 is green only when the MIWG processes run, both here on the reducer and in the U11
+Temporal suite. `tools/miwg-smoke.mjs` reads the BPMN MIWG reference models in place from U06's vendored copy
+(`packages/interchange/test/miwg/corpus`, CC-BY 3.0 with its attribution there; nothing is copied into this corpus),
+compiles every process, starts it and drives it until it ends or goes idle: jobs and user tasks complete, timers fire,
+open subscriptions receive their trigger, children complete. An incident, an engine fault or 500 steps without an end is a
+failure. `test/miwg-smoke.test.mjs` gates it: every process passes except those pinned in `corpus/miwg-blocked.json`
+with an allowed blocker: `juel` until `rice-flow-juel` (U14), `xpath` until `rice-flow-xpath` reaches main, or
+`engine:#<n>` naming an open engine issue (U07, U08). The pinned list only shrinks: a pinned process that runs cleanly
+fails the test until it is removed. `node --import tsx tools/miwg-smoke.mjs --pin` rewrites the list: an
+engine or compiler gap is classified by the reviewed `ENGINE_ISSUES` table (each entry names its open issue, checked with
+`gh`), and any failure that matches no blocker is refused.
+
+## Running the reducer
+
+After `npm run build`, `npm run reducer-report -w @moabualruz/rice-flow-bpmn-corpus` runs the whole corpus against the
+pure reducer through the BPMN compiler (`tools/reducer-subject.mjs`, FEEL from feelin until `rice-flow-feel` ships) and
+prints the per-clause report. `-- --pin` adds the passing cases of a full run to `corpus/reducer-passing.json`. `-- --tags core` narrows it; `-- --default-bindings` adds the plain-task bindings the
+compiler does not apply yet, to show the engine's behavior beyond them.
+
+The gate is the ratchet `test/reducer-ratchet.test.mjs`, run by `npm run gate`: every case id in
+`corpus/reducer-passing.json` must pass on the reducer, and a case that passes without being listed fails the test until
+it is added. The list only grows; it records what the engine conforms to. An engine change that makes cases pass adds
+their ids in the same change (U05, U07, U08); one that breaks a listed case fails the gate. Coordinator ruling 2026-12-02: this
+ratchet is the only corpus gate on the reducer. Unit acceptance is measured against it: U07 is done when every case
+tagged `core` is listed, U08 when every case tagged `scopes`, `compensation`, `transaction`, `multi-instance` or `adhoc`
+is. New cases may land ahead of the engine; they stay unlisted until it passes them.
 
 ## Running the reducer
 
