@@ -172,8 +172,11 @@ export function textPredicate(S: string, params: Params, alias: string, entity: 
       return `${tsv} @@ ${S}.rf_tsquery(${q}, ${p.mode === 'prefix'})`;
     }
     case 'substring': {
-      const fold = src.stored ? `${alias}.search_fold` : `${S}.rf_fold(${src.text})`;
-      return `${fold} LIKE '%' || ${S}.rf_like_escape(${S}.rf_fold(${q})) || '%' ESCAPE '\\'`;
+      // The needle must occur inside one field, never across the boundary of two. The stored folded column (trigram
+      // indexed) prefilters; the per-field test decides.
+      const needle = `'%' || ${S}.rf_like_escape(${S}.rf_fold(${q})) || '%'`;
+      const perField = p.fields.map((f) => `${S}.rf_fold(${rawExpr(alias, f)}) LIKE ${needle} ESCAPE '\\'`).join(' OR ');
+      return src.stored ? `(${alias}.search_fold LIKE ${needle} ESCAPE '\\' AND (${perField}))` : `(${perField})`;
     }
     case 'fuzzy':
       return `(EXISTS (SELECT 1 FROM ${QUERY_WORDS(S, q)} WHERE qw.w <> '') AND NOT EXISTS (SELECT 1 FROM ${QUERY_WORDS(S, q)} WHERE qw.w <> '' AND NOT EXISTS (
@@ -200,7 +203,8 @@ export function predicateSql(S: string, params: Params, alias: string, entity: E
     case 'or':
       return p.items.length === 0 ? 'FALSE' : `(${p.items.map((i) => predicateSql(S, params, alias, entity, i)).join(' OR ')})`;
     case 'not':
-      return `NOT ${predicateSql(S, params, alias, entity, p.item)}`;
+      // Two-valued: a missing field makes a comparison NULL in SQL, and NOT NULL is NULL; the reference treats it as false.
+      return `NOT coalesce(${predicateSql(S, params, alias, entity, p.item)}, false)`;
     case 'field': {
       const spec = fieldSpec(entity, p.field);
       if (spec.type === 'json') throw new StoreError('invalid-query', `${entity}.${p.field} is not filterable`);
@@ -238,6 +242,9 @@ function orderBy(S: string, alias: string, entity: Entity, sort: readonly SortSp
 function keyset(S: string, params: Params, alias: string, entity: Entity, sort: readonly SortSpec[], values: SortValues, after: boolean): string {
   const branches: string[] = [];
   for (let i = 0; i < sort.length; i++) {
+    // After a null (nulls sort last) nothing follows at this position: skip the branch before allocating any parameter,
+    // so no unused (untyped) parameter reaches PostgreSQL.
+    if (after && values[i] === null) continue;
     const parts: string[] = [];
     for (let j = 0; j < i; j++) {
       const spec = fieldSpec(entity, sort[j].field);
@@ -250,8 +257,7 @@ function keyset(S: string, params: Params, alias: string, entity: Entity, sort: 
     const v = values[i];
     const greater = (sort[i].order === 'ASC') === after;
     if (after) {
-      if (v === null) continue;
-      parts.push(`(${e} ${greater ? '>' : '<'} ${typedParam(S, params, spec, v)} OR ${raw} IS NULL)`);
+      parts.push(`(${e} ${greater ? '>' : '<'} ${typedParam(S, params, spec, v as Scalar)} OR ${raw} IS NULL)`);
     } else {
       parts.push(v === null ? `${raw} IS NOT NULL` : `${e} ${greater ? '>' : '<'} ${typedParam(S, params, spec, v)}`);
     }
