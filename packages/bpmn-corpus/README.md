@@ -222,7 +222,10 @@ compiler does not apply yet, to show the engine's behavior beyond them.
 The gate is the ratchet `test/reducer-ratchet.test.mjs`, run by `npm run gate`: every case id in
 `corpus/reducer-passing.json` must pass on the reducer, and a case that passes without being listed fails the test until
 it is added. The list only grows; it records what the engine conforms to. An engine change that makes cases pass adds
-their ids in the same change (U05, U07, U08); one that breaks a listed case fails the gate.
+their ids in the same change (U05, U07, U08); one that breaks a listed case fails the gate. Coordinator ruling 2026-12-02: this
+ratchet is the only corpus gate on the reducer. Unit acceptance is measured against it: U07 is done when every case
+tagged `core` is listed, U08 when every case tagged `scopes`, `compensation`, `transaction`, `multi-instance` or `adhoc`
+is. New cases may land ahead of the engine; they stay unlisted until it passes them.
 
 ## Sources
 

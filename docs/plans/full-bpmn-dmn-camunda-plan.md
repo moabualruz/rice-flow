@@ -400,8 +400,8 @@ U11, U12, U15, U16 -> U19 end to end                 U18 coexistence: independen
 | U04 | G1 green: every compliance level 2 and 3 test; differential run against `dmn-elements` and Floken with every divergence explained |
 | U05 | Every MIWG and corpus model compiles (the MIWG through every expression language, ADR 0001 ruling 2026-12-01); IR hash stable across runs; schema validation of every emitted IR |
 | U06 | G2 green |
-| U07 | Corpus cases tagged core produce their expected traces on the pure reducer; property tests (token conservation at parallel joins, inclusive join never deadlocks on reachable tokens) |
-| U08 | Corpus cases tagged scopes, compensation, transaction, multi-instance green |
+| U07 | Every corpus case tagged core is listed in the ratchet `packages/bpmn-corpus/corpus/reducer-passing.json` (the only corpus gate, ruling 2026-12-02), so it produces its expected trace on the pure reducer; property tests (token conservation at parallel joins, inclusive join never deadlocks on reachable tokens) |
+| U08 | Every corpus case tagged scopes, compensation, transaction, multi-instance or adhoc is listed in the ratchet `packages/bpmn-corpus/corpus/reducer-passing.json` |
 | U09 | Every case carries clause, provenance and license; runner reports per clause; no unlicensed fixture (provenance check) |
 | U10 | Shared contract suite green on both implementations; concurrent claim and correlation races (no double claim, no lost or duplicate delivery) |
 | U11 | G3 on a Temporal test server; continue-as-new under load preserves traces; replay of recorded histories; history stays below limits for a 100,000-step instance |
