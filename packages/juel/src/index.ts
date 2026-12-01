@@ -12,4 +12,14 @@ export {
 } from './evaluator.js';
 export { analyzeJuelAst, expectedTypeOf, type JuelAstFacts, toIrJuelProgram, toJuelProgram } from './ir.js';
 export { METHOD_TABLE } from './methods.js';
+export {
+  createJuelLanguageEvaluator,
+  executionResolver,
+  type JuelLanguageContext,
+  type JuelLanguageEvaluator,
+  type JuelLanguageEvaluatorOptions,
+  type JuelLanguageResult,
+  juelLanguageEvaluator,
+  readOnlyExecution,
+} from './runtime.js';
 export type * from './types.js';
