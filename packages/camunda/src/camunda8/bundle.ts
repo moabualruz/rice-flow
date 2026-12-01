@@ -59,6 +59,11 @@ export function dmnDecisionIds(xml: string): string[] {
 }
 
 export async function readCamunda8Bundle(resources: readonly DeploymentResource[], options: { readonly feel: FeelCompiler }): Promise<Camunda8Bundle> {
+  return readBundle(resources, (xml) => ingestCamunda8(xml, options));
+}
+
+/** The dialect neutral bundle reader: `ingest` reads each BPMN resource (Camunda 8 or Camunda 7). */
+export async function readBundle(resources: readonly DeploymentResource[], ingestBpmn: (xml: string) => Promise<IngestResult>): Promise<Camunda8Bundle> {
   const diagnostics = new Diagnostics();
   const processes: BundleProcess[] = [];
   const decisions: BundleDecisions[] = [];
@@ -84,7 +89,7 @@ export async function readCamunda8Bundle(resources: readonly DeploymentResource[
     if (kind === 'bpmn') {
       let ingest: IngestResult;
       try {
-        ingest = await ingestCamunda8(source, options);
+        ingest = await ingestBpmn(source);
       } catch (error) {
         diagnostics.error('bundle.xml-invalid', `${resource.name}: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
         continue;
