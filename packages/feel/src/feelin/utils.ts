@@ -1,4 +1,4 @@
-import { normalizeContextKey } from 'lezer-feel';
+import { normalizeContextKey } from '../lezer-feel/index.js';
 
 import { getType } from './types.js';
 
