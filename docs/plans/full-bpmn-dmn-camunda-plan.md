@@ -247,8 +247,10 @@ export type TraceEntry = { element: string; transition: 'activated' | 'completed
 export interface CorpusSubject { name: string; run(testCase: LoadedCase): SubjectResult | Promise<SubjectResult> }
 ```
 
-The corpus lives in its own package, `packages/bpmn-corpus` (`rice-flow-bpmn-corpus`), a test-only dependency of
-`bpmn-runtime`, `bpmn-temporal` and the end-to-end harness, so it gates the engine without depending on it. Inputs are
+The corpus lives in its own package, `packages/bpmn-corpus` (`rice-flow-bpmn-corpus`), a test-only package whose
+format, loader, matcher and runner depend on no engine. Its reducer subject compiles each case with `bpmn` and runs it on
+`bpmn-runtime`; a ratchet in the gate (`corpus/reducer-passing.json`, a list of passing case ids that only grows) makes
+engine changes keep or extend conformance. `bpmn-temporal` and the end-to-end harness plug in their own subjects. Inputs are
 `CorpusInput`, not raw `EngineEvent`: they name BPMN elements (and messages by name and correlation key) and each subject
 resolves the engine-generated job, timer and subscription ids from the commands it has seen. Subjects report element
 transitions and commands normalized to `{ command, element, ...fields }`. `instance` is a per-element label bound one to
@@ -258,14 +260,20 @@ matching rules, trace conventions and normalized command fields.
 
 Corpus models are plain BPMN 2.0 that the IR compiler (U05) and the reducer (U07, U08) must accept as follows:
 `definitions/@expressionLanguage` is FEEL and conditions are bare FEEL (no leading `=`); timer definitions are ISO 8601
-literals (`PT1H`, a date, `R/PT24H`); service, business rule and non-FEEL script tasks without a binding are jobs, a script
-task's job type being `script:<scriptFormat>`, and a send task with a message publishes it; loop and multi-instance
+literals (`PT1H`, a date, `R/PT24H`); service and business rule tasks without a binding are jobs whose type is the element id (3
+retries, no headers), a non-FEEL script task's job type is `script:<scriptFormat>`, a user task without a binding is a
+plain user task, and a send task with a message publishes it; loop and multi-instance
 expressions read `loopCounter` (1 based) and `numberOfInstances`, `numberOfActiveInstances`, `numberOfCompletedInstances`,
-`numberOfTerminatedInstances`; a complex gateway's activation condition reads each incoming flow id as its activation
-count plus `waitingForStart`; process variables are the data context for data objects and data associations. In traces,
+`numberOfTerminatedInstances`; a complex gateway's activation condition reads `activationCount` (tokens on its incoming
+flows) and each incoming flow id as that gate's count, its outgoing conditions `waitingForStart`; process variables are the data context for data objects and data associations. In traces,
 the process is an element, a loop or multi-instance activity reports its outer instance under the same id (activated
 first, completed last), converging gateways report only when they fire, boundary and event sub-process start events only
-when triggered, and link pairs add no entries.
+when triggered, and link throw and catch events report like other flow nodes. A case may set
+`format: camunda8` (ingested by `rice-flow-camunda` first). The `activateElements` input selects ad-hoc sub-process
+activities (owner ruling 2026-12-01: ad-hoc sub-processes are supported); C4 needs a matching engine event. A case may set `options`; the first is
+`terminateEndEvent` (owner ruling 2026-12-01): `complete` by default (Camunda 8: the process, or the sub-process, completes
+after its other work is terminated) or `terminate` per deployment (BPMN 2.0.2 clause 13.5.6: the process is abnormally
+terminated). The engine and the Temporal adapter carry the option per deployment; the corpus covers both modes.
 
 ### C6 Store (`rice-flow-store`)
 
@@ -433,8 +441,8 @@ U11, U12, U15, U16 -> U19 end to end                 U18 coexistence: independen
 | U04 | G1 green: every compliance level 2 and 3 test; differential run against `dmn-elements` and Floken with every divergence explained |
 | U05 | Every MIWG and corpus model compiles (the MIWG through every expression language, ADR 0001 ruling 2026-12-01); IR hash stable across runs; schema validation of every emitted IR |
 | U06 | G2 green |
-| U07 | Corpus cases tagged core produce their expected traces on the pure reducer; property tests (token conservation at parallel joins, inclusive join never deadlocks on reachable tokens) |
-| U08 | Corpus cases tagged scopes, compensation, transaction, multi-instance green |
+| U07 | Every corpus case tagged core is listed in the ratchet `packages/bpmn-corpus/corpus/reducer-passing.json` (the only corpus gate, ruling 2026-12-02), so it produces its expected trace on the pure reducer; property tests (token conservation at parallel joins, inclusive join never deadlocks on reachable tokens) |
+| U08 | Every corpus case tagged scopes, compensation, transaction, multi-instance or adhoc is listed in the ratchet `packages/bpmn-corpus/corpus/reducer-passing.json` |
 | U09 | Every case carries clause, provenance and license; runner reports per clause; no unlicensed fixture (provenance check) |
 | U10 | Shared contract suite green on both implementations; concurrent claim and correlation races (no double claim, no lost or duplicate delivery) |
 | U11 | G3 on a Temporal test server; continue-as-new under load preserves traces; replay of recorded histories; history stays below limits for a 100,000-step instance |

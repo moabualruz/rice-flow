@@ -1,0 +1,25 @@
+{
+  "id": "13.5.3/boundary-conditional-non-interrupting",
+  "clause": "13.5.3",
+  "title": "A non-interrupting boundary conditional event fires when its condition turns true while the activity keeps running",
+  "bpmn": "boundary-conditional-non-interrupting.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "variables": { "late": false } }, { "type": "setVariables", "variables": { "late": true } }, { "type": "userTaskCompleted", "element": "review" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "review", "transition": "activated", "instance": 1 },
+    { "command": "createUserTask", "match": { "element": "review" } },
+    { "element": "overdue", "transition": "activated", "instance": 1 },
+    { "element": "overdue", "transition": "completed", "instance": 1 },
+    { "element": "endNotice", "transition": "activated", "instance": 1 },
+    { "element": "endNotice", "transition": "completed", "instance": 1 },
+    { "element": "review", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "late": true } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

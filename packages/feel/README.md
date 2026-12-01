@@ -51,7 +51,8 @@ deltas from upstream code.
 
 - Programs are plain JSON and carry the evaluator identity `{ id: 'rice-flow.feel', version, implementationDigest }`; the
   digest is sha256 over every source file under `src` (the forks and the generated parser included) and the pinned
-  runtime dependencies (`tools/identity.mjs`, checked by `npm run typecheck`).
+  runtime dependencies. `src/identity.generated.ts` is committed: after a source change run `npm run identity -w
+  @moabualruz/rice-flow-feel` and commit the result; `build` and `typecheck` fail on a stale file (`tools/identity.mjs --check`).
 - Evaluation never reads the host clock, locale, default time zone or random source; `test/determinism.test.mjs`
   compares results across time zones and locales with the clock and `Math.random` trapped.
 - Runtime dependencies are pinned exactly: `decimal.js`, `@lezer/lr`, `@lezer/common`, `@lezer/highlight`, `min-dash`.
@@ -79,7 +80,7 @@ error propagation, unary tests, limits, serialization). By hand: `npm run tck -w
    copies the new license and re-pins `upstream.json`. Conflicts are left as markers and the command exits 1.
 3. Resolve conflicts keeping the `rice-flow:` changes, compare the upstream file list with `upstream.json` (new files are
    not added automatically), then `npm run grammar -w @moabualruz/rice-flow-feel` if the grammar changed.
-4. Run `npm run gate`: the FEEL slice must stay 2404 of 2404. The identity digest changes, so the sync is a new
+4. Run `npm run identity -w @moabualruz/rice-flow-feel`, then `npm run gate`: the FEEL slice must stay 2404 of 2404. The identity digest changes, so the sync is a new
    evaluator version.
 
 `test/upstream.test.mjs` exercises the sync on a scratch fork with local repositories.

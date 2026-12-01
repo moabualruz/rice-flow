@@ -1,0 +1,18 @@
+{
+  "id": "13.5.1/signal-start-event",
+  "clause": "13.5.1",
+  "title": "A signal start event creates an instance carrying the signal's variables",
+  "bpmn": "signal-start-event.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "startEvent": "sigStart", "variables": { "wave": 1 } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "sigStart", "transition": "activated", "instance": 1 },
+    { "element": "sigStart", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "wave": 1 } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

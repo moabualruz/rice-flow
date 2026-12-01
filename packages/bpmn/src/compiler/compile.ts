@@ -599,8 +599,28 @@ class ProcessCompiler {
 
   private message(message: ModdleNode | undefined): string | undefined {
     if (message?.id === undefined) return undefined;
-    this.messages.set(message.id, { id: message.id, name: nameOf(message) ?? message.id });
+    if (this.messages.has(message.id)) return message.id;
+    const correlationKey = this.correlationKeyOf(message);
+    this.messages.set(message.id, { id: message.id, name: nameOf(message) ?? message.id, ...(correlationKey === undefined ? {} : { correlationKey }) });
     return message.id;
+  }
+
+  // BPMN key-based correlation (BPMN 2.0.2 8.3.2): the process's correlation subscription binds a correlation property to a
+  // data path. When the property retrieves a value from this message, the data path, evaluated in the process, is the
+  // message's correlation key. A key of several properties is not supported and leaves the message uncorrelated.
+  private correlationKeyOf(message: ModdleNode): FeelProgram | undefined {
+    const bindings = nodes(this.processNode, 'correlationSubscriptions').flatMap((subscription) => nodes(subscription, 'correlationPropertyBinding'));
+    const matching = bindings.filter((binding) =>
+      nodes(node(binding, 'correlationPropertyRef') ?? { $type: '' }, 'correlationPropertyRetrievalExpression').some(
+        (retrieval) => node(retrieval, 'messageRef')?.id === message.id,
+      ),
+    );
+    if (matching.length !== 1) return undefined;
+    const binding = matching[0] as ModdleNode;
+    const path = node(binding, 'dataPath');
+    const body = path === undefined ? '' : (text(path, 'body') ?? '').trim();
+    if (body === '') return undefined;
+    return this.compileFeel(body, binding.id ?? message.id ?? '', []);
   }
 
   private collaboration(bpmnProcessId: string): IrCollaboration | undefined {

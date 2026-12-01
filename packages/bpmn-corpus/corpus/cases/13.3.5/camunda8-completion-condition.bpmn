@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" id="defs" targetNamespace="urn:rice-flow:bpmn-corpus">
+  <process id="p" isExecutable="true">
+    <startEvent id="start" />
+    <sequenceFlow id="f1" sourceRef="start" targetRef="adhoc" />
+    <adHocSubProcess id="adhoc">
+      <extensionElements>
+        <zeebe:adHoc activeElementsCollection="=tasks" />
+      </extensionElements>
+      <serviceTask id="a">
+        <extensionElements>
+          <zeebe:taskDefinition type="work-a" />
+        </extensionElements>
+      </serviceTask>
+      <serviceTask id="b">
+        <extensionElements>
+          <zeebe:taskDefinition type="work-b" />
+        </extensionElements>
+      </serviceTask>
+      <completionCondition xsi:type="tFormalExpression">=done</completionCondition>
+    </adHocSubProcess>
+    <sequenceFlow id="f2" sourceRef="adhoc" targetRef="end" />
+    <endEvent id="end" />
+  </process>
+</definitions>

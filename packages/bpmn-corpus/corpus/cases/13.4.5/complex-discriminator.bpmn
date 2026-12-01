@@ -14,7 +14,7 @@
     <sequenceFlow id="inB" sourceRef="b" targetRef="cx" />
     <sequenceFlow id="inC" sourceRef="c" targetRef="cx" />
     <complexGateway id="cx">
-      <activationCondition xsi:type="tFormalExpression">inA + inB + inC &gt;= 2</activationCondition>
+      <activationCondition xsi:type="tFormalExpression">activationCount &gt;= 2</activationCondition>
     </complexGateway>
     <sequenceFlow id="out" sourceRef="cx" targetRef="end">
       <conditionExpression xsi:type="tFormalExpression">waitingForStart</conditionExpression>

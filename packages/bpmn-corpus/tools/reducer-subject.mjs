@@ -10,6 +10,7 @@ import { evaluate as feelinEvaluate } from 'feelin';
 import { compileBpmn } from '../../bpmn/src/index.ts';
 import { standInFeel } from '../../bpmn/test/support/feelin-compiler.mjs';
 import { initialState, step } from '../../bpmn-runtime/src/index.ts';
+import { compileCamunda, compileIngest, ingestCamunda8 } from '../../camunda/src/index.ts';
 
 const KEY_BLOCK = { start: '2251799813685248', end: '2251799813785248' };
 const TRANSITIONS = new Set(['activated', 'completed', 'terminated', 'compensated', 'errorThrown', 'escalated']);
@@ -32,7 +33,8 @@ export const feelinEvaluator = {
 const byKey = (a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -1 : a > b ? 1 : 0);
 const normalizeAt = (at) => new Date(at).toISOString().replace('.000Z', 'Z');
 
-class Unresolvable extends Error {}
+export class Unresolvable extends Error {}
+export class Unsupported extends Error {}
 
 function openKeys(state, kind, elementId) {
   const owned = (index) =>
@@ -74,6 +76,10 @@ function pick(state, kind, input) {
   return key;
 }
 
+// Shared with other subjects (the U11 Temporal subject): `toEvent` resolves a corpus input against engine state to a C4
+// event (undefined for a message the case expects nobody to receive; throws Unresolvable or Unsupported), `normalize` turns a
+// C4 command into a corpus observation given `known = { jobs: Map<jobKey, elementId>, timers: Map<timerId, elementId> }`
+// kept from earlier commands and state, and `withDefaultBindings` adds the plan C5 plain-task bindings to an IR.
 export function toEvent(state, input, index) {
   switch (input.type) {
     case 'start':
@@ -115,6 +121,9 @@ export function toEvent(state, input, index) {
       return { type: 'resolveIncident', incidentKey: pick(state, 'incident', input) };
     case 'cancel':
       return { type: 'cancel' };
+    case 'activateElements':
+      // C4 has no ad-hoc activation event yet (issue filed for U07 and U08).
+      throw new Unsupported('activateElements: the reducer has no ad-hoc activation event');
   }
   throw new Error(`unknown input ${input.type}`);
 }
@@ -163,8 +172,14 @@ export function normalize(command, known) {
   return undefined;
 }
 
-async function compile(path) {
+// Plain BPMN compiles directly; a Camunda 8 case goes through ingest, then the compiler plus the fragment overlay (U13).
+async function compile(path, format = 'bpmn') {
   const xml = readFileSync(path, 'utf8');
+  if (format === 'camunda8') {
+    const ingest = await ingestCamunda8(xml, { feel: standInFeel });
+    const { irs, diagnostics } = await compileIngest(xml, ingest, standInFeel, compileCamunda);
+    return irs.length ? irs.map((ir) => ({ ir, diagnostics: [] })) : [{ diagnostics: diagnostics.filter((d) => d.severity === 'error') }];
+  }
   const { rootElement } = await moddle.fromXML(xml);
   const resourceSha256 = createHash('sha256').update(xml).digest('hex');
   return compileBpmn(rootElement, { feel: standInFeel, resourceSha256 });
@@ -191,7 +206,7 @@ export const reducerSubject = {
     // The reducer has no deployment options yet; it runs the defaults (terminate end event: complete).
     const nonDefault = Object.entries(testCase.options ?? {}).filter(([name, value]) => !(name === 'terminateEndEvent' && value === 'complete'));
     if (nonDefault.length) return { status: 'unsupported', reason: `engine options not available: ${nonDefault.map(([name, value]) => `${name}=${value}`).join(', ')}` };
-    const results = await compile(testCase.bpmnPath);
+    const results = await compile(testCase.bpmnPath, testCase.format);
     const compiled = results.find((result) => result.ir) ?? results[0];
     if (!compiled?.ir) {
       const codes = [...new Set((compiled?.diagnostics ?? []).map((d) => d.code))].join(', ');
@@ -227,6 +242,7 @@ export const reducerSubject = {
         }
       }
     } catch (error) {
+      if (error instanceof Unsupported) return { status: 'unsupported', reason: error.message };
       return { status: 'error', reason: error instanceof Error ? error.message : String(error) };
     }
     return { status: 'ran', observations };
