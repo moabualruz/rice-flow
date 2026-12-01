@@ -149,7 +149,7 @@ export class Router {
       if (route.definition.method === method) return { route: route.definition, params };
     }
     if (pathMatched) throw methodNotAllowed(`method ${method} is not allowed on this path`);
-    throw notFound(`no route for ${method} ${rawPath}`);
+    throw notFound(`no route for ${method} ${rawPath}`, 'route-not-found');
   }
 }
 

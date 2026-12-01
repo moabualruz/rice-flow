@@ -65,6 +65,8 @@ export interface GatewayErrorInit {
   /** HTTP status; defaults to the grpc-gateway mapping of grpcCode. */
   readonly status?: number;
   readonly headers?: Readonly<Record<string, string>>;
+  /** A machine reason for errors a surface renders in its own words (`route-not-found`, `method-not-allowed`). */
+  readonly reason?: string;
 }
 
 export class GatewayError extends Error {
@@ -73,6 +75,7 @@ export class GatewayError extends Error {
   readonly detail: string;
   readonly status: number;
   readonly headers: Readonly<Record<string, string>>;
+  readonly reason: string | undefined;
 
   constructor(init: GatewayErrorInit) {
     super(init.detail);
@@ -82,18 +85,20 @@ export class GatewayError extends Error {
     this.detail = init.detail;
     this.status = init.status ?? httpStatusFromGrpc(init.grpcCode);
     this.headers = init.headers ?? {};
+    this.reason = init.reason;
   }
 }
 
 export const unauthenticated = (detail = 'missing or invalid credentials') =>
   new GatewayError({ grpcCode: GrpcCode.UNAUTHENTICATED, title: 'Unauthorized', detail, headers: { 'www-authenticate': 'Bearer' } });
 export const forbidden = (detail: string) => new GatewayError({ grpcCode: GrpcCode.PERMISSION_DENIED, title: 'Forbidden', detail });
-export const notFound = (detail: string) => new GatewayError({ grpcCode: GrpcCode.NOT_FOUND, title: 'Not Found', detail });
+export const notFound = (detail: string, reason?: string) => new GatewayError({ grpcCode: GrpcCode.NOT_FOUND, title: 'Not Found', detail, ...(reason ? { reason } : {}) });
 export const badRequest = (detail: string) => new GatewayError({ grpcCode: GrpcCode.INVALID_ARGUMENT, title: 'Bad Request', detail });
 export const notImplemented = (detail: string) => new GatewayError({ grpcCode: GrpcCode.UNIMPLEMENTED, title: 'Not Implemented', detail });
 export const unavailable = (detail: string) => new GatewayError({ grpcCode: GrpcCode.UNAVAILABLE, title: 'Service Unavailable', detail });
 export const internal = (detail = 'internal gateway error') => new GatewayError({ grpcCode: GrpcCode.INTERNAL, title: 'Internal Server Error', detail });
-export const methodNotAllowed = (detail: string) => new GatewayError({ grpcCode: GrpcCode.UNIMPLEMENTED, title: 'Method Not Allowed', detail, status: 405 });
+export const methodNotAllowed = (detail: string) =>
+  new GatewayError({ grpcCode: GrpcCode.UNIMPLEMENTED, title: 'Method Not Allowed', detail, status: 405, reason: 'method-not-allowed' });
 
 export interface RenderedError {
   readonly status: number;
@@ -103,7 +108,7 @@ export interface RenderedError {
 }
 
 /** Renders a gateway error in one surface's shape. A surface may replace the default renderer (the `/v2` surface does). */
-export type ErrorRenderer = (error: GatewayError, instance: string) => RenderedError;
+export type ErrorRenderer = (error: GatewayError, instance: string, method: string) => RenderedError;
 
 export const renderProblemDetail: ErrorRenderer = (error, instance) => ({
   status: error.status,
