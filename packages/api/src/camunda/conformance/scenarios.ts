@@ -43,6 +43,21 @@ export function messageProcess(id: string, message: string): string {
 `;
 }
 
+/** A process with a root level conditional start event on `go`. */
+export function conditionalStartProcess(id: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions ${BPMN_NS} id="defs-${id}" targetNamespace="http://rice-flow.test">
+  <bpmn:process id="${id}" isExecutable="true">
+    <bpmn:startEvent id="start"><bpmn:outgoing>f1</bpmn:outgoing>
+      <bpmn:conditionalEventDefinition id="cond"><bpmn:condition xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">=go = true</bpmn:condition></bpmn:conditionalEventDefinition>
+    </bpmn:startEvent>
+    <bpmn:endEvent id="end"><bpmn:incoming>f1</bpmn:incoming></bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="end" />
+  </bpmn:process>
+</bpmn:definitions>
+`;
+}
+
 /** A user task process. */
 export function userTaskProcess(id: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -491,6 +506,74 @@ export const SCENARIOS: readonly Scenario[] = [
       { name: 'terminated state', method: 'GET', path: '/v2/process-instances/{{processInstanceKey}}', until: { pointer: '/state', equals: 'TERMINATED' } },
       { name: 'delete', method: 'POST', path: '/v2/process-instances/{{processInstanceKey}}/deletion' },
       { name: 'delete again', method: 'POST', path: '/v2/process-instances/{{processInstanceKey}}/deletion' },
+    ],
+  },
+  {
+    id: 'cluster-status',
+    description: 'The physical tenant status and the cluster topology of a healthy single-broker cluster.',
+    requires: ['cluster'],
+    steps: [
+      { name: 'status', method: 'GET', path: '/v2/status' },
+      { name: 'topology', method: 'GET', path: '/v2/topology' },
+    ],
+  },
+  {
+    id: 'expression-evaluation',
+    description: 'FEEL expression evaluation: result types, variables, errors and request properties.',
+    requires: ['feel'],
+    steps: [
+      ...(
+        [
+          ['number', '=1+1'],
+          ['without equals sign', '1+1'],
+          ['string', '="a" + "b"'],
+          ['decimal', '=0.1 + 0.2'],
+          ['list', '=[1, 2, 3]'],
+          ['context', '={a: 1, b: "x"}'],
+          ['null', '=null'],
+          ['boolean', '=1 < 2'],
+          ['date', '=date("2020-01-31")'],
+          ['date time', '=date and time("2020-01-31T10:00:00Z")'],
+          ['duration', '=duration("P1DT2H")'],
+          ['unknown variable', '=x'],
+          ['syntax error', '=1 +'],
+          ['function error', '=substring("abc", "x")'],
+          ['empty expression', ''],
+        ] as const
+      ).map(([name, expression]) => ({ name, method: 'POST' as const, path: '/v2/expression/evaluation', body: { expression } })),
+      { name: 'missing expression', method: 'POST', path: '/v2/expression/evaluation', body: {} },
+      { name: 'variables property', method: 'POST', path: '/v2/expression/evaluation', body: { expression: '=x * 2', variables: { x: 21 } } },
+      { name: 'tenant id property', method: 'POST', path: '/v2/expression/evaluation', body: { expression: '=1', tenantId: '<default>' } },
+      { name: 'scope key of a missing instance', method: 'POST', path: '/v2/expression/evaluation', body: { expression: '=1', scopeKey: '1' } },
+      { name: 'unknown property', method: 'POST', path: '/v2/expression/evaluation', body: { expression: '=1', rfNope: 1 } },
+    ],
+  },
+  {
+    id: 'expression-scope',
+    description: 'Expression evaluation in the variable scope of a running process instance.',
+    requires: ['engine', 'feel', 'store'],
+    steps: [
+      deploy('deploy', 'rf-expr.bpmn', serviceTaskProcess('rf-expr', 'rf-expr-work'), {}),
+      { name: 'create instance', method: 'POST', path: '/v2/process-instances', body: { processDefinitionId: 'rf-expr', variables: { n: 20, s: 'hi' } }, capture: { processInstanceKey: '/processInstanceKey' } },
+      { name: 'instance visible', method: 'GET', path: '/v2/process-instances/{{processInstanceKey}}', until: { pointer: '/state', equals: 'ACTIVE' } },
+      { name: 'scoped evaluation', method: 'POST', path: '/v2/expression/evaluation', body: { expression: '=n + 1', scopeKey: '{{processInstanceKey}}' } },
+      { name: 'scoped string', method: 'POST', path: '/v2/expression/evaluation', body: { expression: '=s + "!"', scopeKey: '{{processInstanceKey}}' } },
+      { name: 'cancel', method: 'POST', path: '/v2/process-instances/{{processInstanceKey}}/cancellation' },
+    ],
+  },
+  {
+    id: 'conditional-evaluation',
+    description: 'Root level conditional start events: binding, no match, and a match that starts an instance.',
+    requires: ['engine', 'feel', 'store'],
+    steps: [
+      { name: 'empty body', method: 'POST', path: '/v2/conditionals/evaluation', body: {} },
+      { name: 'variables only, nothing deployed', method: 'POST', path: '/v2/conditionals/evaluation', body: { variables: { go: true } } },
+      { name: 'unknown property', method: 'POST', path: '/v2/conditionals/evaluation', body: { variables: { go: true }, rfNope: 1 } },
+      { name: 'missing definition key', method: 'POST', path: '/v2/conditionals/evaluation', body: { variables: { go: true }, processDefinitionKey: '1' } },
+      deploy('deploy', 'rf-cond.bpmn', conditionalStartProcess('rf-cond'), { processDefinitionKey: '/deployments/0/processDefinition/processDefinitionKey' }),
+      { name: 'no match', method: 'POST', path: '/v2/conditionals/evaluation', body: { variables: { go: false } } },
+      { name: 'match', method: 'POST', path: '/v2/conditionals/evaluation', body: { variables: { go: true }, tenantId: '<default>' } },
+      { name: 'match by definition key', method: 'POST', path: '/v2/conditionals/evaluation', body: { variables: { go: true }, processDefinitionKey: '{{processDefinitionKey}}' } },
     ],
   },
   {

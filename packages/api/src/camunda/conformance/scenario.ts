@@ -15,7 +15,11 @@ export type Capability =
   /** Deploying and running BPMN (the token engine on Temporal and the deployment service). */
   | 'engine'
   /** DMN evaluation. */
-  | 'decisions';
+  | 'decisions'
+  /** FEEL expression evaluation. */
+  | 'feel'
+  /** The cluster description (topology, status). */
+  | 'cluster';
 
 export interface MultipartPart {
   readonly name: string;
