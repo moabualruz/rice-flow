@@ -87,8 +87,7 @@ describe('Camunda 8.10 command serialization, byte for byte', () => {
       const recorded = exchange(id, name);
       const store = createMemoryStore();
       // XML reads check the definition row's tenant first.
-      if (name === 'definition xml')
-        await store.projections.apply([{ op: 'upsert', entity: 'processDefinition', row: bodyOf('job-lifecycle', 'definition'), processInstanceKey: null, sequence: 1 }]);
+      if (name === 'definition xml') await store.projections.write([{ entity: 'processDefinition', row: bodyOf('job-lifecycle', 'definition') }]);
       const gateway = createGateway({
         auth: { anonymous: { subject: 'anonymous', roles: ['admin'], namespaces: ['*'], tenants: ['*'] } },
         modules: [camundaModule({ store: store.projections, runtime: fakeRuntime() })],

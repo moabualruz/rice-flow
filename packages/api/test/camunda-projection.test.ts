@@ -1,6 +1,6 @@
 // Byte-level projection check that needs no engine: every GET and search response of the recorded engine scenarios whose
 // entity the projection store owns is loaded into a fresh in-memory store as rows, then the same request through the
-// gateway must answer the recorded bytes exactly (field order, nulls, "-1" keys, page object and cursors), with no
+// gateway must answer the recorded bytes exactly (rows are seeded directly; the engine projection is the store's own test) (field order, nulls, "-1" keys, page object and cursors), with no
 // normalization at all.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -55,13 +55,10 @@ describe('Camunda 8.10 projections, byte for byte', () => {
   for (const item of all) {
     test(item.name, async () => {
       const store = createMemoryStore();
-      await store.projections.apply(
-        item.items.map((row, index) => ({
-          op: 'upsert' as const,
-          entity: item.resource.entity as never,
+      await store.seedRows(
+        item.items.map((row) => ({
+          entity: item.resource.entity,
           row: Object.fromEntries(Object.entries(row).filter(([key, value]) => !(item.resource.minusOneKeys?.includes(key) && value === '-1'))) as never,
-          processInstanceKey: null,
-          sequence: index + 1,
         })),
       );
       const gateway = createGateway({

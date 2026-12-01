@@ -25,9 +25,9 @@ const principals: Record<string, Principal> = {
 
 async function setup(runtime: Partial<CamundaRuntime> = {}) {
   const store = createMemoryStore();
-  await store.projections.apply([
-    { op: 'upsert', entity: 'processDefinition', row: definition('2251799813685249', 'alpha') as never, processInstanceKey: null, sequence: 1 },
-    { op: 'upsert', entity: 'processDefinition', row: definition('2251799813685250', 'beta') as never, processInstanceKey: null, sequence: 2 },
+  await store.projections.write([
+    { entity: 'processDefinition', row: definition('2251799813685249', 'alpha') as never },
+    { entity: 'processDefinition', row: definition('2251799813685250', 'beta') as never },
   ]);
   const gateway = createGateway({
     auth: { apiKeys: Object.entries(principals).map(([key, principal]) => ({ sha256: sha256Hex(key), principal })) },
