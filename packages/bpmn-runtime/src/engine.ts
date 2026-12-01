@@ -6,7 +6,7 @@
 // Temporal workflow sandbox.
 import type { ExpressionEvaluator } from './expressions.js';
 import { type Graph, graphOf } from './graph.js';
-import type { BpmnIr, FeelProgram, IoParameter, IrElement, IrEventDefinition, IrExpression, IrFlow, JobBinding } from './ir.js';
+import type { BpmnIr, IoParameter, IrElement, IrEventDefinition, IrExpression, IrFlow, IrProgram, JobBinding } from './ir.js';
 import { compareKeys, EngineFault, initialState, KEY_LOW_WATERMARK, KEY_REQUEST_COUNT, remainingKeys, sortedKeys, visibleVariables } from './state.js';
 import { nextCycle, scheduleTimer } from './time.js';
 import type {
@@ -223,7 +223,7 @@ export class Run {
     }
   }
 
-  evaluate(program: FeelProgram, variables: JsonObject): Outcome<Json> {
+  evaluate(program: IrProgram, variables: JsonObject): Outcome<Json> {
     const result = this.feel.evaluate(program, { variables, now: this.env.now });
     return result.ok ? ok(result.value) : fail('EXTRACT_VALUE_ERROR', `failed to evaluate '${program.source}': ${result.message}`);
   }
@@ -637,6 +637,8 @@ export class Run {
   armEvent(owner: ElementInstanceState, elementId: string, def: IrEventDefinition, interrupting: boolean, conditionScope: string, fireNow = true): Outcome<'armed' | 'fired'> {
     switch (def.type) {
       case 'timer': {
+        // An empty timer never fires (ADR 0001 coordinator default 2026-12-01): the event waits with no trigger.
+        if (def.timer.kind === undefined || def.timer.value === undefined) return ok('armed');
         const v = this.value(def.timer.value, this.visible(conditionScope));
         if (!v.ok) return v;
         const scheduled = scheduleTimer(def.timer.kind, v.value, this.env.now);
@@ -671,6 +673,8 @@ export class Run {
         return ok('armed');
       }
       case 'conditional': {
+        // An empty condition never becomes true, so the event never triggers.
+        if (def.condition === undefined) return ok('armed');
         const v = this.evaluate(def.condition, this.visible(conditionScope));
         if (!v.ok) return fail('CONDITION_ERROR', v.message);
         if (v.value === true && fireNow) {
@@ -929,6 +933,11 @@ export class Run {
       }
       instance.status = 'waiting';
       instance.wait = { kind: 'event' };
+      return;
+    }
+    if (!binding && element.taskType === 'send' && element.message) {
+      // Plan C5: a send task with a message and no job binding publishes the message and completes, like a message throw.
+      this.throwEvent(instance, { ...element, kind: 'intermediateThrow', event: { type: 'message', message: element.message } } as EventElement);
       return;
     }
     if (!binding) {
@@ -1320,7 +1329,7 @@ export class Run {
       const owner = this.instance(trigger.ownerKey);
       if (!owner) continue;
       const def = this.conditionalDefinition(trigger.elementId);
-      if (!def) continue;
+      if (!def?.condition) continue;
       const scopeKey = this.conditionScope(owner, trigger);
       const v = this.evaluate(def.condition, this.visible(scopeKey));
       const now = v.ok && v.value === true;

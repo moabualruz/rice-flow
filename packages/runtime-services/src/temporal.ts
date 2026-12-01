@@ -11,7 +11,6 @@ import {
   type LoadDefinitionInput,
   PROCESS_INSTANCE_WORKFLOW,
   type PrepareChildInput,
-  type ProcessInstanceInput,
   processInstanceWorkflowId,
   TIMER_START_WORKFLOW,
   timerStartScheduleId,
@@ -19,14 +18,7 @@ import {
 } from '@moabualruz/rice-flow-bpmn-temporal';
 import type { KeyBlock } from '@moabualruz/rice-flow-store';
 import { CompleteAsyncError, Context } from '@temporalio/activity';
-import {
-  ActivityNotFoundError,
-  type Client,
-  ScheduleNotFoundError,
-  WithStartWorkflowOperation,
-  WorkflowExecutionAlreadyStartedError,
-  WorkflowUpdateFailedError,
-} from '@temporalio/client';
+import { ActivityNotFoundError, type Client, ScheduleNotFoundError, WorkflowExecutionAlreadyStartedError, WorkflowUpdateFailedError } from '@temporalio/client';
 import type { AllocatedInstanceResult, PreparedChildResult } from './activities.js';
 import type { DecisionActivityInput, DecisionActivityResult } from './decision.js';
 import type { DeploymentService } from './deployment.js';
@@ -41,7 +33,7 @@ export interface TemporalOptions {
 }
 
 /** The workflow input of a started instance (C8 `bpmnProcessInstance`): the instance key is the key block's first key. */
-export function processInstanceInput(start: StartInstance): ProcessInstanceInput {
+export function processInstanceInput(start: StartInstance) {
   return {
     definitionKey: start.definitionKey,
     processDefinitionVersion: start.processDefinitionVersion,
@@ -74,17 +66,12 @@ export function createTemporalGateway(options: TemporalOptions): ProcessInstance
         throw error;
       }
     },
-    async startInstance(start, message) {
-      if (!message) {
-        try {
-          await client.workflow.start(PROCESS_INSTANCE_WORKFLOW, startOptions(start));
-        } catch (error) {
-          if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;
-        }
-        return;
+    async startInstance(start) {
+      try {
+        await client.workflow.start(PROCESS_INSTANCE_WORKFLOW, startOptions(start));
+      } catch (error) {
+        if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;
       }
-      const startOperation = new WithStartWorkflowOperation(PROCESS_INSTANCE_WORKFLOW, { ...startOptions(start), workflowIdConflictPolicy: 'USE_EXISTING' });
-      await client.workflow.executeUpdateWithStart(deliverMessage, { args: [updateInput(message)], startWorkflowOperation: startOperation });
     },
     async signal(processInstanceKey, input) {
       await client.workflow
@@ -123,7 +110,7 @@ export function createTemporalSchedules(options: TemporalOptions): TimerSchedule
         definitionKey: schedule.definitionKey,
         irSha256: schedule.irSha256,
         processDefinitionVersion: schedule.processDefinitionVersion,
-      });
+      } as Parameters<typeof upsertTimerStartSchedule>[1]);
     },
     async remove(ref) {
       try {
@@ -152,9 +139,17 @@ export interface RuntimeActivityDeps {
     allocateInstance(input: AllocateInstanceInput): Promise<AllocatedInstanceResult>;
     allocateKeys(input: { readonly count?: number }): Promise<KeyBlock>;
     prepareChild(input: PrepareChildInput): Promise<PreparedChildResult>;
-    broadcastSignal(input: BroadcastInput): Promise<void>;
-    publishMessage(input: BroadcastInput): Promise<void>;
+    broadcastSignal(input: BroadcastInput, operationId?: string): Promise<void>;
+    publishMessage(input: BroadcastInput, operationId?: string): Promise<void>;
   };
+}
+
+/** Stable across retries of one activity (same run and activity id), distinct across runs and activities. */
+function activityOperationId(): string {
+  const info = Context.current().info;
+  const run = info.workflowExecution;
+  // Standalone activities have no workflow execution; their activity id alone is stable across their retries.
+  return run ? `${run.workflowId}/${run.runId}/${info.activityId}` : `activity/${info.activityId}`;
 }
 
 /** Every activity the process instance and timer start workflows call, by registered name. */
@@ -176,7 +171,7 @@ export function createRuntimeActivities(deps: RuntimeActivityDeps) {
     'rf.prepareChild': deps.instances.prepareChild,
     'rf.allocateInstance': deps.instances.allocateInstance,
     'rf.allocateKeys': deps.instances.allocateKeys,
-    'rf.broadcastSignal': deps.instances.broadcastSignal,
-    'rf.publishMessage': deps.instances.publishMessage,
+    'rf.broadcastSignal': (input: BroadcastInput) => deps.instances.broadcastSignal(input, activityOperationId()),
+    'rf.publishMessage': (input: BroadcastInput) => deps.instances.publishMessage(input, activityOperationId()),
   };
 }

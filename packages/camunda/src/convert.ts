@@ -41,14 +41,56 @@ export async function compileIngest(xml: string, ingest: IngestResult, feel: Fee
   if (ingest.diagnostics.some((d) => d.severity === 'error')) return { ingest, irs: [], diagnostics: ingest.diagnostics };
   if (ingest.dialect === 'bpmn') throw new Error('compileIngest: plain BPMN goes to the bpmn compiler directly');
   const output = await compile({ xml, definitions: ingest.definitions, format: ingest.dialect, resourceSha256: resourceSha256(xml), fragments: ingest.fragments, feel });
-  return { ingest, irs: output.irs, diagnostics: [...ingest.diagnostics, ...output.diagnostics, ...droppedByCompile(ingest.fragments, output.irs)] };
+  const { irs, withheld, diagnostics } = withholdPending(output.irs, ingest.fragments);
+  return { ingest, irs, diagnostics: [...ingest.diagnostics, ...output.diagnostics, ...diagnostics, ...droppedByCompile(ingest.fragments, irs, withheld)] };
+}
+
+/**
+ * Temporary (lifts once the IR records an expression's language, plan C3): a process that reads a carried JUEL program
+ * (`extensions.juel`) or a carried script parameter (`extensions.scripts`, Camunda 7) is withheld, because a sealed IR must
+ * never run with a guard, mapping or assignee missing. Each withheld process is a warning, never an error or a refusal:
+ * the model is valid and what it carries is kept. A script parameter will compile to an unevaluable program that raises an
+ * incident when it runs; rice-flow never executes model-embedded code.
+ */
+export function withholdPending(
+  irs: readonly BpmnIr[],
+  fragments: ReadonlyMap<string, ElementFragment>,
+): { irs: BpmnIr[]; withheld: Set<string>; diagnostics: ConversionDiagnostic[] } {
+  const kept: BpmnIr[] = [];
+  const withheld = new Set<string>();
+  const diagnostics: ConversionDiagnostic[] = [];
+  for (const ir of irs) {
+    const ids = [ir.bpmnProcessId, ...[...ir.elements, ...ir.flows, ...ir.messages, ...ir.signals, ...ir.errors, ...ir.escalations].map((x) => x.id)];
+    const juel = ids.filter((id) => fragments.get(id)?.extensions?.juel !== undefined);
+    const scripts = ids.filter((id) => fragments.get(id)?.extensions?.scripts !== undefined);
+    if (!juel.length && !scripts.length) {
+      kept.push(ir);
+      continue;
+    }
+    for (const id of ids) withheld.add(id);
+    if (juel.length)
+      diagnostics.push({
+        code: 'camunda.juel-evaluator-pending',
+        severity: 'warning',
+        element: ir.bpmnProcessId,
+        message: `process ${ir.bpmnProcessId} reads JUEL at ${juel.join(', ')}; it is withheld until the IR carries JUEL programs`,
+      });
+    if (scripts.length)
+      diagnostics.push({
+        code: 'camunda.script-parameter-pending',
+        severity: 'warning',
+        element: ir.bpmnProcessId,
+        message: `process ${ir.bpmnProcessId} has script parameters at ${scripts.join(', ')}; it is withheld until the IR carries them as unevaluable programs`,
+      });
+  }
+  return { irs: kept, withheld, diagnostics };
 }
 
 /**
  * Every fragment field the IR does not carry back, as a lossy diagnostic: the compiler must never drop ingest data
  * silently. Extension data and expression sites are compared entry by entry.
  */
-export function droppedByCompile(fragments: ReadonlyMap<string, ElementFragment>, irs: readonly BpmnIr[]): ConversionDiagnostic[] {
+export function droppedByCompile(fragments: ReadonlyMap<string, ElementFragment>, irs: readonly BpmnIr[], withheld: ReadonlySet<string> = new Set()): ConversionDiagnostic[] {
   const back = new Map<string, ElementFragment>();
   for (const ir of irs) for (const [id, fragment] of fragmentsFromIr(ir)) back.set(id, fragment);
   const out: ConversionDiagnostic[] = [];
@@ -56,6 +98,7 @@ export function droppedByCompile(fragments: ReadonlyMap<string, ElementFragment>
     out.push({ code: 'ir.fragment-dropped', severity: 'warning', lossy: true, element: id, message: `${field} has no form in the compiled IR; it is not executed or exported` });
   const roots = new Set(irs.flatMap((ir) => [...ir.messages, ...ir.signals, ...ir.errors, ...ir.escalations].map((r) => r.id)));
   for (const [id, fragment] of fragments) {
+    if (withheld.has(id)) continue;
     if (ROOT_TYPES.has(fragment.bpmnType) && !roots.has(id)) {
       out.push({
         code: 'ir.unreferenced-root',
@@ -159,9 +202,10 @@ function elementFragment(element: IrElement): ElementFragment | undefined {
       if (element.io && (element.io.inputs.length || element.io.outputs.length)) fragment.io = element.io;
       const definitions = element.event.type === 'multiple' ? element.event.definitions : [element.event];
       for (const event of definitions) {
-        if (event.type === 'timer') fragment.expressions = { ...fragment.expressions, [timerSite(event.timer.kind)]: event.timer.value };
+        if (event.type === 'timer' && event.timer.kind !== undefined && event.timer.value !== undefined)
+          fragment.expressions = { ...fragment.expressions, [timerSite(event.timer.kind)]: event.timer.value };
         if (event.type === 'conditional') {
-          fragment.expressions = { ...fragment.expressions, condition: event.condition };
+          if (event.condition !== undefined) fragment.expressions = { ...fragment.expressions, condition: event.condition };
           if (event.variableNames || event.variableEvents)
             fragment.conditionalFilter = { ...(event.variableNames ? { variables: event.variableNames } : {}), ...(event.variableEvents ? { events: event.variableEvents } : {}) };
         }

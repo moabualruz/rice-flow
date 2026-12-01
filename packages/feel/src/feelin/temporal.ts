@@ -160,8 +160,9 @@ export class FeelDuration {
 
   get yearsMonths() : boolean { return this.data.kind === 'yearsMonthsDuration'; }
 
-  get years() { return ym(this) === null ? null : int(Math.trunc(ym(this) / 12)); }
-  get months() { return ym(this) === null ? null : int(ym(this) % 12 === 0 ? 0 : ym(this) % 12); }
+  // rice-flow: a property of the other duration kind is undefined, so path access reports it
+  get years() { return ym(this) === null ? undefined : int(Math.trunc(ym(this) / 12)); }
+  get months() { return ym(this) === null ? undefined : int(ym(this) % 12 === 0 ? 0 : ym(this) % 12); }
   get days() { return dtPart(this, 'days'); }
   get hours() { return dtPart(this, 'hours'); }
   get minutes() { return dtPart(this, 'minutes'); }
@@ -193,7 +194,7 @@ function dtPart(d: FeelDuration, part: 'days' | 'hours' | 'minutes' | 'seconds')
   const ns = durationNs(d);
 
   if (ns === null) {
-    return null;
+    return undefined;
   }
 
   const sign = ns < 0n ? -1n : 1n;

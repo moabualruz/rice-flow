@@ -136,7 +136,30 @@ export interface Migration {
   sql(schema: string, language: string): string;
 }
 
-export const MIGRATIONS: readonly Migration[] = [{ version: 1, name: 'base', sql: base }];
+/** One version per (definition id, tenant): a backstop for the write path's own check. */
+function versionUniqueness(S: string): string {
+  return [
+    ['processDefinition', 'processDefinitionId'],
+    ['decisionDefinition', 'decisionDefinitionId'],
+    ['decisionRequirements', 'decisionRequirementsId'],
+    ['form', 'formId'],
+  ]
+    .map(
+      ([entity, id]) =>
+        `CREATE UNIQUE INDEX rf_entity_version_${entity} ON ${S}.rf_entity ((data->>'${id}'), (data->>'tenantId'), ((data->>'version')::int)) WHERE entity = '${entity}';`,
+    )
+    .join('\n');
+}
+
+export const MIGRATIONS: readonly Migration[] = [
+  { version: 1, name: 'base', sql: base },
+  {
+    version: 2,
+    name: 'version-uniqueness-and-operations',
+    sql: (S) =>
+      `${versionUniqueness(S)}\n-- Idempotent operations of retried callers: key blocks and published message keys by operation id.\nCREATE TABLE ${S}.rf_operation (operation_id text PRIMARY KEY, value jsonb NOT NULL);`,
+  },
+];
 
 async function extensionState(client: PoolClient, name: string): Promise<{ installed: boolean; available: boolean; schema: string | null }> {
   const r = await client.query(

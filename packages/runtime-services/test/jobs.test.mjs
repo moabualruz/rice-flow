@@ -131,12 +131,59 @@ test('a re-registered job (retry or continue-as-new) keeps its row and only rebi
   );
 });
 
-test('an outcome whose activity is gone is acknowledged, not retried forever', async () => {
+test('a completion while the token is spent waits for the rescheduled activity instead of being lost', async () => {
   const h = makeHarness();
-  await h.jobs.register(request('70'), 'token-70');
-  h.gone.add('token-70');
-  await h.jobs.complete('70');
+  await h.jobs.register(request('80'), 'token-80');
+  await h.jobs.activate({ type: 'pay', timeout: 1000, maxJobsToActivate: 1 });
+  // A failure with variables reaches the workflow (it completes the activity of token-80) and leaves retries.
+  await h.jobs.fail('80', { retries: 1, variables: { attempt: 1 } });
+  await h.jobs.pumpOutcomes();
+  assert.deepEqual(
+    h.calls.completions.map((c) => [c.taskToken, c.result.outcome]),
+    [['token-80', 'failed']],
+  );
+  // A worker completes before the workflow schedules the job again: nothing may go to the spent token.
+  await h.jobs.activate({ type: 'pay', timeout: 1000, maxJobsToActivate: 1 });
+  await h.jobs.complete('80');
+  await h.jobs.pumpOutcomes();
+  assert.equal(h.calls.completions.length, 1);
+  // The rescheduled activity binds its token, and the waiting completion reaches it.
+  await h.jobs.register(request('80'), 'token-80b');
+  await h.jobs.pumpOutcomes();
+  assert.deepEqual(
+    h.calls.completions.map((c) => [c.taskToken, c.result.outcome]),
+    [
+      ['token-80', 'failed'],
+      ['token-80b', 'completed'],
+    ],
+  );
+});
+
+test('a gone activity keeps the outcome for the next one', async () => {
+  const h = makeHarness();
+  await h.jobs.register(request('82'), 'token-82');
+  h.gone.add('token-82');
+  await h.jobs.complete('82');
   await h.jobs.pumpOutcomes();
   assert.deepEqual(h.calls.completions, []);
-  assert.deepEqual(await h.store.jobs.pendingOutcomes(10), []);
+  assert.equal((await h.store.jobs.get('82')).taskToken, null);
+  await h.jobs.register(request('82'), 'token-82b');
+  await h.jobs.pumpOutcomes();
+  assert.deepEqual(
+    h.calls.completions.map((c) => c.taskToken),
+    ['token-82b'],
+  );
+});
+
+test('a failed hand-over never blocks the pump: the next pass retries it', async () => {
+  const h = makeHarness();
+  await h.jobs.register(request('84'), 'token-84');
+  await h.jobs.register(request('86'), 'token-86');
+  h.failOnce.add('token-84');
+  await h.jobs.complete('84');
+  await h.jobs.complete('86');
+  await h.jobs.pumpOutcomes();
+  assert.ok(h.calls.errors.length >= 1, 'the failed hand-over is reported');
+  await h.jobs.pumpOutcomes();
+  assert.deepEqual(h.calls.completions.map((c) => c.taskToken).sort(), ['token-84', 'token-86']);
 });
