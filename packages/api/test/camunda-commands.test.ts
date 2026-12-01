@@ -16,7 +16,14 @@ const exchange = (id: string, name: string) => {
 };
 const bodyOf = (id: string, name: string) => JSON.parse(exchange(id, name).response.body);
 
-function fakeRuntime(ops: { readonly suspended: boolean; readonly businessId: boolean } = { suspended: false, businessId: false }): CamundaRuntime {
+interface OpsState {
+  readonly suspended: boolean;
+  readonly businessId: boolean;
+  /** The recorded step whose batch operation body incident resolution returns. */
+  readonly step?: string;
+}
+
+function fakeRuntime(ops: OpsState = { suspended: false, businessId: false }): CamundaRuntime {
   const deployments: Record<string, unknown> = { 'rf-job.bpmn': bodyOf('job-lifecycle', 'deploy'), 'rf-tier.dmn': bodyOf('decision-evaluation', 'deploy') };
   const fail = (command: string, reason: string): never => {
     throw new CamundaRejection(command, 'NOT_FOUND', reason);
@@ -68,7 +75,7 @@ function fakeRuntime(ops: { readonly suspended: boolean; readonly businessId: bo
       if (key !== OPS_KEY) fail('ASSIGN', reasons.businessIdNotFound(key));
       if (ops.businessId) throw new CamundaRejection('ASSIGN', 'INVALID_STATE', reasons.businessIdAlreadyAssigned(key));
     },
-    resolveProcessInstanceIncidents: async () => bodyOf('instance-operations', 'resolve incidents'),
+    resolveProcessInstanceIncidents: async () => bodyOf('instance-operations', ops.step ?? 'resolve incidents'),
     setVariables: async () => undefined,
   };
 }
@@ -146,7 +153,7 @@ describe('Camunda 8.10 command serialization, byte for byte', () => {
       if (id === 'instance-operations') await store.seedRows([{ entity: 'processInstance', row: bodyOf('instance-operations', 'active state') }]);
       const gateway = createGateway({
         auth: { anonymous: { subject: 'anonymous', roles: ['admin'], namespaces: ['*'], tenants: ['*'] } },
-        modules: [camundaModule({ store: store.projections, runtime: fakeRuntime(OPS_STATE[name]) })],
+        modules: [camundaModule({ store: store.projections, runtime: fakeRuntime({ suspended: false, businessId: false, ...OPS_STATE[name], step: name }) })],
       });
       const port = (await gateway.listen()).port;
       try {

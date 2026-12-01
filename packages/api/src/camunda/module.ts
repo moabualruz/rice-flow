@@ -35,7 +35,8 @@ function parseLongParam(name: string, value: string): string {
 }
 
 const json = (status: number, body: unknown): HandlerResult => ({ status, body: JSON.stringify(body), contentType: 'application/json' });
-const noContent: HandlerResult = { status: 204 };
+/** Camunda 8.10.12 answers every 204 with an empty body and content-type application/json (recorded). */
+const noContent: HandlerResult = { status: 204, contentType: 'application/json' };
 
 function tenantsOf(principal: Principal | undefined): readonly string[] | undefined {
   if (!principal || principal.tenants.includes(ALL)) return undefined;
