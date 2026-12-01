@@ -3,7 +3,7 @@
 // The dmn-elements adapter follows that project's own TCK runner (scripts/tck/run.js, MIT,
 // https://github.com/zerodep/dmn-elements): input values are converted through FEEL, imports resolve within the test
 // directory, and a thrown DecisionError counts as an error result.
-import { decide } from '@floken-io/dmn';
+import { evaluateDecision, indexModel, readDmn } from '@floken-io/dmn';
 import { Context, Definition, Environment, Expressions } from 'dmn-elements';
 import { alignDmnNamespaces, dmn } from 'dmn-elements/dmn-moddle';
 import { DmnModdle } from 'dmn-moddle';
@@ -123,15 +123,17 @@ export function flokenEngine() {
     name: 'floken',
     version: '0.0.3',
     load(input) {
-      return input.mainModel.xml;
+      // Parse and index once per test directory; decide() would re-read the XML per call.
+      const { definitions } = readDmn(input.mainModel.xml);
+      return { definitions, index: indexModel(definitions) };
     },
-    evaluate(xml, testCase) {
+    evaluate({ definitions, index }, testCase) {
       const input = {};
       for (const node of testCase.inputs) input[node.name] = mapTemporal(plain(node.value), (t) => t.text);
       const results = {};
       for (const node of testCase.results) {
         try {
-          const r = decide(xml, testCase.invocableName ?? node.name, input);
+          const r = evaluateDecision(definitions, testCase.invocableName ?? node.name, input, { index });
           let value = r.value;
           if (testCase.invocableName && testCase.invocableName !== node.name && value && typeof value === 'object' && node.name in value) value = value[node.name];
           const errors = (r.diagnostics ?? []).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`);
