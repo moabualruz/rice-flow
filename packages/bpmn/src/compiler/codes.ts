@@ -2,17 +2,18 @@
 // code is never renamed or reused. Message text is not stable.
 
 /** Each code with its class: `expression` (an expression or literal value the engine cannot execute), `value` (a
- * missing value the element needs to run) or `structure` (a construct or reference the IR cannot represent). */
+ * missing value the element needs to run), `structure` (a construct or reference the IR cannot represent), all errors that
+ * withhold the IR; or `warning` (reported beside a compiled IR, ADR 0001 rulings of 2026-12-01). */
 export const BPMN_COMPILE_CODES = {
-  /** An expression declares (or defaults to) a language other than FEEL. */
+  /** An expression is in a language no injected compiler handles (for example JUEL with no JUEL compiler). */
   expressionLanguage: { code: 'bpmn.expression.language', class: 'expression' },
-  /** A FEEL expression does not compile. */
+  /** An expression does not compile and the producer chose `onInvalidExpression: 'error'`. */
   expressionSyntax: { code: 'bpmn.expression.syntax', class: 'expression' },
-  /** An expression element is present with an empty body. */
+  /** A data assignment has an empty target. (Empty expressions are now `expressionEmptyIgnored` warnings.) */
   expressionEmpty: { code: 'bpmn.expression.empty', class: 'expression' },
-  /** A timer event definition has no date, duration or cycle. */
+  /** Not emitted since 2026-12-01: an empty or missing timer value is the `timerNeverFires` warning. */
   timerMissing: { code: 'bpmn.timer.missing', class: 'value' },
-  /** A timer value is neither FEEL nor an ISO 8601 date, duration or cycle literal. */
+  /** A timer value is not an ISO 8601 date, duration or cycle literal and compiles in no supported language. */
   timerValue: { code: 'bpmn.timer.value', class: 'expression' },
   /** A conditional event definition has no condition. */
   conditionMissing: { code: 'bpmn.condition.missing', class: 'value' },
@@ -35,6 +36,15 @@ export const BPMN_COMPILE_CODES = {
   linkUnresolved: { code: 'bpmn.link.unresolved', class: 'structure' },
   /** The compiled IR failed `validateIr` (a compiler defect; the IR is withheld). */
   irInvalid: { code: 'bpmn.ir.invalid', class: 'structure' },
+  /** An empty expression: compiled as absent (an empty condition is no condition, so the flow is always taken). */
+  expressionEmptyIgnored: { code: 'bpmn.expression.empty-ignored', class: 'warning' },
+  /** A timer event definition with an empty or missing value: it compiles and never fires. */
+  timerNeverFires: { code: 'bpmn.timer.never-fires', class: 'warning' },
+  /** An expression read in another language than its declared or default one: a Camunda 8 `=` body as FEEL, a `${...}`
+   * body as JUEL, a DMN MODEL literal expression as its own language, or an undeclared non-XPath body as FEEL. */
+  expressionLanguageInferred: { code: 'bpmn.expression.language-inferred', class: 'warning' },
+  /** An expression valid in no supported language: it compiles to an unevaluable program that raises an incident when evaluated. */
+  expressionUnevaluable: { code: 'bpmn.expression.unevaluable', class: 'warning' },
 } as const;
 
 export type BpmnCompileCode = (typeof BPMN_COMPILE_CODES)[keyof typeof BPMN_COMPILE_CODES]['code'];

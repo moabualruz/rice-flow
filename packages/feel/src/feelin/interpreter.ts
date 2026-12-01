@@ -25,6 +25,7 @@ import {
 import {
   FeelFunction,
   isFunction,
+  invalidArguments,
   isInvocationFailure,
   wrapFunction
 } from './function.js';
@@ -802,7 +803,12 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
         return warn('UNSUPPORTED', 'The external function {definition} is not available', { definition });
       }
 
-      return new FeelFunction(resolved, parameterNames);
+      // a Java method that fails (no result) is an error of the invocation
+      return new FeelFunction((...args) => {
+        const result = resolved(...args);
+
+        return isNil(result) ? invalidArguments('The external function failed for {args}', { args }) : result;
+      }, parameterNames);
     }
 
     return new FeelFunction((...args) => {

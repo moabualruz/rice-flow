@@ -407,5 +407,434 @@
     "covers": [
       "camunda-form"
     ]
+  },
+  {
+    "file": "camunda7/camunda-community-hub__camunda-7-to-8-migration__check-payment-data.form",
+    "dialect": "camunda7",
+    "repo": "camunda-community-hub/camunda-7-to-8-migration",
+    "commit": "b8f6e7f39c84359dc5298d00cdee3609378f1214",
+    "path": "camunda-7-adapter/example/sample-external-task-process-app-migrated/src/main/resources/forms/check-payment-data.form",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "d2d70ed11bce6b7de426ea2aa5dddae6b502dd95c16e865e3e976aa32927ad9e",
+    "covers": [
+      "camunda-form"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-platform__invoice.v2.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-platform",
+    "commit": "ee4826e5e76c2348a1510ef46a2f4ccd3b080e48",
+    "path": "examples/invoice/src/main/resources/invoice.v2.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "4f1827bfeeeb17eb58dff7cafcfdf6e5e3f79f1730ef9097a4c5dfdb8c7b8e1f",
+    "covers": [
+      "camunda:class",
+      "camunda:formKey",
+      "camunda:candidateGroups",
+      "camunda:resultVariable",
+      "camunda:script",
+      "camunda:taskListener",
+      "camunda:in",
+      "camunda:out",
+      "script:javascript",
+      "juel:condition"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-platform__reviewInvoice.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-platform",
+    "commit": "ee4826e5e76c2348a1510ef46a2f4ccd3b080e48",
+    "path": "examples/invoice/src/main/resources/reviewInvoice.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "da8ca354b4c56afff9962041fdeb3127529a8c2fe02b2f8714b60a6c2c74c929",
+    "covers": [
+      "camunda:formKey",
+      "camunda:assignee"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-examples__loan-granting.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-examples",
+    "commit": "6c7f4c4adb4beb9a2f5d4c5e49fc1ddfc6dab3fc",
+    "path": "spring-boot-starter/external-task-client/loan-granting-spring-boot-webapp/src/main/resources/bpmn/loan-granting.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "6fbecd737f08474b80c83c8d36b91effeb5b1f4e8b29c0bc4cc9937b3141e42d",
+    "covers": [
+      "camunda:topic",
+      "camunda:type=\"external\"",
+      "camunda:inputOutput",
+      "camunda:inputParameter",
+      "camunda:script",
+      "script:javascript",
+      "juel:condition"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-examples__invokeRestService.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-examples",
+    "commit": "6c7f4c4adb4beb9a2f5d4c5e49fc1ddfc6dab3fc",
+    "path": "servicetask/rest-service/src/main/resources/invokeRestService.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "8fa808149f40f0bad2932452d37001e0012fe76ddb059d998251279b29890a72",
+    "covers": [
+      "camunda:inputOutput",
+      "camunda:inputParameter",
+      "camunda:outputParameter",
+      "camunda:map",
+      "camunda:script",
+      "camunda:connector",
+      "script:javascript",
+      "juel:condition"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-examples__TwitterDemoProcess.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-examples",
+    "commit": "6c7f4c4adb4beb9a2f5d4c5e49fc1ddfc6dab3fc",
+    "path": "spring-boot-starter/example-twitter/src/main/resources/TwitterDemoProcess.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "f7a40070a5fd2e80de43166e4bde9817327b148700f2410e879963a2a5f7272f",
+    "covers": [
+      "camunda:delegateExpression",
+      "camunda:formKey",
+      "camunda:assignee",
+      "camunda:properties",
+      "juel:condition"
+    ]
+  },
+  {
+    "file": "camunda7/camunda-community-hub__camunda-7-to-8-migration__payment_process.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda-community-hub/camunda-7-to-8-migration",
+    "commit": "b8f6e7f39c84359dc5298d00cdee3609378f1214",
+    "path": "camunda-7-adapter/example/sample-external-task-process-app/src/main/resources/payment_process.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "d32b332c68c06ed59fa81a6bc94167892e72646e29c9c7e668f980289f578442",
+    "covers": [
+      "camunda:topic",
+      "camunda:formRef",
+      "camunda:candidateGroups",
+      "camunda:type=\"external\"",
+      "juel:condition"
+    ]
+  },
+  {
+    "file": "camunda7/camunda-community-hub__camunda-7-to-8-migration__CallActivityComplex.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda-community-hub/camunda-7-to-8-migration",
+    "commit": "b8f6e7f39c84359dc5298d00cdee3609378f1214",
+    "path": "test-example-diagrams/src/main/resources/callactivity-complex/CallActivityComplex.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "b7fc023ce5e4e296c029c690da2af2572dbadcae5c211be6c6239e057a6e2fcc",
+    "covers": [
+      "camunda:asyncBefore",
+      "camunda:asyncAfter",
+      "camunda:in",
+      "camunda:out",
+      "juel:condition"
+    ]
+  },
+  {
+    "file": "camunda7/camunda-community-hub__camunda-7-to-8-migration__MultiInstancesCallActivity.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda-community-hub/camunda-7-to-8-migration",
+    "commit": "b8f6e7f39c84359dc5298d00cdee3609378f1214",
+    "path": "test-example-diagrams/src/main/resources/multiinstances-callactivity/MultiInstancesCallActivity.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "655a27e8f331dbb587c67ef80b2d668b87fa2f3f6061140dd0b23f9a02d47335",
+    "covers": [
+      "camunda:asyncBefore",
+      "camunda:asyncAfter",
+      "camunda:inputOutput",
+      "camunda:inputParameter",
+      "camunda:in",
+      "juel:condition"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-examples__camunda-testing-job-announcement.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-examples",
+    "commit": "6c7f4c4adb4beb9a2f5d4c5e49fc1ddfc6dab3fc",
+    "path": "testing/assert/job-announcement-publication-process/src/test/resources/camunda-testing-job-announcement.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "0ef128210e07fde11ca7d2a3d4e5304ffc1d5765ec6d351f465ed4c6ae6e1369",
+    "covers": [
+      "camunda:expression",
+      "camunda:assignee",
+      "camunda:candidateGroups",
+      "camunda:in",
+      "juel:condition"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-examples__camunda-testing-job-announcement-publication.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-examples",
+    "commit": "6c7f4c4adb4beb9a2f5d4c5e49fc1ddfc6dab3fc",
+    "path": "testing/assert/job-announcement-publication-process/src/test/resources/camunda-testing-job-announcement-publication.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "3c8ddf64653366e6e5ca2e784609de7d29149882881edc8368b4d97ee802c9be",
+    "covers": [
+      "camunda:expression",
+      "juel:condition"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-examples__xslt-example.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-examples",
+    "commit": "6c7f4c4adb4beb9a2f5d4c5e49fc1ddfc6dab3fc",
+    "path": "scripttask/xslt-scripttask/src/main/resources/xslt-example.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "66244fbf19c353ccc594073c8e90924c8aa4c8874f0e300b98a1c234e568f526",
+    "covers": [
+      "camunda:resultVariable",
+      "camunda:inputOutput",
+      "camunda:inputParameter",
+      "camunda:script",
+      "camunda:executionListener",
+      "script:groovy"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-modeler__c7-service-task-impl.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-modeler",
+    "commit": "9d37286ef346cb96f1f1448367bbad5360f914d5",
+    "path": "test/e2e/fixtures/c7-service-task-impl.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "8d3eef3860ed6eed13b259b9e525068e4ffeddc4c68195d7db27068089f60abb",
+    "covers": [
+      "camunda:class",
+      "camunda:asyncBefore",
+      "camunda:inputOutput",
+      "camunda:inputParameter",
+      "camunda:properties",
+      "camunda:failedJobRetryTimeCycle"
+    ]
+  },
+  {
+    "file": "camunda7/camunda-community-hub__camunda-7-to-8-migration__process.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda-community-hub/camunda-7-to-8-migration",
+    "commit": "b8f6e7f39c84359dc5298d00cdee3609378f1214",
+    "path": "camunda-7-adapter/example/process-solution-camunda-7/src/main/resources/process.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "0aed51f78a70b72bf907afac110448d8e7d78c9ed4efd9995c7f06485ca467f8",
+    "covers": [
+      "camunda:class",
+      "camunda:expression",
+      "camunda:candidateUsers",
+      "camunda:resultVariable",
+      "camunda:in",
+      "juel:condition"
+    ]
+  },
+  {
+    "file": "camunda7/camunda-community-hub__camunda-7-to-8-migration__sub-process.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda-community-hub/camunda-7-to-8-migration",
+    "commit": "b8f6e7f39c84359dc5298d00cdee3609378f1214",
+    "path": "camunda-7-adapter/example/process-solution-camunda-7/src/main/resources/sub-process.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "d0650cadfd6d92579af2de255fc1ed892893515955eec479fe0ad068b8f5a75c",
+    "covers": [
+      "camunda:delegateExpression"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-examples__order-handling.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-examples",
+    "commit": "6c7f4c4adb4beb9a2f5d4c5e49fc1ddfc6dab3fc",
+    "path": "clients/java/order-handling/order-handling.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "b4aad3955663f94481dc8a8ed8abb5ad049bc1dd57eb641bef5a98a3e9071a20",
+    "covers": [
+      "camunda:topic",
+      "camunda:type=\"external\""
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-examples__loanApproval.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-examples",
+    "commit": "6c7f4c4adb4beb9a2f5d4c5e49fc1ddfc6dab3fc",
+    "path": "deployment/embedded-spring-rest/src/main/resources/loanApproval.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "090892d8230b395733c8f9af0cba1bd155cfe376fd2bec4c68031de1c0d582e1",
+    "covers": [
+      "camunda:delegateExpression"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-examples__retry-example.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-examples",
+    "commit": "6c7f4c4adb4beb9a2f5d4c5e49fc1ddfc6dab3fc",
+    "path": "process-engine-plugin/failed-job-retry-profile/src/main/resources/retry-example.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "32deac28f8b581f943cca2fac51d2f63a66af9adcbada548fb5894a771463656",
+    "covers": [
+      "camunda:class",
+      "camunda:properties"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-examples__testProcess.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-examples",
+    "commit": "6c7f4c4adb4beb9a2f5d4c5e49fc1ddfc6dab3fc",
+    "path": "spin/dataformat-configuration-global/src/main/resources/testProcess.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "bcc499e433a1d77def9ee6dba0e9e8b1c8a7ac194c78565dfbe107e066aeafbf",
+    "covers": [
+      "scriptTask:javascript",
+      "script:javascript"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-platform__ScriptTaskTest.testGroovyScriptExecution.bpmn20.xml",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-platform",
+    "commit": "ee4826e5e76c2348a1510ef46a2f4ccd3b080e48",
+    "path": "engine/src/test/resources/org/camunda/bpm/engine/test/bpmn/scripttask/ScriptTaskTest.testGroovyScriptExecution.bpmn20.xml",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "c19455fb7fd9233369b2e463bb1f9cf2e9aaf69715019acab4528bb0bd1161aa",
+    "covers": [
+      "scriptTask:groovy",
+      "script:groovy"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-platform__InputOutputTest.testInputNested.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-platform",
+    "commit": "ee4826e5e76c2348a1510ef46a2f4ccd3b080e48",
+    "path": "engine/src/test/resources/org/camunda/bpm/engine/test/bpmn/iomapping/InputOutputTest.testInputNested.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "10d115bd7bb12a18f3e0a1b9719779d6adf744549d4a23c5dc21160ba5d1f044",
+    "covers": [
+      "camunda:inputOutput",
+      "camunda:inputParameter",
+      "camunda:list",
+      "camunda:map"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-platform__InputOutputTest.testInputScriptValue.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-platform",
+    "commit": "ee4826e5e76c2348a1510ef46a2f4ccd3b080e48",
+    "path": "engine/src/test/resources/org/camunda/bpm/engine/test/bpmn/iomapping/InputOutputTest.testInputScriptValue.bpmn",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "2705adef2d7d0bc0622dcfbefbadb8fa6d33394b62d3c0ffac02fdad59cdf7af",
+    "covers": [
+      "camunda:inputOutput",
+      "camunda:inputParameter",
+      "camunda:script",
+      "script:groovy"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpmn-moddle__inputOutput-nestedList.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpmn-moddle",
+    "commit": "e8456a09797ebcc10bb62f6b4b37d011814582bb",
+    "path": "test/fixtures/xml/inputOutput-nestedList.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "28ae4131696c98d2c0dc4a531fb2c88ec7cf76c94ac29512bba215d31a1cf86e",
+    "covers": [
+      "camunda:inputOutput",
+      "camunda:inputParameter",
+      "camunda:list",
+      "camunda:map",
+      "camunda:script",
+      "script:groovy"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpmn-moddle__camunda-field-children.part.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpmn-moddle",
+    "commit": "e8456a09797ebcc10bb62f6b4b37d011814582bb",
+    "path": "test/fixtures/xml/camunda-field-children.part.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "5b6a3a1a4b64d30c247e9737e202a440e5be4fb5a30d27aa84652f58fc551f6d",
+    "covers": [
+      "camunda:field"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpmn-moddle__camunda-connector.part.bpmn",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpmn-moddle",
+    "commit": "e8456a09797ebcc10bb62f6b4b37d011814582bb",
+    "path": "test/fixtures/xml/camunda-connector.part.bpmn",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "sha256": "b19d962d9d07d9fe2e5dd273899255658c1e0c5abbf4c28aed9b41d61dcf761d",
+    "covers": [
+      "camunda:inputOutput",
+      "camunda:inputParameter",
+      "camunda:outputParameter",
+      "camunda:connector"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-examples__processes.xml",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-examples",
+    "commit": "6c7f4c4adb4beb9a2f5d4c5e49fc1ddfc6dab3fc",
+    "path": "deployment/servlet-pa/src/main/resources/META-INF/processes.xml",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "1eeeb72a00666238f0db067ef37b886ae78d9f5de2980312fc29b445d8d9da11",
+    "covers": [
+      "processes.xml"
+    ]
+  },
+  {
+    "file": "camunda7/camunda__camunda-bpm-platform__processes.xml",
+    "dialect": "camunda7",
+    "repo": "camunda/camunda-bpm-platform",
+    "commit": "ee4826e5e76c2348a1510ef46a2f4ccd3b080e48",
+    "path": "examples/invoice/src/main/resources/META-INF/processes.xml",
+    "license": "Apache-2.0",
+    "licenseFile": "LICENSE",
+    "sha256": "0b7b33f11c94592c30044ca54cf86d1482c483fcef1a0cf8b2a3410ee4d5bdbf",
+    "covers": [
+      "processes.xml"
+    ]
   }
 ]
