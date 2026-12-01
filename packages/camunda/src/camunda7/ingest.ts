@@ -16,6 +16,7 @@ import type {
   UserTaskBinding,
 } from '@moabualruz/rice-flow-bpmn';
 import type { FeelProgram, Json } from '@moabualruz/rice-flow-feel';
+import type { JuelEvaluator, JuelExpectedType } from '@moabualruz/rice-flow-juel';
 import camundaDescriptor from 'camunda-bpmn-moddle/resources/camunda.json' with { type: 'json' };
 import { Diagnostics } from '../diagnostics.js';
 import { ExpressionReader } from '../expression.js';
@@ -81,19 +82,9 @@ const TASK_EVENTS: Readonly<Record<string, IrListener['event']>> = {
   delete: 'canceling',
 };
 
-/** The type a JUEL value is coerced to (rice-flow-juel C10 `JuelExpectedType`). */
-export type JuelExpectedType = 'object' | 'string' | 'boolean' | 'long' | 'double';
-
-/**
- * The compile half of the C10 `JuelEvaluator` (rice-flow-juel), typed structurally until that package is on main. A
- * program is JSON with `kind: 'juel'`, its `source` and `expectedType`.
- */
-export interface JuelCompiler {
-  compileExpression(
-    source: string,
-    options?: { readonly expectedType?: JuelExpectedType },
-  ): { readonly kind: 'juel'; readonly source: string } | { readonly kind: 'diagnostics'; readonly diagnostics: readonly { readonly code: string; readonly message: string }[] };
-}
+/** The compile half of the C10 `JuelEvaluator` (rice-flow-juel). */
+export type JuelCompiler = Pick<JuelEvaluator, 'compileExpression'>;
+export type { JuelExpectedType };
 
 export interface Camunda7IngestOptions {
   readonly feel: FeelCompiler;
