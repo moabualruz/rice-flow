@@ -61,6 +61,8 @@ export const ENGINE_ISSUES = [
   { match: /unknown message ''/, issue: 48 },
   { match: /IO_MAPPING_ERROR .*failed to evaluate 'DataOutput_[^']*'/, issue: 57 },
   { match: /juel\.unknown-identifier/, issue: 58 },
+  { match: /call activity '[^']*' is not supported yet/, issue: 60 },
+  { match: /unknown signal 'undefined'/, issue: 61 },
 ];
 
 export function engineBlockerOf(detail = '') {
