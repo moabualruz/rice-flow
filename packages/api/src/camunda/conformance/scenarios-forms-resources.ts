@@ -125,7 +125,11 @@ export const RESOURCE_SCENARIOS: readonly Scenario[] = [
         name: 'deploy',
         method: 'POST',
         path: '/v2/deployments',
-        multipart: [{ name: 'resources', filename: 'rf-approval.bpmn', content: APPROVAL }],
+        // The process links its user task form by id, so the form must be in the same deployment (recorded 400 otherwise).
+        multipart: [
+          { name: 'resources', filename: 'rf-approval.bpmn', content: APPROVAL },
+          { name: 'resources', filename: 'rf-approve.form', content: FORM },
+        ],
         capture: { processDefinitionKey: '/deployments/0/processDefinition/processDefinitionKey' },
       },
       { name: 'create instance', method: 'POST', path: '/v2/process-instances', body: { processDefinitionId: 'rf-approval' } },

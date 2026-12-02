@@ -1,0 +1,31 @@
+{
+  "scenario": "cluster-status",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-12-02T08:41:09.204Z",
+  "exchanges": [
+    {
+      "name": "status",
+      "request": {
+        "method": "GET",
+        "path": "/v2/status"
+      },
+      "response": {
+        "status": 204,
+        "contentType": null,
+        "body": ""
+      }
+    },
+    {
+      "name": "topology",
+      "request": {
+        "method": "GET",
+        "path": "/v2/topology"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"brokers\":[{\"nodeId\":0,\"brokerId\":\"0\",\"host\":\"172.17.0.3\",\"port\":26501,\"partitions\":[{\"partitionId\":1,\"role\":\"leader\",\"health\":\"healthy\",\"state\":\"active\"}],\"version\":\"8.10.12\"}],\"clusterId\":\"e7e72736-9568-485a-9a76-4bdce6929076\",\"clusterSize\":1,\"partitionsCount\":1,\"replicationFactor\":1,\"gatewayVersion\":\"8.10.12\",\"lastCompletedChangeId\":\"-1\"}"
+      }
+    }
+  ]
+}

@@ -51,7 +51,7 @@ not read.
   (method, path, group, operation, URL). `tools/camunda-inventory.ts` rebuilds it from the rendered docs.camunda.io HTML pages
   only (sitemap, method badge, endpoint heading, page heading, breadcrumb), never from the site JavaScript bundles; last
   rebuilt 2026-12-01, `--check` fails on drift. Of the 102 in the orchestration groups U15
-  owns, 50 are served and 52 are deferred, each with its reason (statistics, batch operations, U17 migration and
+  owns, 53 are served and 49 are deferred, each with its reason (statistics, batch operations, U17 migration and
   modification, forms and generic resources, derived searches, cluster topology). Identity, administration, backup and
   `/cluster/v2` groups are outside U15. The inventory test fails on an in-scope endpoint that is neither served nor deferred.
 - **Tenancy:** searches and GETs are limited to the principal's tenants (an empty list sees nothing); key-addressed
@@ -63,12 +63,13 @@ not read.
   operations: re-sending the same business id is refused with INVALID_STATE (the docs prose says no-op; the recording
   wins); deleting a finished instance twice succeeds both times; a suspended instance shows `state: SUSPENDED` with a
   `suspendedDate`.
+- **Known differences (guarded list in `test/camunda-conformance.test.ts`):** three expression-evaluation steps differ only in FEEL warning and parser message wording, which comes from the owned FEEL engine (U01), not FEEL-Scala; the test fails if a listed step starts matching or anything else differs. Topology reports Temporal facts (host, cluster id, version) in Camunda's field order.
 - **Known difference:** Camunda accepts any non-negative `page.limit`; the store serves at most 10000 rows per page, so a
   larger limit is clamped.
 
 ### Byte-level conformance harness
 
-- `src/camunda/conformance/scenarios.ts` holds self-contained HTTP scenarios (22 today, 392 exchanges). The recorder
+- `src/camunda/conformance/scenarios.ts` holds self-contained HTTP scenarios (31 today, 496 exchanges, including the U10/U12 scenarios for statistics, call hierarchy, forms, resources and definition deletion). The recorder
   `npx tsx tools/camunda-golden.ts record` starts a disposable, uniquely named `camunda/camunda:8.10.12` container
   (non-production use, H2 secondary storage, unprotected API) on the `desktop-linux` Docker context, records every
   response into `test/fixtures/camunda-8.10/<scenario>.json` and removes the container. Where the documentation is silent,
@@ -76,7 +77,7 @@ not read.
 - `test/camunda-conformance.test.ts` replays each scenario against the gateway and compares status, content type and body
   byte for byte after one normalization: keys become `<key:n>` numbered by first appearance (references must still line
   up), cursors are compared on their decoded content, and instants, epoch milliseconds and UUIDs become placeholders.
-  Scenarios that need the engine are reported as blocked by name and never counted as passed; today 10 pass and 12 are
+  Scenarios that need the engine are reported as blocked by name and never counted as passed; today 11 pass and 20 are
   blocked on the token engine on Temporal (U11) and the runtime services (U12).
 - `test/camunda-projection.test.ts` loads every recorded GET and search item into a fresh store and requires the
   recorded bytes exactly, cursors included, with no normalization (13 cases).

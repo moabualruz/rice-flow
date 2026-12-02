@@ -3,12 +3,12 @@
 // instance) read from the projection store; request variables win on a name clash.
 //
 // Request and response fields follow the Apache-2.0 Camunda SDK types (ExpressionEvaluationRequest and Result, see
-// NOTICE). PROVISIONAL until the golden recording (expression-evaluation) exists: the wire order of the response, the text
-// of evaluation errors and whether a missing `=` means a string literal. rice-flow has no secret stores, so
-// referencedSecrets is always empty.
+// NOTICE); wire order, validation texts and the static-value rule follow the expression-evaluation recording. Parser and
+// warning messages are the owned FEEL engine's, so they can differ in wording from Camunda's FEEL-Scala. rice-flow has
+// no secret stores, so referencedSecrets is always empty.
 import { context, createFeelEvaluator, DEFAULT_LIMITS, type FeelValue, fromJson, isDiagnostics, parseDateTime, toJson } from '@moabualruz/rice-flow-feel';
 import type { ProjectionStore } from '@moabualruz/rice-flow-store';
-import { invalidArgument } from './problem.js';
+import { commandRejection, invalidArgument, rejection } from './problem.js';
 
 export interface ExpressionRequest {
   readonly expression: string;
@@ -42,18 +42,38 @@ async function scopeVariables(store: ProjectionStore, scopeKey: string, tenants:
   return out;
 }
 
+/** True when the key is a process or element instance visible to the caller. */
+async function scopeExists(store: ProjectionStore, key: string, tenants: readonly string[] | undefined): Promise<boolean> {
+  for (const entity of ['processInstance', 'elementInstance'] as const) {
+    const row = (await store.get(entity, key)) as Record<string, unknown> | undefined;
+    if (row && (tenants === undefined || tenants.includes(String(row.tenantId)))) return true;
+  }
+  return false;
+}
+
 export async function evaluateExpression(
   store: ProjectionStore,
   request: ExpressionRequest,
   options: { readonly now: () => Date; readonly tenants: readonly string[] | undefined },
 ): Promise<ExpressionResult> {
-  const source = request.expression.startsWith('=') ? request.expression.slice(1) : request.expression;
-  if (source.trim() === '') throw invalidArgument('No expression provided.');
+  if (request.expression.trim() === '') throw invalidArgument('No expression provided');
+  // Without a leading `=` the text is a static value, returned as is (recorded).
+  if (!request.expression.startsWith('=')) return { expression: request.expression, result: request.expression, warnings: [], referencedSecrets: [] };
+  const source = request.expression.slice(1);
+  if (request.scopeKey !== undefined && !(await scopeExists(store, request.scopeKey, options.tenants))) {
+    // Camunda routes a scoped evaluation to the partition of the key; a key no instance owns cannot be delivered (recorded).
+    throw rejection('UNAVAILABLE', 'Expected to handle request, but request could not be delivered');
+  }
   const scoped = request.scopeKey ? await scopeVariables(store, request.scopeKey, options.tenants) : {};
   const variables = { ...scoped, ...(request.variables ?? {}) };
   const program = feel.compileExpression(source, Object.keys(variables));
   if (isDiagnostics(program)) {
-    throw invalidArgument(`Failed to parse expression '${request.expression}': ${program.diagnostics.map((d) => d.message).join('; ')}`);
+    // The prefix is Camunda's (recorded); the parser message after it is the owned engine's, not FEEL-Scala's.
+    throw commandRejection(
+      'EVALUATE',
+      'INVALID_ARGUMENT',
+      `Failed to parse expression: failed to parse expression '${source}': ${program.diagnostics.map((d) => d.message).join('; ')}`,
+    );
   }
   const now = parseDateTime(options.now().toISOString());
   if (!now) throw new Error('host clock is not an ISO instant');

@@ -728,7 +728,7 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
           obj({ expression: str, variables: map, scopeKey: str, tenantId: str }),
           await bodyOf(c.req),
         );
-        if (body.expression === undefined) throw invalidArgument('No expression provided.');
+        if (body.expression === undefined) throw invalidArgument('No expression provided');
         if (body.scopeKey !== undefined && !KEY_VALUE.test(body.scopeKey)) throw invalidKey('scopeKey', body.scopeKey);
         const result = await evaluateExpression(
           store,
@@ -763,7 +763,8 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
       path: '/v2/status',
       operationId: 'camunda_getStatus',
       auth: 'required',
-      handler: async () => ((await cluster().describe()).healthy ? noContent : { status: 503 }),
+      // Unlike the command endpoints, the status 204 carries no content type (recorded: cluster-status).
+      handler: async () => ((await cluster().describe()).healthy ? { status: 204 } : { status: 503 }),
       openapi: camundaOperation('GET', '/v2/status'),
     });
     add(

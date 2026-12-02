@@ -180,7 +180,11 @@ export async function runScenario(scenario: Scenario, transport: Transport): Pro
       response = await transport.send(step, path, body);
       json = parse(response.body);
     }
-    captureFrom(step, json, variables, typed);
+    try {
+      captureFrom(step, json, variables, typed);
+    } catch (error) {
+      throw new Error(`${(error as Error).message}; the response was ${response.status} ${response.body.slice(0, 600)}`);
+    }
     exchanges.push({
       name: step.name,
       request: { method: step.method, path, ...(body !== undefined ? { body } : {}), ...(step.rawBody !== undefined ? { rawBody: step.rawBody } : {}) },

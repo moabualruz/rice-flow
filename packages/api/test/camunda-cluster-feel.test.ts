@@ -24,6 +24,20 @@ describe('/v2 topology, status and expression evaluation', () => {
   const store = createMemoryStore();
   before(async () => {
     await store.seedRows([
+      {
+        entity: 'processInstance',
+        row: {
+          processInstanceKey: '2251799813685300',
+          tenantId: '<default>',
+          state: 'ACTIVE',
+          processDefinitionId: 'p',
+          processDefinitionKey: '2251799813685299',
+          processDefinitionVersion: 1,
+          startDate: '2026-12-01T00:00:00.000Z',
+          hasIncident: false,
+          tags: [],
+        },
+      },
       { entity: 'variable', row: variable('n', 20, '2251799813685301') },
       { entity: 'variable', row: variable('s', 'hi', '2251799813685302') },
     ]);
@@ -106,6 +120,8 @@ describe('/v2 topology, status and expression evaluation', () => {
     assert.equal((await evaluate({ expression: '=1 +' })).status, 400);
     assert.equal((await evaluate({})).status, 400);
     assert.equal((await evaluate({ expression: '=1', scopeKey: 'abc' })).status, 400);
+    assert.equal((await evaluate({ expression: '=1', scopeKey: '1' })).status, 503);
+    assert.equal((await evaluate({ expression: '1+1' })).body.result, '1+1');
     assert.equal((await evaluate({ expression: '=1', rfNope: 1 })).status, 400);
   });
 });
