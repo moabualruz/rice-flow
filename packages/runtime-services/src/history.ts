@@ -1,7 +1,8 @@
 // Process instance history queries of the Camunda 8.10 API.
 //
-// Shapes follow the Camunda documentation and the Apache-2.0 Camunda client types (see NOTICE). PROVISIONAL until the
-// golden recordings settle it: the call hierarchy lists the root instance first and ends with the instance itself.
+// Shapes follow the Camunda documentation, the Apache-2.0 Camunda client types (see NOTICE) and the call-hierarchy
+// golden recording: root instances return an empty list, and child instances list the ancestry from root down to the
+// instance itself.
 import { type RiceFlowStore, StoreError, toCamundaItem } from '@moabualruz/rice-flow-store';
 
 export interface SequenceFlowItem {
@@ -59,7 +60,7 @@ export function createHistoryService(options: { readonly store: RiceFlowStore })
         });
         key = (instance.parentProcessInstanceKey as string | null) ?? null;
       }
-      return chain.reverse();
+      return chain.length <= 1 ? [] : chain.reverse();
     },
   };
 }
