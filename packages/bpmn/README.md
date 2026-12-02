@@ -51,6 +51,9 @@ specification allows (ADR 0001 ruling 2026-12-01):
 - Timer values are ISO 8601 date-time, duration or repeating interval literals (taken as literals whatever the declared
   language, since read as FEEL `PT5M` would be a variable reference), or else an expression; a timer value valid in no
   language is the error `bpmn.timer.value`.
+- A timeCycle that is a cron expression (Unix, Spring or Quartz, five to seven fields) compiles to a cycle timer marked
+  `syntax: 'cron'`. The cron rules live in one module, `src/cron.ts` (`isCron`), which the token engine and the Temporal
+  adapter import too, since both depend on this package.
 - Every flow element type is compiled, knowingly ignored (data object and data store references, resolved where used;
   lanes, diagram interchange, text annotations and groups are never read) or reported with `bpmn.element.unsupported`.
 - A process with any error yields no IR; warnings are reported beside the IR. Codes are stable (`BPMN_COMPILE_CODES`),
