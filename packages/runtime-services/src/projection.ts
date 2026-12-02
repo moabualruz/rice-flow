@@ -51,8 +51,42 @@ export function createProjectionActivity(options: {
     return out;
   }
 
+  async function applyMigratedRows(records: readonly ProjectionRecord[], context: ApplyContext): Promise<void> {
+    const migrated = records.filter((r) => r.intent === 'migrated' && (r.valueType === 'job' || r.valueType === 'messageSubscription' || r.valueType === 'signalSubscription'));
+    if (migrated.length === 0) return;
+    let processDefinitionName = context.processDefinitionName;
+    if (processDefinitionName === undefined) {
+      const def = (await store.projections.get('processDefinition', context.processDefinitionKey)) as Record<string, unknown> | undefined;
+      if (def && 'name' in def) processDefinitionName = (def.name as string | null) ?? null;
+    }
+    for (const r of migrated) {
+      if (!r.elementId) continue;
+      if (r.valueType === 'job') {
+        await store.jobs.migrate({
+          jobKey: r.key,
+          elementId: r.elementId,
+          ...(r.elementInstanceKey ? { elementInstanceKey: r.elementInstanceKey } : {}),
+          processDefinitionKey: context.processDefinitionKey,
+          processDefinitionId: context.processDefinitionId,
+          processDefinitionVersion: context.processDefinitionVersion,
+        });
+      } else {
+        await store.correlation.migrate({
+          id: r.key,
+          elementId: r.elementId,
+          ...(r.elementInstanceKey ? { elementInstanceKey: r.elementInstanceKey } : {}),
+          processDefinitionKey: context.processDefinitionKey,
+          bpmnProcessId: context.processDefinitionId,
+          processDefinitionVersion: context.processDefinitionVersion,
+          ...(processDefinitionName !== undefined ? { processDefinitionName } : {}),
+        });
+      }
+    }
+  }
+
   return async function project(batch: ProjectionBatch): Promise<ProjectionResult> {
     const applied = await store.projections.apply(await withFormKeys(batch.records, batch.context), batch.context);
+    await applyMigratedRows(batch.records, batch.context);
     const openedIds = new Set((batch.opened ?? []).map((s) => s.id));
     const closedIds = new Set(batch.closed ?? []);
     for (const id of closedIds) if (!openedIds.has(id)) await store.correlation.unsubscribe(id);

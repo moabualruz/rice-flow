@@ -109,6 +109,16 @@ export interface SweepResult {
   readonly redeliveries: readonly Delivery[];
 }
 
+export interface SubscriptionMigration {
+  readonly id: Key;
+  readonly elementId: string;
+  readonly elementInstanceKey?: Key;
+  readonly processDefinitionKey: Key;
+  readonly bpmnProcessId: string;
+  readonly processDefinitionVersion?: number | null;
+  readonly processDefinitionName?: string | null;
+}
+
 export interface CorrelationTable {
   publish(message: MessageInput): Promise<PublishResult>;
   /** Undefined when nothing correlates (the API answers not found). */
@@ -117,6 +127,8 @@ export interface CorrelationTable {
   subscribe(subscription: Subscription): Promise<MessageRow | undefined>;
   /** Close a subscription (idempotent). */
   unsubscribe(id: Key): Promise<void>;
+  /** Apply a process instance migration to an open subscription; undefined when missing or closed. */
+  migrate(update: SubscriptionMigration): Promise<Subscription | undefined>;
   /** Returns the next delivery for a reopened non-interrupting subscription, if a buffered message waits. */
   acknowledge(deliveryId: Key): Promise<Delivery | undefined>;
   /** The workflow refused the delivery: close its subscription, then re-route or re-buffer. */
