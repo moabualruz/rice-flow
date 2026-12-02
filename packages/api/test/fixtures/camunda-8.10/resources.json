@@ -1,0 +1,146 @@
+{
+  "scenario": "resources",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-12-02T08:41:13.221Z",
+  "exchanges": [
+    {
+      "name": "deploy rpa",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"deploymentKey\":\"2251799813685423\",\"tenantId\":\"<default>\",\"deployments\":[{\"processDefinition\":null,\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":null,\"resource\":{\"resourceId\":\"rf-bot\",\"resourceName\":\"rf-bot.rpa\",\"version\":1,\"tenantId\":\"<default>\",\"resourceKey\":\"2251799813685424\"}}]}"
+      }
+    },
+    {
+      "name": "redeploy identical",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"deploymentKey\":\"2251799813685425\",\"tenantId\":\"<default>\",\"deployments\":[{\"processDefinition\":null,\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":null,\"resource\":{\"resourceId\":\"rf-bot\",\"resourceName\":\"rf-bot.rpa\",\"version\":1,\"tenantId\":\"<default>\",\"resourceKey\":\"2251799813685424\"}}]}"
+      }
+    },
+    {
+      "name": "get resource",
+      "request": {
+        "method": "GET",
+        "path": "/v2/resources/2251799813685424"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Resource with key '2251799813685424' not found\",\"instance\":\"/v2/resources/2251799813685424\"}"
+      }
+    },
+    {
+      "name": "content",
+      "request": {
+        "method": "GET",
+        "path": "/v2/resources/2251799813685424/content"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Resource with key '2251799813685424' not found\",\"instance\":\"/v2/resources/2251799813685424/content\"}"
+      }
+    },
+    {
+      "name": "binary content",
+      "request": {
+        "method": "GET",
+        "path": "/v2/resources/2251799813685424/content/binary"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Resource with key '2251799813685424' not found\",\"instance\":\"/v2/resources/2251799813685424/content/binary\"}"
+      }
+    },
+    {
+      "name": "search",
+      "request": {
+        "method": "POST",
+        "path": "/v2/resources/search",
+        "body": {
+          "filter": {
+            "resourceId": "rf-bot"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"resourceName\":\"rf-bot.rpa\",\"version\":1,\"versionTag\":\"\",\"resourceId\":\"rf-bot\",\"tenantId\":\"<default>\",\"resourceKey\":\"2251799813685424\"}],\"page\":{\"totalItems\":1,\"hasMoreTotalItems\":false,\"startCursor\":\"WzIyNTE3OTk4MTM2ODU0MjRd\",\"endCursor\":\"WzIyNTE3OTk4MTM2ODU0MjRd\"}}"
+      }
+    },
+    {
+      "name": "missing resource",
+      "request": {
+        "method": "GET",
+        "path": "/v2/resources/1"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Resource with key '1' not found\",\"instance\":\"/v2/resources/1\"}"
+      }
+    },
+    {
+      "name": "deploy unsupported file",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"deploymentKey\":\"2251799813685426\",\"tenantId\":\"<default>\",\"deployments\":[{\"processDefinition\":null,\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":null,\"resource\":{\"resourceId\":\"notes.txt\",\"resourceName\":\"notes.txt\",\"version\":1,\"tenantId\":\"<default>\",\"resourceKey\":\"2251799813685427\"}}]}"
+      }
+    },
+    {
+      "name": "delete",
+      "request": {
+        "method": "POST",
+        "path": "/v2/resources/2251799813685424/deletion",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"resourceKey\":\"2251799813685424\",\"batchOperation\":null}"
+      }
+    },
+    {
+      "name": "get deleted",
+      "request": {
+        "method": "GET",
+        "path": "/v2/resources/2251799813685424"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Resource with key '2251799813685424' not found\",\"instance\":\"/v2/resources/2251799813685424\"}"
+      }
+    },
+    {
+      "name": "delete again",
+      "request": {
+        "method": "POST",
+        "path": "/v2/resources/2251799813685424/deletion",
+        "body": {}
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'DELETE' rejected with code 'NOT_FOUND': Expected to delete resource but no resource found with key `2251799813685424`\",\"instance\":\"/v2/resources/2251799813685424/deletion\"}"
+      }
+    }
+  ]
+}
