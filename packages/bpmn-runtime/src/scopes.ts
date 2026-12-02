@@ -85,6 +85,10 @@ export class Engine extends Run {
       return;
     }
     if (!this.initScope(instance, element.inner)) return;
+    if (this.graph.elementsIn(element.inner).length === 0) {
+      this.completeSoon(instance);
+      return;
+    }
     this.startScope(instance, element.inner);
   }
 
