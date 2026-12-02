@@ -1,10 +1,5 @@
 {
   "A.3.0.bpmn#WFP-6-": "engine:#37",
-  "B.2.0.bpmn#WFP-6-1": "engine:#61",
-  "B.2.0.bpmn#WFP-6-2": "engine:#37",
-  "C.10.0.bpmn#_8": "engine:#48",
-  "C.3.0.bpmn#_8170787a-3207-434d-9bea-4787059f444f": "engine:#37",
-  "C.4.0.bpmn#_3486bf55-0a7f-4ff1-be15-1555669f58ad": "engine:#48",
-  "C.4.0.bpmn#_da743a6f-d9e5-4fcf-8a96-d2fd5cfb73d4": "engine:#48",
-  "C.4.0.bpmn#_f0035388-f829-470c-b82b-0b15c3da3399": "engine:#48"
+  "B.2.0.bpmn#WFP-6-1": "engine:#37",
+  "C.3.0.bpmn#_8170787a-3207-434d-9bea-4787059f444f": "engine:#37"
 }
