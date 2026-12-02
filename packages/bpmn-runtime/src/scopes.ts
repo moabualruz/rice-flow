@@ -2,8 +2,9 @@
 // escalation propagation, compensation, cancel, multi-instance and standard loops, and call activities. `Engine` extends
 // the core reducer (`Run`) through its hooks; it keeps the same JSON state and the same purity rules.
 import { Run } from './engine.js';
-import type { IrElement, IrEvent, IrEventDefinition, IrFlow, IrSingleEventDefinition, IrSubProcess } from './ir.js';
-import type { CompensationEntry, ElementInstanceState, Json, JsonObject, LoopState, TriggerState } from './types.js';
+import { type Graph, graphOf } from './graph.js';
+import type { BpmnIr, IrElement, IrEvent, IrEventDefinition, IrFlow, IrSingleEventDefinition, IrSubProcess } from './ir.js';
+import type { CompensationEntry, ElementInstanceState, EngineState, Json, JsonObject, LoopState, TriggerState } from './types.js';
 
 type Catch =
   | { readonly kind: 'boundary'; readonly activity: ElementInstanceState; readonly element: IrEvent }
@@ -76,7 +77,7 @@ export class Engine extends Run {
   override subProcess(instance: ElementInstanceState, element: IrElement): void {
     if (element.kind !== 'subProcess') return;
     if (element.adHoc) {
-      this.raise(instance, 'UNSUPPORTED_ELEMENT', `ad hoc subprocess '${element.id}' is not supported`, { kind: 'none' });
+      this.startAdHoc(instance, element);
       return;
     }
     if (element.triggeredByEvent) {
@@ -643,4 +644,115 @@ export class Engine extends Run {
     this.state.compensation = [];
     super.completeProcess(root);
   }
+  // ---- ad hoc subprocesses (BPMN 2.0.2 13.3.5, Camunda 8 ad-hoc sub-process) ----
+
+  startAdHoc(instance: ElementInstanceState, element: IrSubProcess): void {
+    if (!this.initScope(instance, element.inner)) return;
+    const adHoc = element.adHoc;
+    if (!adHoc) return;
+    let initial: string[] = [];
+    if (adHoc.activeElements) {
+      const v = this.evaluate(adHoc.activeElements, this.visible(instance.key));
+      if (!v.ok) {
+        this.raise(instance, v.type, v.message, { kind: 'activate', key: instance.key });
+        return;
+      }
+      const list = v.value === null ? [] : Array.isArray(v.value) ? v.value : [v.value];
+      if (!list.every((x): x is string => typeof x === 'string')) {
+        this.raise(instance, 'EXTRACT_VALUE_ERROR', `active elements of '${element.id}' must be element ids, got ${JSON.stringify(v.value)}`, {
+          kind: 'activate',
+          key: instance.key,
+        });
+        return;
+      }
+      initial = list;
+    }
+    const problems = adHocProblems(this.ir, this.state, instance.key, initial, true);
+    if (problems.length > 0) {
+      this.raise(instance, 'EXTRACT_VALUE_ERROR', problems.join('; '), { kind: 'activate', key: instance.key });
+      return;
+    }
+    if (initial.length > 0) instance.attrs = { ...(instance.attrs ?? {}), activated: true };
+    for (const id of initial) this.enter(id, instance.key);
+    this.queue.push({ op: 'scopeCheck', key: instance.key });
+  }
+
+  override onActivateElements(elementInstanceKey: string, elements: readonly string[], variables: JsonObject): void {
+    if (adHocProblems(this.ir, this.state, elementInstanceKey, elements).length > 0) return;
+    for (const [name, value] of Object.entries(variables)) this.setLocal(elementInstanceKey, name, value);
+    const scope = this.instance(elementInstanceKey);
+    if (scope) scope.attrs = { ...(scope.attrs ?? {}), activated: true };
+    for (const id of elements) this.enter(id, elementInstanceKey);
+  }
+
+  // After each inner completion: the completion condition, then (with `cancelRemainingInstances`) the rest is cancelled.
+  // Without a condition the subprocess completes once something was activated and nothing inside runs (Camunda 8); with
+  // one, it waits for more selections until the condition holds.
+  adHocCheck(scope: ElementInstanceState, element: IrSubProcess): void {
+    const adHoc = element.adHoc;
+    if (!adHoc) return;
+    const children = this.childrenOf(scope.key);
+    if (adHoc.completionCondition) {
+      if (scope.attrs?.conditionMet !== true) {
+        const v = this.evaluate(adHoc.completionCondition, this.visible(scope.key));
+        if (!v.ok) {
+          this.raise(scope, 'CONDITION_ERROR', v.message, { kind: 'none' });
+          return;
+        }
+        if (v.value !== true) return;
+        scope.attrs = { ...(scope.attrs ?? {}), conditionMet: true };
+      }
+      if (adHoc.cancelRemainingInstances) for (const child of children.reverse()) this.terminate(child);
+      else if (children.length > 0) return;
+      this.completeSoon(scope);
+      return;
+    }
+    if (children.length === 0 && scope.attrs?.activated === true) this.completeSoon(scope);
+  }
+
+  override scopeCheck(key: string): void {
+    const scope = this.instance(key);
+    if (scope?.role === 'element' && scope.status === 'active') {
+      const element = this.graph.element(scope.elementId);
+      if (element.kind === 'subProcess' && element.adHoc) {
+        this.adHocCheck(scope, element);
+        return;
+      }
+    }
+    super.scopeCheck(key);
+  }
+}
+
+// Why a selection of activities in a running ad hoc subprocess instance would be refused (empty when it is accepted). The
+// adapter's update validator calls this; `step` ignores a refused selection.
+export function adHocProblems(ir: BpmnIr, state: EngineState, elementInstanceKey: string, elements: readonly string[], initial = false): string[] {
+  const instance = state.instances[elementInstanceKey];
+  const graph = graphOf(ir);
+  const element = instance && instance.role === 'element' && graph.has(instance.elementId) ? graph.element(instance.elementId) : undefined;
+  if (state.status !== 'active' || !instance || element?.kind !== 'subProcess' || !element.adHoc) return [`'${elementInstanceKey}' is not a running ad hoc subprocess instance`];
+  if (!initial && elements.length === 0) return ['the selection is empty'];
+  if (instance.attrs?.conditionMet === true) return [`the completion condition of '${element.id}' already holds`];
+  const problems: string[] = [];
+  const enabled = new Set(selectable(graph, element));
+  for (const id of elements) if (!enabled.has(id)) problems.push(`'${id}' is not an activity of '${element.id}' that can be selected`);
+  if (element.adHoc.ordering === 'sequential') {
+    if (elements.length > 1) problems.push(`'${element.id}' is sequential: select one activity at a time`);
+    const running = Object.values(state.instances).some((i) => i.parentKey === elementInstanceKey);
+    if (!initial && running) problems.push(`'${element.id}' is sequential and an activity is still running`);
+  }
+  return problems;
+}
+
+// Activities a performer may select in an ad hoc subprocess: inner flow nodes without incoming flows (inner flows still
+// order the rest), never start or boundary events, event subprocesses or compensation handlers.
+function selectable(graph: Graph, element: IrSubProcess): string[] {
+  return graph
+    .elementsIn(element.inner)
+    .filter((e) => {
+      if (graph.incoming(e.id).length > 0) return false;
+      if (e.kind === 'boundaryEvent' || e.kind === 'startEvent') return false;
+      if (e.kind === 'subProcess' && e.triggeredByEvent) return false;
+      return !('isForCompensation' in e && e.isForCompensation);
+    })
+    .map((e) => e.id);
 }
