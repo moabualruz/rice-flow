@@ -339,7 +339,7 @@ export function project(records: readonly ProjectionRecord[], context: ApplyCont
           const elementId = r.elementId ?? '';
           written = {
             ...common(pik),
-            name: str(names[elementId]),
+            name: elementName(elementId),
             state: 'CREATED',
             assignee: str(value.assignee),
             elementId,
@@ -367,7 +367,7 @@ export function project(records: readonly ProjectionRecord[], context: ApplyCont
             ...existing,
             ...common(pik),
             elementId,
-            name: str(names[elementId]),
+            name: elementName(elementId),
             processDefinitionVersion: context.processDefinitionVersion,
             processName,
           };

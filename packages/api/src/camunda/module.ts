@@ -291,17 +291,34 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
         const bound = bind<SearchBody>(schema, await bodyOf(c.req));
         const body = forced ? { ...bound, filter: { ...bound.filter, ...forced(c) } } : bound;
         validateSearch(resource, body);
+        const query = resource.entity === 'elementInstance' && body.filter?.type === undefined ? { ...body, filter: { ...body.filter, type: { $neq: 'PROCESS' } } } : body;
         let result: Awaited<ReturnType<ProjectionStore['search']>>;
         try {
           const tenantIds = tenantsOf(c.principal);
           // Camunda accepts any non-negative limit; the store serves at most MAX_LIMIT rows per page.
-          const page = body.page?.limit !== undefined && body.page.limit > MAX_LIMIT ? { ...body.page, limit: MAX_LIMIT } : body.page;
-          result = await store.search(resource.entity, { ...body, ...(page ? { page } : {}) } as never, tenantIds ? { tenantIds } : {});
+          const page = query.page?.limit !== undefined && query.page.limit > MAX_LIMIT ? { ...query.page, limit: MAX_LIMIT } : query.page;
+          result = await store.search(resource.entity, { ...query, ...(page ? { page } : {}) } as never, tenantIds ? { tenantIds } : {});
         } catch (error) {
           if (isStoreError(error, 'invalid-cursor')) throw invalidArgument(`Cannot decode pagination cursor '${body.page?.after ?? body.page?.before}'`);
           throw error;
         }
-        return json(200, { items: result.items.map((item) => project(resource, item, 'search')), page: result.page });
+        return json(200, {
+          items: result.items.map((item) => {
+            const projected = project(resource, item, 'search');
+            if (resource.entity === 'job') {
+              projected.deniedReason ??= '';
+              projected.errorCode ??= '';
+              projected.errorMessage ??= '';
+              projected.isDenied ??= false;
+            } else if (resource.entity === 'messageSubscription') {
+              projected.processDefinitionName ??= '';
+            } else if (resource.entity === 'resource') {
+              projected.versionTag ??= '';
+            }
+            return projected;
+          }),
+          page: result.page,
+        });
       });
     };
     const incidents = RESOURCES.find((resource) => resource.entity === 'incident') as ResourceSpec;
@@ -1102,7 +1119,17 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
       '/jobs/{jobKey}/completion',
       'completeJob',
       async (c) => {
-        const body = bind<{ variables?: Record<string, unknown> }>(obj({ variables: map, result: any }), await bodyOf(c.req));
+        const body = bind<{ variables?: Record<string, unknown>; result?: unknown }>(obj({ variables: map, result: any }), await bodyOf(c.req));
+        if (body.result !== undefined) {
+          if (typeof body.result !== 'object' || body.result === null || Array.isArray(body.result)) {
+            throw bindingError('Request property [result] cannot be parsed');
+          }
+          const rType = (body.result as { type?: unknown }).type;
+          if (rType !== 'userTask' && rType !== 'adHocSubProcess') {
+            const shown = typeof rType === 'string' ? rType : 'null';
+            throw bindingError(`Cannot map value '${shown}' for type 'result'. Use any of the following values: [userTask, adHocSubProcess]`);
+          }
+        }
         await runtime().completeJob(jobKey(c), body.variables, tenantsOf(c.principal));
         return noContent;
       },

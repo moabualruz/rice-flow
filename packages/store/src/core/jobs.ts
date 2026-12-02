@@ -129,7 +129,7 @@ export function transitionJob(row: JobRow | undefined, outcome: JobOutcome, now:
     if (row.retries <= 0) throw new StoreError('invalid-state', `job ${row.jobKey} is in an incident (no retries left)`);
     if (token !== undefined && token !== null && token !== row.leaseToken) throw new StoreError('invalid-state', `job ${row.jobKey} was activated again; the lease token is stale`);
   };
-  const ended = { deadline: null, retryAt: null, leaseToken: null };
+  const ended = { retryAt: null, leaseToken: null };
   const base = { ...row, lastUpdateTime: t };
   switch (outcome?.kind) {
     case 'complete':

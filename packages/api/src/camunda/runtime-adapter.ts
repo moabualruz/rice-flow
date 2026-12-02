@@ -112,6 +112,18 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
   const conditionals = services.conditionals ?? createConditionalEvaluationService({ store, gateway, ...(options.keyBlockSize ? { keyBlockSize: options.keyBlockSize } : {}) });
   let pinnedClockMs: number | null = null;
   const clockNow = () => (pinnedClockMs !== null ? new Date(pinnedClockMs) : (options.now?.() ?? new Date()));
+  const isLiveWorkflow = (wf: unknown): boolean => typeof (wf as { describe?: unknown })?.describe === 'function';
+  const waitForProjection = async (processInstanceKey: string, ready: (row: Row | undefined) => boolean): Promise<void> => {
+    if (!isLiveWorkflow(handle(processInstanceKey))) return;
+    const deadline = Date.now() + 5_000;
+    while (Date.now() < deadline) {
+      if (ready(await get('processInstance', processInstanceKey))) {
+        const searched = await projections.search('processInstance', { filter: { processInstanceKey }, page: { limit: 1 } });
+        if (ready(searched.items[0] as Row | undefined)) return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    }
+  };
   const broadcastClock = async (pinnedAtMs: number | null) => {
     for (const state of ['ACTIVE', 'SUSPENDED'] as const) {
       const page = await projections.search('processInstance', { filter: { state }, page: { limit: 1000 } });
@@ -217,6 +229,8 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
         const result = (await handle(processInstanceKey).result()) as { variables?: Record<string, unknown> };
         const all = result.variables ?? {};
         variables = request.fetchVariables?.length ? Object.fromEntries(Object.entries(all).filter(([name]) => request.fetchVariables?.includes(name))) : all;
+      } else {
+        await waitForProjection(processInstanceKey, (row) => row !== undefined);
       }
       return {
         processDefinitionId: String(definition.processDefinitionId),
@@ -235,6 +249,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
       if (!inScope(row, scope) || (row.state !== 'ACTIVE' && row.state !== 'SUSPENDED'))
         throw new CamundaRejection('CANCEL', 'NOT_FOUND', reasons.processInstanceNotFound(processInstanceKey));
       await handle(processInstanceKey).signal(cancelDef, { inputId: inputId() });
+      await waitForProjection(processInstanceKey, (current) => current?.state === 'TERMINATED' || current?.state === 'COMPLETED');
     },
 
     async suspendProcessInstance(processInstanceKey, scope) {

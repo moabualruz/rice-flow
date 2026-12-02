@@ -10,7 +10,7 @@ import { allScenarios } from '../src/cli.ts';
 import { isRunId, NAME_PREFIX, newRunId, RUN_LABEL } from '../src/config.ts';
 import { Docker, type Exec } from '../src/docker.ts';
 import { compareExchange, GOLDEN_FORMAT, type GoldenExchange, loadFixtures, validateFixture } from '../src/golden.ts';
-import { goldenScenarios, replayFixture } from '../src/golden-scenarios.ts';
+import { DEFAULT_GOLDEN_DIR, goldenDir, goldenScenarios, KNOWN_DIFFERENCES, replayFixture, verifyConformanceRun } from '../src/golden-scenarios.ts';
 import { planRuns, renderMarkdown, runScenario, selectScenarios } from '../src/runner.ts';
 import { fixturesDir, type Scenario, type ScenarioContext } from '../src/scenario.ts';
 import { newKeys, normalizeServer, resolveServerSource, serverOptions, toApiConfig } from '../src/server.ts';
@@ -238,4 +238,36 @@ test('the harness options map onto the rice-flow-api startUnifiedServer config a
   assert.equal(source.kind, 'in-process');
   if (source.kind === 'in-process') assert.equal((await source.start(options)).grpcAddress, '127.0.0.1:2');
   assert.deepEqual((received as { temporal: unknown }).temporal, config.temporal);
+});
+
+test('conformance guard rejects unexpected statuses, unexpected diffs and stale known-difference entries', () => {
+  assert.equal(Object.keys(KNOWN_DIFFERENCES).length, 20);
+  const scenarios = goldenScenarios(goldenDir(join(fixturesDir, '..', '..', '..')));
+  assert.equal(scenarios.length, 1);
+  assert.equal(scenarios[0].id, 'golden.fixtures');
+  assert.equal(scenarios[0].perBackend, true);
+
+  const fixture = {
+    scenario: 'sample',
+    camundaVersion: '8.10.12',
+    recordedAt: '2026-12-02T00:00:00.000Z',
+    exchanges: [
+      {
+        name: 'step-a',
+        request: { method: 'GET', path: '/v2/a' },
+        response: { status: 404, contentType: 'application/problem+json', body: '{"status":404}' },
+      },
+    ],
+  };
+  const known = { 'sample/step-a': { expectedStatus: 200, reason: 'async lag' } };
+  assert.deepEqual(
+    verifyConformanceRun('sample', fixture, { exchanges: [{ ...fixture.exchanges[0], response: { status: 200, contentType: 'application/json', body: '{"ok":true}' } }] }, known),
+    [],
+  );
+  assert.match(
+    verifyConformanceRun('sample', fixture, { exchanges: [{ ...fixture.exchanges[0], response: { status: 500, contentType: 'application/json', body: '{}' } }] }, known).join('\n'),
+    /status 500, expected 200/,
+  );
+  assert.match(verifyConformanceRun('sample', fixture, { exchanges: [fixture.exchanges[0]] }, known).join('\n'), /now matches; remove it/);
+  assert.ok(DEFAULT_GOLDEN_DIR.endsWith('packages/api/test/fixtures/camunda-8.10'));
 });
