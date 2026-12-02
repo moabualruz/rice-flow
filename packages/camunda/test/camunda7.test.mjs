@@ -411,7 +411,9 @@ test('a list parameter with JUEL entries compiles to one JUEL collection program
 });
 
 test('a local camunda:in source compiles to JUEL getVariableLocal and round trips', async () => {
-  const xml = wrap('<bpmn:callActivity id="c" calledElement="child"><bpmn:extensionElements><camunda:in source="x" target="y" local="true" /></bpmn:extensionElements></bpmn:callActivity>');
+  const xml = wrap(
+    '<bpmn:callActivity id="c" calledElement="child"><bpmn:extensionElements><camunda:in source="x" target="y" local="true" /></bpmn:extensionElements></bpmn:callActivity>',
+  );
   const r = await ingestCamunda7(xml, { feel });
   assert.deepEqual(strip(r.fragments.get('c')).io.inputs, [{ target: 'y', source: { juel: '${execution.getVariableLocal("x")}' } }]);
   assert.ok(!r.diagnostics.some((d) => d.code === 'camunda7.in-out-local'));
