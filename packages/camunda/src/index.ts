@@ -16,7 +16,6 @@ export {
   type Camunda7IngestOptions,
   expressionName,
   ingestCamunda7,
-  JUEL_COLLECTION_REASON,
   JUEL_LANGUAGE,
   type JuelCompiler,
   type JuelExpectedType,
