@@ -188,3 +188,46 @@ test('per-deployment terminateEndEvent option versions the definition and flows 
   assert.deepEqual((await h.deployments.definition(term1.processDefinitionKey))?.options, { terminateEndEvent: 'terminate' });
   assert.equal((await h.deployments.definition(complete.processDefinitionKey))?.options, undefined);
 });
+
+test('Camunda 7 BPMN models ingest and compile through createBpmnCompiler', async () => {
+  const h = makeHarness();
+  const c7 = `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="defs-c7" targetNamespace="https://rice-flow.invalid/test">
+  <bpmn:process id="c7-proc" name="C7 Process" isExecutable="true">
+    <bpmn:startEvent id="start"><bpmn:outgoing>f1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:serviceTask id="ext" name="External" camunda:type="external" camunda:topic="c7-topic">
+      <bpmn:extensionElements><camunda:inputOutput><camunda:inputParameter name="total">\${amount * 2}</camunda:inputParameter></camunda:inputOutput></bpmn:extensionElements>
+      <bpmn:incoming>f1</bpmn:incoming><bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end"><bpmn:incoming>f2</bpmn:incoming></bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="ext" />
+    <bpmn:sequenceFlow id="f2" sourceRef="ext" targetRef="end" />
+  </bpmn:process>
+</bpmn:definitions>`;
+  const result = await h.deployments.deploy({ resources: [{ name: 'c7.bpmn', content: c7 }] });
+  assert.equal(result.deployments[0].processDefinition.processDefinitionId, 'c7-proc');
+});
+
+test('createDmnDecisionEvaluator evaluates deployed DMN tables including request variables', async () => {
+  const { createDmnDecisionEvaluator } = await import('../src/decision.ts');
+  const h = makeHarness({ evaluator: createDmnDecisionEvaluator() });
+  const dmnXml = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="defs-dmn" name="Discount" namespace="https://rice-flow.invalid/dmn">
+  <decision id="disc" name="Discount Table">
+    <decisionTable id="dt" hitPolicy="UNIQUE">
+      <input id="in1" label="amount"><inputExpression id="ie1" typeRef="number"><text>amount</text></inputExpression></input>
+      <output id="out1" name="rate" typeRef="number" />
+      <rule id="r1"><inputEntry id="ie-r1"><text>&gt;= 100</text></inputEntry><outputEntry id="oe-r1"><text>0.15</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="ie-r2"><text>&lt; 100</text></inputEntry><outputEntry id="oe-r2"><text>0</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>`;
+  await h.deployments.deploy({ resources: [{ name: 'disc.dmn', content: dmnXml }] });
+  const res = await h.decide({ requestId: 'req-dmn', tenantId: '<default>', decisionId: 'disc', variables: { amount: 150 }, now: '2026-12-02T00:00:00.000Z' });
+  assert.equal(res.output, 0.15);
+  const instances = await h.store.projections.search('decisionInstance', { filter: { decisionEvaluationKey: res.decisionEvaluationKey } });
+  assert.equal(instances.items.length, 1);
+  const full = await h.store.projections.get('decisionInstance', String(instances.items[0].decisionEvaluationInstanceKey));
+  assert.equal(full.matchedRules[0].ruleId, 'r1');
+  assert.equal(full.matchedRules[0].ruleIndex, 1);
+});

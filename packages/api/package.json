@@ -37,13 +37,13 @@
     "@moabualruz/rice-flow-runtime-services": "0.1.0",
     "@moabualruz/rice-flow-store": "0.1.0",
     "@temporalio/client": "1.24.0",
+    "@temporalio/worker": "1.24.0",
     "jose": "6.2.18"
   },
   "publishConfig": {
     "access": "restricted"
   },
   "devDependencies": {
-    "@temporalio/worker": "1.24.0",
     "@temporalio/workflow": "1.24.0",
     "yaml": "2.9.1"
   }

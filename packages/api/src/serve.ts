@@ -1,8 +1,19 @@
 // Starts the unified server: the HTTP port (every module, including the Temporal /api/v1 proxy) and the Temporal gRPC
 // port, sharing one authenticator and namespace mapper.
+import { existsSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
-import type { Client } from '@temporalio/client';
+import { fileURLToPath } from 'node:url';
+import { bpmnCompilerLanguages, SEARCH_ATTRIBUTES } from '@moabualruz/rice-flow-bpmn-temporal';
+import { createBpmnCompiler, createDmnDecisionEvaluator, createDmnReader, createRuntimeServices } from '@moabualruz/rice-flow-runtime-services';
+import { createRuntimeActivities, createTemporalCompletion, createTemporalGateway, createTemporalSchedules } from '@moabualruz/rice-flow-runtime-services/temporal';
+import { createOpenSearchBackend } from '@moabualruz/rice-flow-store/opensearch';
+import { createPostgresStore } from '@moabualruz/rice-flow-store/postgres';
+import { Client, Connection } from '@temporalio/client';
+import { NativeConnection, Worker } from '@temporalio/worker';
 import { type AuthConfig, type Authenticator, createAuthenticator } from './auth.js';
+import { temporalClusterInfo } from './camunda/cluster.js';
+import { camundaModule } from './camunda/module.js';
+import { createCamundaRuntimeAdapter, type RuntimeServicesHandle } from './camunda/runtime-adapter.js';
 import { createGateway, type Gateway, type GatewayModule } from './gateway.js';
 import type { NamespaceMapper, NamespaceMappingConfig } from './namespaces.js';
 import { type RiceFlowModuleOptions, riceFlowModule } from './rice-flow.js';
@@ -16,11 +27,10 @@ export interface UnifiedServerConfig {
   readonly temporal: {
     readonly http: TemporalHttpConfig;
     readonly grpc: Omit<TemporalGrpcProxyConfig, 'authenticator'>;
+    readonly namespace?: string;
   };
   /** Ports of the rice-flow native endpoints (defaults to `createRiceFlowPorts` built from `store`/`temporalClient` when omitted). */
   readonly riceFlow?: RiceFlowModuleOptions;
-  /** Optional store used to build default `/rice-flow/v1` ports when `riceFlow` is omitted. */
-  readonly store?: StoreLike | Readonly<Record<string, unknown>>;
   /** Optional Temporal client used by default `/rice-flow/v1` migration validation when `riceFlow` is omitted. */
   readonly temporalClient?: Client;
   /** Further surfaces (the Camunda-compatible `/v2`, rice-flow native endpoints). */
@@ -30,6 +40,15 @@ export interface UnifiedServerConfig {
     readonly httpPort?: number;
     readonly grpcPort?: number;
   };
+  /** Either a Postgres config (for a full unified server with workers and `/v2`) or an existing `RiceFlowStore`/`ProjectionStore`. */
+  readonly store?:
+    | StoreLike
+    | {
+        readonly postgres: { readonly url: string; readonly schema?: string };
+      };
+  readonly search?: { readonly backend: 'postgres' } | { readonly backend: 'opensearch'; readonly url: string; readonly indexPrefix?: string };
+  readonly workers?: boolean;
+  readonly taskQueue?: string;
 }
 
 export interface UnifiedServer {
@@ -39,32 +58,137 @@ export interface UnifiedServer {
   close(): Promise<void>;
 }
 
+const DEFAULT_TASK_QUEUE = 'rice-flow-bpmn';
+
+function resolveWorkflowsPath(): string {
+  const jsPath = fileURLToPath(new URL('./temporal/workflows.js', import.meta.url));
+  if (existsSync(jsPath)) return jsPath;
+  return fileURLToPath(new URL('./temporal/workflows.ts', import.meta.url));
+}
+
+async function ensureSearchAttributes(connection: Connection, namespace: string): Promise<void> {
+  const existing = await connection.operatorService.listSearchAttributes({ namespace });
+  const custom = existing.customAttributes ?? {};
+  const missing: Record<string, number> = {};
+  for (const name of SEARCH_ATTRIBUTES) {
+    if (!(name in custom)) missing[name] = 2; // INDEXED_VALUE_TYPE_KEYWORD
+  }
+  if (Object.keys(missing).length === 0) return;
+  try {
+    await connection.operatorService.addSearchAttributes({ namespace, searchAttributes: missing });
+  } catch (error) {
+    const code = (error as { code?: number })?.code;
+    if (code !== 6) throw error;
+  }
+}
+
 export async function startUnifiedServer(config: UnifiedServerConfig): Promise<UnifiedServer> {
   const authenticator = typeof (config.auth as Authenticator).authenticate === 'function' ? (config.auth as Authenticator) : createAuthenticator(config.auth as AuthConfig);
-  const projectionStore = extractProjectionStore(config.store);
-  const riceFlow =
-    config.riceFlow ?? createRiceFlowPorts({ ...(projectionStore ? { store: projectionStore } : {}), ...(config.temporalClient ? { temporal: config.temporalClient } : {}) });
-  const gateway = createGateway({
-    auth: authenticator,
-    ...(config.namespaces ? { namespaces: config.namespaces } : {}),
-    modules: [temporalHttpModule(config.temporal.http), riceFlowModule(riceFlow), ...(config.modules ?? [])],
-  });
-  const proxy = createTemporalGrpcProxy({ ...config.temporal.grpc, authenticator });
-  const host = config.listen?.host ?? '127.0.0.1';
-  const http = await gateway.listen({ host, port: config.listen?.httpPort ?? 0 });
-  let grpcPort: number;
+  const cleanups: (() => Promise<void>)[] = [];
+  const runCleanups = async () => {
+    for (let i = cleanups.length - 1; i >= 0; i -= 1) {
+      await cleanups[i]().catch(() => undefined);
+    }
+  };
   try {
-    grpcPort = await proxy.listen({ host, port: config.listen?.grpcPort ?? 0 });
+    const directStore = extractProjectionStore(config.store);
+    const modules: GatewayModule[] = [temporalHttpModule(config.temporal.http)];
+    let resolvedStore: StoreLike | undefined = directStore;
+    let resolvedClient: Client | undefined = config.temporalClient;
+
+    if (config.store && !directStore && 'postgres' in config.store) {
+      const searchBackend =
+        config.search?.backend === 'opensearch'
+          ? createOpenSearchBackend({ node: config.search.url, ...(config.search.indexPrefix ? { indexPrefix: config.search.indexPrefix } : {}) })
+          : undefined;
+      const store = await createPostgresStore({
+        connectionString: config.store.postgres.url,
+        ...(config.store.postgres.schema ? { schema: config.store.postgres.schema } : {}),
+        ...(searchBackend ? { search: searchBackend } : {}),
+      });
+      cleanups.push(() => store.close());
+      resolvedStore = store;
+
+      const namespace = config.temporal.namespace ?? 'default';
+      const taskQueue = config.taskQueue ?? DEFAULT_TASK_QUEUE;
+      const connection = await Connection.connect({ address: config.temporal.grpc.upstream });
+      cleanups.push(() => connection.close());
+      await ensureSearchAttributes(connection, namespace);
+      const client = new Client({ connection, namespace });
+      resolvedClient ??= client;
+      const ports = { client, taskQueue };
+      const gatewayPort = createTemporalGateway(ports);
+      const services = createRuntimeServices({
+        store,
+        gateway: gatewayPort,
+        completion: createTemporalCompletion(client),
+        schedules: createTemporalSchedules(ports),
+        bpmn: createBpmnCompiler(bpmnCompilerLanguages()),
+        dmn: createDmnReader(),
+        evaluator: createDmnDecisionEvaluator(),
+      });
+      if (!(config.modules ?? []).some((m) => m.name === 'camunda')) {
+        const runtime = createCamundaRuntimeAdapter({ store, services: services as unknown as RuntimeServicesHandle, gateway: gatewayPort, client });
+        modules.push(
+          camundaModule({
+            store: store.projections,
+            runtime,
+            services: { resources: services.resources, history: services.history, statistics: services.statistics, derived: services.derived },
+            cluster: temporalClusterInfo(connection, config.temporal.grpc.upstream),
+          }),
+        );
+      }
+      if (config.workers) {
+        const nativeConnection = await NativeConnection.connect({ address: config.temporal.grpc.upstream });
+        cleanups.push(() => nativeConnection.close());
+        const worker = await Worker.create({
+          connection: nativeConnection,
+          namespace,
+          taskQueue,
+          workflowsPath: resolveWorkflowsPath(),
+          activities: createRuntimeActivities(services),
+        });
+        const running = worker.run().catch(() => undefined);
+        const pumpTimer = setInterval(() => {
+          void services.jobs.pumpOutcomes().catch(() => undefined);
+          void services.router.sweep().catch(() => undefined);
+        }, 500);
+        pumpTimer.unref();
+        cleanups.push(async () => {
+          clearInterval(pumpTimer);
+          worker.shutdown();
+          await running;
+        });
+      }
+    }
+    const riceFlow =
+      config.riceFlow ??
+      createRiceFlowPorts({
+        ...(resolvedStore ? { store: resolvedStore } : {}),
+        ...(resolvedClient ? { temporal: resolvedClient } : {}),
+      });
+    modules.push(riceFlowModule(riceFlow));
+    for (const mod of config.modules ?? []) modules.push(mod);
+
+    const gateway = createGateway({
+      auth: authenticator,
+      ...(config.namespaces ? { namespaces: config.namespaces } : {}),
+      modules,
+    });
+    const proxy = createTemporalGrpcProxy({ ...config.temporal.grpc, authenticator });
+    const host = config.listen?.host ?? '127.0.0.1';
+    const http = await gateway.listen({ host, port: config.listen?.httpPort ?? 0 });
+    cleanups.push(() => gateway.close());
+    const grpcPort = await proxy.listen({ host, port: config.listen?.grpcPort ?? 0 });
+    cleanups.push(() => proxy.close());
+    return {
+      gateway,
+      http,
+      grpcPort,
+      close: runCleanups,
+    };
   } catch (error) {
-    await gateway.close();
+    await runCleanups();
     throw error;
   }
-  return {
-    gateway,
-    http,
-    grpcPort,
-    async close() {
-      await Promise.all([gateway.close(), proxy.close()]);
-    },
-  };
 }

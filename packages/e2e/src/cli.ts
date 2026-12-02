@@ -97,7 +97,7 @@ async function main(): Promise<number> {
       }
       if (values['self-check']) results.push(...(await selfCheck(env, source.keys, docker, golden, log)));
     }
-    for (const backend of backends) {
+    for (const [backendIndex, backend] of backends.entries()) {
       const planned = runs.filter((run) => run.backend === backend);
       if (source.kind === 'unavailable') {
         results.push(...planned.map((run) => blocked(run, source.reason)));
@@ -114,8 +114,29 @@ async function main(): Promise<number> {
         httpUrl = source.httpUrl;
         grpcAddress = source.grpcAddress;
       } else {
+        let backendEnv = env as Environment;
+        let db = 'riceflow';
+        if (env && backends.length > 1) {
+          db = `riceflow_${backend}`;
+          const created = await docker.execIn('postgres', ['psql', '-U', 'postgres', '-d', 'riceflow', '-tc', `SELECT 1 FROM pg_database WHERE datname = '${db}'`]);
+          if (created.code === 0 && created.stdout.trim() !== '1') {
+            await docker.execIn('postgres', ['psql', '-U', 'postgres', '-d', 'riceflow', '-c', `CREATE DATABASE ${db}`]);
+          }
+          backendEnv = { ...env, postgres: { url: env.postgres.url.replace(/\/riceflow$/, `/${db}`) } };
+        }
         try {
-          server = await source.start(serverOptions(env as Environment, backend, source.keys));
+          server = await source.start(serverOptions(backendEnv, backend, source.keys));
+          if (env && backendIndex > 0) {
+            await docker.execIn('postgres', [
+              'psql',
+              '-U',
+              'postgres',
+              '-d',
+              db,
+              '-c',
+              `UPDATE rice_flow.rf_key_counter SET next = next + ${BigInt(backendIndex) * 1_000_000_000n} WHERE id = 1`,
+            ]);
+          }
         } catch (error) {
           const reason = `startUnifiedServer failed on ${backend}: ${error instanceof Error ? error.message : String(error)}`;
           results.push(...planned.map((run) => blocked(run, reason)));
