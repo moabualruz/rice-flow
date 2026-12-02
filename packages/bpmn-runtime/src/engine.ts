@@ -677,7 +677,7 @@ export class Run {
         if (def.timer.kind === undefined || def.timer.value === undefined) return ok('armed');
         const v = this.value(def.timer.value, this.visible(conditionScope), this.localValues(conditionScope));
         if (!v.ok) return v;
-        const scheduled = scheduleTimer(def.timer.kind, v.value, this.env.now);
+        const scheduled = scheduleTimer(def.timer.kind, v.value, this.env.now, def.timer.syntax);
         if (!scheduled.ok) return fail('EXTRACT_VALUE_ERROR', scheduled.message);
         const id = this.nextKey();
         const trigger: TriggerState = {
