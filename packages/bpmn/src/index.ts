@@ -18,6 +18,7 @@ export {
   XPATH_LANGUAGE,
   type XPathCompiler,
 } from './compiler/compile.js';
+export { isCron } from './cron.js';
 export type { EvaluatorIdentity, FeelCompiler, FeelDiagnostic, FeelDiagnostics, FeelProgram, Json } from './feel-contract.js';
 export { computeIrHash, sealIr, type UnsealedBpmnIr } from './hash.js';
 export * from './ir.js';

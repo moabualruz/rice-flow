@@ -119,6 +119,9 @@ export class Run {
         case 'migrate':
           this.onMigrate(event.plan, event.target);
           break;
+        case 'activateElements':
+          this.onActivateElements(event.elementInstanceKey, event.elements, isObject(event.variables) ? event.variables : {});
+          break;
       }
     }
     this.settle();
@@ -1488,6 +1491,9 @@ export class Run {
 
   // Hook after an element completes (compensation log, loop bookkeeping; scopes unit).
   afterComplete(_instance: ElementInstanceState): void {}
+
+  // Ad hoc subprocess activation (scopes unit).
+  onActivateElements(_elementInstanceKey: string, _elements: readonly string[], _variables: JsonObject): void {}
 
   scopeCheck(key: string): void {
     const scope = this.instance(key);

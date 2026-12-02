@@ -464,6 +464,24 @@ export const ENTITIES = {
     ],
     text: ['decisionDefinitionName', 'decisionDefinitionId', 'evaluationFailure'],
   },
+  // One job transition, written by the job table (never by `apply` or `write`): the source of the job statistics.
+  jobEvent: {
+    key: 'eventKey',
+    keyType: 'key',
+    fields: {
+      eventKey: k(),
+      jobKey: k(),
+      jobType: s(),
+      worker: s(),
+      kind: s(),
+      at: d(),
+      errorCode: s(true),
+      errorMessage: s(true),
+      tenantId: s(),
+    },
+    sortable: ['eventKey', 'at'],
+    text: [],
+  },
   // A deployed resource that is not a process, decision or form (Camunda generic resources, for example RPA scripts).
   resource: {
     key: 'resourceKey',
