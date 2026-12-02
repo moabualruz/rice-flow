@@ -659,7 +659,10 @@ export class Engine extends Run {
       }
       const list = v.value === null ? [] : Array.isArray(v.value) ? v.value : [v.value];
       if (!list.every((x): x is string => typeof x === 'string')) {
-        this.raise(instance, 'EXTRACT_VALUE_ERROR', `active elements of '${element.id}' must be element ids, got ${JSON.stringify(v.value)}`, { kind: 'activate', key: instance.key });
+        this.raise(instance, 'EXTRACT_VALUE_ERROR', `active elements of '${element.id}' must be element ids, got ${JSON.stringify(v.value)}`, {
+          kind: 'activate',
+          key: instance.key,
+        });
         return;
       }
       initial = list;
