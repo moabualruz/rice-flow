@@ -288,6 +288,11 @@ export interface IoParameter {
   /** A variable name or a dotted path into a context. */
   readonly target: string;
   readonly source?: IrExpression;
+  /**
+   * When `'local'`: on inputs, evaluate `source` against the evaluating scope's own local variables only; on outputs,
+   * write `target` into the evaluating scope's own local variables instead of propagating to the enclosing scope.
+   */
+  readonly scope?: 'local';
 }
 
 export interface IoMapping {
