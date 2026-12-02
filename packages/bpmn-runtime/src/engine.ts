@@ -594,7 +594,9 @@ export class Run {
         return;
       case 'signal': {
         const signal = this.ir.signals.find((s) => s.id === def.signal);
-        const name = signal ? this.text(signal.name, this.visible(instance.key), 'signal name', this.localValues(instance.key)) : fail('EXTRACT_VALUE_ERROR', `unknown signal '${def.signal}'`);
+        const name = signal
+          ? this.text(signal.name, this.visible(instance.key), 'signal name', this.localValues(instance.key))
+          : fail('EXTRACT_VALUE_ERROR', `unknown signal '${def.signal}'`);
         if (!name.ok) {
           this.raise(instance, name.type, name.message, { kind: 'activate', key: instance.key });
           return;
