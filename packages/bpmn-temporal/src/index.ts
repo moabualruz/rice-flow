@@ -21,7 +21,7 @@ export function processInstanceStartOptions(
     workflowId: processInstanceWorkflowId(input.keyBlock.start),
     taskQueue: options.taskQueue,
     args: [input],
-    ...(options.searchAttributes === false
+    ...(options.searchAttributes === false || input.searchAttributes === false
       ? {}
       : {
           searchAttributes: {

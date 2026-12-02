@@ -54,6 +54,8 @@ export interface ProcessInstanceInput {
   readonly tenantId?: string;
   readonly businessId?: string | null;
   readonly parent?: ParentRef;
+  /** Set the `Rf*` search attributes on this instance and its children (default: worker's `searchAttributes` option). */
+  readonly searchAttributes?: boolean;
   /** Set only by continue-as-new. */
   readonly resumed?: CarriedState;
 }
@@ -118,6 +120,11 @@ export interface MigrateInput extends InputId {
 export interface ResolveIncidentInput extends InputId {
   readonly incidentKey: string;
 }
+export interface ActivateElementsInput extends InputId {
+  readonly elementInstanceKey: string;
+  readonly elements: readonly string[];
+  readonly variables?: JsonObject;
+}
 export interface BroadcastSignalInput extends InputId {
   readonly name: string;
   readonly variables: Json;
@@ -140,6 +147,7 @@ export const setVariables = defineUpdate<UpdateAck, [SetVariablesInput]>('setVar
 export const modify = defineUpdate<UpdateAck, [ModifyInput]>('modify');
 export const migrate = defineUpdate<UpdateAck, [MigrateInput]>('migrate');
 export const resolveIncident = defineUpdate<UpdateAck, [ResolveIncidentInput]>('resolveIncident');
+export const activateElements = defineUpdate<UpdateAck, [ActivateElementsInput]>('activateElements');
 
 export const broadcastSignal = defineSignal<[BroadcastSignalInput]>('broadcastSignal');
 export const cancel = defineSignal<[InputId]>('cancel');

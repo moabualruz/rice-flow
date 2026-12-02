@@ -20,6 +20,7 @@ export class FakeRuntime {
   latest = new Map();
   /** processInstanceKey -> every projection batch, in arrival order. */
   projections = new Map();
+  seenSequences = new Map();
   jobs = new Map();
   tokens = new Map();
   broadcasts = [];
@@ -111,12 +112,32 @@ export class FakeRuntime {
       },
       'rf.project': async (batch) => {
         const key = batch.records[0]?.processInstanceKey ?? batch.opened?.[0]?.processInstanceKey;
-        if (key) this.projections.set(key, [...(this.projections.get(key) ?? []), batch]);
+        let applied = 0;
+        let skipped = 0;
+        if (key) {
+          let seen = this.seenSequences.get(key);
+          if (!seen) {
+            seen = new Set();
+            this.seenSequences.set(key, seen);
+          }
+          const fresh = [];
+          for (const record of batch.records) {
+            if (seen.has(record.sequence)) skipped++;
+            else {
+              seen.add(record.sequence);
+              fresh.push(record);
+              applied++;
+            }
+          }
+          if (fresh.length > 0 || (batch.opened?.length ?? 0) > 0 || (batch.closed?.length ?? 0) > 0) {
+            this.projections.set(key, [...(this.projections.get(key) ?? []), { ...batch, records: fresh }]);
+          }
+        }
         const drained = (batch.opened ?? []).flatMap((sub) => {
           const buffered = this.buffered.findIndex((m) => m.name === sub.name && (m.correlationKey ?? null) === (sub.correlationKey ?? null));
           return buffered < 0 ? [] : [{ subscriptionId: sub.id, message: this.buffered.splice(buffered, 1)[0] }];
         });
-        return { applied: batch.records.length, skipped: 0, drained };
+        return { applied, skipped, drained };
       },
       'rf.prepareChild': async ({ parentDefinitionKey, child }) => {
         const definitionKey = this.latest.get(child.bpmnProcessId);
@@ -172,7 +193,15 @@ export async function startHarness({ timeSkipping = false } = {}) {
     async start(ir, variables = {}, { deployed, startEvent, searchAttributes = !timeSkipping } = {}) {
       const { definitionKey, irSha256 } = deployed ?? runtime.deploy(ir);
       const keyBlock = runtime.allocate(10_000);
-      const input = { definitionKey, irSha256, processDefinitionVersion: 1, variables, keyBlock, ...(startEvent ? { startEvent } : {}) };
+      const input = {
+        definitionKey,
+        irSha256,
+        processDefinitionVersion: 1,
+        variables,
+        keyBlock,
+        ...(startEvent ? { startEvent } : {}),
+        ...(searchAttributes ? {} : { searchAttributes: false }),
+      };
       const { workflowType, ...options } = processInstanceStartOptions(input, { taskQueue: TASK_QUEUE, bpmnProcessId: ir.bpmnProcessId, searchAttributes });
       const handle = await env.client.workflow.start(workflowType, options);
       return { handle, processInstanceKey: keyBlock.start, definitionKey };

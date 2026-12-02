@@ -5,7 +5,7 @@
 
 import type { BpmnIr } from '@moabualruz/rice-flow-bpmn';
 import type { ChildRequest, EngineCommand, EngineEvent, EngineState, ExpressionEvaluator, JobRequest, JsonObject, ProjectionRecord } from '@moabualruz/rice-flow-bpmn-runtime';
-import { canDeliver, EngineFault, elementInstances, initialState, migrationProblems, step, tokens, visibleVariables } from '@moabualruz/rice-flow-bpmn-runtime';
+import { adHocProblems, canDeliver, EngineFault, elementInstances, initialState, migrationProblems, step, tokens, visibleVariables } from '@moabualruz/rice-flow-bpmn-runtime';
 import {
   type ActivityOptions,
   ApplicationFailure,
@@ -34,6 +34,7 @@ import {
   type ProjectionContext,
 } from '../activities.js';
 import {
+  activateElements,
   broadcastSignal,
   type CarriedState,
   cancel,
@@ -107,9 +108,9 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     maxHistoryBytesPerRun: options.limits?.maxHistoryBytesPerRun ?? 10 * 1024 * 1024,
     maxStepsPerRun: options.limits?.maxStepsPerRun ?? Number.POSITIVE_INFINITY,
   };
-  const setSearchAttributes = options.searchAttributes ?? true;
 
   async function bpmnProcessInstance(input: ProcessInstanceInput): Promise<ProcessInstanceResult> {
+    const setSearchAttributes = input.searchAttributes ?? options.searchAttributes ?? true;
     const info = workflowInfo();
     const workflowId = info.workflowId;
     const processInstanceKey = input.keyBlock.start;
@@ -234,6 +235,26 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         if (!known(u.inputId) && engine.incidents[u.incidentKey] === undefined) throw ApplicationFailure.nonRetryable(`incident ${u.incidentKey} is not open`, 'IncidentNotOpen');
       },
     });
+    setHandler(
+      activateElements,
+      (u) =>
+        submit({
+          type: 'activateElements',
+          inputId: u.inputId,
+          elementInstanceKey: u.elementInstanceKey,
+          elements: u.elements,
+          ...(u.variables !== undefined ? { variables: u.variables } : {}),
+        }),
+      {
+        validator: (u) => {
+          refuseWhenFinished();
+          if (!awaitingStart() && !known(u.inputId) && ir) {
+            const problems = adHocProblems(ir, engine, u.elementInstanceKey, u.elements);
+            if (problems.length > 0) throw ApplicationFailure.nonRetryable(`activateElements refused: ${problems.join('; ')}`, 'AdHocSelectionRefused', problems);
+          }
+        },
+      },
+    );
     setHandler(broadcastSignal, (s) => {
       signals++;
       if (!finished && !seen(s.inputId)) enqueue({ type: 'signal', inputId: s.inputId, name: s.name, variables: s.variables });
@@ -351,6 +372,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
             keyBlock: prepared.keyBlock,
             tenantId,
             businessId,
+            ...(setSearchAttributes ? {} : { searchAttributes: false }),
             parent: { workflowId, processInstanceKey, childKey: request.childKey, elementInstanceKey: request.elementInstanceKey, rootProcessInstanceKey },
           };
           const childWorkflowId = processInstanceWorkflowId(prepared.keyBlock.start);
@@ -508,6 +530,13 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         const problems = migrationProblems(ir!, engine, event.plan, event.target);
         if (problems.length > 0) {
           reject(item, ApplicationFailure.nonRetryable(`migration refused: ${problems.join('; ')}`, 'MigrationRefused', problems));
+          return 'rejected';
+        }
+      }
+      if (event.type === 'activateElements') {
+        const problems = adHocProblems(ir!, engine, event.elementInstanceKey, event.elements);
+        if (problems.length > 0) {
+          reject(item, ApplicationFailure.nonRetryable(`activateElements refused: ${problems.join('; ')}`, 'AdHocSelectionRefused', problems));
           return 'rejected';
         }
       }

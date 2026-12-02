@@ -35,7 +35,12 @@ export function createBpmnCompiler(options: { readonly feel: FeelCompiler; reado
         const parsed = await parseBpmn(resource.content, 'bpmn');
         for (const warning of parsed.warnings) err('deploy.xml-invalid', warning);
         if (diagnostics.length > 0) return { processes: [], diagnostics };
-        const results = compileBpmn(parsed.definitions as unknown as ModdleNode, { feel: options.feel, ...(options.languages ? { languages: options.languages } : {}), resourceSha256: resourceSha256(resource.content), format: 'bpmn' });
+        const results = compileBpmn(parsed.definitions as unknown as ModdleNode, {
+          feel: options.feel,
+          ...(options.languages ? { languages: options.languages } : {}),
+          resourceSha256: resourceSha256(resource.content),
+          format: 'bpmn',
+        });
         const processes: CompiledProcess[] = [];
         for (const result of results) {
           if (result.isExecutable === false) continue;

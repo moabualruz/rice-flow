@@ -13,9 +13,20 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { formatReport, runCorpus } from '@moabualruz/rice-flow-bpmn-corpus';
 import { normalize, toEvent } from '../../../bpmn-corpus/tools/reducer-subject.mjs';
-import { broadcastSignal, cancel, childFinished, commandLogQuery, completeUserTask, deliverMessage, resolveIncident, setVariables, stateQuery } from '../../dist/index.js';
+import {
+  activateElements,
+  broadcastSignal,
+  cancel,
+  childFinished,
+  commandLogQuery,
+  completeUserTask,
+  deliverMessage,
+  resolveIncident,
+  setVariables,
+  stateQuery,
+} from '../../dist/index.js';
 import { withKnownReasons } from '../corpus-known.mjs';
-import { compile } from '../support/compile.mjs';
+import { compile, compileProcess } from '../support/compile.mjs';
 import { startHarness, until } from '../temporal/harness.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -69,6 +80,10 @@ async function deliver(handle, event, index) {
       return handle.executeUpdate(setVariables, { args: [{ inputId, scopeKey: event.scopeKey, variables: event.variables }] });
     case 'resolveIncident':
       return handle.executeUpdate(resolveIncident, { args: [{ inputId, incidentKey: event.incidentKey }] });
+    case 'activateElements':
+      return handle.executeUpdate(activateElements, {
+        args: [{ inputId, elementInstanceKey: event.elementInstanceKey, elements: event.elements, ...(event.variables ? { variables: event.variables } : {}) }],
+      });
     case 'cancel':
       return handle.signal(cancel, { inputId });
     case 'decisionEvaluated':
@@ -112,8 +127,16 @@ const temporalSubject = {
     if (nonDefault.length) return { status: 'unsupported', reason: `engine options not available: ${nonDefault.map(([n, v]) => `${n}=${v}`).join(', ')}` };
     let irs;
     try {
-      irs = await compile(readFileSync(testCase.bpmnPath));
-      for (const path of testCase.calledBpmnPaths ?? []) for (const called of await compile(readFileSync(path))) h.runtime.deploy(called);
+      irs = await compile(readFileSync(testCase.bpmnPath), testCase.format);
+      for (const path of testCase.calledBpmnPaths ?? []) {
+        for (const called of await compile(readFileSync(path), testCase.format)) {
+          // Corpus inputs drive childCompleted / childFailed / timeout explicitly instead of letting a no-wait child race ahead.
+          const stub = await compileProcess(
+            `<process id="${called.bpmnProcessId}" isExecutable="true"><startEvent id="s"/><userTask id="w"/><endEvent id="e"/><sequenceFlow id="f1" sourceRef="s" targetRef="w"/><sequenceFlow id="f2" sourceRef="w" targetRef="e"/></process>`,
+          );
+          h.runtime.deploy(stub);
+        }
+      }
     } catch (error) {
       return { status: 'unsupported', reason: `compile: ${error instanceof Error ? error.message : String(error)}` };
     }
@@ -128,9 +151,10 @@ const temporalSubject = {
     const timerElements = new Map();
     const remember = (state) => {
       for (const t of Object.values(state.triggers)) if (t.kind === 'timer') timerElements.set(t.id, t.elementId);
+      for (const r of h.runtime.records(processInstanceKey)) if (r.valueType === 'timer' && r.elementId) timerElements.set(r.key, r.elementId);
       return state;
     };
-    const { handle, processInstanceKey } = await h.start(ir, first.variables ?? {}, first.startEvent ? { startEvent: first.startEvent } : {});
+    const { handle, processInstanceKey, definitionKey } = await h.start(ir, first.variables ?? {}, first.startEvent ? { startEvent: first.startEvent } : {});
     this.current = handle;
     try {
       let engine = remember(await settled(handle, undefined));
@@ -141,8 +165,12 @@ const temporalSubject = {
           if (skip > 0) await h.env.sleep(skip);
         }
         if (input.type === 'timerFired') {
+          // A very short timer (e.g. PT0.01S) may already have fired while the previous step settled; accept only if recorded.
+          const openTimer = Object.values(engine.triggers).some((t) => t.kind === 'timer' && t.elementId === input.element);
+          const alreadyTriggered = h.runtime.records(processInstanceKey).some((r) => r.valueType === 'timer' && r.intent === 'triggered' && r.elementId === input.element);
+          if (!openTimer && alreadyTriggered) continue;
           // A timer fires by itself once server time reaches it; skip to it when the case gives no time.
-          const timerId = toEvent(engine, input, i + 1).timerId;
+          const timerId = toEvent(engine, input, i + 1, undefined, ir).timerId;
           const at = engine.triggers[timerId]?.at;
           if (!input.now && at) {
             const skip = Date.parse(at) - (await h.env.currentTimeMs());
@@ -151,7 +179,7 @@ const temporalSubject = {
           engine = remember(await settled(handle, JSON.stringify(engine)));
           continue;
         }
-        let event = toEvent(engine, input, i + 1);
+        let event = toEvent(engine, input, i + 1, undefined, ir);
         if (!event) continue;
         // The reducer subject names the process scope by its fixed key block; here the process instance key is ours.
         if (event.type === 'setVariables' && !input.element) event = { ...event, scopeKey: processInstanceKey };
@@ -163,6 +191,12 @@ const temporalSubject = {
       return { status: 'error', reason: error instanceof Error ? error.message : String(error) };
     } finally {
       await handle.terminate('case finished').catch(() => undefined);
+      for (const childKey of h.runtime.childrenOf(definitionKey)) {
+        await h.client.workflow
+          .getHandle(`pi-${childKey}`)
+          .terminate('case finished')
+          .catch(() => undefined);
+      }
     }
 
     const observations = [];
