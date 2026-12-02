@@ -79,6 +79,30 @@ export function camundaElementType(bpmnElementType: unknown): string {
   return typeof bpmnElementType === 'string' ? (ELEMENT_TYPES[bpmnElementType] ?? 'UNKNOWN') : 'UNKNOWN';
 }
 
+const USER_TASK_OPERATIONS: Readonly<Record<string, string>> = {
+  created: 'CREATE',
+  assigned: 'ASSIGN',
+  unassigned: 'UNASSIGN',
+  updated: 'UPDATE',
+  completed: 'COMPLETE',
+  canceled: 'CANCEL',
+  migrated: 'MIGRATE',
+};
+
+function auditKey(entityKey: string, sequence: number): string {
+  const base = BigInt(entityKey);
+  const seq = BigInt(sequence);
+  const maxSafe = (1n << 52n) - 1n;
+  if (base >= 0n && base <= maxSafe && seq >= 0n && seq < 1024n) return String((base << 10n) | seq);
+  let hash = 0xcbf29ce484222325n;
+  const input = `${entityKey}:${sequence}`;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= BigInt(input.charCodeAt(i));
+    hash = (hash * 0x100000001b3n) & ((1n << 62n) - 1n);
+  }
+  return String(hash === 0n ? 1n : hash);
+}
+
 /** Java `String.hashCode`, which Camunda exposes as `incidentErrorHashCode`. */
 export function javaHashCode(value: string): number {
   let h = 0;
@@ -309,10 +333,11 @@ export function project(records: readonly ProjectionRecord[], context: ApplyCont
       }
       case 'userTask': {
         const existing = read('userTask', r.key);
+        let written: Row | undefined;
         if (r.intent === 'created') {
           const form = obj(value.form);
           const elementId = r.elementId ?? '';
-          write('userTask', r.key, {
+          written = {
             ...common(pik),
             name: str(names[elementId]),
             state: 'CREATED',
@@ -334,31 +359,77 @@ export function project(records: readonly ProjectionRecord[], context: ApplyCont
             businessId: context.businessId ?? null,
             formKey: form.kind === 'formKey' && isKey(form.value) ? form.value : null,
             tags: [...(context.tags ?? [])],
-          });
+          };
+          write('userTask', r.key, written);
         } else if (existing && r.intent === 'migrated') {
           const elementId = r.elementId ?? str(existing.elementId) ?? '';
-          write('userTask', r.key, {
+          written = {
             ...existing,
             ...common(pik),
             elementId,
             name: str(names[elementId]),
             processDefinitionVersion: context.processDefinitionVersion,
             processName,
-          });
+          };
+          write('userTask', r.key, written);
         } else if (existing && r.intent === 'assigned') {
-          write('userTask', r.key, { ...existing, assignee: str(value.assignee) });
+          written = { ...existing, assignee: str(value.assignee) };
+          write('userTask', r.key, written);
         } else if (existing && r.intent === 'unassigned') {
-          write('userTask', r.key, { ...existing, assignee: null });
+          written = { ...existing, assignee: null };
+          write('userTask', r.key, written);
         } else if (existing && r.intent === 'updated') {
-          write('userTask', r.key, {
+          written = {
             ...existing,
             ...(value.candidateGroups !== undefined ? { candidateGroups: list(value.candidateGroups) } : {}),
             ...(value.candidateUsers !== undefined ? { candidateUsers: list(value.candidateUsers) } : {}),
             ...(value.dueDate !== undefined ? { dueDate: str(value.dueDate) } : {}),
             ...(value.followUpDate !== undefined ? { followUpDate: str(value.followUpDate) } : {}),
             ...(typeof value.priority === 'number' && Number.isSafeInteger(value.priority) ? { priority: value.priority } : {}),
+          };
+          write('userTask', r.key, written);
+        } else if (existing) {
+          written = { ...existing, state: r.intent === 'completed' ? 'COMPLETED' : 'CANCELED', completionDate: at };
+          write('userTask', r.key, written);
+        }
+        if (written) {
+          const operationType = USER_TASK_OPERATIONS[r.intent] ?? 'UNKNOWN';
+          const logKey = auditKey(r.key, r.sequence);
+          const assignee = r.intent === 'assigned' ? str(value.assignee) : null;
+          write('auditLog', logKey, {
+            auditLogKey: logKey,
+            entityKey: r.key,
+            entityType: 'USER_TASK',
+            operationType,
+            category: 'USER_TASKS',
+            result: 'SUCCESS',
+            timestamp: at,
+            actorType: str(value.actorType),
+            actorId: str(value.actorId),
+            tenantId: context.tenantId,
+            tenantScope: 'TENANT',
+            batchOperationKey: isKey(value.batchOperationKey) ? value.batchOperationKey : null,
+            batchOperationType: str(value.batchOperationType),
+            processDefinitionId: context.processDefinitionId,
+            processDefinitionKey: context.processDefinitionKey,
+            processInstanceKey: pik,
+            rootProcessInstanceKey: context.rootProcessInstanceKey ?? null,
+            elementInstanceKey: str(written.elementInstanceKey) ?? r.elementInstanceKey ?? pik,
+            userTaskKey: r.key,
+            jobKey: null,
+            decisionRequirementsId: null,
+            decisionRequirementsKey: null,
+            decisionDefinitionId: null,
+            decisionDefinitionKey: null,
+            decisionEvaluationKey: null,
+            deploymentKey: null,
+            formKey: isKey(written.formKey) ? written.formKey : null,
+            resourceKey: null,
+            relatedEntityKey: assignee,
+            relatedEntityType: assignee ? 'USER' : null,
+            entityDescription: str(written.name) ?? str(written.elementId),
           });
-        } else if (existing) write('userTask', r.key, { ...existing, state: r.intent === 'completed' ? 'COMPLETED' : 'CANCELED', completionDate: at });
+        }
         break;
       }
     }
