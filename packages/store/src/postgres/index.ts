@@ -11,9 +11,11 @@ import {
   checkMessage,
   checkStart,
   checkSubscription,
+  checkSubscriptionMigration,
   correlatedRow,
   isInterrupting,
   messageRow,
+  migrateSubscription,
   partition,
   primaryDelivery,
   sameSubscription,
@@ -22,7 +24,7 @@ import {
   startSearchRow,
   subscriptionSearchRow,
 } from '../core/correlation.js';
-import { checkClaimArgs, claimJob, eventKindOf, isClaimable, iso, jobEvent, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
+import { checkClaimArgs, checkJobMigration, claimJob, eventKindOf, isClaimable, iso, jobEvent, migrateJob, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
 import { project, rowsNeeded } from '../core/project.js';
 import type {
   CorrelateResult,
@@ -534,6 +536,17 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
         return t.row;
       });
     },
+    async migrate(update) {
+      checkJobMigration(update);
+      return tx(async (c) => {
+        const now = clock();
+        const before = (await getRow(c, 'job', update.jobKey, true)) as JobRow | undefined;
+        const updated = migrateJob(before, update, now);
+        if (!updated) return undefined;
+        await putRow(c, 'job', updated as unknown as Record<string, unknown>);
+        return updated;
+      });
+    },
     async get(jobKey) {
       live();
       return (await getRow(pool, 'job', jobKey)) as JobRow | undefined;
@@ -765,6 +778,20 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
         if (!s || s.status === 'closed') return;
         await setSubStatus(c, id, 'closed');
         await setSubState(c, s.data, 'DELETED', clock());
+      });
+    },
+    async migrate(update) {
+      checkSubscriptionMigration(update);
+      return tx(async (c) => {
+        const s = await subscriptionRow(c, update.id);
+        if (!s || s.status === 'closed') return undefined;
+        const updated = migrateSubscription(s.data, update);
+        await c.query(`UPDATE ${S}.rf_subscription SET bpmn_process_id = $2, data = $3::jsonb WHERE id = $1`, [update.id, updated.bpmnProcessId, json(updated)]);
+        if (updated.kind === 'message') {
+          const current = (await getRow(c, 'messageSubscription', updated.id, true)) as EntityRow<'messageSubscription'> | undefined;
+          await setSubState(c, updated, current?.messageSubscriptionState ?? 'CREATED', clock());
+        }
+        return updated;
       });
     },
     async acknowledge(deliveryId) {
