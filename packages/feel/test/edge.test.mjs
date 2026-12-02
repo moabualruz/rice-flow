@@ -250,3 +250,18 @@ test('external java functions resolve only through the fixed java.lang registry'
   assert.equal(show('{max: function(a, b) external {java: {class: "java.lang.Math", method signature: "max(double, double)"}}, r: max(1, 2)}.r'), '2');
   assert.equal(show('{f: function(a) external {java: {class: "java.lang.System", method signature: "exit(int)"}}, r: f(1)}.r'), 'null');
 });
+
+test('regular expressions are bounded: catastrophic patterns answer or fail with a limit, never hang (#47)', () => {
+  const evil = `${'a'.repeat(40)}!`;
+  const started = performance.now();
+  assert.equal(show('matches(s, "(a+)+$")', { s: evil }), 'false');
+  assert.equal(show('replace(s, "(a+)+$", "x")', { s: evil }), JSON.stringify(evil));
+  assert.equal(show('split(s, "(x+x+)+y")', { s: 'x'.repeat(2000) }), `[${JSON.stringify('x'.repeat(2000))}]`);
+  // A backreference runs on the backtracker, which charges the evaluation's step budget.
+  const tight = { limits: { maxSteps: 50_000, maxListLength: 1_000_000, maxDepth: 512 } };
+  const bounded = run('matches(s, "(a+)+\\\\1b")', { s: evil }, tight);
+  assert.equal(bounded.value, null);
+  assert.equal(bounded.failure.code, 'feel.limit.steps');
+  assert.ok(performance.now() - started < 2000, `bounded: ${(performance.now() - started).toFixed(0)} ms`);
+  assert.equal(show('matches("aA", "(a)\\\\1", "i")'), 'true');
+});

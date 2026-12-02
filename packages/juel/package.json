@@ -24,7 +24,7 @@
     "prepublishOnly": "node ../../scripts/publish.mjs guard"
   },
   "dependencies": {
-    "re2js": "2.10.0"
+    "@moabualruz/rice-flow-regex": "0.1.0"
   },
   "publishConfig": {
     "access": "restricted"
@@ -34,9 +34,7 @@
       "entries": [
         "src/index.ts"
       ],
-      "allowedModules": [
-        "re2js"
-      ]
+      "allowedModules": []
     }
   }
 }

@@ -1,0 +1,43 @@
+{
+  "name": "@moabualruz/rice-flow-regex",
+  "version": "0.1.0",
+  "description": "Bounded regular expressions for the rice-flow expression languages: java.util.regex (JUEL) and XPath (FEEL) dialects on re2js in linear time, with a step-bounded backtracker for what RE2 cannot express. Portable.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "identity": "node tools/identity.mjs",
+    "build": "node tools/identity.mjs --check && tsc -p tsconfig.json",
+    "typecheck": "node tools/identity.mjs --check && tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "prepublishOnly": "node ../../scripts/publish.mjs guard"
+  },
+  "dependencies": {
+    "re2js": "2.10.0"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  },
+  "riceFlow": {
+    "portable": {
+      "entries": [
+        "src/index.ts"
+      ],
+      "allowedModules": [
+        "re2js"
+      ]
+    }
+  }
+}

@@ -5,11 +5,12 @@ import { type BpmnIr, compileBpmn, type FeelCompiler, type ModdleNode } from '@m
 import { compileCamunda, compileIngest, detectDialect, ingestCamunda8, parseBpmn, resourceSha256 } from '@moabualruz/rice-flow-camunda';
 import { parseDmn } from '@moabualruz/rice-flow-interchange';
 import type { BpmnResourceCompiler, CompiledProcess, Diagnostic, DmnResourceReader } from './deployment.js';
+import { startFormOf } from './forms.js';
 
 function compiledProcess(ir: BpmnIr): CompiledProcess {
   const elementNames: Record<string, string> = {};
   for (const element of ir.elements) if (element.name) elementNames[element.id] = element.name;
-  return { bpmnProcessId: ir.bpmnProcessId, ir, name: ir.name ?? null, versionTag: ir.versionTag ?? null, elementNames, hasStartForm: false };
+  return { bpmnProcessId: ir.bpmnProcessId, ir, name: ir.name ?? null, versionTag: ir.versionTag ?? null, elementNames, hasStartForm: startFormOf(ir) !== undefined };
 }
 
 export function createBpmnCompiler(options: { readonly feel: FeelCompiler }): BpmnResourceCompiler {
