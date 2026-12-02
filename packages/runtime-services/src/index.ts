@@ -9,3 +9,4 @@ export * from './ports.js';
 export * from './projection.js';
 export * from './resources.js';
 export * from './services.js';
+export * from './statistics.js';

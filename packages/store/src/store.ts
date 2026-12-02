@@ -4,7 +4,7 @@ import type { CorrelationTable } from './correlation.js';
 import type { Entity, EntityRow } from './entities.js';
 import type { JobTable } from './jobs.js';
 import type { KeyBlock } from './keys.js';
-import type { BackendPage, NormalizedQuery, TextQuery } from './query.js';
+import type { AggregateGroup, AggregateSpec, BackendPage, NormalizedQuery, TextQuery } from './query.js';
 import type { ApplyContext, ApplyResult, ProjectionRecord, RowWrite } from './records.js';
 
 export type SearchQuery = CamundaSearchBody;
@@ -33,6 +33,8 @@ export interface ProjectionStore {
   search(entity: Entity, query: SearchQuery, options?: CompileOptions): Promise<SearchPage>;
   /** A normalized query straight to the search backend (rice-flow native surfaces). */
   query<E extends Entity>(entity: E, query: NormalizedQuery): Promise<BackendPage<E>>;
+  /** Grouped counts (statistics endpoints), served by the search backend. */
+  aggregate(entity: Entity, spec: AggregateSpec): Promise<AggregateGroup[]>;
   /** Relevance ranked text search (rice-flow native; not a Camunda endpoint). */
   rank<E extends Entity>(entity: E, query: RankedTextQuery): Promise<RankedHit<E>[]>;
   get<E extends Entity>(entity: E, key: string): Promise<EntityRow<E> | undefined>;

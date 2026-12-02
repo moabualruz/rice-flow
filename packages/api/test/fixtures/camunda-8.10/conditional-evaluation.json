@@ -1,0 +1,138 @@
+{
+  "scenario": "conditional-evaluation",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-12-02T08:41:10.260Z",
+  "exchanges": [
+    {
+      "name": "empty body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/conditionals/evaluation",
+        "body": {}
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No variables provided.\",\"instance\":\"/v2/conditionals/evaluation\"}"
+      }
+    },
+    {
+      "name": "variables only, nothing deployed",
+      "request": {
+        "method": "POST",
+        "path": "/v2/conditionals/evaluation",
+        "body": {
+          "variables": {
+            "go": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"conditionalEvaluationKey\":\"2251799813685351\",\"tenantId\":\"<default>\",\"processInstances\":[]}"
+      }
+    },
+    {
+      "name": "unknown property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/conditionals/evaluation",
+        "body": {
+          "variables": {
+            "go": true
+          },
+          "rfNope": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [rfNope] cannot be parsed\",\"instance\":\"/v2/conditionals/evaluation\"}"
+      }
+    },
+    {
+      "name": "missing definition key",
+      "request": {
+        "method": "POST",
+        "path": "/v2/conditionals/evaluation",
+        "body": {
+          "variables": {
+            "go": true
+          },
+          "processDefinitionKey": "1"
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'EVALUATE' rejected with code 'NOT_FOUND': Expected to evaluate conditional for process definition key '1', but no such process was found.\",\"instance\":\"/v2/conditionals/evaluation\"}"
+      }
+    },
+    {
+      "name": "deploy",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"deploymentKey\":\"2251799813685352\",\"tenantId\":\"<default>\",\"deployments\":[{\"processDefinition\":{\"processDefinitionId\":\"rf-cond\",\"processDefinitionVersion\":1,\"resourceName\":\"rf-cond.bpmn\",\"tenantId\":\"<default>\",\"processDefinitionKey\":\"2251799813685353\"},\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":null,\"resource\":null}]}"
+      }
+    },
+    {
+      "name": "no match",
+      "request": {
+        "method": "POST",
+        "path": "/v2/conditionals/evaluation",
+        "body": {
+          "variables": {
+            "go": false
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"conditionalEvaluationKey\":\"2251799813685355\",\"tenantId\":\"<default>\",\"processInstances\":[]}"
+      }
+    },
+    {
+      "name": "match",
+      "request": {
+        "method": "POST",
+        "path": "/v2/conditionals/evaluation",
+        "body": {
+          "variables": {
+            "go": true
+          },
+          "tenantId": "<default>"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"conditionalEvaluationKey\":\"2251799813685358\",\"tenantId\":\"<default>\",\"processInstances\":[{\"processDefinitionKey\":\"2251799813685353\",\"processInstanceKey\":\"2251799813685356\"}]}"
+      }
+    },
+    {
+      "name": "match by definition key",
+      "request": {
+        "method": "POST",
+        "path": "/v2/conditionals/evaluation",
+        "body": {
+          "variables": {
+            "go": true
+          },
+          "processDefinitionKey": "2251799813685353"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"conditionalEvaluationKey\":\"2251799813685366\",\"tenantId\":\"<default>\",\"processInstances\":[{\"processDefinitionKey\":\"2251799813685353\",\"processInstanceKey\":\"2251799813685364\"}]}"
+      }
+    }
+  ]
+}

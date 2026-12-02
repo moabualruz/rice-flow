@@ -92,6 +92,7 @@ export interface BackendPage<E extends Entity> {
 export interface SearchBackend {
   readonly id: string;
   search<E extends Entity>(entity: E, query: NormalizedQuery): Promise<BackendPage<E>>;
+  aggregate(entity: Entity, spec: AggregateSpec): Promise<AggregateGroup[]>;
   get<E extends Entity>(entity: E, key: string): Promise<EntityRow<E> | undefined>;
 }
 
@@ -107,4 +108,28 @@ export interface ExternalSearchBackend extends SearchBackend {
   /** Make every indexed change visible to search. */
   refresh(): Promise<void>;
   rank<E extends Entity>(entity: E, query: import('./store.js').RankedTextQuery): Promise<import('./store.js').RankedHit<E>[]>;
+}
+
+/**
+ * A grouped count: rows matching `where`, grouped by `groupBy` (and a time bucket), with an exact distinct count and a
+ * latest date per group when asked. Groups come back sorted by their values (the field orders of `query.ts`; the time
+ * bucket ascending), at most `limit` of them; more groups than that is an error, never a silent cut.
+ */
+export interface AggregateSpec {
+  readonly where: Predicate;
+  readonly groupBy: readonly string[];
+  /** Count distinct non-null values of this field per group. */
+  readonly distinct?: string;
+  /** Group a date field into fixed windows of `ms` milliseconds; the window start (ISO) is the last group value. */
+  readonly bucket?: { readonly field: string; readonly ms: number };
+  /** The latest value of this date field per group. */
+  readonly latest?: string;
+  readonly limit: number;
+}
+
+export interface AggregateGroup {
+  readonly values: readonly (Scalar | null)[];
+  readonly count: number;
+  readonly distinct?: number;
+  readonly latest?: string | null;
 }

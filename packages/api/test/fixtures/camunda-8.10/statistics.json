@@ -1,0 +1,425 @@
+{
+  "scenario": "statistics",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-12-02T08:41:10.781Z",
+  "exchanges": [
+    {
+      "name": "deploy",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"deploymentKey\":\"2251799813685372\",\"tenantId\":\"<default>\",\"deployments\":[{\"processDefinition\":{\"processDefinitionId\":\"rf-stats\",\"processDefinitionVersion\":1,\"resourceName\":\"rf-stats.bpmn\",\"tenantId\":\"<default>\",\"processDefinitionKey\":\"2251799813685373\"},\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":null,\"resource\":null}]}"
+      }
+    },
+    {
+      "name": "instance a",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "processDefinitionId": "rf-stats"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-stats\",\"processDefinitionVersion\":1,\"tenantId\":\"<default>\",\"variables\":{},\"processDefinitionKey\":\"2251799813685373\",\"processInstanceKey\":\"2251799813685374\",\"tags\":[],\"businessId\":null}"
+      }
+    },
+    {
+      "name": "instance b",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "processDefinitionId": "rf-stats"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-stats\",\"processDefinitionVersion\":1,\"tenantId\":\"<default>\",\"variables\":{},\"processDefinitionKey\":\"2251799813685373\",\"processInstanceKey\":\"2251799813685380\",\"tags\":[],\"businessId\":null}"
+      }
+    },
+    {
+      "name": "activate one",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "type": "rf-stats-work",
+          "worker": "w1",
+          "timeout": 60000,
+          "maxJobsToActivate": 1
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"jobs\":[{\"type\":\"rf-stats-work\",\"processDefinitionId\":\"rf-stats\",\"processDefinitionVersion\":1,\"elementId\":\"work\",\"customHeaders\":{},\"worker\":\"w1\",\"retries\":1,\"deadline\":1796200930296,\"variables\":{},\"tenantId\":\"<default>\",\"physicalTenantId\":\"default\",\"jobKey\":\"2251799813685379\",\"processInstanceKey\":\"2251799813685374\",\"processDefinitionKey\":\"2251799813685373\",\"elementInstanceKey\":\"2251799813685378\",\"kind\":\"BPMN_ELEMENT\",\"listenerEventType\":\"UNSPECIFIED\",\"userTask\":null,\"tags\":[],\"rootProcessInstanceKey\":\"2251799813685374\",\"businessId\":null,\"priority\":0,\"jobLeaseToken\":null}]}"
+      }
+    },
+    {
+      "name": "complete it",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/2251799813685379/completion",
+        "body": {}
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "activate the other",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/activation",
+        "body": {
+          "type": "rf-stats-work",
+          "worker": "w2",
+          "timeout": 60000,
+          "maxJobsToActivate": 1
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"jobs\":[{\"type\":\"rf-stats-work\",\"processDefinitionId\":\"rf-stats\",\"processDefinitionVersion\":1,\"elementId\":\"work\",\"customHeaders\":{},\"worker\":\"w2\",\"retries\":1,\"deadline\":1796200930324,\"variables\":{},\"tenantId\":\"<default>\",\"physicalTenantId\":\"default\",\"jobKey\":\"2251799813685385\",\"processInstanceKey\":\"2251799813685380\",\"processDefinitionKey\":\"2251799813685373\",\"elementInstanceKey\":\"2251799813685384\",\"kind\":\"BPMN_ELEMENT\",\"listenerEventType\":\"UNSPECIFIED\",\"userTask\":null,\"tags\":[],\"rootProcessInstanceKey\":\"2251799813685380\",\"businessId\":null,\"priority\":0,\"jobLeaseToken\":null}]}"
+      }
+    },
+    {
+      "name": "fail it",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/2251799813685385/failure",
+        "body": {
+          "retries": 0,
+          "errorMessage": "rf-stats boom"
+        }
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "wait for the incident",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/search",
+        "body": {
+          "filter": {
+            "processDefinitionKey": "2251799813685373"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"processDefinitionId\":\"rf-stats\",\"errorType\":\"JOB_NO_RETRIES\",\"errorMessage\":\"rf-stats boom\",\"elementId\":\"work\",\"creationTime\":\"2026-12-02T08:41:10.334Z\",\"state\":\"ACTIVE\",\"tenantId\":\"<default>\",\"incidentKey\":\"2251799813685393\",\"processDefinitionKey\":\"2251799813685373\",\"processInstanceKey\":\"2251799813685380\",\"rootProcessInstanceKey\":\"2251799813685380\",\"elementInstanceKey\":\"2251799813685384\",\"jobKey\":\"2251799813685385\"}],\"page\":{\"totalItems\":1,\"hasMoreTotalItems\":false,\"startCursor\":\"WzIyNTE3OTk4MTM2ODUzOTNd\",\"endCursor\":\"WzIyNTE3OTk4MTM2ODUzOTNd\"}}"
+      }
+    },
+    {
+      "name": "definition element statistics",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/2251799813685373/statistics/element-instances",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"elementId\":\"s\",\"active\":0,\"canceled\":0,\"incidents\":0,\"completed\":2},{\"elementId\":\"wait\",\"active\":1,\"canceled\":0,\"incidents\":0,\"completed\":0},{\"elementId\":\"work\",\"active\":0,\"canceled\":0,\"incidents\":1,\"completed\":1}]}"
+      }
+    },
+    {
+      "name": "instance a element statistics",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-instances/2251799813685374/statistics/element-instances"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"elementId\":\"s\",\"active\":0,\"canceled\":0,\"incidents\":0,\"completed\":1},{\"elementId\":\"wait\",\"active\":1,\"canceled\":0,\"incidents\":0,\"completed\":0},{\"elementId\":\"work\",\"active\":0,\"canceled\":0,\"incidents\":0,\"completed\":1}]}"
+      }
+    },
+    {
+      "name": "instance b element statistics",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-instances/2251799813685380/statistics/element-instances"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"elementId\":\"s\",\"active\":0,\"canceled\":0,\"incidents\":0,\"completed\":1},{\"elementId\":\"work\",\"active\":0,\"canceled\":0,\"incidents\":1,\"completed\":0}]}"
+      }
+    },
+    {
+      "name": "wait states a",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-instances/2251799813685374/statistics/wait-states"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"elementId\":\"wait\",\"waitingCount\":1}]}"
+      }
+    },
+    {
+      "name": "wait states b",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-instances/2251799813685380/statistics/wait-states"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"elementId\":\"work\",\"waitingCount\":1}]}"
+      }
+    },
+    {
+      "name": "per definition",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/statistics/process-instances",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"processDefinitionId\":\"rf-stats\",\"tenantId\":\"<default>\",\"latestProcessDefinitionName\":\"Stats\",\"hasMultipleVersions\":false,\"activeInstancesWithoutIncidentCount\":1,\"activeInstancesWithIncidentCount\":1}],\"page\":{\"totalItems\":1,\"hasMoreTotalItems\":false,\"startCursor\":\"WyJyZi1zdGF0cyJd\",\"endCursor\":\"WyJyZi1zdGF0cyJd\"}}"
+      }
+    },
+    {
+      "name": "per version",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/statistics/process-instances-by-version",
+        "body": {
+          "filter": {
+            "processDefinitionId": "rf-stats"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"processDefinitionId\":\"rf-stats\",\"processDefinitionKey\":\"2251799813685373\",\"processDefinitionName\":\"Stats\",\"tenantId\":\"<default>\",\"processDefinitionVersion\":1,\"activeInstancesWithIncidentCount\":1,\"activeInstancesWithoutIncidentCount\":1}],\"page\":{\"totalItems\":1,\"hasMoreTotalItems\":false,\"startCursor\":\"WzFd\",\"endCursor\":\"WzFd\"}}"
+      }
+    },
+    {
+      "name": "per version without filter",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/statistics/process-instances-by-version",
+        "body": {}
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No filter provided.\",\"instance\":\"/v2/process-definitions/statistics/process-instances-by-version\"}"
+      }
+    },
+    {
+      "name": "message subscriptions",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-definitions/statistics/message-subscriptions",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"processDefinitionId\":\"rf-stats\",\"tenantId\":\"<default>\",\"processDefinitionKey\":\"2251799813685373\",\"processInstancesWithActiveSubscriptions\":1,\"activeSubscriptions\":1}],\"page\":{\"totalItems\":1,\"hasMoreTotalItems\":false,\"startCursor\":\"WzIyNTE3OTk4MTM2ODUzNzMsIjxkZWZhdWx0PiJd\",\"endCursor\":\"WzIyNTE3OTk4MTM2ODUzNzMsIjxkZWZhdWx0PiJd\"}}"
+      }
+    },
+    {
+      "name": "incidents by error",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/statistics/process-instances-by-error",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"errorHashCode\":2049419013,\"errorMessage\":\"rf-stats boom\",\"activeInstancesWithErrorCount\":1}],\"page\":{\"totalItems\":1,\"hasMoreTotalItems\":false,\"startCursor\":\"WzFd\",\"endCursor\":\"WzFd\"}}"
+      }
+    },
+    {
+      "name": "incidents by definition",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/statistics/process-instances-by-definition",
+        "body": {
+          "filter": {
+            "errorHashCode": 2049419013
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"processDefinitionId\":\"rf-stats\",\"processDefinitionKey\":\"2251799813685373\",\"processDefinitionName\":\"Stats\",\"processDefinitionVersion\":1,\"tenantId\":\"<default>\",\"activeInstancesWithErrorCount\":1}],\"page\":{\"totalItems\":1,\"hasMoreTotalItems\":false,\"startCursor\":\"WzIyNTE3OTk4MTM2ODUzNzNd\",\"endCursor\":\"WzIyNTE3OTk4MTM2ODUzNzNd\"}}"
+      }
+    },
+    {
+      "name": "jobs global",
+      "request": {
+        "method": "GET",
+        "path": "/v2/jobs/statistics/global?from=2000-01-01T00:00:00.000Z&to=2100-01-01T00:00:00.000Z&jobType=rf-stats-work"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"created\":{\"count\":0,\"lastUpdatedAt\":null},\"completed\":{\"count\":0,\"lastUpdatedAt\":null},\"failed\":{\"count\":0,\"lastUpdatedAt\":null},\"isIncomplete\":false}"
+      }
+    },
+    {
+      "name": "jobs by types",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/statistics/by-types",
+        "body": {
+          "filter": {
+            "from": "2000-01-01T00:00:00.000Z",
+            "to": "2100-01-01T00:00:00.000Z",
+            "jobType": "rf-stats-work"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs by types paged",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/statistics/by-types",
+        "body": {
+          "filter": {
+            "from": "2000-01-01T00:00:00.000Z",
+            "to": "2100-01-01T00:00:00.000Z"
+          },
+          "page": {
+            "limit": 1
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs by workers",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/statistics/by-workers",
+        "body": {
+          "filter": {
+            "from": "2000-01-01T00:00:00.000Z",
+            "to": "2100-01-01T00:00:00.000Z",
+            "jobType": "rf-stats-work"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs time series",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/statistics/time-series",
+        "body": {
+          "filter": {
+            "from": "2000-01-01T00:00:00.000Z",
+            "to": "2100-01-01T00:00:00.000Z",
+            "jobType": "rf-stats-work"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs time series hourly",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/statistics/time-series",
+        "body": {
+          "filter": {
+            "from": "2000-01-01T00:00:00.000Z",
+            "to": "2100-01-01T00:00:00.000Z",
+            "jobType": "rf-stats-work",
+            "resolution": "PT1H"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[],\"page\":{\"totalItems\":0,\"hasMoreTotalItems\":false,\"startCursor\":null,\"endCursor\":null}}"
+      }
+    },
+    {
+      "name": "jobs errors",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/statistics/errors",
+        "body": {
+          "filter": {
+            "from": "2000-01-01T00:00:00.000Z",
+            "to": "2100-01-01T00:00:00.000Z",
+            "jobType": "rf-stats-work"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"errorCode\":\"\",\"errorMessage\":\"rf-stats boom\",\"workers\":1}],\"page\":{\"totalItems\":1,\"hasMoreTotalItems\":false,\"startCursor\":\"WyIiLCJyZi1zdGF0cyBib29tIl0=\",\"endCursor\":\"WyIiLCJyZi1zdGF0cyBib29tIl0=\"}}"
+      }
+    },
+    {
+      "name": "statistics validation",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/statistics/by-workers",
+        "body": {
+          "filter": {
+            "from": "2000-01-01T00:00:00.000Z",
+            "to": "2100-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No jobType provided.\",\"instance\":\"/v2/jobs/statistics/by-workers\"}"
+      }
+    }
+  ]
+}

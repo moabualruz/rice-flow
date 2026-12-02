@@ -8,6 +8,7 @@ import { createMessageRouter } from './messages.js';
 import type { AsyncCompletion, DecisionEvaluator, ProcessInstanceGateway, TimerSchedules } from './ports.js';
 import { createProjectionActivity } from './projection.js';
 import { createResourceService } from './resources.js';
+import { createStatisticsService } from './statistics.js';
 
 export interface RuntimeServicesOptions {
   readonly store: RiceFlowStore;
@@ -28,5 +29,6 @@ export function createRuntimeServices(options: RuntimeServicesOptions) {
   const project = createProjectionActivity({ store: options.store, router, resources, ...(options.onError ? { onError: options.onError } : {}) });
   const decide = createDecisionActivity({ store: options.store, ...(options.evaluator ? { evaluator: options.evaluator } : {}) });
   const instances = createInstanceActivities({ store: options.store, router });
-  return { deployments, router, jobs, project, decide, instances, resources };
+  const statistics = createStatisticsService({ store: options.store });
+  return { deployments, router, jobs, project, decide, instances, resources, statistics };
 }

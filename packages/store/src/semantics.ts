@@ -2,6 +2,7 @@
 // memory backend runs them directly; the PostgreSQL and OpenSearch backends translate the same rules, and the shared
 // contract suite holds all three to them.
 import type { FieldSpec, FieldType } from './entities.js';
+import { StoreError } from './errors.js';
 import { compareKeys } from './keys.js';
 import type { Condition, Scalar } from './query.js';
 import { parseInstant } from './rows.js';
@@ -248,4 +249,37 @@ export function sortableDecimal(literal: string): string {
   if (m[1] !== '-') return `2${String(exp).padStart(5, '0')}${digits}`;
   const complement = digits.replace(/\d/g, (d) => String(9 - Number(d)));
   return `0${String(99_999 - exp).padStart(5, '0')}${complement}~`;
+}
+
+/** The start of the fixed window of `ms` milliseconds that holds a date. */
+export function bucketStart(date: string, ms: number): string {
+  const t = parseInstant(date);
+  return new Date(Math.floor(t / ms) * ms).toISOString();
+}
+
+/** Validate an aggregation against an entity's fields. */
+export function checkAggregate(entity: string, fields: Readonly<Record<string, FieldSpec>>, spec: import('./query.js').AggregateSpec): void {
+  const known = (f: string, what: string) => {
+    const field = fields[f];
+    if (!field || field.type === 'json' || field.type === 'list') throw new StoreError('invalid-query', `${entity} cannot ${what} by ${f}`);
+    return field;
+  };
+  for (const f of spec.groupBy) known(f, 'group');
+  if (spec.distinct) known(spec.distinct, 'count distinct');
+  if (spec.bucket && (known(spec.bucket.field, 'bucket').type !== 'date' || !Number.isSafeInteger(spec.bucket.ms) || spec.bucket.ms < 1000)) {
+    throw new StoreError('invalid-query', 'a time bucket needs a date field and a window of at least one second');
+  }
+  if (spec.latest && known(spec.latest, 'take the latest of').type !== 'date') throw new StoreError('invalid-query', 'latest needs a date field');
+  if (!Number.isSafeInteger(spec.limit) || spec.limit < 1) throw new StoreError('invalid-query', 'an aggregation needs a positive group limit');
+}
+
+/** Sort groups by their values in the query order of each field (nulls last), bucket windows ascending. */
+export function sortGroups<G extends { readonly values: readonly (Scalar | null)[] }>(groups: G[], types: readonly FieldType[]): G[] {
+  return groups.sort((a, b) => {
+    for (let i = 0; i < types.length; i++) {
+      const c = compareForSort(types[i], a.values[i], b.values[i], 'ASC');
+      if (c !== 0) return c;
+    }
+    return 0;
+  });
 }

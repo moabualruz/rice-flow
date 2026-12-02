@@ -91,12 +91,13 @@ export class Engine extends Run {
   override callActivity(instance: ElementInstanceState, element: IrElement): void {
     if (element.kind !== 'callActivity') return;
     const vars = this.visible(instance.key);
-    const called = this.text(element.called, vars, 'called element');
+    const local = this.localValues(instance.key);
+    const called = this.text(element.called, vars, 'called element', local);
     if (!called.ok) {
       this.raise(instance, 'CALLED_ELEMENT_ERROR', called.message, { kind: 'activate', key: instance.key });
       return;
     }
-    const mapped = this.mapEntries(element.propagate.inputs, vars, vars);
+    const mapped = this.mapEntries(element.propagate.inputs, vars, vars, local);
     if (!mapped.ok) {
       this.raise(instance, mapped.type, mapped.message, { kind: 'activate', key: instance.key });
       return;
@@ -223,7 +224,7 @@ export class Engine extends Run {
         fallback ??= candidate;
         continue;
       }
-      const v = this.value(target.code, this.visible(scopeKey));
+      const v = this.value(target.code, this.visible(scopeKey), this.localValues(scopeKey));
       if (v.ok && String(v.value) === code) return candidate;
     }
     return fallback;
@@ -233,7 +234,7 @@ export class Engine extends Run {
     if (ref === undefined) return '';
     const target = (type === 'error' ? this.ir.errors : this.ir.escalations).find((e) => e.id === ref);
     if (target?.code === undefined) return '';
-    const v = this.value(target.code, this.visible(scopeKey));
+    const v = this.value(target.code, this.visible(scopeKey), this.localValues(scopeKey));
     return v.ok && v.value !== null ? String(v.value) : '';
   }
 
@@ -464,6 +465,7 @@ export class Engine extends Run {
     if (!loop) return;
     if (!this.armBoundaries(body)) return;
     const vars = this.visible(body.key);
+    const local = this.localValues(body.key);
     if (loop.kind === 'standard') {
       body.loop = { counter: 0, completed: 0, active: 0 };
       if (loop.testBefore && !this.loopContinues(body)) {
@@ -476,7 +478,7 @@ export class Engine extends Run {
     let total: number;
     let items: Json[] | undefined;
     if (loop.inputCollection) {
-      const v = this.evaluate(loop.inputCollection, vars);
+      const v = this.evaluate(loop.inputCollection, vars, local);
       if (!v.ok || !Array.isArray(v.value)) {
         this.raise(body, 'EXTRACT_VALUE_ERROR', v.ok ? `input collection of '${element.id}' is not a list: ${JSON.stringify(v.value)}` : v.message, {
           kind: 'activate',
@@ -487,7 +489,7 @@ export class Engine extends Run {
       items = [...(v.value as Json[])];
       total = items.length;
     } else if (loop.cardinality) {
-      const evaluated = this.evaluate(loop.cardinality, vars);
+      const evaluated = this.evaluate(loop.cardinality, vars, local);
       // A cardinality written as text (Camunda 7 `loopCardinality` bodies such as "5") counts as its integer.
       const v =
         evaluated.ok && typeof evaluated.value === 'string' && /^\d+$/.test(evaluated.value.trim()) ? { ok: true as const, value: Number(evaluated.value.trim()) } : evaluated;
@@ -547,7 +549,7 @@ export class Engine extends Run {
     const state = body.loop as LoopState;
     if (loop.maximum !== undefined && state.counter >= loop.maximum) return false;
     if (!loop.condition) return false;
-    const v = this.evaluate(loop.condition, this.loopVariables(body));
+    const v = this.evaluate(loop.condition, this.loopVariables(body), this.localValues(body.key));
     return v.ok && v.value === true;
   }
 
@@ -565,7 +567,7 @@ export class Engine extends Run {
       return;
     }
     if (loop.completionCondition && state.completed > 0) {
-      const v = this.evaluate(loop.completionCondition, this.loopVariables(body));
+      const v = this.evaluate(loop.completionCondition, this.loopVariables(body), this.localValues(body.key));
       if (v.ok && v.value === true) {
         for (const child of active.reverse()) this.terminate(child);
         this.completeSoon(body);
@@ -584,7 +586,7 @@ export class Engine extends Run {
     const element = this.graph.element(instance.elementId);
     const loop = 'loop' in element ? element.loop : undefined;
     if (loop?.kind !== 'multiInstance' || !loop.outputCollection || !loop.outputElement) return true;
-    const v = this.evaluate(loop.outputElement, { ...this.visible(instance.key), ...(result ?? {}) });
+    const v = this.evaluate(loop.outputElement, { ...this.visible(instance.key), ...(result ?? {}) }, this.localValues(instance.key));
     if (!v.ok) {
       this.raise(instance, 'EXTRACT_VALUE_ERROR', v.message, { kind: 'complete', key: instance.key, ...(result ? { result } : {}) });
       return false;
@@ -652,7 +654,7 @@ export class Engine extends Run {
     if (!adHoc) return;
     let initial: string[] = [];
     if (adHoc.activeElements) {
-      const v = this.evaluate(adHoc.activeElements, this.visible(instance.key));
+      const v = this.evaluate(adHoc.activeElements, this.visible(instance.key), this.localValues(instance.key));
       if (!v.ok) {
         this.raise(instance, v.type, v.message, { kind: 'activate', key: instance.key });
         return;
@@ -694,7 +696,7 @@ export class Engine extends Run {
     const children = this.childrenOf(scope.key);
     if (adHoc.completionCondition) {
       if (scope.attrs?.conditionMet !== true) {
-        const v = this.evaluate(adHoc.completionCondition, this.visible(scope.key));
+        const v = this.evaluate(adHoc.completionCondition, this.visible(scope.key), this.localValues(scope.key));
         if (!v.ok) {
           this.raise(scope, 'CONDITION_ERROR', v.message, { kind: 'none' });
           return;

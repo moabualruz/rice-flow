@@ -216,17 +216,19 @@ export class Run {
     }
   }
 
-  evaluate(program: IrProgram, variables: JsonObject): Outcome<Json> {
-    const result = this.feel.evaluate(program, { variables, now: this.env.now });
+  // `local` holds only the evaluating scope's own variables (for JUEL `getVariableLocal` and the like); `variables` is the
+  // visible set, inner scopes shadowing outer ones.
+  evaluate(program: IrProgram, variables: JsonObject, local?: JsonObject): Outcome<Json> {
+    const result = this.feel.evaluate(program, { variables, now: this.env.now, ...(local ? { local } : {}) });
     return result.ok ? ok(result.value) : fail('EXTRACT_VALUE_ERROR', `failed to evaluate '${program.source}': ${result.message}`);
   }
 
-  value(expression: IrExpression, variables: JsonObject): Outcome<Json> {
-    return typeof expression === 'string' ? ok(expression) : this.evaluate(expression, variables);
+  value(expression: IrExpression, variables: JsonObject, local?: JsonObject): Outcome<Json> {
+    return typeof expression === 'string' ? ok(expression) : this.evaluate(expression, variables, local);
   }
 
-  text(expression: IrExpression, variables: JsonObject, what: string): Outcome<string> {
-    const v = this.value(expression, variables);
+  text(expression: IrExpression, variables: JsonObject, what: string, local?: JsonObject): Outcome<string> {
+    const v = this.value(expression, variables, local);
     if (!v.ok) return v;
     if (typeof v.value === 'string') return ok(v.value);
     if (typeof v.value === 'number') return ok(String(v.value));
@@ -234,11 +236,11 @@ export class Run {
   }
 
   // Apply mapping entries over `context`; returns the variables to write (targets may be dotted paths).
-  mapEntries(entries: readonly IoParameter[], context: JsonObject, base: JsonObject): Outcome<Record<string, Json>> {
+  mapEntries(entries: readonly IoParameter[], context: JsonObject, base: JsonObject, local?: JsonObject): Outcome<Record<string, Json>> {
     const out: Record<string, Json> = {};
     let ctx: Record<string, Json> = { ...context };
     for (const entry of entries) {
-      const v = entry.source === undefined ? ok<Json>(null) : this.value(entry.source, ctx);
+      const v = entry.source === undefined ? ok<Json>(null) : this.value(entry.source, ctx, local);
       if (!v.ok) return fail('IO_MAPPING_ERROR', v.message);
       const [head, ...path] = entry.target.split('.');
       if (!head) return fail('IO_MAPPING_ERROR', `invalid mapping target '${entry.target}'`);
@@ -492,7 +494,7 @@ export class Run {
     if (gateway.activation) {
       const counts: Record<string, Json> = { activationCount: Object.values(arrivals).reduce((a, n) => a + n, 0), waitingForStart: true };
       for (const f of incoming) counts[f.id] = arrivals[f.id] ?? 0;
-      const v = this.evaluate(gateway.activation, { ...this.visible(scope.key), ...counts });
+      const v = this.evaluate(gateway.activation, { ...this.visible(scope.key), ...counts }, this.localValues(scope.key));
       fire = v.ok && v.value === true;
     } else {
       fire = !incoming.some((f) => (arrivals[f.id] ?? 0) === 0 && this.canStillArrive(gateway.id, f, positions));
@@ -515,7 +517,7 @@ export class Run {
     const element = this.graph.element(instance.elementId);
     const inputs = 'io' in element && element.io ? element.io.inputs : [];
     if (inputs.length > 0) {
-      const mapped = this.mapEntries(inputs, this.visible(instance.key), this.visible(instance.key));
+      const mapped = this.mapEntries(inputs, this.visible(instance.key), this.visible(instance.key), this.localValues(instance.key));
       if (!mapped.ok) {
         this.raise(instance, mapped.type, mapped.message, { kind: 'activate', key: instance.key });
         return;
@@ -592,7 +594,9 @@ export class Run {
         return;
       case 'signal': {
         const signal = this.ir.signals.find((s) => s.id === def.signal);
-        const name = signal ? this.text(signal.name, this.visible(instance.key), 'signal name') : fail('EXTRACT_VALUE_ERROR', `unknown signal '${def.signal}'`);
+        const name = signal
+          ? this.text(signal.name, this.visible(instance.key), 'signal name', this.localValues(instance.key))
+          : fail('EXTRACT_VALUE_ERROR', `unknown signal '${def.signal}'`);
         if (!name.ok) {
           this.raise(instance, name.type, name.message, { kind: 'activate', key: instance.key });
           return;
@@ -640,10 +644,11 @@ export class Run {
     const message = this.ir.messages.find((m) => m.id === messageId);
     if (!message) return fail('EXTRACT_VALUE_ERROR', `unknown message '${messageId}'`);
     const vars = this.visible(scopeKey);
-    const name = this.text(message.name, vars, 'message name');
+    const local = this.localValues(scopeKey);
+    const name = this.text(message.name, vars, 'message name', local);
     if (!name.ok) return name;
     if (!message.correlationKey) return ok({ name: name.value });
-    const key = this.text(message.correlationKey, vars, 'correlation key');
+    const key = this.text(message.correlationKey, vars, 'correlation key', local);
     if (!key.ok) return key;
     return ok({ name: name.value, correlationKey: key.value });
   }
@@ -670,7 +675,7 @@ export class Run {
       case 'timer': {
         // An empty timer never fires (ADR 0001 coordinator default 2026-12-01): the event waits with no trigger.
         if (def.timer.kind === undefined || def.timer.value === undefined) return ok('armed');
-        const v = this.value(def.timer.value, this.visible(conditionScope));
+        const v = this.value(def.timer.value, this.visible(conditionScope), this.localValues(conditionScope));
         if (!v.ok) return v;
         const scheduled = scheduleTimer(def.timer.kind, v.value, this.env.now, def.timer.syntax);
         if (!scheduled.ok) return fail('EXTRACT_VALUE_ERROR', scheduled.message);
@@ -700,7 +705,7 @@ export class Run {
       case 'signal': {
         const signal = this.ir.signals.find((s) => s.id === def.signal);
         if (!signal) return fail('EXTRACT_VALUE_ERROR', `unknown signal '${def.signal}'`);
-        const name = this.text(signal.name, this.visible(conditionScope), 'signal name');
+        const name = this.text(signal.name, this.visible(conditionScope), 'signal name', this.localValues(conditionScope));
         if (!name.ok) return name;
         this.openSubscription(owner, elementId, 'signal', name.value, undefined, interrupting);
         return ok('armed');
@@ -708,7 +713,7 @@ export class Run {
       case 'conditional': {
         // An empty condition never becomes true, so the event never triggers.
         if (def.condition === undefined) return ok('armed');
-        const v = this.evaluate(def.condition, this.visible(conditionScope));
+        const v = this.evaluate(def.condition, this.visible(conditionScope), this.localValues(conditionScope));
         if (!v.ok) return fail('CONDITION_ERROR', v.message);
         if (v.value === true && fireNow) {
           const id = this.nextKey();
@@ -863,6 +868,17 @@ export class Run {
   // Boundary events and event subprocess starts (scopes unit).
   fireScoped(_owner: ElementInstanceState, _trigger: TriggerState, _element: IrElement, _payload: JsonObject): void {}
 
+  // A sequence flow was taken: one record per traversal (Camunda sequence flows and history). Key: a fresh 64-bit key;
+  // elementId: the flow id; elementInstanceKey: the source element instance; scopeKey: the flow scope instance.
+  recordFlow(flow: IrFlow, source: ElementInstanceState, scopeKey: string): void {
+    this.record('sequenceFlow', 'taken', this.nextKey(), {
+      elementId: flow.id,
+      elementInstanceKey: source.key,
+      scopeKey,
+      value: { sourceElementId: flow.source, targetElementId: flow.target, takenAt: this.env.now },
+    });
+  }
+
   fireEventGateway(gateway: ElementInstanceState, trigger: TriggerState, payload: JsonObject): void {
     const scopeKey = gateway.parentKey;
     if (scopeKey === null) return;
@@ -871,6 +887,8 @@ export class Run {
     gateway.status = 'completing';
     this.recordElement('completed', gateway);
     this.removeInstance(gateway);
+    const taken = this.graph.outgoing(gateway.elementId).find((f) => f.target === trigger.elementId);
+    if (taken) this.recordFlow(taken, gateway, scopeKey);
     const target = this.createInstance(trigger.elementId, scopeKey);
     this.completeSoon(target, payload);
   }
@@ -916,6 +934,7 @@ export class Run {
     if (element.kind === 'gateway' && element.gatewayType === 'parallel') return ok([...flows]);
     if (element.kind === 'gateway' && element.gatewayType === 'eventBased') return ok([]);
     const base = this.visible(instance.parentKey ?? instance.key);
+    const local = this.localValues(instance.parentKey ?? instance.key);
     const waitingForStart = instance.attrs?.waitingForStart;
     const vars = typeof waitingForStart === 'boolean' ? { ...base, waitingForStart } : base;
     const chosen: IrFlow[] = [];
@@ -933,7 +952,7 @@ export class Run {
         continue;
       }
       anyConditional = true;
-      const v = this.evaluate(flow.condition, vars);
+      const v = this.evaluate(flow.condition, vars, local);
       if (!v.ok) return fail('CONDITION_ERROR', v.message);
       if (v.value === true) {
         chosen.push(flow);
@@ -994,7 +1013,7 @@ export class Run {
       return;
     }
     if (binding.kind === 'feelScript') {
-      const v = this.evaluate(binding.expression, this.visible(instance.key));
+      const v = this.evaluate(binding.expression, this.visible(instance.key), this.localValues(instance.key));
       if (!v.ok) {
         this.raise(instance, v.type, v.message, { kind: 'activate', key: instance.key });
         return;
@@ -1004,7 +1023,8 @@ export class Run {
     }
     if (binding.kind === 'decision') {
       const vars = this.visible(instance.key);
-      const decisionId = this.text(binding.decisionId, vars, 'decision id');
+      const local = this.localValues(instance.key);
+      const decisionId = this.text(binding.decisionId, vars, 'decision id', local);
       if (!decisionId.ok) {
         this.raise(instance, 'CALLED_DECISION_ERROR', decisionId.message, { kind: 'activate', key: instance.key });
         return;
@@ -1033,11 +1053,12 @@ export class Run {
   createUserTask(instance: ElementInstanceState, binding: UserTaskBinding): void {
     const elementId = instance.elementId;
     const vars = this.visible(instance.key);
+    const local = this.localValues(instance.key);
     const fields: Record<string, Json> = {};
     for (const name of ['assignee', 'candidateUsers', 'candidateGroups', 'dueDate', 'followUpDate', 'priority'] as const) {
       const expr = binding[name];
       if (expr === undefined) continue;
-      const v = this.value(expr, vars);
+      const v = this.value(expr, vars, local);
       if (!v.ok) {
         this.raise(instance, v.type, v.message, { kind: 'activate', key: instance.key });
         return;
@@ -1046,7 +1067,7 @@ export class Run {
     }
     let form: UserTaskRequest['form'];
     if (binding.form) {
-      const v = this.text(binding.form.value, vars, 'form reference');
+      const v = this.text(binding.form.value, vars, 'form reference', local);
       if (!v.ok) {
         this.raise(instance, v.type, v.message, { kind: 'activate', key: instance.key });
         return;
@@ -1073,14 +1094,15 @@ export class Run {
 
   scheduleJob(instance: ElementInstanceState, binding: JobBinding, retryCount?: number, jobKey?: string): void {
     const vars = this.visible(instance.key);
-    const type = this.text(binding.type, vars, 'job type');
+    const local = this.localValues(instance.key);
+    const type = this.text(binding.type, vars, 'job type', local);
     if (!type.ok) {
       this.raise(instance, type.type, type.message, { kind: 'activate', key: instance.key });
       return;
     }
     let retries = retryCount ?? 0;
     if (retryCount === undefined) {
-      const r = typeof binding.retries === 'number' ? ok<Json>(binding.retries) : this.evaluate(binding.retries, vars);
+      const r = typeof binding.retries === 'number' ? ok<Json>(binding.retries) : this.evaluate(binding.retries, vars, local);
       if (!r.ok) {
         this.raise(instance, r.type, r.message, { kind: 'activate', key: instance.key });
         return;
@@ -1374,7 +1396,7 @@ export class Run {
       const def = this.conditionalDefinition(trigger.elementId);
       if (!def?.condition) continue;
       const scopeKey = this.conditionScope(owner, trigger);
-      const v = this.evaluate(def.condition, this.visible(scopeKey));
+      const v = this.evaluate(def.condition, this.visible(scopeKey), this.localValues(scopeKey));
       const now = v.ok && v.value === true;
       const before = trigger.last === true;
       trigger.last = now;
@@ -1416,7 +1438,7 @@ export class Run {
       const scopeKey = instance.parentKey ?? this.state.processInstanceKey;
       if (outputs.length > 0) {
         const context = { ...this.visible(key), ...(result ?? {}) };
-        const mapped = this.mapEntries(outputs, context, this.visible(scopeKey));
+        const mapped = this.mapEntries(outputs, context, this.visible(scopeKey), this.localValues(key));
         if (!mapped.ok) {
           this.raise(instance, mapped.type, mapped.message, { kind: 'complete', key, ...(result ? { result } : {}) });
           return;
@@ -1469,7 +1491,10 @@ export class Run {
       const target = element.event.target ?? this.graph.linkTarget(element.scope, element.event.name);
       if (target) this.enter(target, scopeKey);
     }
-    for (const flow of flows) this.enter(flow.target, scopeKey, flow.id);
+    for (const flow of flows) {
+      this.recordFlow(flow, instance, scopeKey);
+      this.enter(flow.target, scopeKey, flow.id);
+    }
     this.queue.push({ op: 'scopeCheck', key: scopeKey });
   }
 
