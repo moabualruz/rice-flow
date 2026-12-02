@@ -11,6 +11,7 @@ import {
   checkMessage,
   checkStart,
   checkSubscription,
+  correlatedRow,
   isInterrupting,
   messageRow,
   partition,
@@ -605,6 +606,11 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
       [messageKey, iso(now)],
     );
 
+  async function recordCorrelation(c: Client, message: MessageRow, target: DeliveryTarget, now: number): Promise<void> {
+    const id = (await allocate(1)).start;
+    await putRow(c, 'correlatedMessageSubscription', correlatedRow(id, message, target, now) as unknown as Record<string, unknown>);
+  }
+
   /** Record a delivery; undefined when the message already reached that process (the unique correlation row). */
   async function deliver(c: Client, m: MessageRow, target: DeliveryTarget, now: number, activeStart?: unknown): Promise<Delivery | undefined> {
     const bpmnProcessId = target.kind === 'instance' ? target.subscription.bpmnProcessId : target.start.bpmnProcessId;
@@ -740,6 +746,7 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
           drained = await nextBuffered(c, sub, now);
           if (drained) {
             await c.query(`INSERT INTO ${S}.rf_message_correlation (message_key, bpmn_process_id) VALUES ($1, $2)`, [drained.messageKey, sub.bpmnProcessId]);
+            await recordCorrelation(c, drained, { kind: 'instance', subscription: sub }, now);
             if (isInterrupting(sub)) status = 'closed';
           }
         }
@@ -766,6 +773,7 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
         if (d.state !== 'pending') return undefined;
         await c.query(`UPDATE ${S}.rf_delivery SET state = 'acked' WHERE delivery_id = $1`, [deliveryId]);
         const now = clock();
+        await recordCorrelation(c, d.delivery.message, d.delivery.target, now);
         let next: Delivery | undefined;
         if (d.delivery.target.kind === 'instance') {
           const s = await subscriptionRow(c, d.delivery.target.subscription.id);

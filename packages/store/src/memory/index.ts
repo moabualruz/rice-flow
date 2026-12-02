@@ -7,6 +7,7 @@ import {
   checkMessage,
   checkStart,
   checkSubscription,
+  correlatedRow,
   isAlive,
   isInterrupting,
   messageRow,
@@ -283,6 +284,10 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
   const activeByInstance = new Map<string, string>();
   const deliveries = new Map<string, DeliveryState>();
   const subRows = () => table(tables, 'messageSubscription');
+  const recordCorrelation = (message: MessageRow, target: DeliveryTarget, now: number) => {
+    const id = allocate(1).start;
+    put('correlatedMessageSubscription', id, correlatedRow(id, message, target, now) as EntityRow<'correlatedMessageSubscription'>);
+  };
 
   const openSubscriptions = (tenantId: string, name: string, correlationKey: string) =>
     [...subs.values()]
@@ -398,6 +403,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
         if (m) {
           m.correlated.add(sub.bpmnProcessId);
           state.drained = m.row;
+          recordCorrelation(m.row, { kind: 'instance', subscription: sub }, now);
           if (isInterrupting(sub)) state.status = 'closed';
         }
         setSubState(sub, state.drained ? 'CORRELATED' : 'CREATED', now);
@@ -419,6 +425,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       if (d.state !== 'pending') return undefined;
       d.state = 'acked';
       const now = clock();
+      recordCorrelation(d.delivery.message, d.delivery.target, now);
       let next: Delivery | undefined;
       if (d.delivery.target.kind === 'instance') {
         const s = subs.get(d.delivery.target.subscription.id);

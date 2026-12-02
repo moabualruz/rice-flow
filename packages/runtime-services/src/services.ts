@@ -3,6 +3,7 @@ import type { RiceFlowStore } from '@moabualruz/rice-flow-store';
 import { createInstanceActivities } from './activities.js';
 import { createDecisionActivity } from './decision.js';
 import { type BpmnResourceCompiler, createDeploymentService, type DmnResourceReader } from './deployment.js';
+import { createDerivedSearchService } from './derived.js';
 import { createHistoryService } from './history.js';
 import { createJobBroker } from './jobs.js';
 import { createMessageRouter } from './messages.js';
@@ -32,5 +33,6 @@ export function createRuntimeServices(options: RuntimeServicesOptions) {
   const instances = createInstanceActivities({ store: options.store, router });
   const statistics = createStatisticsService({ store: options.store });
   const history = createHistoryService({ store: options.store });
-  return { deployments, router, jobs, project, decide, instances, resources, statistics, history };
+  const derived = createDerivedSearchService({ store: options.store });
+  return { deployments, router, jobs, project, decide, instances, resources, statistics, history, derived };
 }
