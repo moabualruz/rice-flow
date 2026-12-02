@@ -236,24 +236,39 @@ export class Run {
     return fail('EXTRACT_VALUE_ERROR', `${what} must be a string or number, got ${JSON.stringify(v.value)}`);
   }
 
-  // Apply mapping entries over `context`; returns the variables to write (targets may be dotted paths).
-  mapEntries(entries: readonly IoParameter[], context: JsonObject, base: JsonObject, local?: JsonObject): Outcome<Record<string, Json>> {
-    const out: Record<string, Json> = {};
+  // Apply mapping entries over `context`; returns the variables to write to the target scope and (for `scope: 'local'`
+  // outputs) to the evaluating scope's own variables (targets may be dotted paths). On inputs, `scope: 'local'` reads only
+  // from the evaluating scope's local variables.
+  mapEntries(
+    entries: readonly IoParameter[],
+    context: JsonObject,
+    base: JsonObject,
+    local: JsonObject = {},
+    direction: 'inputs' | 'outputs' = 'inputs',
+  ): Outcome<{ readonly target: Record<string, Json>; readonly local: Record<string, Json> }> {
+    const target: Record<string, Json> = {};
+    const localOut: Record<string, Json> = {};
     let ctx: Record<string, Json> = { ...context };
+    let localCtx: Record<string, Json> = { ...local };
     for (const entry of entries) {
-      const v = entry.source === undefined ? ok<Json>(null) : this.value(entry.source, ctx, local);
+      const readLocal = direction === 'inputs' && entry.scope === 'local';
+      const v = entry.source === undefined ? ok<Json>(null) : this.value(entry.source, readLocal ? localCtx : ctx, localCtx);
       if (!v.ok) return fail('IO_MAPPING_ERROR', v.message);
       const [head, ...path] = entry.target.split('.');
       if (!head) return fail('IO_MAPPING_ERROR', `invalid mapping target '${entry.target}'`);
+      const writeLocal = direction === 'outputs' && entry.scope === 'local';
+      const dest = writeLocal ? localOut : target;
+      const destBase = writeLocal ? localCtx : base;
       let next: Json = v.value;
       if (path.length > 0) {
-        const current = head in out ? out[head] : base[head];
+        const current = head in dest ? dest[head] : destBase[head];
         next = setPath(isObject(current) ? current : {}, path, v.value);
       }
-      out[head] = next;
+      dest[head] = next;
       ctx = { ...ctx, [head]: next };
+      if (writeLocal) localCtx = { ...localCtx, [head]: next };
     }
-    return ok(out);
+    return ok({ target, local: localOut });
   }
 
   // ---- instances ----
@@ -518,12 +533,12 @@ export class Run {
     const element = this.graph.element(instance.elementId);
     const inputs = 'io' in element && element.io ? element.io.inputs : [];
     if (inputs.length > 0) {
-      const mapped = this.mapEntries(inputs, this.visible(instance.key), this.visible(instance.key), this.localValues(instance.key));
+      const mapped = this.mapEntries(inputs, this.visible(instance.key), this.visible(instance.key), this.localValues(instance.key), 'inputs');
       if (!mapped.ok) {
         this.raise(instance, mapped.type, mapped.message, { kind: 'activate', key: instance.key });
         return;
       }
-      for (const [name, value] of Object.entries(mapped.value)) this.setLocal(instance.key, name, value);
+      for (const [name, value] of Object.entries(mapped.value.target)) this.setLocal(instance.key, name, value);
     }
     this.behave(instance, element);
   }
@@ -1399,12 +1414,13 @@ export class Run {
       const scopeKey = instance.parentKey ?? this.state.processInstanceKey;
       if (outputs.length > 0) {
         const context = { ...this.visible(key), ...(result ?? {}) };
-        const mapped = this.mapEntries(outputs, context, this.visible(scopeKey), this.localValues(key));
+        const mapped = this.mapEntries(outputs, context, this.visible(scopeKey), this.localValues(key), 'outputs');
         if (!mapped.ok) {
           this.raise(instance, mapped.type, mapped.message, { kind: 'complete', key, ...(result ? { result } : {}) });
           return;
         }
-        this.propagate(scopeKey, mapped.value);
+        for (const [name, value] of Object.entries(mapped.value.local)) this.setLocal(key, name, value);
+        this.propagate(scopeKey, mapped.value.target);
       } else if (result) {
         this.propagate(key, result);
       }
