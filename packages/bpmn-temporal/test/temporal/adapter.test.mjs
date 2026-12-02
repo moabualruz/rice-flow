@@ -415,3 +415,23 @@ test('modify and activateElements validate against engine state and reject inval
   await handle.executeUpdate(completeUserTask, { args: [{ inputId: 'u-a', userTaskKey: taskA, variables: { done: true } }] });
   assert.equal((await handle.result()).outcome, 'completed');
 });
+
+test('per-deployment terminateEndEvent option ends the instance terminated in spec mode', async () => {
+  const ir = await compileProcess(
+    `<process id="term-mode" isExecutable="true">
+      <startEvent id="start" />
+      <parallelGateway id="fork" />
+      <endEvent id="term"><terminateEventDefinition /></endEvent>
+      <userTask id="wait" />
+      <endEvent id="done" />
+      ${flow(['start', 'fork'])}
+      <sequenceFlow id="f-term" sourceRef="fork" targetRef="term" />
+      <sequenceFlow id="f-wait" sourceRef="fork" targetRef="wait" />
+      <sequenceFlow id="f-done" sourceRef="wait" targetRef="done" />
+    </process>`,
+  );
+  const completed = await h.start(ir, {});
+  assert.equal((await completed.handle.result()).outcome, 'completed');
+  const terminated = await h.start(ir, {}, { options: { terminateEndEvent: 'terminate' } });
+  assert.equal((await terminated.handle.result()).outcome, 'terminated');
+});
