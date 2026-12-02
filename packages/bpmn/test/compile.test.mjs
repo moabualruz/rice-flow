@@ -356,3 +356,19 @@ test('a cron timeCycle (Quartz and Spring, five to seven fields) compiles to a c
   for (const notCron of ['R/PT1H', '* * * *', 'every five minutes now ok']) assert.equal(isCron(notCron), false, notCron);
   assert.deepEqual(validateIr(result.ir), []);
 });
+
+test('a data reference whose name is not a FEEL name compiles to a variable reference (#57)', async () => {
+  const xml = model(
+    '<dataObject id="o1" name="DataOutput_ID-ee74"/><dataObjectReference id="r1" dataObjectRef="o1"/><dataObject id="o2" name="plain"/><dataObjectReference id="r2" dataObjectRef="o2"/>' +
+      '<task id="t"><ioSpecification><dataInput id="in1" name="a"/><dataInput id="in2" name="b"/><inputSet><dataInputRefs>in1</dataInputRefs><dataInputRefs>in2</dataInputRefs></inputSet><outputSet/></ioSpecification>' +
+      '<dataInputAssociation><sourceRef>r1</sourceRef><targetRef>in1</targetRef></dataInputAssociation><dataInputAssociation><sourceRef>r2</sourceRef><targetRef>in2</targetRef></dataInputAssociation></task>',
+    FEEL_DEFS,
+  );
+  const [result] = compileBpmn(await parse(xml), options);
+  assert.deepEqual(result.diagnostics, []);
+  const inputs = result.ir.elements.find((entry) => entry.id === 't').io.inputs;
+  assert.deepEqual(inputs[0], { target: 'a', source: { kind: 'variable', source: 'DataOutput_ID-ee74' } });
+  assert.equal(inputs[1].source.kind, 'expression');
+  assert.equal(inputs[1].source.source, 'plain');
+  assert.deepEqual(validateIr(result.ir), []);
+});

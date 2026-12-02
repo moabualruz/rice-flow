@@ -245,6 +245,14 @@ test('a send task with a message and no binding publishes the message and comple
   assert.ok(commands.some((c) => c.type === 'complete'));
 });
 
+test('byLanguage resolves a variable reference by name, null when unset, without any language (#57)', async () => {
+  const { byLanguage } = await import('../src/index.ts');
+  const evaluator = byLanguage({ feel: { evaluate: () => ({ ok: false, message: 'not FEEL' }) } });
+  const program = { kind: 'variable', source: 'DataOutput_ID-ee74' };
+  assert.deepEqual(evaluator.evaluate(program, { variables: { 'DataOutput_ID-ee74': { x: 1 } }, now: DEFAULT_NOW }), { ok: true, value: { x: 1 } });
+  assert.deepEqual(evaluator.evaluate(program, { variables: {}, now: DEFAULT_NOW }), { ok: true, value: null });
+});
+
 test('every taken sequence flow is projected with its flow id, source instance, scope and time', () => {
   const first = step(oneJob, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
   const second = step(oneJob, first.state, { type: 'jobCompleted', jobKey: Object.keys(first.state.jobs)[0], payload: {} }, env);

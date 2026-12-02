@@ -1258,8 +1258,25 @@
         },
         {
           "$ref": "#/definitions/UnevaluableProgram"
+        },
+        {
+          "$ref": "#/definitions/VariableProgram"
         }
       ]
+    },
+    "VariableProgram": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "source"],
+      "properties": {
+        "kind": {
+          "const": "variable"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "."
+        }
+      }
     }
   }
 }

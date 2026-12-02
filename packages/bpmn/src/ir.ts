@@ -52,7 +52,17 @@ export interface IrUnevaluableProgram {
 }
 
 /** Any compiled expression, discriminated by `kind`. FEEL programs keep the C1 kinds `expression` and `unaryTests`. */
-export type IrProgram = FeelProgram | IrXPathProgram | IrJuelProgram | IrUnevaluableProgram;
+/**
+ * A plain reference to a variable by name (issue #57): a data association source, a loop data input or output item whose
+ * name is not a FEEL name, such as `DataOutput_ID-ee74`. It evaluates to the visible variable, or null when it is unset,
+ * without parsing the name in any expression language. `source` is the name.
+ */
+export interface IrVariableProgram {
+  readonly kind: 'variable';
+  readonly source: string;
+}
+
+export type IrProgram = FeelProgram | IrXPathProgram | IrJuelProgram | IrUnevaluableProgram | IrVariableProgram;
 
 /** A compiled expression or a static literal string. Camunda 8 writes FEEL with a leading `=`; anything else is static. */
 export type IrExpression = IrProgram | string;

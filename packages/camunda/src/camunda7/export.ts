@@ -12,7 +12,7 @@ import { type FeelCompiler, isFeelProgram } from '../feel.js';
 import { bindingKind, type ElementFragment, type ExpressionSite, type IngestResult } from '../fragment.js';
 import { CAMUNDA_NS, type CamundaModdle, createModdle, type Dialect, MODELER_NS, type ModdleElement, writeBpmn, ZEEBE_NS } from '../moddle.js';
 import { child, many, str } from '../moddle-util.js';
-import { CAMUNDA7_ATTRIBUTES, CAMUNDA7_DEFAULT_RETRIES, ingestCamunda7 } from './ingest.js';
+import { CAMUNDA7_ATTRIBUTES, CAMUNDA7_DEFAULT_RETRIES, ingestCamunda7, localReadName } from './ingest.js';
 import { isJuelExpression, juelConstant, juelForFeel } from './juel.js';
 import { definitionFeel, exactText, variableName } from './parameter.js';
 
@@ -516,6 +516,9 @@ class Camunda7Writer {
       }
       const name = isFeelProgram(p.source) ? variableName(p.source.source) : undefined;
       if (name !== undefined) return this.c(direction, { source: name, target: p.target });
+      // A local read (`localRead`) is a camunda:in with `local`.
+      const localName = direction === 'In' && typeof p.source !== 'string' && p.source.kind === 'juel' ? localReadName(p.source.source) : undefined;
+      if (localName !== undefined) return this.c(direction, { source: localName, target: p.target, local: true });
       const expression = this.juel(id, p.source, orig.get(`camunda:${direction}:${p.target}`), `${direction.toLowerCase()} ${p.target}`);
       return expression === undefined ? undefined : this.c(direction, { sourceExpression: expression, target: p.target });
     };

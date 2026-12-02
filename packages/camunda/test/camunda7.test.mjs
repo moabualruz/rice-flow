@@ -409,3 +409,16 @@ test('a list parameter with JUEL entries compiles to one JUEL collection program
   // An unknown entry identifier fails the mapping, as in Camunda 7.
   assert.equal(run(ir, {}).status, 'incident');
 });
+
+test('a local camunda:in source compiles to JUEL getVariableLocal and round trips', async () => {
+  const xml = wrap(
+    '<bpmn:callActivity id="c" calledElement="child"><bpmn:extensionElements><camunda:in source="x" target="y" local="true" /></bpmn:extensionElements></bpmn:callActivity>',
+  );
+  const r = await ingestCamunda7(xml, { feel });
+  assert.deepEqual(strip(r.fragments.get('c')).io.inputs, [{ target: 'y', source: { juel: '${execution.getVariableLocal("x")}' } }]);
+  assert.ok(!r.diagnostics.some((d) => d.code === 'camunda7.in-out-local'));
+  const exported = await exportCamunda7(r.definitions, 'camunda7', r.fragments);
+  assert.match(exported.xml, /<camunda:in source="x" target="y" local="true" \/>/);
+  const again = await ingestCamunda7(exported.xml, { feel });
+  assert.deepEqual(strip(again.fragments), strip(r.fragments));
+});
