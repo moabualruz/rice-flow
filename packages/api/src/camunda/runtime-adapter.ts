@@ -313,9 +313,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
       if (!inScope(element, scope) || element.state !== 'ACTIVE' || (element.type !== 'SUB_PROCESS' && element.type !== 'AD_HOC_SUB_PROCESS')) {
         throw new CamundaRejection('ACTIVATE', 'NOT_FOUND', reasons.adHocNotFound(adHocSubProcessInstanceKey));
       }
-      if (request.cancelRemainingInstances) {
-        throw notSupported('Ad-hoc cancelRemainingInstances', 'activateElements uses the model completion condition setting');
-      }
+      const cancelRemainingInstances = request.cancelRemainingInstances === true;
       const elementIds = request.elements.map((e) => e.elementId);
       let variables: TemporalJsonObject | undefined;
       for (const item of request.elements) {
@@ -339,11 +337,19 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
       const wf = handle(String(element.processInstanceKey));
       if (ir && 'query' in wf && typeof wf.query === 'function') {
         const { engine } = await wf.query(stateQuery);
-        const problems = adHocProblems(ir, engine, adHocSubProcessInstanceKey, elementIds);
+        const problems = adHocProblems(ir, engine, adHocSubProcessInstanceKey, elementIds, false, cancelRemainingInstances);
         if (problems.length > 0) throw new CamundaRejection('ACTIVATE', 'INVALID_ARGUMENT', problems.join('; '));
       }
       await wf.executeUpdate(activateElementsDef, {
-        args: [{ inputId: inputId(), elementInstanceKey: adHocSubProcessInstanceKey, elements: elementIds, ...(variables ? { variables } : {}) }],
+        args: [
+          {
+            inputId: inputId(),
+            elementInstanceKey: adHocSubProcessInstanceKey,
+            elements: elementIds,
+            ...(variables ? { variables } : {}),
+            ...(request.cancelRemainingInstances !== undefined ? { cancelRemainingInstances: request.cancelRemainingInstances } : {}),
+          },
+        ],
       });
     },
 

@@ -212,7 +212,13 @@ export type EngineEvent = Input &
     | { readonly type: 'keys'; readonly key: KeyBlock }
     // Select activities of a running ad hoc subprocess (`adHocProblems` says why a selection would be refused; a refused
     // selection changes nothing). `variables` are set locally on the ad hoc subprocess first.
-    | { readonly type: 'activateElements'; readonly elementInstanceKey: string; readonly elements: readonly string[]; readonly variables?: Json }
+    | {
+        readonly type: 'activateElements';
+        readonly elementInstanceKey: string;
+        readonly elements: readonly string[];
+        readonly variables?: Json;
+        readonly cancelRemainingInstances?: boolean;
+      }
   );
 
 export type EngineCommand =
