@@ -4,7 +4,9 @@
 // a buffered message an opened subscription drains is returned for the workflow to apply as a message event.
 import type { ProjectionRecord } from '@moabualruz/rice-flow-bpmn-runtime';
 import type { ApplyContext, ApplyResult, MessageRow, RiceFlowStore, Subscription } from '@moabualruz/rice-flow-store';
+import { type FormRef, resolveFormKey } from './forms.js';
 import type { MessageRouter } from './messages.js';
+import type { ResourceService } from './resources.js';
 
 export interface ProjectionBatch {
   readonly records: readonly ProjectionRecord[];
@@ -22,10 +24,35 @@ export interface ProjectionResult extends ApplyResult {
 
 const ENDED = new Set(['completed', 'terminated']);
 
-export function createProjectionActivity(options: { readonly store: RiceFlowStore; readonly router: MessageRouter; readonly onError?: (error: unknown) => void }) {
+export function createProjectionActivity(options: {
+  readonly store: RiceFlowStore;
+  readonly router: MessageRouter;
+  readonly resources?: Pick<ResourceService, 'instanceEnded'>;
+  readonly onError?: (error: unknown) => void;
+}) {
   const { store, router } = options;
+
+  /** A user task that links a form by id gets the key of the form its binding resolves to, as Camunda records it. */
+  async function withFormKeys(records: readonly ProjectionRecord[], context: ApplyContext): Promise<readonly ProjectionRecord[]> {
+    if (!records.some((r) => r.valueType === 'userTask' && r.intent === 'created')) return records;
+    const definition = (await store.projections.get('processDefinition', context.processDefinitionKey)) as Record<string, unknown> | undefined;
+    const deploymentKey = (definition?.deploymentKey as string | null | undefined) ?? null;
+    const out: ProjectionRecord[] = [];
+    for (const r of records) {
+      const value = r.value as Record<string, unknown> | undefined;
+      const form = value?.form as FormRef | undefined;
+      if (r.valueType !== 'userTask' || r.intent !== 'created' || form?.kind !== 'formId') {
+        out.push(r);
+        continue;
+      }
+      const key = await resolveFormKey(store, form, context.tenantId, deploymentKey);
+      out.push({ ...r, value: { ...value, form: key ? { kind: 'formKey', value: key } : null } } as ProjectionRecord);
+    }
+    return out;
+  }
+
   return async function project(batch: ProjectionBatch): Promise<ProjectionResult> {
-    const applied = await store.projections.apply(batch.records, batch.context);
+    const applied = await store.projections.apply(await withFormKeys(batch.records, batch.context), batch.context);
     for (const id of batch.closed ?? []) await store.correlation.unsubscribe(id);
     const drained: { subscriptionId: string; message: MessageRow }[] = [];
     for (const sub of batch.opened ?? []) {
@@ -38,6 +65,8 @@ export function createProjectionActivity(options: { readonly store: RiceFlowStor
       // A buffered keyed start starts another instance: carried in the background (never this workflow), and the
       // delivery lease brings it back through the sweep if this process dies first.
       if (next) void router.dispatch(next).catch((error) => options.onError?.(error));
+      // A draining definition goes once its last instance ended.
+      await options.resources?.instanceEnded(batch.context.processDefinitionKey);
     }
     return { ...applied, drained };
   };

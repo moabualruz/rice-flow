@@ -229,7 +229,7 @@ export const coreCases = [
   }),
   core({
     id: 'core-complex-activation',
-    clause: '13.3.5 complex gateway: fires when the activation condition holds, then absorbs the rest of the wave',
+    clause: '13.4.5 complex gateway: fires when the activation condition holds, then fires once more on reset without output',
     ir: process({
       elements: [start('s'), and('fork'), serviceTask('a'), serviceTask('b'), serviceTask('c'), complex('cx', 'activationCount >= 2'), task('after'), end('e')],
       flows: [
@@ -240,7 +240,7 @@ export const coreCases = [
         flow('a', 'cx'),
         flow('b', 'cx'),
         flow('c', 'cx'),
-        flow('cx', 'after'),
+        flow('cx', 'after', { condition: 'waitingForStart' }),
         flow('after', 'e'),
       ],
     }),
@@ -266,6 +266,8 @@ export const coreCases = [
       el('e', 'activated'),
       el('e', 'completed'),
       el('b', 'completed'),
+      el('cx', 'activated', 2),
+      el('cx', 'completed', 2),
       el('p', 'completed'),
     ],
   }),
@@ -419,7 +421,7 @@ export const coreCases = [
   }),
   core({
     id: 'core-link-events',
-    clause: '10.5.6 link events connect two sections of a process level',
+    clause: '10.5.5 link events: the throw continues at its catch, both reporting like other flow nodes',
     ir: process({
       elements: [start('s'), throwEvent('go', link('L')), catchEvent('land', link('L')), task('t'), end('e')],
       flows: [flow('s', 'go'), flow('land', 't'), flow('t', 'e')],
@@ -517,13 +519,13 @@ export const coreCases = [
     ],
   }),
   core({
-    id: 'core-terminate-end',
-    clause: '13.5.6 terminate end event terminates every other token of its scope',
+    id: 'core-terminate-end-default-completes',
+    clause: '13.5.6 terminate end event, Camunda 8 mode (default): other tokens end and the instance completes',
     ir: process({
       elements: [start('s'), and('f'), serviceTask('long'), end('stop', terminateDef())],
       flows: [flow('s', 'f'), flow('f', 'long'), flow('f', 'stop')],
     }),
-    inputs: [{ type: 'start', variables: {} }],
+    inputs: [{ type: 'start', variables: { a: 1 } }],
     expected: [
       ...andThen('p', 's'),
       el('f', 'activated'),
@@ -534,6 +536,28 @@ export const coreCases = [
       cmd('cancelJob', {}),
       el('stop', 'completed'),
       el('p', 'completed'),
+      cmd('complete', { variables: { a: 1 } }),
+    ],
+  }),
+  core({
+    id: 'core-terminate-end-bpmn-mode',
+    clause: '13.5.6 terminate end event, BPMN mode (terminateEndEvent: terminate): the instance is abnormally terminated',
+    ir: process({
+      elements: [start('s'), and('f'), serviceTask('long'), end('stop', terminateDef())],
+      flows: [flow('s', 'f'), flow('f', 'long'), flow('f', 'stop')],
+    }),
+    inputs: [{ type: 'start', variables: {}, options: { terminateEndEvent: 'terminate' } }],
+    expected: [
+      ...andThen('p', 's'),
+      el('f', 'activated'),
+      el('f', 'completed'),
+      el('long', 'activated'),
+      el('stop', 'activated'),
+      el('long', 'terminated'),
+      cmd('cancelJob', {}),
+      el('stop', 'completed'),
+      el('p', 'terminated'),
+      cmd('terminate', {}),
     ],
   }),
   core({

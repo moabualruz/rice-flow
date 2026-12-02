@@ -37,7 +37,11 @@ export interface ProjectionStore {
   rank<E extends Entity>(entity: E, query: RankedTextQuery): Promise<RankedHit<E>[]>;
   get<E extends Entity>(entity: E, key: string): Promise<EntityRow<E> | undefined>;
   /** The highest version of a versioned definition, read from the primary store (never a lagging search index). */
-  latestVersion<E extends 'processDefinition' | 'decisionDefinition' | 'decisionRequirements' | 'form'>(entity: E, id: string, tenantId: string): Promise<EntityRow<E> | undefined>;
+  latestVersion<E extends 'processDefinition' | 'decisionDefinition' | 'decisionRequirements' | 'form' | 'resource'>(
+    entity: E,
+    id: string,
+    tenantId: string,
+  ): Promise<EntityRow<E> | undefined>;
   /** A fresh key block; with `operationId`, the same block for every call with that id (a retried activity). */
   allocateKeys(count: number, operationId?: string): Promise<KeyBlock>;
 }

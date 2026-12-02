@@ -25,7 +25,7 @@ Additions to the plan's C4 sketch, recorded in the plan:
 - `env.feel` is an `ExpressionEvaluator` (JSON variables in, JSON value or failure out). `fromFeelEvaluator(evaluator, codec)`
   adapts a contract C1 `FeelEvaluator` once the FEEL package supplies its JSON codec.
 - Every event may carry `inputId`; a seen id (window of 2,000) makes the step a no-op, so redelivered inputs are idempotent.
-- Key blocks: the first key of the `start` block is the process instance key. Below 256 remaining keys the engine emits
+- Key blocks: the first key of the `start` block is the process instance key (or `start.processInstanceKey` when given). Below 256 remaining keys the engine emits
   `requestKeys`; the adapter answers with a `keys` event. An exhausted block throws `EngineFault('KEY_BLOCK_EXHAUSTED')`:
   supply a block and retry the input.
 - `setVariables` takes `local` (default false: set in the innermost scope that defines the variable, else the root).
@@ -52,9 +52,41 @@ Additions to the plan's C4 sketch, recorded in the plan:
 | Variables | Zeebe propagation: input mappings create locals; outputs (or, without outputs, the result variables) set the innermost scope that defines each name, else the root |
 | Jobs | `scheduleJob`; failure with retries left schedules again; at zero an incident; resolution schedules again with at least one retry; a BPMN error is thrown at the task |
 | Incidents | Every expression or binding failure becomes an incident carrying a retry action, never a thrown step |
+| Unbound tasks | A plain BPMN service, send, script or business rule task without a binding is a job typed by its element id; a send task with a message publishes it |
+| Terminate end | Ends every other token of its scope, then completes. Default (Camunda 8): its scope then completes, so at the process level the instance ends `completed`. With `options.terminateEndEvent: 'terminate'` on `start` (per deployment, fixed for the instance; BPMN 2.0.2 clause 13.5.6): the scope is `terminated`, at the process level with the `terminate` command (ADR 0001 ruling) |
+
+### Scopes (`src/scopes.ts`, unit U08)
+
+| Area | Behavior |
+| --- | --- |
+| Subprocesses | An embedded or transaction subprocess opens a scope instance (data objects, event subprocess starts), then starts at its none start event or, without one, at every flow node without incoming flows; it completes when its last inner token ends |
+| Event subprocesses | Timer, message, signal and conditional starts are armed on the enclosing scope instance; error and escalation starts are found when thrown. Interrupting: every other token of the scope ends and its other event subprocess starts close. Non-interrupting: the trigger stays open (a timer cycle re-arms) |
+| Boundary events | Armed when the activity (or its loop body) activates and closed when it ends. Interrupting: the activity is terminated first. Non-interrupting: the activity keeps running and the trigger stays open |
+| Error | Innermost catch wins: at each level event subprocesses of the scope come before boundary events of the activity, and a matching code before a catch-all. A job or child error reports `errorThrown` and the activity is terminated by the catch; an error end event reports `errorThrown` and completes. Uncaught: an `UNHANDLED_ERROR_EVENT` incident |
+| Escalation | Same search; non-interrupting catches let the throw continue; an uncaught escalation just completes |
+| Compensation | Completed activities with a handler enter the log; a completed subprocess or loop body without its own handler stands for its inner entries. A compensation throw runs the handlers one at a time in reverse completion order (boundary event `activated` and `completed`, handler, then `compensated` on the compensated activity) and completes after the last when it waits. A subprocess holding a compensation event subprocess is compensated by running that event subprocess |
+| Transaction | A cancel end event ends the other tokens of the transaction, compensates it, completes, then the transaction is `terminated` and its cancel boundary fires |
+| Loops | Multi-instance (parallel or sequential; collection or cardinality; `inputElement`, `outputCollection`, `outputElement`; completion condition with `numberOfInstances`, `numberOfActiveInstances`, `numberOfCompletedInstances`, `numberOfTerminatedInstances`, `loopCounter`) and standard loops (pre- or post-tested, `maximum`) run inner instances under a body instance of the same element id; boundary events attach to the body; a multi-instance marker with neither a collection nor a cardinality runs one instance |
+| Call activity | `startChild` with the called process id, its binding and the variables (all visible ones unless `propagateAll.toChild` is false, plus mapped inputs); on completion all child variables merge unless `propagateAll.toParent` is false, then output mappings apply. A child failure with an error code is a BPMN error at the call activity. A started child keeps the key its parent allocated (`start.processInstanceKey`) |
+
+### Known gaps
+
+- Ad hoc subprocesses raise `UNSUPPORTED_ELEMENT` (corpus clause 13.3.5 is an owner question with no owning unit).
+- An error uncaught at a child's process level becomes an incident in the child; it reaches the parent only when the
+  adapter reports `childFailed` with the error code.
+- `async` before and after are not modeled: every step is already durable in Temporal history.
+- Exclusive gateway conditions are evaluated in IR flow order, and the canonical IR sorts flows by id, so document order
+  is not preserved.
 
 ## Tests
 
+- `test/corpus.test.mjs`: the corpus gate is the U09 ratchet (`rice-flow-bpmn-corpus` `corpus/reducer-passing.json`); this test
+  checks that every case tagged `core`, `scopes`, `compensation`, `transaction` or `multi-instance` is listed there. An engine
+  change adds the ids it makes pass to the ratchet in the same change. `test/corpus/subject.mjs` runs the corpus on the
+  reducer (BPMN XML through `bpmn-moddle` and the `rice-flow-bpmn` compiler, FEEL on `feelin`) until U09 merges it into the
+  corpus package. Print the per-clause
+  report with `node --import tsx test/corpus-report.mjs [tag ...]`.
+- `test/scopes.test.mjs`: owned scope cases (`test/corpus/scope-cases.mjs`) for behavior the shared corpus does not cover.
 - `test/core.test.mjs`: the core execution cases (`test/corpus/core-cases.mjs`, contract C5 format, tag `core`, each with
   its BPMN 2.0.2 clause and provenance) on the pure reducer, through `test/corpus/runner.mjs`.
 - `test/properties.test.mjs`: seeded property tests; token conservation at parallel joins, inclusive joins never deadlocking
