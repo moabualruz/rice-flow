@@ -6,8 +6,9 @@
 // Not backed yet, and refused with 501 until the store supports them: process instance history deletion. Every refusal
 // names the missing piece.
 import { randomUUID } from 'node:crypto';
-import { type MigrationPlan, migrationProblems, modificationProblems } from '@moabualruz/rice-flow-bpmn-runtime';
+import { adHocProblems, type MigrationPlan, migrationProblems, modificationProblems } from '@moabualruz/rice-flow-bpmn-runtime';
 import {
+  activateElements as activateElementsDef,
   assignBusinessId as assignBusinessIdDef,
   assignUserTask as assignUserTaskDef,
   type BpmnIr,
@@ -22,6 +23,7 @@ import {
   setVariables as setVariablesDef,
   stateQuery,
   suspend as suspendDef,
+  type JsonObject as TemporalJsonObject,
   unassignUserTask as unassignUserTaskDef,
   updateUserTask as updateUserTaskDef,
 } from '@moabualruz/rice-flow-bpmn-temporal';
@@ -285,6 +287,45 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
             targetProcessDefinitionVersion: Number(target.version),
           },
         ],
+      });
+    },
+
+    async activateAdHocActivities(adHocSubProcessInstanceKey, request, scope) {
+      const element = await get('elementInstance', adHocSubProcessInstanceKey);
+      if (!inScope(element, scope) || element.state !== 'ACTIVE' || (element.type !== 'SUB_PROCESS' && element.type !== 'AD_HOC_SUB_PROCESS')) {
+        throw new CamundaRejection('ACTIVATE', 'NOT_FOUND', reasons.adHocNotFound(adHocSubProcessInstanceKey));
+      }
+      if (request.cancelRemainingInstances) {
+        throw notSupported('Ad-hoc cancelRemainingInstances', 'activateElements uses the model completion condition setting');
+      }
+      const elementIds = request.elements.map((e) => e.elementId);
+      let variables: TemporalJsonObject | undefined;
+      for (const item of request.elements) {
+        if (!item.variables) continue;
+        variables ??= {};
+        for (const [k, v] of Object.entries(item.variables)) {
+          if (k in variables && JSON.stringify(variables[k]) !== JSON.stringify(v)) {
+            throw new CamundaRejection('ACTIVATE', 'INVALID_ARGUMENT', `Conflicting variable '${k}' across ad-hoc elements.`);
+          }
+          (variables as Record<string, unknown>)[k] = v;
+        }
+      }
+      const definition = await get('processDefinition', String(element.processDefinitionKey));
+      const ir = definition?.ir as BpmnIr | undefined;
+      if (ir) {
+        const irElement = ir.elements.find((e) => e.id === String(element.elementId));
+        if (irElement?.kind !== 'subProcess' || !irElement.adHoc) {
+          throw new CamundaRejection('ACTIVATE', 'NOT_FOUND', reasons.adHocNotFound(adHocSubProcessInstanceKey));
+        }
+      }
+      const wf = handle(String(element.processInstanceKey));
+      if (ir && 'query' in wf && typeof wf.query === 'function') {
+        const { engine } = await wf.query(stateQuery);
+        const problems = adHocProblems(ir, engine, adHocSubProcessInstanceKey, elementIds);
+        if (problems.length > 0) throw new CamundaRejection('ACTIVATE', 'INVALID_ARGUMENT', problems.join('; '));
+      }
+      await wf.executeUpdate(activateElementsDef, {
+        args: [{ inputId: inputId(), elementInstanceKey: adHocSubProcessInstanceKey, elements: elementIds, ...(variables ? { variables } : {}) }],
       });
     },
 

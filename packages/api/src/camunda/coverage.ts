@@ -34,8 +34,6 @@ export const DEFERRED: readonly (readonly [RegExp, string])[] = [
     /^POST \/v2\/(process-instances\/(cancellation|deletion|migration|modification|incident-resolution|resumption|suspension)|decision-instances\/deletion|jobs\/batch-update)$/,
     'batch operations need the batch operation service',
   ],
-  [/^GET \/v2\/process-instances\/\{processInstanceKey\}\/sequence-flows$/, 'needs sequence flow projection entity in the store (U10)'],
-  [/^POST \/v2\/element-instances\/ad-hoc-activities\//, 'ad-hoc sub-process activation needs the token engine scope support (U08)'],
   [/^POST \/v2\/conditionals\/evaluation$/, 'root level conditional start events need conditional start support in the runtime services'],
   [/^POST \/v2\/user-tasks\/\{userTaskKey\}\/audit-logs\/search$/, 'user task audit log search needs an audit log projection in the store'],
 ];

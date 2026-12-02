@@ -26,6 +26,7 @@ export const reasons = {
   processInstanceNotFound: (key: string) => `Expected to cancel a process instance with key '${key}', but no such process was found`,
   modifyNotFound: (key: string) => `Expected to modify process instance with key '${key}', but no such process was found`,
   migrateNotFound: (key: string) => `Expected to migrate process instance with key '${key}', but no such process was found`,
+  adHocNotFound: (key: string) => `Expected to activate activities for ad-hoc sub-process with key '${key}', but no such ad-hoc sub-process was found`,
   suspendNotFound: (key: string) => `Expected to suspend a process instance with key '${key}', but no such process was found`,
   alreadySuspended: (key: string) => `Expected to suspend a process instance with key '${key}', but it is already suspended`,
   resumeNotFound: (key: string) => `Expected to resume a process instance with key '${key}', but no such process was found`,
@@ -249,6 +250,15 @@ export interface CamundaRuntime {
     request: {
       readonly targetProcessDefinitionKey: string;
       readonly mappingInstructions: MigrationPlan['mappings'];
+    },
+    scope: TenantScope,
+  ): Promise<void>;
+  /** Activates inner elements of a running ad-hoc sub-process instance. */
+  activateAdHocActivities(
+    adHocSubProcessInstanceKey: string,
+    request: {
+      readonly elements: readonly { readonly elementId: string; readonly variables?: Readonly<Record<string, unknown>> }[];
+      readonly cancelRemainingInstances?: boolean;
     },
     scope: TenantScope,
   ): Promise<void>;
