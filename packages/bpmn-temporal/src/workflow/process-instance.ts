@@ -69,6 +69,7 @@ import {
   type UpdateAck,
   variablesQuery,
 } from '../definitions.js';
+import { type JuelBeanRegistry, resolveJuelBeans, withJuelResolver } from '../languages.js';
 
 /**
  * Continue-as-new thresholds. The defaults are the `bpmn.execution.*` bounds of the `rice-flow-standard-v1` profile
@@ -91,6 +92,8 @@ export interface BpmnWorkflowLimits {
 export interface BpmnWorkflowOptions {
   /** The FEEL evaluator, pinned per worker build; the IR names the evaluator identity it was compiled for. */
   readonly feel: ExpressionEvaluator;
+  /** Worker-configured deployment/process JUEL beans (`JuelHostObject`s); `execution` stays the default when unmatched. */
+  readonly juel?: JuelBeanRegistry;
   readonly limits?: BpmnWorkflowLimits;
   /** Task queue of the job broker's `rf.job` activity (default: the workflow's own task queue). */
   readonly jobTaskQueue?: string;
@@ -162,6 +165,19 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     let rebase = false;
     // Handlers register before the first await, so a query or update never meets a run without them.
     let ir: BpmnIr | undefined;
+    let cachedDefKey: string | undefined;
+    let cachedProcessId: string | undefined;
+    let cachedEvaluator: ExpressionEvaluator = options.feel;
+    const evaluator = (): ExpressionEvaluator => {
+      if (!options.juel) return options.feel;
+      const bpmnProcessId = ir?.bpmnProcessId;
+      if (cachedDefKey === definition.definitionKey && cachedProcessId === bpmnProcessId) return cachedEvaluator;
+      cachedDefKey = definition.definitionKey;
+      cachedProcessId = bpmnProcessId;
+      const resolver = resolveJuelBeans(options.juel, { definitionKey: definition.definitionKey, bpmnProcessId, tenantId });
+      cachedEvaluator = resolver ? withJuelResolver(options.feel, resolver) : options.feel;
+      return cachedEvaluator;
+    };
     const waitingStart: { readonly inputId: string; readonly deferred: Deferred }[] = [];
 
     const seen = (inputId: string) => engine.dedupe.includes(inputId);
@@ -587,7 +603,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       if (event.type === 'cancel') cancelRequested = true;
       let result: ReturnType<typeof step>;
       try {
-        result = step(ir!, engine, event, { now: new Date(Date.now()).toISOString(), feel: options.feel });
+        result = step(ir!, engine, event, { now: new Date(Date.now()).toISOString(), feel: evaluator() });
       } catch (error) {
         if (error instanceof EngineFault && error.code === 'KEY_BLOCK_EXHAUSTED') {
           // The step needs more keys than the block holds; nothing changed (step is pure). Refill and retry the event.
