@@ -173,3 +173,65 @@ test('correlate reports the target that accepted, and not found when every targe
   await open(none, sub('2090', '5090'));
   await assert.rejects(none.router.correlate({ name: 'paid', correlationKey: 'o-1' }), (e) => e instanceof NotCorrelatedError);
 });
+
+test('projecting migrated message and signal subscription records updates their elementId and search rows', async () => {
+  const h = makeHarness();
+  const { initialState, step } = await import('../../bpmn-runtime/src/index.ts');
+  const { testEvaluator } = await import('../../bpmn-runtime/test/support/feel.mjs');
+  const { and, catchEvent, end, feel, flow, message, process, signal, start } = await import('../../bpmn-runtime/test/support/ir.mjs');
+  const v1 = process({
+    id: 'wait',
+    elements: [start('s'), and('pg'), catchEvent('oldMsg', message('paid')), catchEvent('oldSig', signal('alarm')), end('e1'), end('e2')],
+    flows: [flow('s', 'pg'), flow('pg', 'oldMsg'), flow('pg', 'oldSig'), flow('oldMsg', 'e1'), flow('oldSig', 'e2')],
+    messages: [{ id: 'paid', name: 'paid', correlationKey: '"o-1"' }],
+    signals: ['alarm'],
+  });
+  const v2 = {
+    ...process({
+      id: 'wait',
+      elements: [start('s'), and('pg'), catchEvent('newMsg', message('paid')), catchEvent('newSig', signal('alarm')), end('e1'), end('e2')],
+      flows: [flow('s', 'pg'), flow('pg', 'newMsg'), flow('pg', 'newSig'), flow('newMsg', 'e1'), flow('newSig', 'e2')],
+      messages: [{ id: 'paid', name: 'paid', correlationKey: '"o-1"' }],
+      signals: ['alarm'],
+    }),
+    sha256: 'v2',
+  };
+  const keys = { start: '2251799813695000', end: '2251799813696000' };
+  const env = { now: '2026-01-01T00:00:00.000Z', feel: testEvaluator };
+  const first = step(v1, initialState(), { type: 'start', variables: {}, key: keys }, env);
+  const opened = first.commands
+    .filter((c) => c.type === 'openSubscription')
+    .map((c) => ({ ...c.subscription, tenantId: '<default>', processDefinitionKey: '100', bpmnProcessId: 'wait', processDefinitionVersion: 1 }));
+  await h.project({
+    records: first.commands.filter((c) => c.type === 'project').flatMap((c) => c.records),
+    context: { at: env.now, tenantId: '<default>', processDefinitionKey: '100', processDefinitionId: 'wait', processDefinitionVersion: 1 },
+    opened,
+  });
+  const migrated = step(
+    v1,
+    first.state,
+    {
+      type: 'migrate',
+      plan: {
+        targetIrSha256: 'v2',
+        mappings: [
+          { sourceElementId: 'oldMsg', targetElementId: 'newMsg' },
+          { sourceElementId: 'oldSig', targetElementId: 'newSig' },
+        ],
+      },
+      target: v2,
+    },
+    env,
+  );
+  await h.project({
+    records: migrated.commands.filter((c) => c.type === 'project').flatMap((c) => c.records),
+    context: { at: env.now, tenantId: '<default>', processDefinitionKey: '101', processDefinitionId: 'wait', processDefinitionVersion: 2, processDefinitionName: 'Wait v2' },
+  });
+  const msgSub = opened.find((s) => s.kind === 'message');
+  const msgRow = await h.store.projections.get('messageSubscription', msgSub.id);
+  assert.equal(msgRow.elementId, 'newMsg');
+  assert.equal(msgRow.processDefinitionKey, '101');
+  assert.equal(msgRow.processDefinitionVersion, 2);
+  const sigTargets = await h.store.correlation.signalTargets('alarm', '<default>');
+  assert.equal(sigTargets.subscriptions[0].elementId, 'newSig');
+});

@@ -1,6 +1,6 @@
 export * from './camunda.js';
 export { planApply, planRowWrites } from './core/apply.js';
-export { checkClaimArgs, claimJob, isClaimable, newJobRow, reinsertJob, transitionJob } from './core/jobs.js';
+export { checkClaimArgs, checkJobMigration, claimJob, isClaimable, migrateJob, newJobRow, reinsertJob, transitionJob } from './core/jobs.js';
 export { camundaElementType, HANDLED, javaHashCode, project, rowsNeeded, VARIABLE_VALUE_LIMIT } from './core/project.js';
 export * from './correlation.js';
 export * from './entities.js';

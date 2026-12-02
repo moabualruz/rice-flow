@@ -7,10 +7,12 @@ import {
   checkMessage,
   checkStart,
   checkSubscription,
+  checkSubscriptionMigration,
   correlatedRow,
   isAlive,
   isInterrupting,
   messageRow,
+  migrateSubscription,
   primaryDelivery,
   sameSubscription,
   selectInstanceTargets,
@@ -18,7 +20,7 @@ import {
   startSearchRow,
   subscriptionSearchRow,
 } from '../core/correlation.js';
-import { checkClaimArgs, claimJob, eventKindOf, isClaimable, jobEvent, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
+import { checkClaimArgs, checkJobMigration, claimJob, eventKindOf, isClaimable, jobEvent, migrateJob, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
 import { project, rowsNeeded } from '../core/project.js';
 import type { CorrelationTable, Delivery, DeliveryTarget, MessageInput, MessageRow, PublishResult, StartSubscription, Subscription, SweepResult } from '../correlation.js';
 import type { Entity, EntityRow } from '../entities.js';
@@ -243,6 +245,15 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       if (outcome.kind === 'fail' || outcome.kind === 'updateRetries') wake();
       return t.row;
     },
+    async migrate(update) {
+      live();
+      checkJobMigration(update);
+      const now = clock();
+      const updated = migrateJob(jobsTable().get(update.jobKey), update, now);
+      if (!updated) return undefined;
+      jobsTable().set(update.jobKey, updated);
+      return updated;
+    },
     async get(jobKey) {
       live();
       return jobsTable().get(jobKey);
@@ -417,6 +428,19 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       if (!s || s.status === 'closed') return;
       s.status = 'closed';
       setSubState(s.sub, 'DELETED', clock());
+    },
+    async migrate(update) {
+      live();
+      checkSubscriptionMigration(update);
+      const s = subs.get(update.id);
+      if (!s || s.status === 'closed') return undefined;
+      const updated = migrateSubscription(s.sub, update);
+      s.sub = updated;
+      if (updated.kind === 'message') {
+        const current = subRows().get(updated.id) as EntityRow<'messageSubscription'> | undefined;
+        setSubState(updated, current?.messageSubscriptionState ?? 'CREATED', clock());
+      }
+      return updated;
     },
     async acknowledge(deliveryId) {
       live();

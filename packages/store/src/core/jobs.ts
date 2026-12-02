@@ -1,7 +1,7 @@
 // Job row construction and transitions shared by every primary store. Pure: the caller loads the row under its lock,
 // applies the transition and writes the result.
 import { StoreError } from '../errors.js';
-import { isReportedOutcome, type JobInsert, type JobOutcome, type JobRow, type JobState, MAX_PRIORITY, MIN_PRIORITY, TERMINAL_JOB_STATES } from '../jobs.js';
+import { isReportedOutcome, type JobInsert, type JobMigration, type JobOutcome, type JobRow, type JobState, MAX_PRIORITY, MIN_PRIORITY, TERMINAL_JOB_STATES } from '../jobs.js';
 import { assertKey } from '../keys.js';
 import { validateRow } from '../rows.js';
 
@@ -59,6 +59,30 @@ export function reinsertJob(existing: JobRow, input: JobInsert, now: number): Jo
     if (e[field] !== (input as unknown as Record<string, unknown>)[field]) throw new StoreError('conflict', `job ${input.jobKey} exists with a different ${field}`);
   if (input.taskToken === undefined || input.taskToken === existing.taskToken) return existing;
   return { ...existing, taskToken: input.taskToken, lastUpdateTime: iso(now) };
+}
+
+export function checkJobMigration(update: JobMigration): void {
+  if (update === null || typeof update !== 'object') throw new StoreError('invalid-argument', 'job migration must be an object');
+  assertKey(update.jobKey, 'jobKey');
+  if (typeof update.elementId !== 'string' || update.elementId.length === 0) throw new StoreError('invalid-argument', 'elementId is required');
+  if (update.elementInstanceKey !== undefined) assertKey(update.elementInstanceKey, 'elementInstanceKey');
+  assertKey(update.processDefinitionKey, 'processDefinitionKey');
+  if (typeof update.processDefinitionId !== 'string' || update.processDefinitionId.length === 0) throw new StoreError('invalid-argument', 'processDefinitionId is required');
+  if (!Number.isSafeInteger(update.processDefinitionVersion) || update.processDefinitionVersion < 1)
+    throw new StoreError('invalid-argument', 'processDefinitionVersion must be a positive integer');
+}
+
+export function migrateJob(row: JobRow | undefined, update: JobMigration, now: number): JobRow | undefined {
+  if (!row || isTerminal(row)) return undefined;
+  return validateRow('job', {
+    ...row,
+    elementId: update.elementId,
+    elementInstanceKey: update.elementInstanceKey ?? row.elementInstanceKey,
+    processDefinitionKey: update.processDefinitionKey,
+    processDefinitionId: update.processDefinitionId,
+    processDefinitionVersion: update.processDefinitionVersion,
+    lastUpdateTime: iso(now),
+  });
 }
 
 export function isTerminal(row: JobRow): boolean {

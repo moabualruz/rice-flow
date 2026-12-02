@@ -1,6 +1,6 @@
 // Correlation rules shared by every primary store: input validation, target selection and the message subscription
 // search rows. Selection is pure over the candidate sets the caller loaded under the partition lock.
-import type { Delivery, DeliveryTarget, MessageInput, MessageRow, StartSubscription, Subscription } from '../correlation.js';
+import type { Delivery, DeliveryTarget, MessageInput, MessageRow, StartSubscription, Subscription, SubscriptionMigration } from '../correlation.js';
 import type { EntityRow } from '../entities.js';
 import { StoreError } from '../errors.js';
 import { assertKey, compareKeys } from '../keys.js';
@@ -41,6 +41,27 @@ export function checkStart(start: StartSubscription, bpmnProcessId: string, tena
   if (start.bpmnProcessId !== bpmnProcessId || start.tenantId !== tenantId) throw new StoreError('invalid-argument', 'start subscriptions must belong to the replaced process');
   assertKey(start.processDefinitionKey, 'processDefinitionKey');
   assertKey(start.subscriptionKey, 'subscriptionKey');
+}
+
+export function checkSubscriptionMigration(update: SubscriptionMigration): void {
+  if (update === null || typeof update !== 'object') throw new StoreError('invalid-argument', 'subscription migration must be an object');
+  assertKey(update.id, 'subscription id');
+  if (typeof update.elementId !== 'string' || update.elementId.length === 0) throw new StoreError('invalid-argument', 'elementId is required');
+  if (update.elementInstanceKey !== undefined) assertKey(update.elementInstanceKey, 'elementInstanceKey');
+  assertKey(update.processDefinitionKey, 'processDefinitionKey');
+  if (typeof update.bpmnProcessId !== 'string' || update.bpmnProcessId.length === 0) throw new StoreError('invalid-argument', 'bpmnProcessId is required');
+}
+
+export function migrateSubscription(sub: Subscription, update: SubscriptionMigration): Subscription {
+  return {
+    ...sub,
+    elementId: update.elementId,
+    ...(update.elementInstanceKey !== undefined ? { elementInstanceKey: update.elementInstanceKey } : {}),
+    processDefinitionKey: update.processDefinitionKey,
+    bpmnProcessId: update.bpmnProcessId,
+    ...(update.processDefinitionVersion !== undefined ? { processDefinitionVersion: update.processDefinitionVersion } : {}),
+    ...(update.processDefinitionName !== undefined ? { processDefinitionName: update.processDefinitionName } : {}),
+  };
 }
 
 /** Canonical comparison for subscription idempotence. */
