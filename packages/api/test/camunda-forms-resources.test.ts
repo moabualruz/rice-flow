@@ -404,4 +404,35 @@ describe('/v2 forms, generic resources, deletion and call hierarchy', () => {
     assert.equal((await call('GET', '/v2/decision-instances/2251799813685900-1')).status, 404);
     assert.equal((await call('POST', '/v2/decision-instances/2251799813685900/deletion', {})).status, 404);
   });
+
+  test('user task audit logs search returns entries, enforces tenant scope and validates filters', async () => {
+    await store.projections.apply(
+      [
+        { processInstanceKey: '2251799813685412', sequence: 10, valueType: 'userTask', intent: 'assigned', key: '2251799813685417', value: { assignee: 'alice' } },
+        { processInstanceKey: '2251799813685412', sequence: 11, valueType: 'userTask', intent: 'completed', key: '2251799813685417' },
+      ],
+      { at: '2026-12-01T00:05:00.000Z', tenantId: '<default>', processDefinitionKey: defWithFormKey, processDefinitionId: 'rf-approval', processDefinitionVersion: 1 },
+    );
+    assert.equal((await call('POST', '/v2/user-tasks/1/audit-logs/search', {})).status, 404);
+    assert.equal((await call('POST', '/v2/user-tasks/2251799813685417/audit-logs/search', {}, 'beta')).status, 404);
+    assert.equal((await call('POST', '/v2/user-tasks/2251799813685417/audit-logs/search', { filter: { auditLogKey: 'bad-key' } })).status, 400);
+
+    const res = await call('POST', '/v2/user-tasks/2251799813685417/audit-logs/search', {
+      filter: { operationType: { $in: ['ASSIGN', 'COMPLETE'] } },
+      sort: [{ field: 'auditLogKey', order: 'ASC' }],
+    });
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as {
+      items: { operationType: string; entityType: string; userTaskKey: string; relatedEntityKey: string | null }[];
+      page: { totalItems: number };
+    };
+    assert.equal(body.page.totalItems, 2);
+    assert.deepEqual(
+      body.items.map((i) => [i.operationType, i.entityType, i.userTaskKey, i.relatedEntityKey]),
+      [
+        ['ASSIGN', 'USER_TASK', '2251799813685417', 'alice'],
+        ['COMPLETE', 'USER_TASK', '2251799813685417', null],
+      ],
+    );
+  });
 });

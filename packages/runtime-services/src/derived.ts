@@ -91,6 +91,13 @@ export function createDerivedSearchService(options: { readonly store: RiceFlowSt
       return scoped('variable', body, eq('scopeKey', String(task.elementInstanceKey)));
     },
 
+    /** `POST /v2/user-tasks/{key}/audit-logs/search`: audit log entries recorded for one user task. */
+    async userTaskAuditLogs(userTaskKey: string, body: Body, opts?: { readonly tenantIds?: readonly string[] }) {
+      const task = await requireRow('userTask', userTaskKey, 'User task');
+      if (opts?.tenantIds && !opts.tenantIds.includes(String(task.tenantId))) throw new StoreError('not-found', `User task with key ${userTaskKey} not found`);
+      return scoped('auditLog', body, and(eq('userTaskKey', userTaskKey), tenantFilter(opts?.tenantIds)));
+    },
+
     /**
      * `POST /v2/user-tasks/{key}/effective-variables/search`: every variable the task sees, the innermost scope winning
      * for each name (local, then each enclosing scope, then the process instance).

@@ -143,3 +143,32 @@ test('correlated message subscriptions are searchable', async () => {
     [['3100', '5100', 'wait']],
   );
 });
+
+test('user task audit logs search projects user task lifecycle and filters/sorts cleanly', async () => {
+  const h = makeHarness();
+  const context = { at: '2026-01-01T00:00:00.000Z', tenantId: '<default>', processDefinitionKey: '100', processDefinitionId: 'order', processDefinitionVersion: 1 };
+  const pik = '5200';
+  const ut = '9501';
+  await h.project({
+    records: [
+      { processInstanceKey: pik, sequence: 1, valueType: 'processInstance', intent: 'activated', key: pik },
+      { processInstanceKey: pik, sequence: 2, valueType: 'userTask', intent: 'created', key: ut, elementId: 'review', elementInstanceKey: '9502' },
+      { processInstanceKey: pik, sequence: 3, valueType: 'userTask', intent: 'assigned', key: ut, value: { assignee: 'bob', actorType: 'USER', actorId: 'admin' } },
+      { processInstanceKey: pik, sequence: 4, valueType: 'userTask', intent: 'completed', key: ut },
+    ],
+    context,
+  });
+
+  await assert.rejects(h.derived.userTaskAuditLogs('9999', {}), (e) => e.code === 'not-found');
+  await assert.rejects(h.derived.userTaskAuditLogs(ut, {}, { tenantIds: ['other'] }), (e) => e.code === 'not-found');
+
+  const all = await h.derived.userTaskAuditLogs(ut, { sort: [{ field: 'auditLogKey', order: 'DESC' }] });
+  assert.deepEqual(
+    all.items.map((i) => i.operationType),
+    ['COMPLETE', 'ASSIGN', 'CREATE'],
+  );
+  const assign = await h.derived.userTaskAuditLogs(ut, { filter: { operationType: 'ASSIGN' } });
+  assert.equal(assign.items.length, 1);
+  assert.equal(assign.items[0].actorId, 'admin');
+  assert.equal(assign.items[0].relatedEntityKey, 'bob');
+});

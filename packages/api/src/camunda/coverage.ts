@@ -34,7 +34,6 @@ export const DEFERRED: readonly (readonly [RegExp, string])[] = [
     /^POST \/v2\/(process-instances\/(cancellation|deletion|migration|modification|incident-resolution|resumption|suspension)|decision-instances\/deletion|jobs\/batch-update)$/,
     'batch operations need the batch operation service',
   ],
-  [/^POST \/v2\/user-tasks\/\{userTaskKey\}\/audit-logs\/search$/, 'user task audit log search needs an audit log projection in the store'],
 ];
 
 export function deferralOf(method: string, path: string): string | undefined {
