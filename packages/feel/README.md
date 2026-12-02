@@ -43,6 +43,7 @@ deltas from upstream code.
 | The compiled form is a lezer tree evaluated directly | `compile` emits a JSON tree (`[name, from, to, children]`) that the IR stores; `run` evaluates it without re-parsing |
 | No limits | Every evaluation step is counted, nesting depth and list or string sizes are bounded (`feel.limit.steps`, `.depth`, `.length`) |
 | `now()` and `today()` read the host clock | They read the clock injected for the evaluation (`FeelEnvironment.now`) |
+| `matches`, `replace` and `split` compile model patterns with the host `RegExp`, whose backtracking has no step limit (issue #47) | XPath regexes run on the shared bounded engine `@moabualruz/rice-flow-regex`: re2js in linear time, or a backtracker that charges `limits.maxSteps` (backreferences); a catastrophic pattern answers or fails with `feel.limit.steps`, never hangs |
 | Sandbox safety: lezer-feel reads `process.env` | The forked tokenizer reads no host environment; the closure check (`scripts/portability.mjs`) covers the package |
 | Grammar: no `range<T>` type, no empty `context<>` | Added to `feel.grammar` |
 | Semantics: TCK gaps (null and error propagation, range end points, unary `=` and `!=`, quantifier three-valued logic, named and typed parameters, the full range relation set, XPath regular expressions, external functions) | Fixed in the interpreter and built-ins |
@@ -55,7 +56,8 @@ deltas from upstream code.
   @moabualruz/rice-flow-feel` and commit the result; `build` and `typecheck` fail on a stale file (`tools/identity.mjs --check`).
 - Evaluation never reads the host clock, locale, default time zone or random source; `test/determinism.test.mjs`
   compares results across time zones and locales with the clock and `Math.random` trapped.
-- Runtime dependencies are pinned exactly: `decimal.js`, `@lezer/lr`, `@lezer/common`, `@lezer/highlight`, `min-dash`.
+- Runtime dependencies are pinned exactly: `decimal.js`, `@lezer/lr`, `@lezer/common`, `@lezer/highlight`, `min-dash`, and the
+  workspace `@moabualruz/rice-flow-regex`.
   `@lezer/lr` checks `typeof process` for a debug flag; inside the workflow sandbox there is no `process`, and the
   check never affects parsing.
 - Named zone offsets come from the host ECMAScript time zone database (ICU tzdata), which the digest does not cover:

@@ -108,7 +108,8 @@ and booleans and fails on unknown names where FEEL yields null, so no program th
 
 ### Regular expressions
 
-`matches`, `replaceAll`, `replaceFirst` and `split` never use the host's backtracking `RegExp` (`src/regex/`). A pattern
+`matches`, `replaceAll`, `replaceFirst` and `split` never use the host's backtracking `RegExp`: they run on the shared engine
+of `@moabualruz/rice-flow-regex` (`packages/regex`), which FEEL uses for its XPath regexes too. A pattern
 is parsed as `java.util.regex` syntax, then:
 
 - When every construct has an exact RE2 form, it is emitted as RE2 syntax and runs on

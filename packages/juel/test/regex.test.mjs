@@ -2,8 +2,8 @@
 // linear time; backreferences, lookaround, atomic groups and possessive quantifiers run on the step-bounded backtracker.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { regexEngineKind } from '@moabualruz/rice-flow-regex';
 import { DEFAULT_JUEL_LIMITS } from '../dist/index.js';
-import { regexEngineKind } from '../dist/regex/engine.js';
 import { run } from './support.mjs';
 
 const v = (value) => ({ ok: true, value, effects: [] });
