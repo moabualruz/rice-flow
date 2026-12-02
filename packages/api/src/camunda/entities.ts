@@ -529,7 +529,19 @@ export const RESOURCES: readonly ResourceSpec[] = [
   },
 ];
 
-export const RESOURCE_BY_SEGMENT: ReadonlyMap<string, ResourceSpec> = new Map(RESOURCES.map((resource) => [resource.segment, resource]));
+export const RESOURCE_SPEC: ResourceSpec = {
+  segment: 'resources',
+  entity: 'resource',
+  keyParam: 'resourceKey',
+  keyKind: 'key',
+  label: 'Resource',
+  fields: ['resourceName', 'version', 'versionTag', 'resourceId', 'tenantId', 'resourceKey'],
+  sortable: ['resourceKey', 'resourceName', 'resourceId', 'version', 'versionTag', 'deploymentKey', 'tenantId'],
+  filterExtras: ['deploymentKey'],
+  keyFields: ['resourceKey', 'deploymentKey'],
+};
+
+export const RESOURCE_BY_SEGMENT: ReadonlyMap<string, ResourceSpec> = new Map([...RESOURCES, RESOURCE_SPEC].map((resource) => [resource.segment, resource]));
 
 /** Projects a store item onto Camunda's field order; absent fields render as null (or "-1" for the listed keys). */
 export function project(resource: ResourceSpec, item: Readonly<Record<string, unknown>>, shape: 'search' | 'get'): Record<string, unknown> {

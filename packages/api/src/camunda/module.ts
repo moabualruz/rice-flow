@@ -3,7 +3,8 @@
 // projection store (search and get); commands go to the CamundaRuntime port. Tenants map to the caller's principal: a
 // principal limited to some tenants only sees and acts in those.
 import type { IncomingMessage } from 'node:http';
-import { type Entity, entitySpec, isStoreError, MAX_LIMIT, type ProjectionStore, toCamundaItem } from '@moabualruz/rice-flow-store';
+import { createHistoryService, createResourceService, type HistoryService, type ResourceService } from '@moabualruz/rice-flow-runtime-services';
+import { type Entity, entitySpec, isStoreError, MAX_LIMIT, type ProjectionStore, type RiceFlowStore, toCamundaItem } from '@moabualruz/rice-flow-store';
 import { GatewayError } from '../errors.js';
 import type { GatewayModule, ModuleContext } from '../gateway.js';
 import { readBody } from '../http.js';
@@ -11,7 +12,7 @@ import { ALL, type Principal } from '../principal.js';
 import type { HandlerResult, HttpMethod, RouteContext, RouteDefinition } from '../router.js';
 import { any, arr, bind, bool, enumOf, filterOf, int, map, obj, parseJson, type Schema, str } from './body.js';
 import { type ClusterInfoSource, topologyBody } from './cluster.js';
-import { project, RESOURCES, type ResourceSpec } from './entities.js';
+import { project, RESOURCE_SPEC, RESOURCES, type ResourceSpec } from './entities.js';
 import { evaluateExpression } from './expression.js';
 import inventory from './inventory.json' with { type: 'json' };
 import { bindingError, commandRejection, invalidArgument, invalidKey, notFoundProblem, rejection, renderCamundaProblem } from './problem.js';
@@ -21,6 +22,11 @@ export interface CamundaModuleOptions {
   readonly store: ProjectionStore;
   /** Absent: command endpoints answer 503 UNAVAILABLE. */
   readonly runtime?: CamundaRuntime;
+  /** Optional read-side services (defaulted directly over `store` when omitted). */
+  readonly services?: {
+    readonly resources?: Pick<ResourceService, 'form' | 'startForm' | 'userTaskForm' | 'resource' | 'content'>;
+    readonly history?: Pick<HistoryService, 'callHierarchy'>;
+  };
   /** Maximum multipart deployment size. Defaults to 4 MiB, the documented request limit. */
   readonly maxDeploymentBytes?: number;
   /** Cluster facts for topology and status. Absent: both answer 503. */
@@ -173,6 +179,14 @@ export function parseMultipart(body: Buffer, contentType: string | undefined): {
 
 export function camundaModule(options: CamundaModuleOptions): GatewayModule {
   const { store } = options;
+  const readStore = { projections: store } as unknown as RiceFlowStore;
+  const resourcesService =
+    options.services?.resources ??
+    createResourceService({
+      store: readStore,
+      deployments: { reconcileStarts: async () => undefined },
+    });
+  const historyService = options.services?.history ?? createHistoryService({ store: readStore });
   const runtime = (): CamundaRuntime => {
     if (!options.runtime) throw rejection('UNAVAILABLE', 'The runtime services are not configured on this gateway.');
     return options.runtime;
@@ -247,6 +261,61 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
         return json(200, project(resource, item, 'get'));
       });
     }
+
+    search(RESOURCE_SPEC, '/resources/search', 'search_resource');
+    add('GET', '/resources/{resourceKey}', 'get_resource', async (c) => {
+      const key = parseLongParam('resourceKey', c.params.resourceKey as string);
+      const row = (await store.get('resource', key)) as Readonly<Record<string, unknown>> | undefined;
+      if (!visible(c, row)) throw notFoundProblem(`Resource with key '${key}' not found`);
+      return json(200, await resourcesService.resource(key));
+    });
+    add('GET', '/resources/{resourceKey}/content', 'getResourceContent', async (c) => {
+      const key = parseLongParam('resourceKey', c.params.resourceKey as string);
+      const row = (await store.get('resource', key)) as Readonly<Record<string, unknown>> | undefined;
+      if (!visible(c, row)) throw notFoundProblem(`Resource with key '${key}' not found`);
+      const text = await resourcesService.content(key);
+      const trimmed = text.trimStart();
+      return { status: 200, body: text, contentType: trimmed.startsWith('{') || trimmed.startsWith('[') ? 'application/json' : 'text/plain;charset=UTF-8' };
+    });
+    add('GET', '/resources/{resourceKey}/content/binary', 'getResourceContentBinary', async (c) => {
+      const key = parseLongParam('resourceKey', c.params.resourceKey as string);
+      const row = (await store.get('resource', key)) as Readonly<Record<string, unknown>> | undefined;
+      if (!visible(c, row)) throw notFoundProblem(`Resource with key '${key}' not found`);
+      const text = await resourcesService.content(key);
+      return { status: 200, body: Buffer.from(text, 'utf8'), contentType: 'application/octet-stream' };
+    });
+    add(
+      'POST',
+      '/resources/{resourceKey}/deletion',
+      'deleteResource',
+      async (c) => {
+        const key = parseLongParam('resourceKey', c.params.resourceKey as string);
+        const body = bind<{ deleteHistory?: boolean; operationReference?: number }>(obj({ deleteHistory: bool, operationReference: int }), await bodyOf(c.req));
+        const result = await runtime().deleteResource(key, { ...(body.deleteHistory !== undefined ? { deleteHistory: body.deleteHistory } : {}) }, tenantsOf(c.principal));
+        return json(200, { resourceKey: result.resourceKey, batchOperation: result.batchOperation });
+      },
+      'writer',
+    );
+    add('GET', '/forms/{formKey}', 'getForm', async (c) => {
+      const key = parseLongParam('formKey', c.params.formKey as string);
+      const row = (await store.get('form', key)) as Readonly<Record<string, unknown>> | undefined;
+      if (!visible(c, row)) throw notFoundProblem(`Form with key '${key}' not found`);
+      return json(200, await resourcesService.form(key));
+    });
+    add('GET', '/process-definitions/{processDefinitionKey}/form', 'getStartProcessForm', async (c) => {
+      const key = parseLongParam('processDefinitionKey', c.params.processDefinitionKey as string);
+      const row = (await store.get('processDefinition', key)) as Readonly<Record<string, unknown>> | undefined;
+      if (!visible(c, row)) throw notFoundProblem(`Process Definition with key '${key}' not found`);
+      const form = await resourcesService.startForm(key);
+      return form ? json(200, form) : { status: 204 };
+    });
+    add('GET', '/user-tasks/{userTaskKey}/form', 'getUserTaskForm', async (c) => {
+      const key = parseLongParam('userTaskKey', c.params.userTaskKey as string);
+      const row = (await store.get('userTask', key)) as Readonly<Record<string, unknown>> | undefined;
+      if (!visible(c, row)) throw notFoundProblem(`User Task with key '${key}' not found`);
+      const form = await resourcesService.userTaskForm(key);
+      return form ? json(200, form) : { status: 204 };
+    });
 
     // The definition row decides tenant visibility before the runtime is asked for the XML.
     const xml = (path: string, operationId: string, param: string, label: string, entity: Entity, read: (key: string) => Promise<string | undefined>) =>
@@ -344,6 +413,11 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
       const row = (await store.get('processInstance', key)) as Readonly<Record<string, unknown>> | undefined;
       if (!visible(c, row)) throw notFoundProblem(`Process Instance with key '${key}' not found`);
     };
+    add('GET', '/process-instances/{processInstanceKey}/call-hierarchy', 'getProcessInstanceCallHierarchy', async (c) => {
+      const key = instanceKey(c);
+      await visibleInstance(c, key);
+      return json(200, await historyService.callHierarchy(key));
+    });
     add(
       'POST',
       '/process-instances/{processInstanceKey}/suspension',
