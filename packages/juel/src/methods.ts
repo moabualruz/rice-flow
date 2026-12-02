@@ -3,6 +3,7 @@
 // Object. Arguments are coerced to the parameter types (section 1.18). Nothing else is reachable: host objects answer their
 // own methods, and an unknown name or arity fails with `juel.method-not-found`.
 
+import { type Charge, JavaRegexLimitError, JavaRegexRuntimeError, JavaRegexSyntaxError, javaMatches, javaReplace, javaSplit } from '@moabualruz/rice-flow-regex';
 import {
   type Decimal,
   decimalAdd,
@@ -21,7 +22,6 @@ import {
   parseDecimal,
   wrapLong,
 } from './numbers.js';
-import { type Charge, JavaRegexLimitError, JavaRegexRuntimeError, JavaRegexSyntaxError, javaMatches, javaReplace, javaSplit } from './regex/engine.js';
 import type { JuelValue } from './types.js';
 import {
   bigIntegerValue,

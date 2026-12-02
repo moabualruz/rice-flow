@@ -1,20 +1,13 @@
 {
   "A.3.0.bpmn#WFP-6-": "engine:#37",
-  "A.4.0.bpmn#WFP-6-2": "engine:#37",
-  "A.4.1.bpmn#sid-54D696FD-DEDC-45F3-99DB-1404DA433FC4": "engine:#37",
-  "B.1.0.bpmn#WFP-6-2": "engine:#60",
   "B.2.0.bpmn#WFP-6-1": "engine:#61",
   "B.2.0.bpmn#WFP-6-2": "engine:#37",
   "C.1.0.bpmn#bpmn-miwg-test-case-c.1.0": "engine:#58",
-  "C.1.0.bpmn#sid-5FBB6CB3-8A7C-42B5-9024-15BB2684EC57": "engine:#48",
   "C.10.0.bpmn#Process_ID-73a31a41-43d5-11f1-744d-b02628b36240": "engine:#57",
   "C.10.0.bpmn#_8": "engine:#48",
-  "C.2.0.bpmn#WFP-Page_1-3": "engine:#37",
   "C.3.0.bpmn#_8170787a-3207-434d-9bea-4787059f444f": "engine:#37",
   "C.4.0.bpmn#_3486bf55-0a7f-4ff1-be15-1555669f58ad": "engine:#48",
-  "C.4.0.bpmn#_42cba3a9-a8ab-40b5-b9a4-2e8f32be364e": "engine:#48",
   "C.4.0.bpmn#_da743a6f-d9e5-4fcf-8a96-d2fd5cfb73d4": "engine:#48",
   "C.4.0.bpmn#_f0035388-f829-470c-b82b-0b15c3da3399": "engine:#48",
-  "C.6.0.bpmn#_898aa942-9a96-4405-ae71-22b5e2e3d235": "engine:#48",
   "C.8.0.bpmn#VacationRequestProcess": "engine:#57"
 }

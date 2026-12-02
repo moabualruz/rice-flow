@@ -66,12 +66,11 @@ time.
   variable filter. Signal `in` mappings become the throw event payload (joined to the inputs last; the count is
   `extensions.signalPayload`, so export writes them back on the signal definition only).
 - Script parameters (`camunda:script` in an input or output, at any depth of a list or map) are never refused and never
-  run: each is carried as written in `extensions.scripts` (warning `camunda7.script-parameter`), and its process is
-  withheld (`camunda.script-parameter-pending`) on the same temporary terms as JUEL below, until the IR holds it as an
-  unevaluable program that raises an incident when it runs.
-- Refused with an error: script or resource conditions, CMMN case calls, Java variable mapping delegates, and JUEL that
-  does not parse when a JUEL compiler is injected (`camunda7.juel-invalid`). JUEL is never refused for being outside a
-  subset.
+  run: each compiles to an unevaluable program (language: the script format; reason: model-embedded script, never
+  executed in process) that raises an incident when the mapping runs (warning `camunda7.script-parameter`); the
+  definition is kept in `extensions.parameterDefinitions` for Camunda 7 export.
+- Refused with an error: script or resource conditions, CMMN case calls and Java variable mapping delegates. JUEL is
+  never refused.
 - Kept and reported lossy: generated forms (`formData`, `formProperty`), form handler classes, `initiator`, external task
   error mappings, error and escalation variables, tenant references, `taskPriority` and `jobPriority`, process settings,
   multi-instance body async flags, `exclusive="false"`, and the `take` and `timeout` listener events.
@@ -97,15 +96,20 @@ message and signal names, value expressions) through one reader:
 
 - Plain text is a literal. A single literal in `${...}` (string, number, boolean, null) is its exact FEEL literal
   (`juelConstant`); EL and FEEL differ on coercion and null for everything else, so nothing else is translated.
-- Any other JUEL is carried as a JUEL program in `extensions.juel[<site>]` (info `camunda7.juel-program`): compiled when a
-  C10 compiler is injected (`options.juel`), otherwise `{ kind: 'juel', source, expectedType }`. A list or map parameter
-  with a non-constant entry is carried whole as `{ kind: 'juel', definition, expectedType }`.
+- Any other JUEL compiles to a JUEL program (`IrJuelProgram`, through `juelCompiler`; `options.juel` overrides it) in
+  its own IR slot, with the site's expected type: `boolean` for conditions; `string` for names, the topic, assignee,
+  candidate users and groups, form key and reference, the called element and decision ids; `long` for priority and loop
+  cardinality; `object` for due and follow up dates (a Date or an ISO 8601 string, as Camunda 7 accepts), mappings,
+  collections and value expressions. Base BPMN
+  expressions (conditions, timers, loop and activation conditions) compile through `compileBpmn` with
+  `languages.juel`; the IR pins `evaluators.juel`. JUEL that does not parse compiles to an unevaluable program (warning
+  `camunda7.juel-invalid`), which raises an incident when it runs.
+- At run time the token engine evaluates JUEL with rice-flow-juel's language evaluator (`byLanguage` in
+  rice-flow-bpmn-runtime), with a read-only `execution`.
+- A list or map parameter with a non-constant JUEL entry compiles to one JUEL collection program
+  (`compileJuelCollection`): each entry is a JUEL template, so plain text stays a literal and `${...}` is evaluated; its
+  definition is kept in `extensions.parameterDefinitions` for Camunda 7 export.
 - Delegate expressions, listener expressions and field values stay job data for external workers.
-- Temporary, and never a refusal: until the IR records an expression's language (plan C3, the expression languages
-  follow-up) and rice-flow-juel ships its evaluator, `compileIngest` withholds every process that reads a carried program (warning
-  `camunda.juel-evaluator-pending`), so no IR runs with a guard, mapping or assignee missing. `test/camunda7-run.test.mjs`
-  pins which vendored models run today and which wait for the evaluator. Withholding lifts in the follow-up that moves
-  carried programs into their IR slots.
 
 ### JUEL to FEEL for Camunda 8 conversion (`translateJuel`)
 
@@ -154,7 +158,15 @@ translation tests each case. JUEL `+` is numeric only, while FEEL `+` also joins
   through `test/engine-driver.mjs`, which answers jobs, user tasks, decisions, timers and messages the way the Temporal
   adapter would and evaluates FEEL with `feelin` until rice-flow-feel has an evaluator. Four models with subprocesses or
   call activities wait for U08 and are pinned to the engine refusal; the editor test models without a none start event
-  are not runnable by design.
+  are not runnable by design. The driver evaluates every IR program kind through `byLanguage` (FEEL, XPath, JUEL).
+- Run, Camunda 7: `test/camunda7-run.test.mjs` pins every vendored Camunda 7 process. Twelve run to completion, with
+  JUEL guards, mappings, collections and assignees evaluated by rice-flow-juel. The rest are pinned to their blocker:
+  call activities (U08); a host-provided bean or Camunda's `dateTime()` JUEL function, which the test resolver and
+  rice-flow-juel's registry do not provide (`juel.unknown-identifier`, `juel.unknown-function`); script parameters
+  (an incident by design); a receive task without a message (engine core); a Quartz cron `timeCycle`, which needs IR
+  timer cron support (U05/U06). Camunda 7 `camunda:properties` on a sequence flow is reported dropped: IR flows have no
+  extensions field. Asynchronous continuations on events and gateways are kept as `extensions.async` (the IR has them
+  on activities only).
 - Camunda accepts ISO 8601 designators in lower case (`PT30s`); ingest reads them upper case (info `camunda8.timer-case`).
 - Export: round trip (ingest, export, re-ingest gives the same fragments) on the owned fixture and the vendored corpus.
 

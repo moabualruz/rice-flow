@@ -6,6 +6,7 @@
 
 import { RE2JS } from 're2js';
 import { Backtracker, type Charge, type Spans } from './backtrack.js';
+import { caseVariants } from './fold.js';
 import { type CharSet, type Node, type Pattern, parseJavaRegex } from './syntax.js';
 
 export type { Charge } from './backtrack.js';
@@ -149,6 +150,45 @@ function setRanges(set: CharSet): Ranges | undefined {
   }
 }
 
+/** Folding a large range code point by code point under Unicode case is left to the backtracker. */
+const MAX_UNICODE_FOLD = 4096;
+
+/** Ranges with every case variant added; undefined when a Unicode fold would be too large. */
+function withCase(ranges: Ranges, unicode: boolean): Ranges | undefined {
+  if (!unicode) return withAsciiCase(ranges);
+  const out: Ranges = [];
+  for (const [from, to] of ranges) {
+    if (to - from > MAX_UNICODE_FOLD) return undefined;
+    for (let c = from; c <= to; c++) for (const v of caseVariants(c, true)) out.push([v, v]);
+  }
+  return normalize(out);
+}
+
+/** The set with case folding applied at the leaves, before any negation (`(?i)[^Q]` excludes both cases). */
+function foldedRanges(set: CharSet, unicode: boolean): Ranges | undefined {
+  switch (set.t) {
+    case 'range':
+    case 'pred': {
+      const r = setRanges(set);
+      return r && withCase(r, unicode);
+    }
+    case 'union': {
+      const parts: Ranges = [];
+      for (const item of set.items) {
+        const r = foldedRanges(item, unicode);
+        if (!r) return undefined;
+        parts.push(...r);
+      }
+      return set.negated ? complement(parts) : normalize(parts);
+    }
+    case 'and': {
+      const left = foldedRanges(set.left, unicode);
+      const right = foldedRanges(set.right, unicode);
+      return left && right ? intersect(left, right) : undefined;
+    }
+  }
+}
+
 function withAsciiCase(ranges: Ranges): Ranges {
   const extra: Ranges = [];
   for (const [from, to] of ranges) {
@@ -173,20 +213,13 @@ function emit(node: Node): string | undefined {
     case 'empty':
       return '(?:)';
     case 'char': {
-      const other = node.code >= 65 && node.code <= 90 ? node.code + 32 : node.code >= 97 && node.code <= 122 ? node.code - 32 : node.code;
-      return node.i && other !== node.code
-        ? emitRanges(
-            normalize([
-              [node.code, node.code],
-              [other, other],
-            ]),
-          )
-        : hex(node.code);
+      const variants = node.i ? caseVariants(node.code, node.u === true) : [node.code];
+      return variants.length > 1 ? emitRanges(normalize(variants.map((v) => [v, v]))) : hex(node.code);
     }
     case 'set': {
-      const ranges = setRanges(node.set);
+      const ranges = node.i ? foldedRanges(node.set, node.u === true) : setRanges(node.set);
       if (!ranges) return undefined;
-      return emitRanges(node.i ? withAsciiCase(ranges) : ranges);
+      return emitRanges(ranges);
     }
     case 'any':
       return node.s ? '(?s:.)' : '[^\\n\\r\\x{85}\\x{2028}\\x{2029}]';

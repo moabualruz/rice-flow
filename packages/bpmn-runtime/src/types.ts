@@ -6,6 +6,13 @@ import type { BpmnIr, ResourceBinding } from './ir.js';
 export type { Json };
 export type JsonObject = { readonly [key: string]: Json };
 
+// Per-deployment options. `terminateEndEvent`: what a terminate end event does to its scope after ending every other
+// token: `complete` (Camunda 8, the default; the process instance ends completed) or `terminate` (BPMN 2.0.2 clause
+// 13.5.6; the scope is abnormally terminated, at the process level the instance ends terminated).
+export interface EngineOptions {
+  readonly terminateEndEvent?: 'complete' | 'terminate';
+}
+
 export const ENGINE_STATE_SCHEMA = 'rice-flow.bpmn-engine-state/1' as const;
 
 // A half-open range [start, end) of 64-bit decimal keys. The first key of the block given at start is the process
@@ -130,7 +137,17 @@ type Input = { readonly inputId?: string };
 
 export type EngineEvent = Input &
   (
-    | { readonly type: 'start'; readonly variables: Json; readonly startEvent?: string; readonly key: KeyBlock }
+    | {
+        readonly type: 'start';
+        readonly variables: Json;
+        readonly startEvent?: string;
+        readonly key: KeyBlock;
+        // A child instance started by a call activity keeps the key its parent allocated; the block then serves only the
+        // other keys.
+        readonly processInstanceKey?: string;
+        // Per-deployment engine options, fixed for the life of the instance (carried across continue-as-new).
+        readonly options?: EngineOptions;
+      }
     | { readonly type: 'jobCompleted' | 'jobFailed' | 'jobError'; readonly jobKey: string; readonly payload: Json }
     | { readonly type: 'timerFired'; readonly timerId: string }
     | { readonly type: 'message'; readonly subscriptionId: string; readonly messageKey: string; readonly variables: Json }
@@ -173,7 +190,7 @@ export type Wait =
   | { readonly kind: 'job'; readonly jobKey: string }
   | { readonly kind: 'userTask'; readonly userTaskKey: string }
   | { readonly kind: 'decision'; readonly requestId: string }
-  | { readonly kind: 'child'; readonly childKey: string }
+  | { readonly kind: 'child'; readonly childKey: string; readonly bpmnProcessId?: string }
   | { readonly kind: 'event' }
   | { readonly kind: 'compensation' }
   | { readonly kind: 'incident'; readonly incidentKey: string };
@@ -236,8 +253,9 @@ export interface CompensationEntry {
   readonly elementInstanceKey: string;
   // The scope instance the completed activity ran in, kept after that scope ends so outer compensation can find it.
   readonly scopeKey: string;
-  // Variables visible when the activity completed (a snapshot for the compensation handler).
-  readonly variables: JsonObject;
+  // The compensation handler activity; absent for a subprocess or multi-instance body whose inner entries compensate
+  // in its place (default compensation).
+  readonly handler?: string;
   readonly order: number;
 }
 
@@ -272,6 +290,7 @@ export interface EngineState {
   compensation: CompensationEntry[];
   incidents: Record<string, IncidentState>;
   dedupe: string[];
+  options: EngineOptions;
 }
 
 export interface StepEnv {

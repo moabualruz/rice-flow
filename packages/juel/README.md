@@ -33,7 +33,7 @@ The evaluator identity (`rice-flow.juel`, the package version and a sha256 over 
 `juelLanguageEvaluator` is the JUEL twin of rice-flow-xpath's `xpathLanguageEvaluator`: it has the structural shape of
 rice-flow-bpmn-runtime's `LanguageEvaluator<IrJuelProgram>` (without depending on it), so the engine wires
 `byLanguage({ feel, xpath: xpathLanguageEvaluator, juel: juelLanguageEvaluator })`. It takes JSON variables and answers
-`{ ok: true, value }` or `{ ok: false, message }` (the engine raises the failure as an incident). It never reads `now`.
+`{ ok: true, value }` or `{ ok: false, message }` (the engine raises the failure as an incident). It reads `now` (workflow time) only for the date functions below.
 
 - Without a resolver, `execution` is a built-in read-only Camunda execution over the variables: `getVariable`,
   `getVariableLocal`, `hasVariable`, `hasVariableLocal`, `hasVariables`, `getVariables`, `getVariablesLocal`,
@@ -48,6 +48,39 @@ rice-flow-bpmn-runtime's `LanguageEvaluator<IrJuelProgram>` (without depending o
   effect from an injected bean) fails closed with a message naming the effect, instead of losing the write.
 - `createJuelLanguageEvaluator({ resolver, functions, limits })` injects engine objects and beans (replacing the built-in
   execution), a function registry and limits (default `DEFAULT_JUEL_LIMITS`).
+
+## Camunda 7 context functions
+
+`camundaFunctions(now, { user? })` is the function registry for Camunda 7's internal context functions, and the default
+of `createJuelLanguageEvaluator` when no `functions` are given (at the context's `now`). Source: Camunda 7.24 user guide,
+"Unified Expression Language", "Internal Context Functions",
+https://docs.camunda.org/manual/7.24/user-guide/process-engine/expression-language/unified-expression-language/
+(accessed 2026-12-01).
+
+- `now()` answers a `java.util.Date` and `dateTime()` a Joda-Time `DateTime`, both at the evaluation's `now` (workflow
+  time), never host time, in UTC. At the JSON boundary both are ISO 8601 text (`2026-01-31T10:15:30.250Z`); as Strings,
+  `DateTime` prints ISO 8601 and `Date` prints as the JVM does (`Sat Jan 31 10:15:30 UTC 2026`). An invalid `now` is
+  `juel.host`.
+- `DateTime`: `plusYears`, `plusMonths` (the day clamps to the month length), `plusWeeks`, `plusDays`, `plusHours`,
+  `plusMinutes`, `plusSeconds`, `plusMillis` and the `minus` forms; `withTime(h, m, s, ms)`, `withTimeAtStartOfDay`,
+  `withDate`, `withYear` to `withMillisOfSecond`; `toDate()`; `toString()` and `toString(pattern)` for the letters
+  `y M d H h m s S a E Z` and quoted text (any other letter is `juel.invocation`); `getMillis`, `getYear` to
+  `getMillisOfSecond`, `getDayOfWeek` and `getDayOfYear` (also as properties); `isBefore`, `isAfter`, `isEqual` (taking a
+  `DateTime`, a `Date` or ISO text) and `isBeforeNow`, `isAfterNow`, `isEqualNow`.
+- `Date`: `getTime`, `before`, `after`, `compareTo`, `equals`, `toString`.
+- `currentUser()` and `currentUserGroups()` answer null unless the registry is given an authenticated `user`.
+
+A host object may define `toJson()` (contract C10): the value it stands for at the JSON boundary. Dates use it.
+
+## Collection parameters
+
+EL 2.2 has no collection literal, so a Camunda 7 `camunda:list` or `camunda:map` parameter whose entries are JUEL becomes
+one program through `compileJuelCollection({ kind: 'list', items } | { kind: 'map', entries })`: each string entry is a
+JUEL template (literal text stays text, `${...}` is evaluated with expected type `object`), null stays null, and nested
+shapes recurse. The AST root is a rice-flow `list` or `map` node, which the EL parser never produces; the value is a JSON
+array or object, and a failing entry fails the whole program with its own code. The source is the canonical JSON of the
+shape (`juelCollectionSource`), and a template that does not parse answers `juel.syntax` naming its path, for example
+`items[1].entries["k"]`.
 
 ## Coverage
 
@@ -75,7 +108,8 @@ and booleans and fails on unknown names where FEEL yields null, so no program th
 
 ### Regular expressions
 
-`matches`, `replaceAll`, `replaceFirst` and `split` never use the host's backtracking `RegExp` (`src/regex/`). A pattern
+`matches`, `replaceAll`, `replaceFirst` and `split` never use the host's backtracking `RegExp`: they run on the shared engine
+of `@moabualruz/rice-flow-regex` (`packages/regex`), which FEEL uses for its XPath regexes too. A pattern
 is parsed as `java.util.regex` syntax, then:
 
 - When every construct has an exact RE2 form, it is emitted as RE2 syntax and runs on
