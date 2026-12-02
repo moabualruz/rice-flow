@@ -1,6 +1,7 @@
 export { DEDUPE_WINDOW, migrationProblems } from './engine.js';
 export type { ExpressionEvaluator, ExpressionResult, FeelCodec, LanguageEvaluator } from './expressions.js';
 export { byLanguage, DEFAULT_LIMITS, fromFeelEvaluator } from './expressions.js';
+export { adHocProblems } from './scopes.js';
 export type { ElementInstanceView, TokenView } from './state.js';
 export { canDeliver, compareKeys, EngineFault, elementInstances, initialState, KEY_LOW_WATERMARK, KEY_REQUEST_COUNT, remainingKeys, tokens, visibleVariables } from './state.js';
 export { start, step } from './step.js';
