@@ -20,7 +20,7 @@ import {
   upsertTimerStartSchedule,
   variablesQuery,
 } from '../../dist/index.js';
-import { compileProcess } from '../support/compile.mjs';
+import { compile, compileProcess } from '../support/compile.mjs';
 import { recordHistories, rejectsWith, startHarness, TASK_QUEUE, until } from './harness.mjs';
 
 // The time-skipping test server has no ExecuteMultiOperation (update-with-start) and no Schedules; those two tests run
@@ -414,4 +414,38 @@ test('modify and activateElements validate against engine state and reject inval
   const taskA = await until(() => h.runtime.keyOf(processInstanceKey, 'userTask', 'a'));
   await handle.executeUpdate(completeUserTask, { args: [{ inputId: 'u-a', userTaskKey: taskA, variables: { done: true } }] });
   assert.equal((await handle.result()).outcome, 'completed');
+});
+
+test('deployment JUEL bean resolver runs pure beans with execution fallback and delegates I/O beans to job activities', async () => {
+  const [ir] = await compile(
+    `<?xml version="1.0" encoding="UTF-8"?>
+    <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="urn:test">
+      <process id="juel-beans-temporal" isExecutable="true">
+        <startEvent id="start" />
+        <serviceTask id="calc" camunda:expression="\${sampleBean.someMethod(y)}" camunda:resultVariable="doubled" />
+        <serviceTask id="notify" camunda:expression="\${sampleBean.sendIo(y)}" />
+        <exclusiveGateway id="gw" />
+        <endEvent id="match" />
+        <endEvent id="miss" />
+        <sequenceFlow id="f1" sourceRef="start" targetRef="calc" />
+        <sequenceFlow id="f2" sourceRef="calc" targetRef="notify" />
+        <sequenceFlow id="f3" sourceRef="notify" targetRef="gw" />
+        <sequenceFlow id="f-yes" sourceRef="gw" targetRef="match">
+          <conditionExpression xsi:type="tFormalExpression">\${execution.getVariable('x') == 7 &amp;&amp; doubled == 42}</conditionExpression>
+        </sequenceFlow>
+        <sequenceFlow id="f-no" sourceRef="gw" targetRef="miss">
+          <conditionExpression xsi:type="tFormalExpression">\${execution.getVariable('x') != 7 || doubled != 42}</conditionExpression>
+        </sequenceFlow>
+      </process>
+    </definitions>`,
+    'camunda7',
+  );
+  const { handle, processInstanceKey } = await h.start(ir, { x: 7, y: 21 });
+  const ioJob = await until(() => h.runtime.openJobs(processInstanceKey, 'notify')[0]);
+  assert.equal(ioJob.job.type, 'sampleBean.sendIo(y)');
+  await h.runtime.completeJob(ioJob.job.jobKey, { outcome: 'completed', variables: {} });
+  const result = await handle.result();
+  assert.equal(result.outcome, 'completed');
+  assert.equal(result.variables.doubled, 42);
+  assert.ok(h.runtime.trace(processInstanceKey).includes('match:completed'));
 });

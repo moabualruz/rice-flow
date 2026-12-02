@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { createJuelLanguageEvaluator, juelLanguageEvaluator, toIrJuelProgram } from '../dist/index.js';
+import { beanResolver, createJuelLanguageEvaluator, juelLanguageEvaluator, toIrJuelProgram, withFallbackResolver } from '../dist/index.js';
 import { hostObject, juel } from './support.mjs';
 
 const NOW = '2026-12-01T00:00:00Z';
@@ -92,6 +92,18 @@ test('a side effect fails closed instead of being dropped', () => {
     /juel\.unknown-identifier/,
     'an injected resolver replaces the built-in execution',
   );
+  const withBeans = createJuelLanguageEvaluator({
+    resolver: beanResolver({ helper: hostObject('bean:helper', { methods: { twice: (x) => ({ ok: true, value: { kind: 'long', value: String(Number(x.value) * 2) } }) } }) }),
+    fallbackExecution: true,
+  });
+  assert.deepEqual(evaluate('${helper.twice(21)}', {}, undefined, withBeans), { ok: true, value: 42 });
+  assert.deepEqual(evaluate("${execution.getVariable('x')}", { x: 7 }, undefined, withBeans), { ok: true, value: 7 });
+  const composed = withFallbackResolver(
+    beanResolver({ a: hostObject('bean:a', { properties: { v: () => 'first' } }) }),
+    beanResolver({ a: hostObject('bean:a2', { properties: { v: () => 'second' } }), b: hostObject('bean:b', { properties: { v: () => 'fallback' } }) }),
+  );
+  const layered = createJuelLanguageEvaluator({ resolver: composed, fallbackExecution: true });
+  assert.deepEqual(evaluate('${a.v}-${b.v}', {}, undefined, layered), { ok: true, value: 'first-fallback' });
 });
 
 test('IR and full program forms evaluate the same; limits and functions come from the options', () => {
