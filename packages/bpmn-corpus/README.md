@@ -203,7 +203,8 @@ engine refuses a selection (sequential ordering with an activity running, or aft
 Coordinator ruling 2026-12-01: G2 is green only when the MIWG processes run, both here on the reducer and in the U11
 Temporal suite. `tools/miwg-smoke.mjs` reads the BPMN MIWG reference models in place from U06's vendored copy
 (`packages/interchange/test/miwg/corpus`, CC-BY 3.0 with its attribution there; nothing is copied into this corpus),
-compiles every process, starts it and drives it until it ends or goes idle: jobs and user tasks complete, timers fire,
+compiles every process, starts it (with per-process start variables from `corpus/miwg-variables.json` where conditions read
+them) and drives it until it ends or goes idle: jobs and user tasks complete, timers fire,
 open subscriptions receive their trigger, children complete. An incident, an engine fault or 500 steps without an end is a
 failure. `test/miwg-smoke.test.mjs` gates it: every process passes except those pinned in `corpus/miwg-blocked.json`
 with an allowed blocker: `juel` until `rice-flow-juel` (U14), `xpath` until `rice-flow-xpath` reaches main, or
