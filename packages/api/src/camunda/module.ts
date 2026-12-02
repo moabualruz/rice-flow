@@ -22,7 +22,7 @@ import { ALL, type Principal } from '../principal.js';
 import type { HandlerResult, HttpMethod, RouteContext, RouteDefinition } from '../router.js';
 import { any, arr, bind, bool, enumOf, filterOf, int, map, obj, parseJson, type Schema, str } from './body.js';
 import { type ClusterInfoSource, topologyBody } from './cluster.js';
-import { CORRELATED_MESSAGE_SUBSCRIPTION_SPEC, project, RESOURCE_SPEC, RESOURCES, type ResourceSpec } from './entities.js';
+import { AUDIT_LOG_SPEC, CORRELATED_MESSAGE_SUBSCRIPTION_SPEC, project, RESOURCE_SPEC, RESOURCES, type ResourceSpec } from './entities.js';
 import { evaluateExpression } from './expression.js';
 import inventory from './inventory.json' with { type: 'json' };
 import { bindingError, commandRejection, invalidArgument, invalidKey, notFoundProblem, rejection, renderCamundaProblem } from './problem.js';
@@ -390,6 +390,27 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
       const body = bind<SearchBody>(userTaskVarSchema, await bodyOf(c.req));
       validateSearch(RESOURCES.find((r) => r.entity === 'variable') as ResourceSpec, body);
       return json(200, await derivedService.userTaskEffectiveVariables(key, body as Readonly<Record<string, unknown>>));
+    });
+    const userTaskAuditSchema = searchSchema(AUDIT_LOG_SPEC);
+    add('POST', '/user-tasks/{userTaskKey}/audit-logs/search', 'searchUserTaskAuditLogs', async (c) => {
+      const key = parseLongParam('userTaskKey', c.params.userTaskKey as string);
+      const row = (await store.get('userTask', key)) as Readonly<Record<string, unknown>> | undefined;
+      if (!visible(c, row)) throw notFoundProblem(`User Task with key '${key}' not found`);
+      const body = bind<SearchBody>(userTaskAuditSchema, await bodyOf(c.req));
+      validateSearch(AUDIT_LOG_SPEC, body);
+      const tenantIds = tenantsOf(c.principal);
+      const page = body.page?.limit !== undefined && body.page.limit > MAX_LIMIT ? { ...body.page, limit: MAX_LIMIT } : body.page;
+      try {
+        const result = await derivedService.userTaskAuditLogs(
+          key,
+          { ...body, ...(page ? { page } : {}) } as Readonly<Record<string, unknown>>,
+          tenantIds ? { tenantIds } : undefined,
+        );
+        return json(200, { items: result.items.map((item) => project(AUDIT_LOG_SPEC, item, 'search')), page: result.page });
+      } catch (error) {
+        if (isStoreError(error, 'invalid-cursor')) throw invalidArgument(`Cannot decode pagination cursor '${body.page?.after ?? body.page?.before}'`);
+        throw error;
+      }
     });
 
     // The definition row decides tenant visibility before the runtime is asked for the XML.

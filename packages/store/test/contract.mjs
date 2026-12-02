@@ -1337,5 +1337,44 @@ export function runContract(name, factory) {
         'missing subscriptions are ignored',
       );
     });
+
+    withStore('user task lifecycle records project auditLog entries cleaned up with the process instance', async (store) => {
+      await store.projections.write([{ entity: 'processDefinition', row: pdef('100', 'order', 1) }]);
+      const pik = '6000';
+      const ut = '6010';
+      await store.projections.apply(
+        [
+          { processInstanceKey: pik, sequence: 1, valueType: 'processInstance', intent: 'activated', key: pik },
+          { processInstanceKey: pik, sequence: 2, valueType: 'userTask', intent: 'created', key: ut, elementId: 'approve', elementInstanceKey: '6011' },
+          { processInstanceKey: pik, sequence: 3, valueType: 'userTask', intent: 'assigned', key: ut, value: { assignee: 'alice' } },
+          { processInstanceKey: pik, sequence: 4, valueType: 'userTask', intent: 'updated', key: ut, value: { priority: 90 } },
+          { processInstanceKey: pik, sequence: 5, valueType: 'userTask', intent: 'unassigned', key: ut },
+          { processInstanceKey: pik, sequence: 6, valueType: 'userTask', intent: 'completed', key: ut },
+        ],
+        { at: iso(T0), tenantId: '<default>', processDefinitionKey: '100', processDefinitionId: 'order', processDefinitionVersion: 1 },
+      );
+      const logs = await store.projections.search('auditLog', { filter: { userTaskKey: ut }, sort: [{ field: 'auditLogKey', order: 'ASC' }] });
+      assert.deepEqual(
+        logs.items.map((l) => [l.operationType, l.entityType, l.category, l.relatedEntityKey]),
+        [
+          ['CREATE', 'USER_TASK', 'USER_TASKS', null],
+          ['ASSIGN', 'USER_TASK', 'USER_TASKS', 'alice'],
+          ['UPDATE', 'USER_TASK', 'USER_TASKS', null],
+          ['UNASSIGN', 'USER_TASK', 'USER_TASKS', null],
+          ['COMPLETE', 'USER_TASK', 'USER_TASKS', null],
+        ],
+      );
+      const assigned = await store.projections.search('auditLog', { filter: { userTaskKey: ut, operationType: 'ASSIGN' } });
+      assert.equal(assigned.items.length, 1);
+      await store.projections.apply([{ processInstanceKey: pik, sequence: 7, valueType: 'processInstance', intent: 'completed', key: pik }], {
+        at: iso(T0 + 1000),
+        tenantId: '<default>',
+        processDefinitionKey: '100',
+        processDefinitionId: 'order',
+        processDefinitionVersion: 1,
+      });
+      assert.equal(await store.projections.deleteProcessInstance(pik), true);
+      assert.equal((await store.projections.search('auditLog', { filter: { userTaskKey: ut } })).items.length, 0);
+    });
   });
 }
