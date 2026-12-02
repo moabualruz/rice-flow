@@ -17,6 +17,7 @@ import {
 import { DEFAULT_KEY, DEFAULT_NOW, execute } from './corpus/runner.mjs';
 import { testEvaluator } from './support/feel.mjs';
 import {
+  and,
   boundary,
   callActivity,
   catchEvent,
@@ -29,8 +30,10 @@ import {
   message,
   multiInstance,
   process,
+  receiveTask,
   serviceTask,
   start,
+  task,
   throwEvent,
   timer,
 } from './support/ir.mjs';
@@ -394,4 +397,65 @@ test('message and signal throw events with no reference complete without publish
   const badSig = { ...badSigBase, signals: [] };
   const incSig = step(badSig, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env).commands.find((c) => c.type === 'raiseIncident');
   assert.equal(incSig?.incident.errorType, 'EXTRACT_VALUE_ERROR');
+});
+
+test('receive task without messageRef waits without subscription, allows boundary and parallel completion, and preserves unknown message error (#48, #61)', () => {
+  const standalone = process({
+    elements: [start('s'), receiveTask('wait'), end('e')],
+    flows: chain('s', 'wait', 'e'),
+  });
+  const waiting = step(standalone, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  assert.equal(
+    waiting.commands.some((c) => c.type === 'raiseIncident' || c.type === 'openSubscription'),
+    false,
+  );
+  assert.deepEqual(Object.keys(waiting.state.triggers), []);
+  assert.equal(waiting.state.status, 'active');
+  const waitInstance = Object.values(waiting.state.instances).find((i) => i.elementId === 'wait');
+  assert.equal(waitInstance?.status, 'waiting');
+  assert.deepEqual(waitInstance?.wait, { kind: 'event' });
+
+  const withBoundary = process({
+    elements: [start('s'), receiveTask('wait'), boundary('bt', 'wait', timer('duration', 'PT1S')), end('e1'), end('e2')],
+    flows: [flow('s', 'wait'), flow('wait', 'e1'), flow('bt', 'e2')],
+  });
+  const armedBoundary = step(withBoundary, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  assert.equal(
+    armedBoundary.commands.some((c) => c.type === 'raiseIncident' || c.type === 'openSubscription'),
+    false,
+  );
+  const timerId = Object.values(armedBoundary.state.triggers).find((t) => t.kind === 'timer').id;
+  const timedOut = step(withBoundary, armedBoundary.state, { type: 'timerFired', timerId }, env);
+  assert.equal(timedOut.state.status, 'completed');
+
+  const withSibling = process({
+    elements: [start('s'), and('fork'), receiveTask('wait'), task('sibling'), end('e1'), end('e2')],
+    flows: [flow('s', 'fork'), flow('fork', 'wait'), flow('fork', 'sibling'), flow('wait', 'e1'), flow('sibling', 'e2')],
+  });
+  const parallel = step(withSibling, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  assert.equal(
+    parallel.commands.some((c) => c.type === 'raiseIncident' || c.type === 'openSubscription'),
+    false,
+  );
+  const parallelRecords = parallel.commands.filter((c) => c.type === 'project').flatMap((c) => c.records);
+  assert.equal(
+    parallelRecords.some((r) => r.valueType === 'elementInstance' && r.elementId === 'sibling' && r.intent === 'completed'),
+    true,
+  );
+  assert.equal(
+    parallelRecords.some((r) => r.valueType === 'elementInstance' && r.elementId === 'e2' && r.intent === 'completed'),
+    true,
+  );
+  const parallelWait = Object.values(parallel.state.instances).find((i) => i.elementId === 'wait');
+  assert.equal(parallelWait?.status, 'waiting');
+  assert.equal(parallel.state.status, 'active');
+
+  const badReceiveBase = process({
+    elements: [start('s'), receiveTask('wait', 'missing'), end('e')],
+    flows: chain('s', 'wait', 'e'),
+    messages: ['missing'],
+  });
+  const badReceive = { ...badReceiveBase, messages: [] };
+  const incReceive = step(badReceive, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env).commands.find((c) => c.type === 'raiseIncident');
+  assert.equal(incReceive?.incident.errorType, 'EXTRACT_VALUE_ERROR');
 });

@@ -42,7 +42,7 @@ export const scriptTask = (id, expression, resultVariable, extra = {}) =>
   task(id, { taskType: 'script', binding: { kind: 'feelScript', expression: feel(expression), resultVariable }, ...extra });
 export const ruleTask = (id, decisionId, resultVariable, extra = {}) =>
   task(id, { taskType: 'businessRule', binding: { kind: 'decision', decisionId, binding: LATEST, resultVariable }, ...extra });
-export const receiveTask = (id, messageId, extra = {}) => task(id, { taskType: 'receive', message: messageId, ...extra });
+export const receiveTask = (id, messageId, extra = {}) => task(id, { taskType: 'receive', ...(messageId === undefined ? {} : { message: messageId }), ...extra });
 
 export const gateway = (id, gatewayType, extra = {}) => ({ kind: 'gateway', id, scope: 'p', gatewayType, ...extra });
 export const xor = (id, extra) => gateway(id, 'exclusive', extra);

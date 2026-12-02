@@ -1040,11 +1040,7 @@ export class Run {
   task(instance: ElementInstanceState, element: Extract<IrElement, { kind: 'task' }>): void {
     const binding = element.binding;
     if (element.taskType === 'receive') {
-      if (!element.message) {
-        this.raise(instance, 'UNSUPPORTED_ELEMENT', `receive task '${element.id}' has no message`, { kind: 'activate', key: instance.key });
-        return;
-      }
-      const armed = this.armEvent(instance, element.id, { type: 'message', message: element.message }, true, instance.key);
+      const armed = this.armEvent(instance, element.id, { type: 'message', ...(element.message === undefined ? {} : { message: element.message }) }, true, instance.key);
       if (!armed.ok) {
         this.raise(instance, armed.type, armed.message, { kind: 'activate', key: instance.key });
         return;
