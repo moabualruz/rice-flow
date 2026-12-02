@@ -158,6 +158,11 @@ function scriptLanguage(definition: ModdleElement): string {
   return inner ? scriptLanguage(inner) : '';
 }
 
+/** JUEL reading only the evaluating scope's own variable `name` (Camunda 7 `local` mappings). */
+export function localRead(name: string): string {
+  return `\${execution.getVariableLocal(${JSON.stringify(name)})}`;
+}
+
 /** The text of the first script in a parameter definition (its body, else `resource:` and its resource). */
 function scriptSource(definition: ModdleElement): string {
   if (localType(definition) === 'Script') {
@@ -865,7 +870,13 @@ class Camunda7Reader {
         this.diagnostics.error('camunda7.in-out-target-missing', `a camunda:${direction} needs a target`, id);
         return undefined;
       }
-      if (b.get('local') === true) {
+      const local = b.get('local') === true;
+      // A local camunda:in source reads only the call activity's own variables: exactly JUEL getVariableLocal, which the token
+      // engine serves from the evaluating scope (#43). A local sourceExpression or camunda:out has no such form yet.
+      if (local && direction === 'in' && sourceExpression === undefined && source) {
+        return { target, source: this.juel(localRead(source), id, `camunda:in ${target}`, 'object') };
+      }
+      if (local) {
         this.diagnostics.warning('camunda7.in-out-local', `camunda:${direction} local reads only local variables; mapped from the visible scope`, id, true);
       }
       if (sourceExpression !== undefined) {
@@ -1056,4 +1067,10 @@ class Camunda7Reader {
       }
     }
   }
+}
+
+/** The variable name of a `localRead` program source, or undefined for any other JUEL. */
+export function localReadName(source: string): string | undefined {
+  const m = /^\$\{execution\.getVariableLocal\(("(?:[^"\\]|\\.)*")\)\}$/.exec(source);
+  return m ? (JSON.parse(m[1]) as string) : undefined;
 }
