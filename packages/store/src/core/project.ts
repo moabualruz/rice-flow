@@ -34,11 +34,11 @@ export interface ApplyContext {
 export const VARIABLE_VALUE_LIMIT = 8191;
 
 export const HANDLED: Readonly<Record<string, readonly string[]>> = {
-  processInstance: ['activated', 'completed', 'terminated', 'migrated'],
+  processInstance: ['activated', 'completed', 'terminated', 'migrated', 'suspended', 'resumed', 'updated'],
   elementInstance: ['activated', 'completed', 'terminated', 'migrated'],
   variable: ['created', 'updated'],
   incident: ['created', 'resolved', 'migrated'],
-  userTask: ['created', 'completed', 'canceled', 'migrated'],
+  userTask: ['created', 'completed', 'canceled', 'migrated', 'assigned', 'unassigned', 'updated'],
   job: ['created', 'retried', 'completed', 'failed', 'errorThrown', 'canceled', 'migrated'],
   messageSubscription: ['created', 'correlated', 'deleted', 'migrated'],
   signalSubscription: ['created', 'deleted', 'migrated'],
@@ -203,6 +203,12 @@ export function project(records: readonly ProjectionRecord[], context: ApplyCont
               processDefinitionName: processName,
               processDefinitionVersionTag: context.processDefinitionVersionTag ?? null,
             });
+          } else if (r.intent === 'suspended') {
+            write('processInstance', pik, { ...existing, state: 'SUSPENDED', suspendedDate: at });
+          } else if (r.intent === 'resumed') {
+            write('processInstance', pik, { ...existing, state: 'ACTIVE', suspendedDate: null });
+          } else if (r.intent === 'updated') {
+            write('processInstance', pik, { ...existing, ...(value.businessId !== undefined ? { businessId: str(value.businessId) } : {}) });
           } else write('processInstance', pik, { ...existing, state: r.intent === 'completed' ? 'COMPLETED' : 'TERMINATED', endDate: at });
         }
         break;
@@ -338,6 +344,19 @@ export function project(records: readonly ProjectionRecord[], context: ApplyCont
             name: str(names[elementId]),
             processDefinitionVersion: context.processDefinitionVersion,
             processName,
+          });
+        } else if (existing && r.intent === 'assigned') {
+          write('userTask', r.key, { ...existing, assignee: str(value.assignee) });
+        } else if (existing && r.intent === 'unassigned') {
+          write('userTask', r.key, { ...existing, assignee: null });
+        } else if (existing && r.intent === 'updated') {
+          write('userTask', r.key, {
+            ...existing,
+            ...(value.candidateGroups !== undefined ? { candidateGroups: list(value.candidateGroups) } : {}),
+            ...(value.candidateUsers !== undefined ? { candidateUsers: list(value.candidateUsers) } : {}),
+            ...(value.dueDate !== undefined ? { dueDate: str(value.dueDate) } : {}),
+            ...(value.followUpDate !== undefined ? { followUpDate: str(value.followUpDate) } : {}),
+            ...(typeof value.priority === 'number' && Number.isSafeInteger(value.priority) ? { priority: value.priority } : {}),
           });
         } else if (existing) write('userTask', r.key, { ...existing, state: r.intent === 'completed' ? 'COMPLETED' : 'CANCELED', completionDate: at });
         break;

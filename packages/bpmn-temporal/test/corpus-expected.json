@@ -30,6 +30,7 @@
   "13.3.4/call-activity-child-error": "passed",
   "13.3.4/call-activity-timeout": "passed",
   "13.3.4/embedded-subprocess": "passed",
+  "13.3.4/empty-embedded-subprocess": "passed",
   "13.3.4/subprocess-without-start-event": "passed",
   "13.3.5/camunda8-activate-api": "passed",
   "13.3.5/camunda8-active-elements": "passed",
@@ -70,10 +71,7 @@
   "13.5.2/multiple-catch": "passed",
   "13.5.2/parallel-multiple-catch": "passed",
   "13.5.2/signal-catch": "passed",
-  "13.5.2/timer-date": {
-    "status": "failed",
-    "reason": "the absolute timer date lies before the test server clock, which cannot be set back; passes once clock control pins workflow time to the case clock"
-  },
+  "13.5.2/timer-date": "passed",
   "13.5.2/timer-duration": "passed",
   "13.5.3/boundary-conditional-non-interrupting": "passed",
   "13.5.3/boundary-error-on-task": "passed",

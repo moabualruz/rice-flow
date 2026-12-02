@@ -45,8 +45,9 @@ const OUTCOMES = {
   [`${C7}invokeRestService.bpmn`]: { holiday: 'script incident' },
   [`${PLATFORM}InputOutputTest.testInputScriptValue.bpmn`]: { testProcess: 'script incident' },
   'camunda7/camunda__camunda-bpmn-moddle__inputOutput-nestedList.bpmn': { testProcess: 'script incident' },
-  // A receive task without a message reference is valid BPMN; the U07 engine core does not run it yet.
-  [`${PLATFORM}InputOutputTest.testInputNested.bpmn`]: { testProcess: 'engine: receive task without a message' },
+  // A receive task without a messageRef is valid BPMN (ADR 0001 / #48): it enters a wait with no subscription rather
+  // than raising an incident; with no boundary/sibling flow in this fixture, the test driver reports it as `stuck`.
+  [`${PLATFORM}InputOutputTest.testInputNested.bpmn`]: { testProcess: 'stuck' },
   // A Quartz cron timeCycle compiles to a cron cycle timer (U05). These processes start only by their timer start event,
   // which runs as a Temporal Schedule (U11); this reducer run starts them with no start event, so it stops there.
   [`${C7}loan-granting.bpmn`]: {
@@ -106,13 +107,13 @@ async function outcomes(file) {
       ...(BEAN_RESOLVERS[file] ? { juelResolver: BEAN_RESOLVERS[file] } : {}),
     });
     if (result.status === 'completed') out[ir.bpmnProcessId] = 'completed';
-    else if (
+    else if (result.status === 'stuck' && !result.incident) {
+      out[ir.bpmnProcessId] = 'stuck';
+    } else if (
       result.incident?.errorType === 'UNSUPPORTED_ELEMENT' &&
       /(subprocess|call activity) .* is not supported yet/.test(result.incident.errorMessage ?? result.incident.message)
     ) {
       out[ir.bpmnProcessId] = 'u08';
-    } else if (result.incident?.errorType === 'UNSUPPORTED_ELEMENT' && /receive task .* has no message/.test(result.incident.errorMessage ?? '')) {
-      out[ir.bpmnProcessId] = 'engine: receive task without a message';
     } else if (/model-embedded script/.test(result.incident?.errorMessage ?? '')) {
       out[ir.bpmnProcessId] = 'script incident';
     } else if (/JUEL|juel\./.test(result.incident?.errorMessage ?? '')) {
@@ -134,4 +135,22 @@ for (const [file, expected] of Object.entries(OUTCOMES)) {
 
 test('at least one Camunda 7 model runs to completion today', () => {
   assert.ok(Object.values(OUTCOMES).some((byProcess) => Object.values(byProcess).includes('completed')));
+});
+
+test('InputOutputTest.testInputNested.bpmn evaluates its camunda:inputOutput variables before waiting on its receive task', async () => {
+  const file = `${PLATFORM}InputOutputTest.testInputNested.bpmn`;
+  const xml = readFileSync(new URL(file, root), 'utf8');
+  const ingest = await ingestCamunda7(xml, { feel });
+  const converted = await compileIngest(xml, ingest, feel, compileCamunda);
+  assert.equal(converted.irs.length, 1);
+  const result = run(converted.irs[0], { variables: {} });
+  assert.equal(result.status, 'stuck');
+  assert.equal(result.incident, undefined);
+  const wait = Object.values(result.state.instances).find((i) => i.elementId === 'wait');
+  assert.equal(wait?.status, 'waiting');
+  assert.deepEqual(wait?.wait, { kind: 'event' });
+  assert.deepEqual(Object.fromEntries(Object.entries(result.state.variables[wait.key] ?? {}).map(([k, v]) => [k, v.value])), {
+    var1: { a: ['stringInListNestedInMap', 'b'], '${exprKey}': 'stringValueWithExprKey' },
+    var2: 'stringConstantValue',
+  });
 });

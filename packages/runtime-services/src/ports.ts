@@ -18,8 +18,10 @@ export interface StartInstance {
   readonly variables: JsonObject;
   /** The start event to start at (message, signal or timer start); omitted for the none start event. */
   readonly startEvent?: string;
+  readonly startInstructions?: readonly { readonly elementId: string }[];
   readonly businessId?: string | null;
   readonly options?: EngineOptions;
+  readonly clock?: { readonly offsetMs?: number; readonly pinnedAtMs?: number | null };
 }
 
 export interface MessageDelivery {

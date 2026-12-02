@@ -28,3 +28,4 @@ export {
   withFallbackResolver,
 } from './runtime.js';
 export type * from './types.js';
+export { fromJson, hostValue, toJson } from './values.js';

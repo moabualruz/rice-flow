@@ -8,6 +8,8 @@ import {
   broadcastSignal,
   deleteTimerStartSchedule,
   deliverMessage,
+  type JuelBeanActivityInput,
+  type JuelBeanActivityResult,
   type LoadDefinitionInput,
   PROCESS_INSTANCE_WORKFLOW,
   type PrepareChildInput,
@@ -40,7 +42,10 @@ export function processInstanceInput(start: StartInstance) {
     irSha256: start.irSha256,
     variables: start.variables,
     ...(start.startEvent !== undefined ? { startEvent: start.startEvent } : {}),
+    ...(start.startInstructions?.length ? { startInstructions: start.startInstructions } : {}),
+    ...(start.businessId !== undefined ? { businessId: start.businessId } : {}),
     ...(start.options !== undefined ? { options: start.options } : {}),
+    ...(start.clock !== undefined ? { clock: start.clock } : {}),
     keyBlock: start.keyBlock,
     tenantId: start.tenantId,
   };
@@ -137,6 +142,7 @@ export interface RuntimeActivityDeps {
   readonly deployments: DeploymentService;
   readonly project: (batch: ProjectionBatch) => Promise<ProjectionResult>;
   readonly decide?: (input: DecisionActivityInput) => Promise<DecisionActivityResult>;
+  readonly juel?: { evaluateBeanCall(input: JuelBeanActivityInput): Promise<JuelBeanActivityResult> };
   readonly instances: {
     allocateInstance(input: AllocateInstanceInput): Promise<AllocatedInstanceResult>;
     allocateKeys(input: { readonly count?: number }): Promise<KeyBlock>;
@@ -175,5 +181,7 @@ export function createRuntimeActivities(deps: RuntimeActivityDeps) {
     'rf.allocateKeys': deps.instances.allocateKeys,
     'rf.broadcastSignal': (input: BroadcastInput) => deps.instances.broadcastSignal(input, activityOperationId()),
     'rf.publishMessage': (input: BroadcastInput) => deps.instances.publishMessage(input, activityOperationId()),
+    'rf.juelBean': (input: JuelBeanActivityInput): Promise<JuelBeanActivityResult> =>
+      deps.juel ? deps.juel.evaluateBeanCall(input) : Promise.resolve({ ok: false, code: 'juel.unknown-identifier', message: `unknown bean '${input.bean}'` }),
   };
 }
