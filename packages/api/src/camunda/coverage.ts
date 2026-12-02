@@ -39,10 +39,7 @@ export const DEFERRED: readonly (readonly [RegExp, string])[] = [
   [/^POST \/v2\/decision-instances\/\{decisionEvaluationKey\}\/deletion$/, 'needs history deletion in the store'],
   [/^POST \/v2\/element-instances\/ad-hoc-activities\//, 'ad-hoc sub-process activation needs the token engine scope support (U08)'],
   [/^POST \/v2\/conditionals\/evaluation$/, 'root level conditional start events need conditional start support in the runtime services'],
-  [
-    /^POST \/v2\/(correlated-message-subscriptions\/search|element-instances\/wait-states\/search|process-definitions\/\{processDefinitionKey\}\/variable-names\/search|user-tasks\/\{userTaskKey\}\/(audit-logs|effective-variables|variables)\/search)$/,
-    'derived searches need queries the store does not offer yet (correlated subscriptions, wait states, variable names, user task audit and effective variables)',
-  ],
+  [/^POST \/v2\/user-tasks\/\{userTaskKey\}\/audit-logs\/search$/, 'user task audit log search needs an audit log projection in the store'],
 ];
 
 export function deferralOf(method: string, path: string): string | undefined {

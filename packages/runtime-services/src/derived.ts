@@ -54,10 +54,13 @@ export function createDerivedSearchService(options: { readonly store: RiceFlowSt
     return chain;
   }
 
+  const tenantFilter = (tenantIds: readonly string[] | undefined): Predicate | undefined =>
+    tenantIds ? { kind: 'field', field: 'tenantId', cond: { in: [...tenantIds] } } : undefined;
+
   return {
     /** `POST /v2/correlated-message-subscriptions/search`. */
-    async correlatedMessageSubscriptions(body: Body) {
-      return store.projections.search('correlatedMessageSubscription', body as never);
+    async correlatedMessageSubscriptions(body: Body, opts?: { readonly tenantIds?: readonly string[] }) {
+      return store.projections.search('correlatedMessageSubscription', body as never, opts?.tenantIds ? { tenantIds: opts.tenantIds } : {});
     },
 
     /** `POST /v2/process-definitions/{key}/variable-names/search`: distinct names of the definition's instances' variables. */
@@ -118,13 +121,14 @@ export function createDerivedSearchService(options: { readonly store: RiceFlowSt
     },
 
     /** `POST /v2/element-instances/wait-states/search`: active element instances waiting on a job, message or user task. */
-    async waitStates(body: Body) {
+    async waitStates(body: Body, opts?: { readonly tenantIds?: readonly string[] }) {
       const filter = (body?.filter ?? {}) as Record<string, unknown>;
       const allowed = ['elementInstanceKey', 'processInstanceKey', 'rootProcessInstanceKey', 'elementId', 'elementType', 'waitStateType'];
       for (const k of Object.keys(filter)) if (!allowed.includes(k)) invalid(`unknown filter ${k}`);
       const { elementType, waitStateType, ...plain } = filter;
       const where = and(
         eq('state', 'ACTIVE'),
+        tenantFilter(opts?.tenantIds),
         { kind: 'field', field: 'type', cond: { in: [...JOB_TYPES, ...MESSAGE_TYPES, 'USER_TASK'] } },
         Object.keys(plain).length > 0 ? compileFilter('elementInstance', plain) : undefined,
         elementType !== undefined ? compileFilter('elementInstance', { type: elementType as string }) : undefined,
