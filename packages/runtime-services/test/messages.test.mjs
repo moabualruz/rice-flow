@@ -178,7 +178,7 @@ test('projecting migrated message and signal subscription records updates their 
   const h = makeHarness();
   const { initialState, step } = await import('../../bpmn-runtime/src/index.ts');
   const { testEvaluator } = await import('../../bpmn-runtime/test/support/feel.mjs');
-  const { and, catchEvent, end, feel, flow, message, process, signal, start } = await import('../../bpmn-runtime/test/support/ir.mjs');
+  const { and, catchEvent, end, flow, message, process, signal, start } = await import('../../bpmn-runtime/test/support/ir.mjs');
   const v1 = process({
     id: 'wait',
     elements: [start('s'), and('pg'), catchEvent('oldMsg', message('paid')), catchEvent('oldSig', signal('alarm')), end('e1'), end('e2')],
@@ -234,4 +234,23 @@ test('projecting migrated message and signal subscription records updates their 
   assert.equal(msgRow.processDefinitionVersion, 2);
   const sigTargets = await h.store.correlation.signalTargets('alarm', '<default>');
   assert.equal(sigTargets.subscriptions[0].elementId, 'newSig');
+});
+
+test('a subscription opened and closed in the same projection batch cancels out without draining buffered messages', async () => {
+  const h = makeHarness();
+  await h.router.publish({ name: 'paid', correlationKey: 'o-1', timeToLive: 60_000, variables: { early: 1 } });
+  const s = sub('2095', '5095');
+  const result = await h.project({
+    records: [
+      { processInstanceKey: '5095', sequence: 1, valueType: 'messageSubscription', intent: 'created', key: s.id },
+      { processInstanceKey: '5095', sequence: 2, valueType: 'messageSubscription', intent: 'deleted', key: s.id },
+    ],
+    context: CONTEXT,
+    opened: [s],
+    closed: [s.id],
+  });
+  assert.deepEqual(result.drained, []);
+  // The buffered message remains available for a real subsequent subscriber.
+  const later = await open(h, sub('2097', '5097'), 1);
+  assert.equal(later.drained.length, 1);
 });

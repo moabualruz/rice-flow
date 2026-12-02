@@ -1,7 +1,7 @@
 // The default resource readers of the deployment service. BPMN: plain BPMN goes straight to the rice-flow-bpmn compiler;
 // Camunda 8 models are ingested and compiled with the fragment overlay (rice-flow-camunda). DMN: the decision
 // requirements graph's ids and names come from the rice-flow-interchange reader. Only error diagnostics fail a deploy.
-import { type BpmnIr, compileBpmn, type FeelCompiler, type ModdleNode } from '@moabualruz/rice-flow-bpmn';
+import { type BpmnIr, type CompileOptions, compileBpmn, type FeelCompiler, type ModdleNode } from '@moabualruz/rice-flow-bpmn';
 import { compileCamunda, compileIngest, detectDialect, ingestCamunda8, parseBpmn, resourceSha256 } from '@moabualruz/rice-flow-camunda';
 import { parseDmn } from '@moabualruz/rice-flow-interchange';
 import type { BpmnResourceCompiler, CompiledProcess, Diagnostic, DmnResourceReader } from './deployment.js';
@@ -13,7 +13,8 @@ function compiledProcess(ir: BpmnIr): CompiledProcess {
   return { bpmnProcessId: ir.bpmnProcessId, ir, name: ir.name ?? null, versionTag: ir.versionTag ?? null, elementNames, hasStartForm: startFormOf(ir) !== undefined };
 }
 
-export function createBpmnCompiler(options: { readonly feel: FeelCompiler }): BpmnResourceCompiler {
+/** `languages`: the XPath and JUEL compilers (`bpmnCompilerLanguages()` from rice-flow-bpmn-temporal gives all three). */
+export function createBpmnCompiler(options: { readonly feel: FeelCompiler; readonly languages?: CompileOptions['languages'] }): BpmnResourceCompiler {
   return {
     async compile(resource) {
       const diagnostics: Diagnostic[] = [];
@@ -34,7 +35,12 @@ export function createBpmnCompiler(options: { readonly feel: FeelCompiler }): Bp
         const parsed = await parseBpmn(resource.content, 'bpmn');
         for (const warning of parsed.warnings) err('deploy.xml-invalid', warning);
         if (diagnostics.length > 0) return { processes: [], diagnostics };
-        const results = compileBpmn(parsed.definitions as unknown as ModdleNode, { feel: options.feel, resourceSha256: resourceSha256(resource.content), format: 'bpmn' });
+        const results = compileBpmn(parsed.definitions as unknown as ModdleNode, {
+          feel: options.feel,
+          ...(options.languages ? { languages: options.languages } : {}),
+          resourceSha256: resourceSha256(resource.content),
+          format: 'bpmn',
+        });
         const processes: CompiledProcess[] = [];
         for (const result of results) {
           if (result.isExecutable === false) continue;
