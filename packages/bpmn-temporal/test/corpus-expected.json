@@ -98,8 +98,5 @@
   "13.5.6/signal-end-event": "passed",
   "13.5.6/terminate-end-event": "passed",
   "13.5.6/terminate-end-event-in-subprocess": "passed",
-  "13.5.6/terminate-end-event-spec-mode": {
-    "status": "failed",
-    "reason": "per-deployment terminateEndEvent option on Temporal adapter (#34) lands in the next unit"
-  }
+  "13.5.6/terminate-end-event-spec-mode": "passed"
 }
