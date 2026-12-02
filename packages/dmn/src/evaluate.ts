@@ -239,7 +239,7 @@ export class Run {
 
   /** The scope of an element: its required decisions and inputs, and its knowledge requirements, by scope name. */
   scope(namespace: string, requires: readonly ElementRef[], knowledge: readonly ElementRef[]): Scope {
-    const scope: Scope = new Map();
+    const scope: Scope = new Map(this.inputFor(namespace));
     const put = (ref: ElementRef, value: FeelValue) => {
       const name = this.element(ref).name;
       if (ref.namespace === namespace) {
