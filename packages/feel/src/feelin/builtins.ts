@@ -62,6 +62,8 @@ import type { FeelType } from '../types.js';
 
 import * as C from '../calendar.js';
 
+import { JavaRegexLimitError, XPathRegexError, xpathMatches, xpathReplace, xpathTokenize } from '@moabualruz/rice-flow-regex';
+
 /**
  * rice-flow: the built-ins follow DMN 1.5 10.3.4 with decimal128 numbers.
  * Each is a {@link BuiltinFunction}: one or more signatures with the
@@ -815,18 +817,7 @@ const builtins = {
         return bad('replace');
       }
 
-      const f = flags ?? null;
-      const regexp = createRegexp(pattern, f, true);
-
-      if (!regexp || regexp.test('')) {
-        return invalidArguments('replace(input, pattern, replacement) expects a valid pattern, got {pattern}', { pattern });
-      }
-
-      regexp.lastIndex = 0;
-
-      const r = f?.includes('q') ? replacement.replace(/\$/g, '$$$$') : xpathReplacement(replacement);
-
-      return r === undefined ? bad('replace') : input.replace(regexp, r);
+      return withRegex('replace', pattern, () => xpathReplace(input, pattern, replacement, flags ?? '', regexBudget.charge, regexBudget.maxLength));
     }
   }),
 
@@ -843,13 +834,7 @@ const builtins = {
         return bad('matches');
       }
 
-      const regexp = createRegexp(pattern, flags ?? null, false);
-
-      if (!regexp) {
-        return invalidArguments('matches(input, pattern) expects a valid pattern, got {pattern}', { pattern });
-      }
-
-      return regexp.test(input);
+      return withRegex('matches', pattern, () => xpathMatches(input, pattern, flags ?? '', regexBudget.charge));
     }
   }),
 
@@ -871,26 +856,7 @@ const builtins = {
         return bad('split');
       }
 
-      const regexp = createRegexp(delimiter, null, true);
-
-      if (!regexp || regexp.test('')) {
-        return invalidArguments('split(string, delimiter) expects a valid pattern, got {delimiter}', { delimiter });
-      }
-
-      regexp.lastIndex = 0;
-
-      const out = [];
-
-      let last = 0;
-
-      for (const m of s.matchAll(regexp)) {
-        out.push(s.slice(last, m.index));
-        last = m.index + m[0].length;
-      }
-
-      out.push(s.slice(last));
-
-      return out;
+      return withRegex('split', delimiter, () => xpathTokenize(s, delimiter, '', regexBudget.charge));
     }
   }),
 
@@ -1684,151 +1650,35 @@ export function toString(obj, wrap = false) {
 // regular expressions ///////////////////////////////////////////////
 
 /**
- * rice-flow: translates an XPath regular expression and its flags
- * (`s m i x q`) to a JavaScript RegExp; null when invalid. Handles
- * `\p{IsBlock}` and character class subtraction `[a-z-[aeiou]]`.
+ * rice-flow: XPath regular expressions run on the bounded engine of
+ * @moabualruz/rice-flow-regex (re2js in linear time, or a step-bounded
+ * backtracker), never on the host RegExp. The interpreter sets the step
+ * charge and the string bound for the evaluation in progress.
  */
-function createRegexp(pattern: string, flags: string | null, allMatches: boolean) : RegExp | null {
-
-  if (flags !== null && !/^[smixq]*$/.test(flags)) {
-    return null;
-  }
-
-  const f = flags ?? '';
-
-  let source = pattern;
-
-  if (f.includes('q')) {
-    source = source.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
-  } else {
-    if (f.includes('x')) {
-      source = stripRegexWhitespace(source);
-    }
-
-    if (/\(\?[^:]|\\0/.test(source)) {
-      return null;
-    }
-
-    source = translateBlocks(source);
-
-    if (source === null) {
-      return null;
-    }
-  }
-
-  const subtraction = !f.includes('q') && /\[[^\]]*-\[/.test(source);
-
-  if (subtraction) {
-    source = source.replace(/\[([^\][]*)-\[([^\]]*)\]\]/g, (_m, base: string, minus: string) => `[[${base}]--[${minus}]]`);
-  }
-
-  let js = subtraction ? 'v' : 'u';
-
-  for (const flag of [ 's', 'm', 'i' ]) {
-    if (f.includes(flag)) {
-      js += flag;
-    }
-  }
-
-  if (allMatches) {
-    js += 'g';
-  }
-
-  try {
-    return new RegExp(source, js);
-  } catch {
-    return null;
-  }
-}
-
-/** Unicode blocks XPath names with \p{IsBlock}; JavaScript has no block escapes, so they become ranges. */
-const BLOCKS: Record<string, string> = {
-  'BasicLatin': '\\u0000-\\u007F',
-  'Latin-1Supplement': '\\u0080-\\u00FF',
-  'LatinExtended-A': '\\u0100-\\u017F',
-  'LatinExtended-B': '\\u0180-\\u024F',
-  'Greek': '\\u0370-\\u03FF',
-  'GreekandCoptic': '\\u0370-\\u03FF',
-  'Cyrillic': '\\u0400-\\u04FF',
-  'Hebrew': '\\u0590-\\u05FF',
-  'Arabic': '\\u0600-\\u06FF',
-  'CJKUnifiedIdeographs': '\\u4E00-\\u9FFF'
+let regexBudget: { charge: (steps: number) => void, maxLength: number } = {
+  charge: () => undefined,
+  maxLength: Number.MAX_SAFE_INTEGER
 };
 
-function translateBlocks(source: string) : string | null {
-  let failed = false;
-
-  const out = source.replace(/\\([pP])\{Is([A-Za-z0-9-]+)\}/g, (_m, p: string, name: string) => {
-    const range = BLOCKS[name];
-
-    if (range === undefined) {
-      failed = true;
-
-      return '';
-    }
-
-    return p === 'p' ? `[${range}]` : `[^${range}]`;
-  });
-
-  return failed ? null : out;
+export function setRegexBudget(budget: { charge: (steps: number) => void, maxLength: number }) : void {
+  regexBudget = budget;
 }
 
-function stripRegexWhitespace(source: string) : string {
-  let out = '';
-  let inClass = false;
-
-  for (const c of source) {
-    if (c === '[') {
-      inClass = true;
+/** Runs a regex operation; an invalid pattern or replacement is an invalid argument. */
+function withRegex(name: string, what: string, run: () => unknown) {
+  try {
+    return run();
+  } catch (error) {
+    if (error instanceof XPathRegexError) {
+      return invalidArguments(`${name}: ${error.message} in {what}`, { what });
     }
 
-    if (c === ']') {
-      inClass = false;
+    if (error instanceof JavaRegexLimitError) {
+      return invalidArguments(`${name}: ${error.message}`);
     }
 
-    if (!inClass && /\s/.test(c)) {
-      continue;
-    }
-
-    out += c;
+    throw error;
   }
-
-  return out;
-}
-
-/** An XPath replacement string (`$1`, `\$`, `\\`) as a JavaScript replacement; undefined when invalid. */
-function xpathReplacement(r: string) : string | undefined {
-  let out = '';
-
-  for (let i = 0; i < r.length; i++) {
-    const c = r[i];
-
-    if (c === '\\') {
-      const next = r[i + 1];
-
-      if (next !== '\\' && next !== '$') {
-        return undefined;
-      }
-
-      out += next === '$' ? '$$' : '\\';
-      i++;
-    } else if (c === '$') {
-      if (!/[0-9]/.test(r[i + 1] ?? '')) {
-        return undefined;
-      }
-
-      if (r[i + 1] === '0') {
-        out += '$&';
-        i++;
-      } else {
-        out += '$';
-      }
-    } else {
-      out += c;
-    }
-  }
-
-  return out;
 }
 
 

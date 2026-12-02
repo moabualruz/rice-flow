@@ -2,6 +2,7 @@
 // pattern fails with `juel.limit` instead of hanging. It serves what RE2 cannot express (backreferences, lookaround,
 // atomic groups, possessive quantifiers); everything else runs on re2js in linear time (engine.ts).
 
+import { caseVariants } from './fold.js';
 import { type CharSet, JavaRegexSyntaxError, type Node, type Pattern } from './syntax.js';
 
 /** Charges evaluation steps; throws when the budget is exhausted. */
@@ -104,15 +105,21 @@ function setContains(set: CharSet, c: number): boolean {
   }
 }
 
-/** Java's default case-insensitive matching is US-ASCII only. */
-function asciiOther(c: number): number {
-  if (c >= 65 && c <= 90) return c + 32;
-  if (c >= 97 && c <= 122) return c - 32;
-  return c;
+/** Membership with case folding at the leaves, so a negated class is negated after folding. */
+function setContainsFolded(set: CharSet, variants: readonly number[]): boolean {
+  switch (set.t) {
+    case 'range':
+    case 'pred':
+      return variants.some((v) => setContains(set, v));
+    case 'union':
+      return set.items.some((item) => setContainsFolded(item, variants)) !== set.negated;
+    case 'and':
+      return setContainsFolded(set.left, variants) && setContainsFolded(set.right, variants);
+  }
 }
 
-export function setMatches(set: CharSet, c: number, i: boolean): boolean {
-  return setContains(set, c) || (i && asciiOther(c) !== c && setContains(set, asciiOther(c)));
+export function setMatches(set: CharSet, c: number, i: boolean, u = false): boolean {
+  return i ? setContainsFolded(set, caseVariants(c, u)) : setContains(set, c);
 }
 
 type Cont = (pos: number) => boolean;
@@ -176,10 +183,10 @@ class Run {
       case 'char': {
         if (pos >= input.length) return false;
         const c = this.code(pos);
-        return (c === node.code || (node.i && asciiOther(c) === node.code)) && k(pos + 1);
+        return (c === node.code || (node.i && caseVariants(c, node.u === true).includes(node.code))) && k(pos + 1);
       }
       case 'set':
-        return pos < input.length && setMatches(node.set, this.code(pos), node.i) && k(pos + 1);
+        return pos < input.length && setMatches(node.set, this.code(pos), node.i, node.u === true) && k(pos + 1);
       case 'any':
         return pos < input.length && (node.s || !isLineTerminator(this.code(pos))) && k(pos + 1);
       case 'seq':
@@ -221,7 +228,7 @@ class Run {
         for (let j = 0; j < length; j++) {
           const a = this.code(s + j);
           const b = this.code(pos + j);
-          if (a !== b && !(node.i && asciiOther(a) === b)) return false;
+          if (a !== b && !(node.i && caseVariants(a, node.u === true).includes(b))) return false;
         }
         return k(pos + length);
       }

@@ -159,6 +159,12 @@ export const MIGRATIONS: readonly Migration[] = [
     sql: (S) =>
       `${versionUniqueness(S)}\n-- Idempotent operations of retried callers: key blocks and published message keys by operation id.\nCREATE TABLE ${S}.rf_operation (operation_id text PRIMARY KEY, value jsonb NOT NULL);`,
   },
+  {
+    version: 3,
+    name: 'resource-version-uniqueness',
+    sql: (S) =>
+      `CREATE UNIQUE INDEX rf_entity_version_resource ON ${S}.rf_entity ((data->>'resourceId'), (data->>'tenantId'), ((data->>'version')::int)) WHERE entity = 'resource';`,
+  },
 ];
 
 async function extensionState(client: PoolClient, name: string): Promise<{ installed: boolean; available: boolean; schema: string | null }> {

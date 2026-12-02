@@ -3,7 +3,6 @@
 // must also avoid (host time, randomness, timers, locale) and pins the identity.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -31,12 +30,12 @@ function nondeterministicUses(file) {
 }
 
 test('the runtime closure is portable and free of host time, randomness, timers and locale', () => {
-  const { files, problems } = checkPortableClosure(packageRoot, { ...manifest.riceFlow.portable, portableWorkspace: [] });
+  const { files, problems } = checkPortableClosure(packageRoot, { ...manifest.riceFlow.portable, portableWorkspace: ['@moabualruz/rice-flow-regex'] });
   assert.deepEqual(problems, []);
   assert.ok(files.includes('src/evaluator.ts'));
   assert.deepEqual(files.flatMap(nondeterministicUses), []);
-  assert.deepEqual(manifest.dependencies, { re2js: '2.10.0' }, 'the only runtime dependency is the pinned linear-time regex engine');
-  assert.deepEqual(manifest.riceFlow.portable.allowedModules, ['re2js']);
+  assert.deepEqual(manifest.dependencies, { '@moabualruz/rice-flow-regex': '0.1.0' }, 'the only runtime dependency is the shared bounded regex engine');
+  assert.deepEqual(manifest.riceFlow.portable.allowedModules, []);
 });
 
 test('the package compiles without Node types or DOM', () => {
@@ -52,46 +51,4 @@ test('the identity pins the implementation digest and the method table is fixed'
   assert.ok(METHOD_TABLE.length > 80, `${METHOD_TABLE.length} methods`);
   for (const entry of ['String.length/0', 'List.get/1', 'Map.containsKey/1', 'Number.intValue/0', 'BigDecimal.setScale/2', 'Object.equals/1'])
     assert.ok(METHOD_TABLE.includes(entry), entry);
-});
-
-test('re2js 2.10.0 is portable: no imports, no Node or DOM globals, no host time, randomness or timers', () => {
-  const require = createRequire(import.meta.url);
-  // re2js exports no ./package.json subpath; its CommonJS entry is build/index.cjs.
-  const pkgDir = dirname(dirname(require.resolve('re2js')));
-  const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '2.10.0');
-  assert.deepEqual(pkg.dependencies ?? {}, {});
-  const source = readFileSync(join(pkgDir, 'build/index.js'), 'utf8');
-  const file = ts.createSourceFile('index.js', source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.JS);
-  const problems = [];
-  const banned = new Set([
-    'process',
-    'Buffer',
-    'require',
-    'module',
-    'window',
-    'document',
-    'navigator',
-    'setTimeout',
-    'setInterval',
-    'setImmediate',
-    'queueMicrotask',
-    'performance',
-    'crypto',
-    'Intl',
-    'fetch',
-  ]);
-  const visit = (node) => {
-    if (ts.isImportDeclaration(node) || (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword)) problems.push(`import at ${node.pos}`);
-    if (ts.isIdentifier(node) && banned.has(node.text) && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) && !ts.isPropertyAssignment(node.parent))
-      problems.push(`${node.text} at ${node.pos}`);
-    if (ts.isPropertyAccessExpression(node) && ['Date.now', 'Math.random'].includes(node.getText(file))) problems.push(`${node.getText(file)} at ${node.pos}`);
-    if (ts.isNewExpression(node) && node.expression.getText(file) === 'Date') problems.push(`new Date at ${node.pos}`);
-    if (ts.isPropertyAccessExpression(node) && node.expression.getText(file) === 'globalThis' && !['TextEncoder', 'TextDecoder'].includes(node.name.text))
-      problems.push(`globalThis.${node.name.text}`);
-    ts.forEachChild(node, visit);
-  };
-  visit(file);
-  // The only host lookups are feature-detected UTF-8 TextEncoder and TextDecoder, with a pure fallback; both are deterministic.
-  assert.deepEqual(problems, []);
 });

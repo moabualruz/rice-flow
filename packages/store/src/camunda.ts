@@ -159,6 +159,8 @@ const relatedField =
   };
 
 const VIRTUAL: Partial<Record<Entity, Readonly<Record<string, Virtual>>>> = {
+  // `deploymentKey` is filterable on resources but not part of the response item.
+  resource: { deploymentKey: (entity, value) => plainField(entity, 'deploymentKey', value) },
   processDefinition: { isLatestVersion: latestVersion('processDefinitionId') },
   decisionDefinition: { isLatestVersion: latestVersion('decisionDefinitionId') },
   elementInstance: { elementInstanceScopeKey: renamed('flowScopeKey') },
