@@ -17,7 +17,7 @@ import {
 } from '../src/index.ts';
 import { DEFAULT_KEY, DEFAULT_NOW, execute } from './corpus/runner.mjs';
 import { testEvaluator } from './support/feel.mjs';
-import { catchEvent, chain, end, eventGateway, flow, io, message, process, serviceTask, start, task, timer } from './support/ir.mjs';
+import { boundary, catchEvent, chain, end, eventGateway, flow, io, message, process, serviceTask, start, task, timer } from './support/ir.mjs';
 
 const env = { now: DEFAULT_NOW, feel: testEvaluator };
 const PI = DEFAULT_KEY.start;
@@ -92,12 +92,38 @@ test('data objects of a scope become variables of that scope, keeping a value th
   assert.deepEqual(done.variables, { order: { status: 'new' }, items: [] });
 });
 
-test('an invalid timer raises an incident instead of failing the step', () => {
+test('a cron timer cycle fires at its next occurrence; an invalid one raises an incident instead of failing the step', () => {
   const ir = process({ elements: [start('s'), catchEvent('t', timer('cycle', '0 0 * * *')), end('e')], flows: chain('s', 't', 'e') });
-  const { commands } = step(ir, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
-  const incident = commands.find((c) => c.type === 'raiseIncident');
+  const started = step(ir, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  assert.equal(started.commands.find((c) => c.type === 'startTimer')?.at, '2026-01-02T00:00:00.000Z');
+  const timerId = Object.keys(started.state.triggers)[0];
+  assert.equal(step(ir, started.state, { type: 'timerFired', timerId }, env).state.status, 'completed');
+  const bad = process({ elements: [start('s'), catchEvent('t', timer('cycle', '0 0 32 * *')), end('e')], flows: chain('s', 't', 'e') });
+  const incident = step(bad, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env).commands.find((c) => c.type === 'raiseIncident');
   assert.equal(incident.incident.errorType, 'EXTRACT_VALUE_ERROR');
-  assert.match(incident.incident.errorMessage, /unsupported timer cycle/);
+});
+
+test('a non-interrupting cron boundary re-arms at each next occurrence until its activity ends', () => {
+  const ir = process({
+    elements: [
+      start('s'),
+      serviceTask('w'),
+      boundary('tick', 'w', { type: 'timer', timer: { kind: 'cycle', value: '0 9 * * MON-FRI', syntax: 'cron' } }, { interrupting: false }),
+      end('e'),
+      end('te'),
+    ],
+    flows: [...chain('s', 'w', 'e'), flow('tick', 'te')],
+  });
+  let { state, commands } = step(ir, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  assert.equal(commands.find((c) => c.type === 'startTimer')?.at, '2026-01-01T09:00:00.000Z');
+  const first = Object.values(state.triggers).find((t) => t.kind === 'timer').id;
+  ({ state, commands } = step(ir, state, { type: 'timerFired', timerId: first }, { ...env, now: '2026-01-01T09:00:00.000Z' }));
+  assert.equal(commands.find((c) => c.type === 'startTimer')?.at, '2026-01-02T09:00:00.000Z');
+  assert.deepEqual(scheduleTimer('cycle', '0 0 * * *', DEFAULT_NOW), { ok: true, schedule: { at: '2026-01-02T00:00:00.000Z', cycle: { remaining: -1, period: '0 0 * * *' } } });
+  assert.deepEqual(nextCycle('2026-01-02T00:00:00.000Z', { remaining: -1, period: '0 0 * * *' }), {
+    at: '2026-01-03T00:00:00.000Z',
+    cycle: { remaining: -1, period: '0 0 * * *' },
+  });
 });
 
 test('canDeliver rejects a message whose subscription closed (event gateway lost to its timer)', () => {

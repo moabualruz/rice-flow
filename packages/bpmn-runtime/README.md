@@ -45,7 +45,7 @@ Additions to the plan's C4 sketch, recorded in the plan:
 | Inclusive gateway | Forks every true condition (default when none); joins when no token in the scope can still reach an empty incoming flow without passing through the gateway (upstream reachability) |
 | Complex gateway | Fires when `activation` holds, with `activationCount` (tokens present on incoming flows) in scope; absorbs the rest of the wave; resets when no token can still reach a flow that has not delivered |
 | Event-based gateway | Arms every target catch event or receive task; the first to fire wins and the rest close in the same step |
-| Timers | ISO 8601 date, duration or repeating interval `R[n]/[start/]duration`; a date-time without an offset is UTC; cron cycles raise an incident |
+| Timers | ISO 8601 date, duration or repeating interval `R[n]/[start/]duration`; a date-time without an offset is UTC; a cron cycle (`syntax: 'cron'`, or any value `isCron` accepts: 5 to 7 fields, Unix, Spring or Quartz, with `?`, `L`, `W` and `#`) repeats at its next occurrences in UTC, computed by the shared cron module of `rice-flow-bpmn` |
 | Messages and signals | Subscriptions open as commands; a correlation key evaluates when the subscription opens; one signal reaches every matching subscription |
 | Conditional events | Evaluated on entry; afterwards they fire on a false to true transition after any variable change |
 | Link events | A throw continues at its catch (`target` from the IR, else by name in the same scope) |
