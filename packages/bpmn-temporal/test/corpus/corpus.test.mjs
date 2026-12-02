@@ -90,15 +90,20 @@ const temporalSubject = {
   async run(testCase) {
     const started = Date.now();
     let timer;
+    let work;
     try {
       // One stuck case must not stall the corpus: past the bound it is an error, and its instance is terminated.
       const bound = new Promise((resolve) => {
         timer = setTimeout(() => resolve({ status: 'error', reason: `no result within ${CASE_BOUND_MS} ms` }), CASE_BOUND_MS);
       });
-      return await Promise.race([this.runCase(testCase), bound]);
+      work = this.runCase(testCase);
+      return await Promise.race([work, bound]);
     } finally {
       clearTimeout(timer);
       await this.current?.terminate('case bound').catch(() => undefined);
+      // A case past its bound keeps polling until its instance is gone; wait for it, so nothing outlives the server.
+      await work?.catch(() => undefined);
+      this.current = undefined;
       if (process.env.RF_CORPUS_TRACE === '1') console.log(`case ${testCase.id}: ${Date.now() - started} ms`);
     }
   },
