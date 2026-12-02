@@ -98,16 +98,17 @@ message and signal names, value expressions) through one reader:
   (`juelConstant`); EL and FEEL differ on coercion and null for everything else, so nothing else is translated.
 - Any other JUEL compiles to a JUEL program (`IrJuelProgram`, through `juelCompiler`; `options.juel` overrides it) in
   its own IR slot, with the site's expected type: `boolean` for conditions; `string` for names, the topic, assignee,
-  candidate users and groups, form key and reference, due and follow up dates, the called element and decision ids;
-  `long` for priority and loop cardinality; `object` for mappings, collections and value expressions. Base BPMN
+  candidate users and groups, form key and reference, the called element and decision ids; `long` for priority and loop
+  cardinality; `object` for due and follow up dates (a Date or an ISO 8601 string, as Camunda 7 accepts), mappings,
+  collections and value expressions. Base BPMN
   expressions (conditions, timers, loop and activation conditions) compile through `compileBpmn` with
   `languages.juel`; the IR pins `evaluators.juel`. JUEL that does not parse compiles to an unevaluable program (warning
   `camunda7.juel-invalid`), which raises an incident when it runs.
 - At run time the token engine evaluates JUEL with rice-flow-juel's language evaluator (`byLanguage` in
   rice-flow-bpmn-runtime), with a read-only `execution`.
-- Interim (owner ruling): a list or map parameter with a non-constant JUEL entry compiles to an unevaluable program
-  (warning `camunda7.juel-collection`) until rice-flow-juel offers `compileJuelCollection`; its definition is kept in
-  `extensions.parameterDefinitions` for Camunda 7 export.
+- A list or map parameter with a non-constant JUEL entry compiles to one JUEL collection program
+  (`compileJuelCollection`): each entry is a JUEL template, so plain text stays a literal and `${...}` is evaluated; its
+  definition is kept in `extensions.parameterDefinitions` for Camunda 7 export.
 - Delegate expressions, listener expressions and field values stay job data for external workers.
 
 ### JUEL to FEEL for Camunda 8 conversion (`translateJuel`)
