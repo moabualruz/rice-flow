@@ -4,7 +4,17 @@
 // workflow APIs, the portable engine package and type-only imports.
 
 import type { BpmnIr } from '@moabualruz/rice-flow-bpmn';
-import type { ChildRequest, EngineCommand, EngineEvent, EngineState, ExpressionEvaluator, JobRequest, JsonObject, ProjectionRecord } from '@moabualruz/rice-flow-bpmn-runtime';
+import type {
+  ChildRequest,
+  EngineCommand,
+  EngineEvent,
+  EngineState,
+  ExpressionEvaluator,
+  JobRequest,
+  JsonObject,
+  ModificationPlan,
+  ProjectionRecord,
+} from '@moabualruz/rice-flow-bpmn-runtime';
 import {
   adHocProblems,
   canDeliver,
@@ -25,9 +35,9 @@ import {
   CancellationScope,
   ContinueAsNew,
   condition,
-  continueAsNew,
   getExternalWorkflowHandle,
   isCancellation,
+  makeContinueAsNewFunc,
   ParentClosePolicy,
   proxyActivities,
   proxyLocalActivities,
@@ -100,6 +110,11 @@ export interface BpmnWorkflowOptions {
   readonly searchAttributes?: boolean;
   /** Keep every engine command of the run for the `commandLog` query: conformance tests only, never production. */
   readonly commandLog?: boolean;
+  /**
+   * Move a pinned instance to the deployment's target version when it continues as new while
+   * `workflowInfo().targetWorkerDeploymentVersionChanged` is true, so long instances drain old builds (default: true).
+   */
+  readonly upgradeOnContinueAsNew?: boolean;
 }
 
 type Deferred = { resolve: (ack: UpdateAck) => void; reject: (error: unknown) => void };
@@ -112,6 +127,57 @@ interface QueueItem {
 
 const finishedFailure = () => ApplicationFailure.nonRetryable('the process instance has finished', 'ProcessInstanceFinished');
 
+function childTerminationProblem(engine: EngineState, plan: ModificationPlan): string | undefined {
+  if ((plan.activate?.length ?? 0) > 0 || (plan.move?.length ?? 0) > 0 || (plan.terminate?.length ?? 0) === 0) return undefined;
+  const instances = Object.values(engine.instances);
+  const terminated = new Set<string>();
+  for (const t of plan.terminate ?? []) {
+    if ('elementInstanceKey' in t) terminated.add(t.elementInstanceKey);
+    else {
+      for (const i of instances) {
+        if (i.status === 'terminating' || i.elementId !== t.elementId || i.role === 'process') continue;
+        const parent = i.parentKey === null ? undefined : engine.instances[i.parentKey];
+        if (!(parent?.role === 'body' && parent.elementId === t.elementId)) terminated.add(i.key);
+      }
+    }
+  }
+  const gone = new Set(terminated);
+  for (const inst of instances) {
+    for (let k: string | null = inst.parentKey; k !== null; k = engine.instances[k]?.parentKey ?? null) {
+      if (gone.has(k)) {
+        gone.add(inst.key);
+        break;
+      }
+    }
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const inst of instances) {
+      if (gone.has(inst.key) || inst.status === 'terminating' || inst.role === 'process') continue;
+      const hadChild = instances.some((c) => c.parentKey === inst.key && c.status !== 'terminating');
+      const hasLiveChild = instances.some((c) => c.parentKey === inst.key && c.status !== 'terminating' && !gone.has(c.key));
+      const hasJoins = inst.joins && Object.values(inst.joins).some((flows) => Object.values(flows).some((n) => n > 0));
+      if (hadChild && !hasLiveChild && !hasJoins) {
+        gone.add(inst.key);
+        changed = true;
+      }
+    }
+  }
+  const remaining = instances.some((i) => i.role !== 'process' && i.status !== 'terminating' && !gone.has(i.key));
+  const proc = engine.instances[engine.processInstanceKey];
+  const procHasJoins = proc?.joins && Object.values(proc.joins).some((flows) => Object.values(flows).some((n) => n > 0));
+  if (!remaining && !procHasJoins) return 'cannot terminate the last active element of a child process instance; terminate the call activity instead';
+  return undefined;
+}
+
+function modifyProblems(ir: BpmnIr, engine: EngineState, plan: ModificationPlan, isChild: boolean): string[] {
+  const problems = modificationProblems(ir, engine, plan);
+  if (problems.length > 0 || !isChild) return problems;
+  const childProblem = childTerminationProblem(engine, plan);
+  return childProblem ? [childProblem] : [];
+}
+
 export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input: ProcessInstanceInput) => Promise<ProcessInstanceResult> {
   const limits = {
     maxUpdatesPerRun: options.limits?.maxUpdatesPerRun ?? 1_500,
@@ -123,6 +189,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
 
   async function bpmnProcessInstance(input: ProcessInstanceInput): Promise<ProcessInstanceResult> {
     const setSearchAttributes = input.searchAttributes ?? options.searchAttributes ?? true;
+    const upgradeOnContinueAsNew = options.upgradeOnContinueAsNew ?? true;
     const info = workflowInfo();
     const workflowId = info.workflowId;
     const processInstanceKey = input.keyBlock.start;
@@ -236,7 +303,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       validator: (u) => {
         refuseWhenFinished();
         if (!awaitingStart() && !known(u.inputId) && ir) {
-          const problems = modificationProblems(ir, engine, u.plan);
+          const problems = modifyProblems(ir, engine, u.plan, input.parent !== undefined);
           if (problems.length > 0) throw ApplicationFailure.nonRetryable(`modification refused: ${problems.join('; ')}`, 'ModificationRefused', problems);
         }
       },
@@ -563,7 +630,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         return 'rejected';
       }
       if (event.type === 'modify') {
-        const problems = modificationProblems(ir!, engine, event.plan);
+        const problems = modifyProblems(ir!, engine, event.plan, input.parent !== undefined);
         if (problems.length > 0) {
           reject(item, ApplicationFailure.nonRetryable(`modification refused: ${problems.join('; ')}`, 'ModificationRefused', problems));
           return 'rejected';
@@ -719,7 +786,9 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
           if (fatal) throw fatal;
           if (finished) break;
           if (!blocked && wantsContinueAsNew() && quiescent()) {
-            await continueAsNew<typeof bpmnProcessInstance>({ ...input, ...definition, resumed: carry() });
+            const upgrade = upgradeOnContinueAsNew && workflowInfo().targetWorkerDeploymentVersionChanged;
+            const nextRun = makeContinueAsNewFunc<typeof bpmnProcessInstance>(upgrade ? { initialVersioningBehavior: 'AUTO_UPGRADE' } : {});
+            await nextRun({ ...input, ...definition, resumed: carry() });
           }
           await condition(() => fatal !== undefined || (blocked ? queue.some(isKeys) : queue.length > 0 || (wantsContinueAsNew() && quiescent())));
         }
