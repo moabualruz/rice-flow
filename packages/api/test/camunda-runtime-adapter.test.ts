@@ -141,10 +141,21 @@ describe('CamundaRuntime adapter', () => {
     await rejects(runtime.cancelProcessInstance('2251799813685300', ['other']), 'CANCEL', 'NOT_FOUND', /no such process/);
   });
 
-  test('deleting an active instance is INVALID_STATE; deleting history is not supported yet', async () => {
-    const { runtime } = await setup();
+  test('deleting an active instance is INVALID_STATE; deleting finished history removes it idempotently', async () => {
+    const { runtime, store } = await setup();
     await rejects(runtime.deleteProcessInstance('2251799813685300', undefined), 'DELETE', 'INVALID_STATE', /still active/);
-    await assert.rejects(runtime.deleteProcessInstance('2251799813685301', undefined), (error: unknown) => error instanceof GatewayError && error.status === 501);
+    await store.projections.apply([{ processInstanceKey: '2251799813685300', sequence: 2, valueType: 'processInstance', intent: 'completed', key: '2251799813685300' }], {
+      at: '2026-01-01T00:01:00.000Z',
+      tenantId: '<default>',
+      processDefinitionKey: '10',
+      processDefinitionId: 'order',
+      processDefinitionVersion: 1,
+    });
+    await runtime.deleteProcessInstance('2251799813685300', ['other']);
+    assert.ok(await store.projections.get('processInstance', '2251799813685300'), 'out-of-scope tenant cannot delete');
+    await runtime.deleteProcessInstance('2251799813685300', undefined);
+    assert.equal(await store.projections.get('processInstance', '2251799813685300'), undefined);
+    await runtime.deleteProcessInstance('2251799813685300', undefined);
   });
 
   test('job table errors become Camunda rejections and outcomes are pumped', async () => {

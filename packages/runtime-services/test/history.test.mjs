@@ -62,3 +62,45 @@ test('sequence flows list every taken flow in the order taken, from real engine 
   assert.ok(flows.items.every((f) => f.processInstanceKey === keys.start && f.processDefinitionKey === '40'));
   await assert.rejects(h.history.sequenceFlows('1'), (e) => e.code === 'not-found');
 });
+
+test('deleteProcessInstance and deleteDecisionInstance remove history rows', async () => {
+  const h = makeHarness();
+  await h.project({
+    records: [
+      { processInstanceKey: '500', sequence: 1, valueType: 'processInstance', intent: 'activated', key: '500', value: { bpmnProcessId: 'root' } },
+      { processInstanceKey: '500', sequence: 2, valueType: 'processInstance', intent: 'completed', key: '500' },
+    ],
+    context: CTX('10', 'root'),
+  });
+  assert.equal(await h.history.deleteProcessInstance('500'), true);
+  assert.equal(await h.store.projections.get('processInstance', '500'), undefined);
+  assert.equal(await h.history.deleteProcessInstance('500'), false);
+
+  await h.store.projections.write([
+    {
+      entity: 'decisionInstance',
+      row: {
+        businessId: null,
+        decisionDefinitionId: 'd1',
+        decisionDefinitionKey: '71',
+        decisionDefinitionName: 'D1',
+        decisionDefinitionType: 'DECISION_TABLE',
+        decisionDefinitionVersion: 1,
+        decisionEvaluationInstanceKey: '910-1',
+        decisionEvaluationKey: '910',
+        elementInstanceKey: null,
+        evaluationDate: '2026-01-01T00:00:00.000Z',
+        evaluationFailure: null,
+        processDefinitionKey: null,
+        processInstanceKey: null,
+        result: '"ok"',
+        rootDecisionDefinitionKey: '71',
+        rootProcessInstanceKey: null,
+        state: 'EVALUATED',
+        tenantId: '<default>',
+      },
+    },
+  ]);
+  assert.equal(await h.history.deleteDecisionInstance('910'), 1);
+  assert.equal(await h.store.projections.get('decisionInstance', '910-1'), undefined);
+});

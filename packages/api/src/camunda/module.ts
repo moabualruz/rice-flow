@@ -35,7 +35,7 @@ export interface CamundaModuleOptions {
   /** Optional read-side services (defaulted directly over `store` when omitted). */
   readonly services?: {
     readonly resources?: Pick<ResourceService, 'form' | 'startForm' | 'userTaskForm' | 'resource' | 'content'>;
-    readonly history?: Pick<HistoryService, 'callHierarchy'>;
+    readonly history?: Pick<HistoryService, 'callHierarchy'> & Partial<Pick<HistoryService, 'deleteDecisionInstance' | 'deleteProcessInstance'>>;
     readonly statistics?: StatisticsService;
     readonly derived?: DerivedSearchService;
   };
@@ -198,7 +198,8 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
       store: readStore,
       deployments: { reconcileStarts: async () => undefined },
     });
-  const historyService = options.services?.history ?? createHistoryService({ store: readStore });
+  const defaultHistory = createHistoryService({ store: readStore });
+  const historyService = options.services?.history ? { ...defaultHistory, ...options.services.history } : defaultHistory;
   const statisticsService = options.services?.statistics ?? createStatisticsService({ store: readStore });
   const derivedService = options.services?.derived ?? createDerivedSearchService({ store: readStore });
   const runtime = (): CamundaRuntime => {
@@ -587,6 +588,21 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
         const key = instanceKey(c);
         await visibleInstance(c, key);
         await runtime().deleteProcessInstance(key, tenantsOf(c.principal));
+        return noContent;
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/decision-instances/{decisionEvaluationKey}/deletion',
+      'deleteDecisionInstance',
+      async (c) => {
+        const key = parseLongParam('decisionEvaluationKey', c.params.decisionEvaluationKey as string);
+        bind(obj({ operationReference: int }), await bodyOf(c.req));
+        const tenantIds = tenantsOf(c.principal);
+        const found = await store.search('decisionInstance', { filter: { decisionEvaluationKey: key }, page: { limit: 1 } }, tenantIds ? { tenantIds } : {});
+        if (found.items.length === 0) throw notFoundProblem(`Decision Instance with key '${key}' not found`);
+        await historyService.deleteDecisionInstance(key);
         return noContent;
       },
       'writer',

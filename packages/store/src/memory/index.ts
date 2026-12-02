@@ -23,7 +23,7 @@ import {
 import { checkClaimArgs, checkJobMigration, claimJob, eventKindOf, isClaimable, jobEvent, migrateJob, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
 import { project, rowsNeeded } from '../core/project.js';
 import type { CorrelationTable, Delivery, DeliveryTarget, MessageInput, MessageRow, PublishResult, StartSubscription, Subscription, SweepResult } from '../correlation.js';
-import type { Entity, EntityRow } from '../entities.js';
+import { ENTITY_NAMES, type Entity, type EntityRow } from '../entities.js';
 import { StoreError } from '../errors.js';
 import type { JobInsert, JobOutcome, JobRow, JobTable, PendingOutcome } from '../jobs.js';
 import { assertKey, assertKeyCount, compareKeys, FIRST_KEY, type Key, type KeyBlock, makeBlock } from '../keys.js';
@@ -166,6 +166,68 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       const block = allocate(count);
       operations.set(`keys:${operationId}`, block);
       return block;
+    },
+    async deleteProcessInstance(processInstanceKey) {
+      live();
+      assertKey(processInstanceKey, 'processInstanceKey');
+      const pi = table(tables, 'processInstance').get(processInstanceKey) as Record<string, unknown> | undefined;
+      if (pi?.state === 'ACTIVE') throw new StoreError('invalid-state', `process instance ${processInstanceKey} is still active`);
+      let deleted = pi !== undefined;
+      const deletedJobKeys = new Set<string>();
+      for (const entity of ENTITY_NAMES) {
+        if (entity === 'jobEvent') continue;
+        const t = table(tables, entity);
+        for (const [k, row] of [...t.entries()]) {
+          const r = row as Record<string, unknown>;
+          if (r.processInstanceKey === processInstanceKey || (entity === 'processInstance' && k === processInstanceKey)) {
+            if (entity === 'job') deletedJobKeys.add(k);
+            t.delete(k);
+            deleted = true;
+          }
+        }
+      }
+      if (deletedJobKeys.size > 0) {
+        const eventTable = table(tables, 'jobEvent');
+        for (const [k, row] of [...eventTable.entries()]) {
+          if (deletedJobKeys.has(String((row as Record<string, unknown>).jobKey))) eventTable.delete(k);
+        }
+        for (const [id, p] of [...pending.entries()]) {
+          if (deletedJobKeys.has(p.jobKey)) pending.delete(id);
+        }
+      }
+      const deletedSubIds = new Set<string>();
+      for (const [id, s] of [...subs.entries()]) {
+        if (s.sub.processInstanceKey === processInstanceKey) {
+          deletedSubIds.add(id);
+          subs.delete(id);
+        }
+      }
+      for (const [id, d] of [...deliveries.entries()]) {
+        const target = d.delivery.target;
+        if ((target.kind === 'instance' && deletedSubIds.has(target.subscription.id)) || (target.kind === 'start' && target.keys.start === processInstanceKey)) {
+          deliveries.delete(id);
+        }
+      }
+      const activeKeyForInstance = activeByInstance.get(processInstanceKey);
+      if (activeKeyForInstance) {
+        activeByInstance.delete(processInstanceKey);
+        active.delete(activeKeyForInstance);
+      }
+      marks.delete(processInstanceKey);
+      return deleted;
+    },
+    async deleteDecisionInstance(decisionEvaluationKey) {
+      live();
+      assertKey(decisionEvaluationKey, 'decisionEvaluationKey');
+      const t = table(tables, 'decisionInstance');
+      let count = 0;
+      for (const [k, row] of [...t.entries()]) {
+        if ((row as Record<string, unknown>).decisionEvaluationKey === decisionEvaluationKey) {
+          t.delete(k);
+          count++;
+        }
+      }
+      return count;
     },
   };
 

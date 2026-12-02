@@ -197,8 +197,9 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
     },
     async deleteProcessInstance(processInstanceKey, scope) {
       const row = await get('processInstance', processInstanceKey);
-      if (inScope(row, scope) && row.state === 'ACTIVE') throw new CamundaRejection('DELETE', 'INVALID_STATE', reasons.deleteStillActive(processInstanceKey));
-      throw notSupported('Process instance history deletion', 'the store has no history deletion yet');
+      if (!inScope(row, scope)) return;
+      if (row.state === 'ACTIVE') throw new CamundaRejection('DELETE', 'INVALID_STATE', reasons.deleteStillActive(processInstanceKey));
+      await projections.deleteProcessInstance(processInstanceKey);
     },
     async assignBusinessId() {
       throw notSupported('Business id assignment', 'the instance workflow has no business id update yet');

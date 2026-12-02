@@ -452,6 +452,45 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
     rank: (entity, query) => (external ? external.rank(entity, query) : rank(entity, query)),
     get: (entity, key) => search.get(entity, key),
     allocateKeys: allocate,
+    async deleteProcessInstance(processInstanceKey) {
+      assertKey(processInstanceKey, 'processInstanceKey');
+      return tx(async (c) => {
+        const pi = (await getRow(c, 'processInstance', processInstanceKey, true)) as Record<string, unknown> | undefined;
+        if (pi?.state === 'ACTIVE') throw new StoreError('invalid-state', `process instance ${processInstanceKey} is still active`);
+        const deleted: { entity: string; key: string }[] = [];
+        const jobEvents = await c.query(
+          `DELETE FROM ${S}.rf_entity WHERE entity = 'jobEvent' AND data->>'jobKey' IN (SELECT key FROM ${S}.rf_entity WHERE entity = 'job' AND process_instance_key = $1) RETURNING entity, key`,
+          [processInstanceKey],
+        );
+        deleted.push(...(jobEvents.rows as { entity: string; key: string }[]));
+        await c.query(`DELETE FROM ${S}.rf_job_outcome WHERE job_key IN (SELECT key FROM ${S}.rf_entity WHERE entity = 'job' AND process_instance_key = $1)`, [processInstanceKey]);
+        await c.query(`DELETE FROM ${S}.rf_subscription WHERE data->>'processInstanceKey' = $1`, [processInstanceKey]);
+        await c.query(`DELETE FROM ${S}.rf_delivery WHERE data->'target'->'subscription'->>'processInstanceKey' = $1 OR data->'target'->'keys'->>'start' = $1`, [
+          processInstanceKey,
+        ]);
+        await c.query(`DELETE FROM ${S}.rf_active_start WHERE process_instance_key = $1`, [processInstanceKey]);
+        await c.query(`DELETE FROM ${S}.rf_watermark WHERE process_instance_key = $1`, [processInstanceKey]);
+        const rows = await c.query(
+          `DELETE FROM ${S}.rf_entity WHERE process_instance_key = $1 OR (entity = 'correlatedMessageSubscription' AND data->>'processInstanceKey' = $1) RETURNING entity, key`,
+          [processInstanceKey],
+        );
+        deleted.push(...(rows.rows as { entity: string; key: string }[]));
+        if (external && deleted.length > 0) {
+          await c.query(`INSERT INTO ${S}.rf_search_outbox (entity, key) SELECT * FROM unnest($1::text[], $2::text[])`, [deleted.map((r) => r.entity), deleted.map((r) => r.key)]);
+        }
+        return pi !== undefined || deleted.length > 0;
+      });
+    },
+    async deleteDecisionInstance(decisionEvaluationKey) {
+      assertKey(decisionEvaluationKey, 'decisionEvaluationKey');
+      return tx(async (c) => {
+        const rows = await c.query(`DELETE FROM ${S}.rf_entity WHERE entity = 'decisionInstance' AND data->>'decisionEvaluationKey' = $1 RETURNING key`, [decisionEvaluationKey]);
+        if (external && rows.rows.length > 0) {
+          await c.query(`INSERT INTO ${S}.rf_search_outbox (entity, key) SELECT 'decisionInstance', k FROM unnest($1::text[]) AS k`, [rows.rows.map((r) => r.key as string)]);
+        }
+        return rows.rows.length;
+      });
+    },
   };
 
   // Jobs.
