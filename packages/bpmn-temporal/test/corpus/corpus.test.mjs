@@ -22,6 +22,7 @@ import {
   completeUserTask,
   deliverMessage,
   resolveIncident,
+  setClock,
   setVariables,
   stateQuery,
 } from '../../dist/index.js';
@@ -144,10 +145,8 @@ const temporalSubject = {
     const [first, ...rest] = testCase.inputs;
     if (first?.type !== 'start') return { status: 'error', reason: 'the first input is not start' };
 
-    // Workflow time is server time; the case clock maps to it by one offset: the workflow time of the start step (the
-    // first projection batch's `at`) is the case's start time.
-    let offset = 0;
-    const toServer = (iso) => Date.parse(iso) + offset;
+    const caseClockMs = Date.parse(first.now ?? testCase.clock);
+    let currentClockMs = caseClockMs;
     const timerElements = new Map();
     const remember = (state) => {
       for (const t of Object.values(state.triggers)) if (t.kind === 'timer') timerElements.set(t.id, t.elementId);
@@ -157,36 +156,47 @@ const temporalSubject = {
     const { handle, processInstanceKey, definitionKey } = await h.start(ir, first.variables ?? {}, {
       ...(first.startEvent ? { startEvent: first.startEvent } : {}),
       ...(testCase.options ? { options: testCase.options } : {}),
+      ...(Number.isFinite(caseClockMs) ? { clock: { pinnedAtMs: caseClockMs } } : {}),
     });
     this.current = handle;
     try {
       let engine = remember(await settled(handle, undefined));
-      offset = Date.parse(h.runtime.projections.get(processInstanceKey)[0].context.at) - Date.parse(first.now ?? testCase.clock);
       for (const [i, input] of rest.entries()) {
-        if (input.now) {
-          const skip = toServer(input.now) - (await h.env.currentTimeMs());
-          if (skip > 0) await h.env.sleep(skip);
-        }
+        const before = JSON.stringify(engine);
         if (input.type === 'timerFired') {
-          // A very short timer (e.g. PT0.01S) may already have fired while the previous step settled; accept only if recorded.
+          // A very short timer (e.g. PT0.01S) or zero-duration timer may already have fired while the previous step settled; accept only if recorded.
           const openTimer = Object.values(engine.triggers).some((t) => t.kind === 'timer' && t.elementId === input.element);
           const alreadyTriggered = h.runtime.records(processInstanceKey).some((r) => r.valueType === 'timer' && r.intent === 'triggered' && r.elementId === input.element);
           if (!openTimer && alreadyTriggered) continue;
-          // A timer fires by itself once server time reaches it; skip to it when the case gives no time.
           const timerId = toEvent(engine, input, i + 1, undefined, ir).timerId;
           const at = engine.triggers[timerId]?.at;
-          if (!input.now && at) {
-            const skip = Date.parse(at) - (await h.env.currentTimeMs());
-            if (skip > 0) await h.env.sleep(skip);
+          const targetIso = input.now ?? at;
+          if (targetIso && engine.status === 'active') {
+            const targetMs = Date.parse(targetIso);
+            if (Number.isFinite(caseClockMs)) {
+              if (targetMs > currentClockMs) currentClockMs = targetMs;
+              await handle.executeUpdate(setClock, { args: [{ inputId: `clk-${i + 1}`, pinnedAtMs: currentClockMs }] });
+            } else {
+              const skip = targetMs - (await h.env.currentTimeMs());
+              if (skip > 0) await h.env.sleep(skip);
+            }
           }
-          engine = remember(await settled(handle, JSON.stringify(engine)));
+          engine = remember(await settled(handle, before));
           continue;
         }
         let event = toEvent(engine, input, i + 1, undefined, ir);
         if (!event) continue;
+        if (input.now && engine.status === 'active') {
+          if (Number.isFinite(caseClockMs)) {
+            currentClockMs = Date.parse(input.now);
+            await handle.executeUpdate(setClock, { args: [{ inputId: `clk-${i + 1}`, pinnedAtMs: currentClockMs }] });
+          } else {
+            const skip = Date.parse(input.now) - (await h.env.currentTimeMs());
+            if (skip > 0) await h.env.sleep(skip);
+          }
+        }
         // The reducer subject names the process scope by its fixed key block; here the process instance key is ours.
         if (event.type === 'setVariables' && !input.element) event = { ...event, scopeKey: processInstanceKey };
-        const before = JSON.stringify(engine);
         await deliver(handle, event, i + 1);
         engine = remember(await settled(handle, before));
       }
@@ -213,10 +223,7 @@ const temporalSubject = {
     }
     const known = { jobs: new Map(), timers: timerElements };
     for (const command of await handle.query(commandLogQuery)) {
-      if (command.type === 'startTimer') {
-        // Back on the case clock.
-        command.at = new Date(Date.parse(command.at) - offset).toISOString();
-      }
+      if (command.type === 'startTimer') command.at = new Date(Date.parse(command.at)).toISOString();
       const observation = command.type === 'project' || command.type === 'requestKeys' ? undefined : normalize(command, known);
       if (observation) observations.push(observation);
     }

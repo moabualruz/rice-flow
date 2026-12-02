@@ -1,13 +1,15 @@
 // The CamundaRuntime port over the runtime services (plan U12) and the process instance workflow (U11, C8): deployments,
-// instance starts and cancellation, jobs, messages, signals, user task completion, variables, incidents, decisions and
-// definition XML. Reads that decide a rejection (does the instance exist, is it active) go to the projection store, which
-// the workflow keeps current; commands go to Temporal (updates and signals of the instance workflow) or to the services.
+// instance starts and cancellation, suspension, business ids, user tasks, jobs, messages, signals, variables, incidents,
+// decisions, clock pinning and definition XML. Reads that decide a rejection (does the instance exist, is it active) go to
+// the projection store, which the workflow keeps current; commands go to Temporal (updates and signals) or services.
 //
-// Not backed yet, and refused with 501 until the workflow contract gains them: suspension and resumption, business id
-// assignment, user task assignment and update, history deletion and the clock. Every refusal names the missing piece.
+// Not backed yet, and refused with 501 until the store supports them: process instance history deletion. Every refusal
+// names the missing piece.
 import { randomUUID } from 'node:crypto';
 import { type MigrationPlan, migrationProblems, modificationProblems } from '@moabualruz/rice-flow-bpmn-runtime';
 import {
+  assignBusinessId as assignBusinessIdDef,
+  assignUserTask as assignUserTaskDef,
   type BpmnIr,
   cancel as cancelDef,
   completeUserTask as completeUserTaskDef,
@@ -15,8 +17,13 @@ import {
   modify as modifyDef,
   processInstanceWorkflowId,
   resolveIncident as resolveIncidentDef,
+  resume as resumeDef,
+  setClock as setClockDef,
   setVariables as setVariablesDef,
   stateQuery,
+  suspend as suspendDef,
+  unassignUserTask as unassignUserTaskDef,
+  updateUserTask as updateUserTaskDef,
 } from '@moabualruz/rice-flow-bpmn-temporal';
 import { DeploymentError, DuplicateMessageError, type EngineOptions, NotCorrelatedError, type ProcessInstanceGateway } from '@moabualruz/rice-flow-runtime-services';
 import { isStoreError, type RiceFlowStore } from '@moabualruz/rice-flow-store';
@@ -82,6 +89,17 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
   const get = async (entity: Parameters<typeof projections.get>[0], key: string) => (await projections.get(entity, key)) as Row | undefined;
   const handle = (processInstanceKey: string) => client.workflow.getHandle(processInstanceWorkflowId(processInstanceKey));
   const inputId = () => randomUUID();
+  let pinnedClockMs: number | null = null;
+  const clockNow = () => (pinnedClockMs !== null ? new Date(pinnedClockMs) : (options.now?.() ?? new Date()));
+  const broadcastClock = async (pinnedAtMs: number | null) => {
+    for (const state of ['ACTIVE', 'SUSPENDED'] as const) {
+      const page = await projections.search('processInstance', { filter: { state }, page: { limit: 1000 } });
+      for (const item of page.items) {
+        const key = String(item.processInstanceKey);
+        await handle(key).executeUpdate(setClockDef, { args: [{ inputId: inputId(), pinnedAtMs, ...(pinnedAtMs === null ? { offsetMs: 0 } : {}) }] });
+      }
+    }
+  };
 
   /** Store errors of the job table as Camunda rejections. */
   const jobCall = async (command: string, action: 'complete' | 'fail' | 'update' | 'error', jobKey: string, run: () => Promise<void>) => {
@@ -150,7 +168,6 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
           reasons.createOnDraining(String(definition.processDefinitionId), Number(definition.version), String(definition.processDefinitionKey)),
         );
       }
-      if (request.startInstructions?.length) throw notSupported('Start instructions', 'the workflow starts at the none start event only');
       const keyBlock = await projections.allocateKeys(blockSize);
       const processInstanceKey = keyBlock.start;
       const options = (definition.options as EngineOptions | null | undefined) ?? undefined;
@@ -162,8 +179,10 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
         tenantId: request.tenantId,
         keyBlock,
         variables: (request.variables ?? {}) as never,
+        ...(request.startInstructions?.length ? { startInstructions: request.startInstructions } : {}),
         ...(request.businessId !== undefined ? { businessId: request.businessId } : {}),
         ...(options ? { options } : {}),
+        ...(pinnedClockMs !== null ? { clock: { pinnedAtMs: pinnedClockMs } } : {}),
       });
       let variables: Readonly<Record<string, unknown>> = {};
       if (request.awaitCompletion) {
@@ -185,23 +204,37 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
 
     async cancelProcessInstance(processInstanceKey, scope) {
       const row = await get('processInstance', processInstanceKey);
-      if (!inScope(row, scope) || row.state !== 'ACTIVE') throw new CamundaRejection('CANCEL', 'NOT_FOUND', reasons.processInstanceNotFound(processInstanceKey));
+      if (!inScope(row, scope) || (row.state !== 'ACTIVE' && row.state !== 'SUSPENDED'))
+        throw new CamundaRejection('CANCEL', 'NOT_FOUND', reasons.processInstanceNotFound(processInstanceKey));
       await handle(processInstanceKey).signal(cancelDef, { inputId: inputId() });
     },
 
-    async suspendProcessInstance() {
-      throw notSupported('Process instance suspension', 'the instance workflow has no suspend update yet');
+    async suspendProcessInstance(processInstanceKey, scope) {
+      const row = await get('processInstance', processInstanceKey);
+      if (!inScope(row, scope) || (row.state !== 'ACTIVE' && row.state !== 'SUSPENDED'))
+        throw new CamundaRejection('SUSPEND', 'NOT_FOUND', reasons.suspendNotFound(processInstanceKey));
+      if (row.state === 'SUSPENDED') throw new CamundaRejection('SUSPEND', 'INVALID_STATE', reasons.alreadySuspended(processInstanceKey));
+      await handle(processInstanceKey).executeUpdate(suspendDef, { args: [{ inputId: inputId() }] });
     },
-    async resumeProcessInstance() {
-      throw notSupported('Process instance resumption', 'the instance workflow has no resume update yet');
+    async resumeProcessInstance(processInstanceKey, scope) {
+      const row = await get('processInstance', processInstanceKey);
+      if (!inScope(row, scope) || (row.state !== 'ACTIVE' && row.state !== 'SUSPENDED'))
+        throw new CamundaRejection('RESUME', 'NOT_FOUND', reasons.resumeNotFound(processInstanceKey));
+      if (row.state !== 'SUSPENDED') throw new CamundaRejection('RESUME', 'INVALID_STATE', reasons.notSuspended(processInstanceKey));
+      await handle(processInstanceKey).executeUpdate(resumeDef, { args: [{ inputId: inputId() }] });
     },
     async deleteProcessInstance(processInstanceKey, scope) {
       const row = await get('processInstance', processInstanceKey);
-      if (inScope(row, scope) && row.state === 'ACTIVE') throw new CamundaRejection('DELETE', 'INVALID_STATE', reasons.deleteStillActive(processInstanceKey));
+      if (inScope(row, scope) && (row.state === 'ACTIVE' || row.state === 'SUSPENDED'))
+        throw new CamundaRejection('DELETE', 'INVALID_STATE', reasons.deleteStillActive(processInstanceKey));
       throw notSupported('Process instance history deletion', 'the store has no history deletion yet');
     },
-    async assignBusinessId() {
-      throw notSupported('Business id assignment', 'the instance workflow has no business id update yet');
+    async assignBusinessId(processInstanceKey, businessId, scope) {
+      const row = await get('processInstance', processInstanceKey);
+      if (!inScope(row, scope) || (row.state !== 'ACTIVE' && row.state !== 'SUSPENDED'))
+        throw new CamundaRejection('ASSIGN', 'NOT_FOUND', reasons.businessIdNotFound(processInstanceKey));
+      if (row.businessId !== null && row.businessId !== undefined) throw new CamundaRejection('ASSIGN', 'INVALID_STATE', reasons.businessIdAlreadyAssigned(processInstanceKey));
+      await handle(processInstanceKey).executeUpdate(assignBusinessIdDef, { args: [{ inputId: inputId(), businessId }] });
     },
 
     async resolveProcessInstanceIncidents(processInstanceKey, scope) {
@@ -312,14 +345,28 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
       return services.router.broadcastSignal({ ...request });
     },
 
-    async assignUserTask() {
-      throw notSupported('User task assignment', 'the instance workflow has no assignment update yet');
+    async assignUserTask(userTaskKey, request, scope) {
+      const task = await get('userTask', userTaskKey);
+      if (!inScope(task, scope) || task.state !== 'CREATED') throw new CamundaRejection('ASSIGN', 'NOT_FOUND', reasons.userTaskNotFound('assign', userTaskKey));
+      if (request.allowOverride === false && task.assignee !== null && task.assignee !== undefined)
+        throw new CamundaRejection('ASSIGN', 'INVALID_STATE', `Expected to assign user task with key '${userTaskKey}', but it is already assigned`);
+      await handle(String(task.processInstanceKey)).executeUpdate(assignUserTaskDef, {
+        args: [{ inputId: inputId(), userTaskKey, assignee: request.assignee, ...(request.allowOverride !== undefined ? { allowOverride: request.allowOverride } : {}) }],
+      });
     },
-    async unassignUserTask() {
-      throw notSupported('User task unassignment', 'the instance workflow has no assignment update yet');
+    async unassignUserTask(userTaskKey, scope) {
+      const task = await get('userTask', userTaskKey);
+      if (!inScope(task, scope) || task.state !== 'CREATED') throw new CamundaRejection('ASSIGN', 'NOT_FOUND', reasons.userTaskNotFound('assign', userTaskKey));
+      await handle(String(task.processInstanceKey)).executeUpdate(unassignUserTaskDef, {
+        args: [{ inputId: inputId(), userTaskKey }],
+      });
     },
-    async updateUserTask() {
-      throw notSupported('User task update', 'the instance workflow has no user task update yet');
+    async updateUserTask(userTaskKey, request, scope) {
+      const task = await get('userTask', userTaskKey);
+      if (!inScope(task, scope) || task.state !== 'CREATED') throw new CamundaRejection('UPDATE', 'NOT_FOUND', reasons.userTaskNotFound('update', userTaskKey));
+      await handle(String(task.processInstanceKey)).executeUpdate(updateUserTaskDef, {
+        args: [{ inputId: inputId(), userTaskKey, ...(request.changeset !== undefined ? { changeset: request.changeset as never } : {}) }],
+      });
     },
     async completeUserTask(userTaskKey, request, scope) {
       const task = await get('userTask', userTaskKey);
@@ -355,7 +402,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
         decisionId: String(definition.decisionDefinitionId),
         decisionDefinitionKey: String(definition.decisionDefinitionKey),
         variables: request.variables as JsonObject,
-        now: (options.now?.() ?? new Date()).toISOString(),
+        now: clockNow().toISOString(),
       });
       const instances = await projections.search('decisionInstance', {
         filter: { decisionEvaluationKey: result.decisionEvaluationKey },
@@ -430,11 +477,13 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
       }
     },
 
-    async pinClock() {
-      throw notSupported('Clock pinning', 'workflow time comes from Temporal; time skipping is not wired yet');
+    async pinClock(timestamp) {
+      pinnedClockMs = timestamp;
+      await broadcastClock(timestamp);
     },
     async resetClock() {
-      throw notSupported('Clock reset', 'workflow time comes from Temporal; time skipping is not wired yet');
+      pinnedClockMs = null;
+      await broadcastClock(null);
     },
   };
 }

@@ -53,6 +53,11 @@ export interface ParentRef {
  * Plan contract C8 input. The process instance key is `keyBlock.start` (the engine derives every other key from the
  * block), so the API allocates one block per instance and the workflow id is `pi-<keyBlock.start>`.
  */
+export interface WorkflowClock {
+  readonly offsetMs?: number;
+  readonly pinnedAtMs?: number | null;
+}
+
 export interface ProcessInstanceInput {
   readonly definitionKey: string;
   readonly irSha256: string;
@@ -60,11 +65,13 @@ export interface ProcessInstanceInput {
   readonly processDefinitionVersion: number;
   readonly variables: JsonObject;
   readonly startEvent?: string;
+  readonly startInstructions?: readonly { readonly elementId: string }[];
   readonly keyBlock: KeyBlock;
   /** Camunda tenant; `<default>` when omitted. */
   readonly tenantId?: string;
   readonly businessId?: string | null;
   readonly options?: EngineOptions;
+  readonly clock?: WorkflowClock;
   readonly parent?: ParentRef;
   /** Set the `Rf*` search attributes on this instance and its children (default: worker's `searchAttributes` option). */
   readonly searchAttributes?: boolean;
@@ -88,6 +95,8 @@ export interface CarriedState {
   readonly runs: number;
   readonly jobs: readonly JobRequest[];
   readonly children: readonly OpenChild[];
+  readonly businessId?: string | null;
+  readonly clock?: { readonly offsetMs: number; readonly pinnedAtMs: number | null };
 }
 
 export interface ProcessInstanceResult {
@@ -137,6 +146,25 @@ export interface ActivateElementsInput extends InputId {
   readonly elements: readonly string[];
   readonly variables?: JsonObject;
 }
+export interface AssignBusinessIdInput extends InputId {
+  readonly businessId: string;
+}
+export interface AssignUserTaskInput extends InputId {
+  readonly userTaskKey: string;
+  readonly assignee: string;
+  readonly allowOverride?: boolean;
+}
+export interface UnassignUserTaskInput extends InputId {
+  readonly userTaskKey: string;
+}
+export interface UpdateUserTaskInput extends InputId {
+  readonly userTaskKey: string;
+  readonly changeset?: JsonObject;
+}
+export interface SetClockInput extends InputId {
+  readonly pinnedAtMs?: number | null;
+  readonly offsetMs?: number;
+}
 export interface BroadcastSignalInput extends InputId {
   readonly name: string;
   readonly variables: Json;
@@ -160,6 +188,13 @@ export const modify = defineUpdate<UpdateAck, [ModifyInput]>('modify');
 export const migrate = defineUpdate<UpdateAck, [MigrateInput]>('migrate');
 export const resolveIncident = defineUpdate<UpdateAck, [ResolveIncidentInput]>('resolveIncident');
 export const activateElements = defineUpdate<UpdateAck, [ActivateElementsInput]>('activateElements');
+export const suspend = defineUpdate<UpdateAck, [InputId]>('suspend');
+export const resume = defineUpdate<UpdateAck, [InputId]>('resume');
+export const assignBusinessId = defineUpdate<UpdateAck, [AssignBusinessIdInput]>('assignBusinessId');
+export const assignUserTask = defineUpdate<UpdateAck, [AssignUserTaskInput]>('assignUserTask');
+export const unassignUserTask = defineUpdate<UpdateAck, [UnassignUserTaskInput]>('unassignUserTask');
+export const updateUserTask = defineUpdate<UpdateAck, [UpdateUserTaskInput]>('updateUserTask');
+export const setClock = defineUpdate<UpdateAck, [SetClockInput]>('setClock');
 
 export const broadcastSignal = defineSignal<[BroadcastSignalInput]>('broadcastSignal');
 export const cancel = defineSignal<[InputId]>('cancel');
