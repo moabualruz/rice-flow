@@ -1,0 +1,311 @@
+{
+  "scenario": "expression-evaluation",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-12-02T08:41:09.456Z",
+  "exchanges": [
+    {
+      "name": "number",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=1+1"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"=1+1\",\"result\":2,\"warnings\":[],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "without equals sign",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "1+1"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"1+1\",\"result\":\"1+1\",\"warnings\":[],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "string",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=\"a\" + \"b\""
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"=\\\"a\\\" + \\\"b\\\"\",\"result\":\"ab\",\"warnings\":[],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "decimal",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=0.1 + 0.2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"=0.1 + 0.2\",\"result\":0.3,\"warnings\":[],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "list",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=[1, 2, 3]"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"=[1, 2, 3]\",\"result\":[1,2,3],\"warnings\":[],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "context",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "={a: 1, b: \"x\"}"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"={a: 1, b: \\\"x\\\"}\",\"result\":{\"a\":1,\"b\":\"x\"},\"warnings\":[],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "null",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=null"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"=null\",\"result\":null,\"warnings\":[],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "boolean",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=1 < 2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"=1 < 2\",\"result\":true,\"warnings\":[],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "date",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=date(\"2020-01-31\")"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"=date(\\\"2020-01-31\\\")\",\"result\":\"2020-01-31\",\"warnings\":[],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "date time",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=date and time(\"2020-01-31T10:00:00Z\")"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"=date and time(\\\"2020-01-31T10:00:00Z\\\")\",\"result\":\"2020-01-31T10:00:00Z\",\"warnings\":[],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "duration",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=duration(\"P1DT2H\")"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"=duration(\\\"P1DT2H\\\")\",\"result\":\"P1DT2H\",\"warnings\":[],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "unknown variable",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=x"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"=x\",\"result\":null,\"warnings\":[{\"message\":\"No variable found with name 'x'\"}],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "syntax error",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=1 +"
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"Command 'EVALUATE' rejected with code 'INVALID_ARGUMENT': Failed to parse expression: failed to parse expression '1 +': Expected (binaryComparison | between | instanceOf | in | \\\"and\\\" | \\\"or\\\" | end-of-input):1:3, found \\\"+\\\"\",\"instance\":\"/v2/expression/evaluation\"}"
+      }
+    },
+    {
+      "name": "function error",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=substring(\"abc\", \"x\")"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"=substring(\\\"abc\\\", \\\"x\\\")\",\"result\":null,\"warnings\":[{\"message\":\"Failed to invoke function 'substring': Illegal arguments: '\\\"abc\\\"', '\\\"x\\\"'\"}],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "empty expression",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": ""
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No expression provided\",\"instance\":\"/v2/expression/evaluation\"}"
+      }
+    },
+    {
+      "name": "missing expression",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {}
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No expression provided\",\"instance\":\"/v2/expression/evaluation\"}"
+      }
+    },
+    {
+      "name": "variables property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=x * 2",
+          "variables": {
+            "x": 21
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"=x * 2\",\"result\":42,\"warnings\":[],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "tenant id property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=1",
+          "tenantId": "<default>"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"=1\",\"result\":1,\"warnings\":[],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "scope key of a missing instance",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=1",
+          "scopeKey": "1"
+        }
+      },
+      "response": {
+        "status": 503,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"UNAVAILABLE\",\"status\":503,\"detail\":\"Expected to handle request, but request could not be delivered\",\"instance\":\"/v2/expression/evaluation\"}"
+      }
+    },
+    {
+      "name": "unknown property",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=1",
+          "rfNope": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [rfNope] cannot be parsed\",\"instance\":\"/v2/expression/evaluation\"}"
+      }
+    }
+  ]
+}

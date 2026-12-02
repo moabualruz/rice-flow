@@ -1,0 +1,102 @@
+{
+  "scenario": "process-definition-deletion",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-12-02T09:03:56.961Z",
+  "exchanges": [
+    {
+      "name": "deploy",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"deploymentKey\":\"2251799813685322\",\"tenantId\":\"<default>\",\"deployments\":[{\"processDefinition\":{\"processDefinitionId\":\"rf-approval\",\"processDefinitionVersion\":1,\"resourceName\":\"rf-approval.bpmn\",\"tenantId\":\"<default>\",\"processDefinitionKey\":\"2251799813685323\"},\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":null,\"resource\":null},{\"processDefinition\":null,\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":{\"formId\":\"rf-approve\",\"version\":1,\"resourceName\":\"rf-approve.form\",\"tenantId\":\"<default>\",\"formKey\":\"2251799813685324\"},\"resource\":null}]}"
+      }
+    },
+    {
+      "name": "create instance",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "processDefinitionId": "rf-approval"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-approval\",\"processDefinitionVersion\":1,\"tenantId\":\"<default>\",\"variables\":{},\"processDefinitionKey\":\"2251799813685323\",\"processInstanceKey\":\"2251799813685325\",\"tags\":[],\"businessId\":null}"
+      }
+    },
+    {
+      "name": "delete",
+      "request": {
+        "method": "POST",
+        "path": "/v2/resources/2251799813685323/deletion",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"resourceKey\":\"2251799813685323\",\"batchOperation\":null}"
+      }
+    },
+    {
+      "name": "definition while draining",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-definitions/2251799813685323"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"name\":null,\"resourceName\":\"rf-approval.bpmn\",\"version\":1,\"versionTag\":null,\"processDefinitionId\":\"rf-approval\",\"tenantId\":\"<default>\",\"processDefinitionKey\":\"2251799813685323\",\"hasStartForm\":true,\"state\":\"DRAINING\"}"
+      }
+    },
+    {
+      "name": "delete again",
+      "request": {
+        "method": "POST",
+        "path": "/v2/resources/2251799813685323/deletion",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"resourceKey\":\"2251799813685323\",\"batchOperation\":null}"
+      }
+    },
+    {
+      "name": "delete history while draining",
+      "request": {
+        "method": "POST",
+        "path": "/v2/resources/2251799813685323/deletion",
+        "body": {
+          "deleteHistory": true
+        }
+      },
+      "response": {
+        "status": 409,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_STATE\",\"status\":409,\"detail\":\"Command 'DELETE' rejected with code 'INVALID_STATE': Expected to delete process definition with key `2251799813685323`, but it is already being deleted.\",\"instance\":\"/v2/resources/2251799813685323/deletion\"}"
+      }
+    },
+    {
+      "name": "create on draining",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "processDefinitionKey": "2251799813685323"
+        }
+      },
+      "response": {
+        "status": 409,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_STATE\",\"status\":409,\"detail\":\"Command 'CREATE' rejected with code 'INVALID_STATE': Expected to create instance of process with ID 'rf-approval' and version 1 (key 2251799813685323), but it is being deleted\",\"instance\":\"/v2/process-instances\"}"
+      }
+    }
+  ]
+}
