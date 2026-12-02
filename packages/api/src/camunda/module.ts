@@ -35,7 +35,7 @@ export interface CamundaModuleOptions {
   /** Optional read-side services (defaulted directly over `store` when omitted). */
   readonly services?: {
     readonly resources?: Pick<ResourceService, 'form' | 'startForm' | 'userTaskForm' | 'resource' | 'content'>;
-    readonly history?: Pick<HistoryService, 'callHierarchy'>;
+    readonly history?: Pick<HistoryService, 'callHierarchy' | 'sequenceFlows'>;
     readonly statistics?: StatisticsService;
     readonly derived?: DerivedSearchService;
   };
@@ -488,6 +488,37 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
       await visibleInstance(c, key);
       return json(200, await historyService.callHierarchy(key));
     });
+    add('GET', '/process-instances/{processInstanceKey}/sequence-flows', 'getProcessInstanceSequenceFlows', async (c) => {
+      const key = instanceKey(c);
+      await visibleInstance(c, key);
+      return json(200, await historyService.sequenceFlows(key));
+    });
+    const adHocActivationSchema = obj({
+      elements: arr(obj({ elementId: str, variables: map })),
+      cancelRemainingInstances: bool,
+    });
+    add(
+      'POST',
+      '/element-instances/ad-hoc-activities/{adHocSubProcessInstanceKey}/activation',
+      'activateAdHocSubProcessActivities',
+      async (c) => {
+        const key = parseLongParam('adHocSubProcessInstanceKey', c.params.adHocSubProcessInstanceKey as string);
+        const body =
+          bind<{ elements?: { elementId?: string; variables?: Record<string, unknown> }[]; cancelRemainingInstances?: boolean }>(adHocActivationSchema, await bodyOf(c.req)) ?? {};
+        if (body.elements === undefined) throw invalidArgument('No elements provided.');
+        const elements = body.elements.map((item) => {
+          if (!item.elementId) throw invalidArgument('Each element requires elementId.');
+          return { elementId: item.elementId, ...(item.variables !== undefined ? { variables: item.variables } : {}) };
+        });
+        await runtime().activateAdHocActivities(
+          key,
+          { elements, ...(body.cancelRemainingInstances !== undefined ? { cancelRemainingInstances: body.cancelRemainingInstances } : {}) },
+          tenantsOf(c.principal),
+        );
+        return noContent;
+      },
+      'writer',
+    );
     add('GET', '/process-instances/{processInstanceKey}/statistics/element-instances', 'getProcessInstanceElementStatistics', async (c) => {
       const key = instanceKey(c);
       await visibleInstance(c, key);

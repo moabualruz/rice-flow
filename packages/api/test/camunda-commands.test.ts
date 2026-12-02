@@ -86,6 +86,7 @@ function fakeRuntime(ops: OpsState = { suspended: false, businessId: false }): C
     resolveProcessInstanceIncidents: async () => bodyOf('instance-operations', ops.step ?? 'resolve incidents'),
     modifyProcessInstance: async () => undefined,
     migrateProcessInstance: async () => undefined,
+    activateAdHocActivities: async () => undefined,
     setVariables: async () => undefined,
   };
 }
