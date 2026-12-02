@@ -16,6 +16,8 @@ export type JuelLanguageResult = { readonly ok: true; readonly value: Json } | {
 export interface JuelLanguageEvaluatorOptions {
   /** Engine objects and beans. Without one, only the built-in read-only `execution` resolves. */
   readonly resolver?: JuelResolver;
+  /** Keep the built-in read-only `execution` active when `resolver` does not resolve `execution`. */
+  readonly fallbackExecution?: boolean;
   /** The function mapper. Without one, Camunda 7's context functions (`camundaFunctions` at the context's `now`). */
   readonly functions?: JuelFunctionRegistry;
   readonly limits?: JuelLimits;
@@ -123,12 +125,29 @@ function describeEffect(effect: { readonly kind: string; readonly name?: string;
   return effect.kind === 'host' ? `${effect.object}.${effect.operation}` : `${effect.kind} ${effect.name}`;
 }
 
+/** Wraps a primary resolver so unmatched identifiers fall back to `fallback`. */
+export function withFallbackResolver(primary: JuelResolver, fallback: JuelResolver): JuelResolver {
+  const names = [...new Set([...(primary.contextNames ?? []), ...(fallback.contextNames ?? [])])];
+  return {
+    ...(names.length > 0 ? { contextNames: names } : {}),
+    resolve: (name) => primary.resolve(name) ?? fallback.resolve(name),
+  };
+}
+
+/** Resolves named beans (`JuelHostObject`) by identifier; unmatched names return `undefined`. */
+export function beanResolver(beans: Readonly<Record<string, JuelHostObject>>): JuelResolver {
+  return {
+    resolve: (name) => (Object.hasOwn(beans, name) ? { kind: 'object', object: beans[name] } : undefined),
+  };
+}
+
 /** The JUEL evaluator for the engine's language dispatcher. `now` (workflow time) is read only by the date functions. */
 export function createJuelLanguageEvaluator(options: JuelLanguageEvaluatorOptions = {}): JuelLanguageEvaluator {
   const limits = options.limits ?? DEFAULT_JUEL_LIMITS;
   return {
     evaluate(program, context) {
-      const resolver = options.resolver ?? executionResolver(context.variables, context.local);
+      const exec = executionResolver(context.variables, context.local);
+      const resolver = options.resolver ? (options.fallbackExecution ? withFallbackResolver(options.resolver, exec) : options.resolver) : exec;
       const result = evaluateProgram(program, { variables: context.variables, resolver, functions: options.functions ?? camundaFunctions(context.now), limits });
       const label = `JUEL ${JSON.stringify(program.source)}`;
       if (!result.ok) return { ok: false, message: `${label}: ${result.failure.code}: ${result.failure.message}` };
