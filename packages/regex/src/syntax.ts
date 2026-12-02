@@ -9,6 +9,8 @@ export interface Flags {
   readonly s: boolean;
   readonly m: boolean;
   readonly x: boolean;
+  /** UNICODE_CASE: case-insensitive matching folds Unicode, not only US-ASCII. */
+  readonly u: boolean;
 }
 
 /** A set of UTF-16 code units (Java's regex classes work on code points; astral characters match as pairs here). */
@@ -20,8 +22,8 @@ export type CharSet =
 
 export type Node =
   | { readonly t: 'empty' }
-  | { readonly t: 'char'; readonly code: number; readonly i: boolean }
-  | { readonly t: 'set'; readonly set: CharSet; readonly i: boolean }
+  | { readonly t: 'char'; readonly code: number; readonly i: boolean; readonly u?: boolean }
+  | { readonly t: 'set'; readonly set: CharSet; readonly i: boolean; readonly u?: boolean }
   | { readonly t: 'any'; readonly s: boolean }
   | { readonly t: 'seq'; readonly items: readonly Node[] }
   | { readonly t: 'alt'; readonly items: readonly Node[] }
@@ -29,7 +31,7 @@ export type Node =
   | { readonly t: 'atomic'; readonly body: Node }
   | { readonly t: 'look'; readonly ahead: boolean; readonly negated: boolean; readonly body: Node }
   | { readonly t: 'repeat'; readonly body: Node; readonly min: number; readonly max: number; readonly mode: 'greedy' | 'lazy' | 'possessive' }
-  | { readonly t: 'backref'; readonly index: number; readonly i: boolean }
+  | { readonly t: 'backref'; readonly index: number; readonly i: boolean; readonly u?: boolean }
   | { readonly t: 'assert'; readonly kind: 'bol' | 'eol' | 'start' | 'last' | 'end' | 'endz' | 'word' | 'nonword'; readonly m: boolean };
 
 export interface Pattern {
@@ -116,7 +118,7 @@ export function parseJavaRegex(source: string): Pattern {
     const next = { ...flags };
     for (const ch of spec) {
       if (ch === '-') on = false;
-      else if (ch === 'i' || ch === 's' || ch === 'm' || ch === 'x') next[ch] = on;
+      else if (ch === 'i' || ch === 's' || ch === 'm' || ch === 'x' || ch === 'u') next[ch] = on;
     }
     return next;
   }
@@ -201,7 +203,7 @@ export function parseJavaRegex(source: string): Pattern {
       case '(':
         return group(flags);
       case '[':
-        return { t: 'set', set: charClass(flags), i: flags.i };
+        return { t: 'set', set: charClass(flags), i: flags.i, ...(flags.u ? { u: true } : {}) };
       case '.':
         pos++;
         return { t: 'any', s: flags.s };
@@ -219,7 +221,7 @@ export function parseJavaRegex(source: string): Pattern {
         return fail('dangling meta character');
       default:
         pos++;
-        return { t: 'char', code: c.charCodeAt(0), i: flags.i };
+        return { t: 'char', code: c.charCodeAt(0), i: flags.i, ...(flags.u ? { u: true } : {}) };
     }
   }
 
@@ -233,7 +235,7 @@ export function parseJavaRegex(source: string): Pattern {
       const end = source.indexOf('\\E', pos);
       const text = source.slice(pos, end < 0 ? source.length : end);
       pos = end < 0 ? source.length : end + 2;
-      const items: Node[] = [...text].flatMap((ch) => [...ch].map((u) => ({ t: 'char', code: u.charCodeAt(0), i: flags.i }) as Node));
+      const items: Node[] = [...text].flatMap((ch) => [...ch].map((u) => ({ t: 'char', code: u.charCodeAt(0), i: flags.i, ...(flags.u ? { u: true } : {}) }) as Node));
       return items.length === 1 ? items[0] : { t: 'seq', items };
     }
     const asserts: Readonly<Record<string, Node>> = {
@@ -256,7 +258,7 @@ export function parseJavaRegex(source: string): Pattern {
         index = index * 10 + Number(peek());
         pos++;
       }
-      return { t: 'backref', index, i: flags.i };
+      return { t: 'backref', index, i: flags.i, ...(flags.u ? { u: true } : {}) };
     }
     if (c === 'k') {
       const m = /^k<([A-Za-z][A-Za-z0-9]*)>/.exec(source.slice(pos));
@@ -264,11 +266,11 @@ export function parseJavaRegex(source: string): Pattern {
       const index = names.get((m as RegExpExecArray)[1]);
       if (index === undefined) fail(`named group ${(m as RegExpExecArray)[1]} does not exist`);
       pos += (m as RegExpExecArray)[0].length;
-      return { t: 'backref', index: index as number, i: flags.i };
+      return { t: 'backref', index: index as number, i: flags.i, ...(flags.u ? { u: true } : {}) };
     }
     const set = classEscape();
-    if (set) return { t: 'set', set, i: flags.i };
-    return { t: 'char', code: charEscape(), i: flags.i };
+    if (set) return { t: 'set', set, i: flags.i, ...(flags.u ? { u: true } : {}) };
+    return { t: 'char', code: charEscape(), i: flags.i, ...(flags.u ? { u: true } : {}) };
   }
 
   /** A predefined or property class after a backslash, or undefined. */
@@ -410,7 +412,7 @@ export function parseJavaRegex(source: string): Pattern {
     return negated ? { t: 'union', items: [body], negated: true } : body;
   }
 
-  const root = alternation({ i: false, s: false, m: false, x: false });
+  const root = alternation({ i: false, s: false, m: false, x: false, u: false });
   if (pos < source.length) fail(source[pos] === ')' ? 'unmatched closing )' : 'unexpected character');
   return { root, groups, names };
 }

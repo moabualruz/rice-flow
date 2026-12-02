@@ -14,7 +14,7 @@ const manifest = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf
 
 test('runtime dependencies are pinned exactly and decimal.js has no imports or host access', () => {
   for (const version of Object.values(manifest.dependencies)) assert.match(version, /^\d+\.\d+\.\d+$/);
-  assert.deepEqual(Object.keys(manifest.dependencies).sort(), ['@lezer/common', '@lezer/highlight', '@lezer/lr', 'decimal.js', 'min-dash']);
+  assert.deepEqual(Object.keys(manifest.dependencies).sort(), ['@lezer/common', '@lezer/highlight', '@lezer/lr', '@moabualruz/rice-flow-regex', 'decimal.js', 'min-dash']);
   for (const file of ['tokens.js', 'index.js', 'highlight.js', 'parser.js'])
     assert.doesNotMatch(readFileSync(join(packageRoot, 'src/lezer-feel', file), 'utf8'), /\bprocess\b/, file);
   const require = createRequire(join(packageRoot, 'package.json'));

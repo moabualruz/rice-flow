@@ -1,6 +1,6 @@
 import { SyntaxNodeRef, SyntaxNode, Tree } from '@lezer/common';
 
-import { builtins } from './builtins.js';
+import { builtins, setRegexBudget } from './builtins.js';
 
 import {
   equals,
@@ -194,8 +194,10 @@ class InterpreterContext {
     return this.warnings;
   }
 
-  tick(): void {
-    if (++this.steps > this.options.limits.maxSteps) {
+  tick(steps = 1): void {
+    this.steps += steps;
+
+    if (this.steps > this.options.limits.maxSteps) {
       throw new LimitExceeded('feel.limit.steps', `evaluation exceeded ${this.options.limits.maxSteps} steps`);
     }
   }
@@ -402,6 +404,9 @@ export function run(
 
   setClock(options.clock);
 
+  // rice-flow: regex matching charges this evaluation's step budget and respects its string bound
+  setRegexBudget({ charge: (steps) => interpreterContext.tick(steps), maxLength: options.limits.maxListLength });
+
   try {
     const { root } = interpreter._buildExecutionTree(compiled, expression, interpreterContext);
 
@@ -415,6 +420,7 @@ export function run(
     };
   } finally {
     setClock(null);
+    setRegexBudget({ charge: () => undefined, maxLength: Number.MAX_SAFE_INTEGER });
   }
 }
 

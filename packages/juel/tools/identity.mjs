@@ -27,6 +27,13 @@ export function computeDigest() {
     hash.update('\n');
   }
   hash.update(`dependencies\n${JSON.stringify(manifest.dependencies ?? {})}\n`);
+  // A workspace dependency (the shared regex engine) contributes its own committed implementation digest, so a change
+  // there is a new identity here too.
+  for (const name of Object.keys(manifest.dependencies ?? {}).sort()) {
+    if (!name.startsWith('@moabualruz/rice-flow-')) continue;
+    const dependency = join(root, '..', name.slice('@moabualruz/rice-flow-'.length), 'src', GENERATED);
+    hash.update(`${name}\n${readFileSync(dependency)}\n`);
+  }
   return hash.digest('hex');
 }
 
