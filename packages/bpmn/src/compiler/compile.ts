@@ -32,6 +32,7 @@ import type {
   IrSingleEventDefinition,
   IrTaskType,
   IrTimer,
+  IrVariableProgram,
   IrXPathProgram,
   JobBinding,
   JuelExpectedType,
@@ -154,6 +155,8 @@ const IGNORED_FLOW_ELEMENTS = new Set(['bpmn:DataObjectReference', 'bpmn:DataSto
 // ISO 8601 literal shapes accepted as static timer values (date-time, duration, repeating interval).
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}|@[A-Za-z_/+-]+)?$/;
 const ISO_DURATION = /^-?P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+(\.\d+)?S)?)?$/;
+/** A name every expression language reads as a plain variable reference (letters, digits, underscores). */
+const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const ISO_CYCLE = /^R\d*\/[^/\s]+(\/[^/\s]+)?$/;
 
 // ---- Entry -------------------------------------------------------------------------------------
@@ -775,9 +778,12 @@ class ProcessCompiler {
     return nameOf(target) ?? target.id;
   }
 
-  private variableProgram(item: ModdleNode | undefined, at: string): FeelProgram | undefined {
+  /** A data reference: FEEL when the name is a plain FEEL name, else a variable reference that needs no parsing (#57). */
+  private variableProgram(item: ModdleNode | undefined, at: string): FeelProgram | IrVariableProgram | undefined {
     const name = this.variableName(item);
-    return name === undefined ? undefined : this.compileFeel(name, at, [name]);
+    if (name === undefined) return undefined;
+    if (!PLAIN_NAME.test(name)) return { kind: 'variable', source: name };
+    return this.compileFeel(name, at, [name]);
   }
 
   private io(element: ModdleNode): IoMapping {
