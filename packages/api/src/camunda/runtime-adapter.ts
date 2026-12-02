@@ -6,16 +6,21 @@
 // Not backed yet, and refused with 501 until the store supports them: process instance history deletion. Every refusal
 // names the missing piece.
 import { randomUUID } from 'node:crypto';
+import { type MigrationPlan, migrationProblems, modificationProblems } from '@moabualruz/rice-flow-bpmn-runtime';
 import {
   assignBusinessId as assignBusinessIdDef,
   assignUserTask as assignUserTaskDef,
+  type BpmnIr,
   cancel as cancelDef,
   completeUserTask as completeUserTaskDef,
+  migrate as migrateDef,
+  modify as modifyDef,
   processInstanceWorkflowId,
   resolveIncident as resolveIncidentDef,
   resume as resumeDef,
   setClock as setClockDef,
   setVariables as setVariablesDef,
+  stateQuery,
   suspend as suspendDef,
   unassignUserTask as unassignUserTaskDef,
   updateUserTask as updateUserTaskDef,
@@ -239,6 +244,48 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
       }
       const key = (await projections.allocateKeys(1)).start;
       return { batchOperationKey: key, batchOperationType: 'RESOLVE_INCIDENT' };
+    },
+
+    async modifyProcessInstance(processInstanceKey, plan, scope) {
+      const instance = await get('processInstance', processInstanceKey);
+      if (!inScope(instance, scope) || instance.state !== 'ACTIVE') throw new CamundaRejection('MODIFY', 'NOT_FOUND', reasons.modifyNotFound(processInstanceKey));
+      const wf = handle(processInstanceKey);
+      const definition = await get('processDefinition', String(instance.processDefinitionKey));
+      if (definition?.ir && 'query' in wf && typeof wf.query === 'function') {
+        const { engine } = await wf.query(stateQuery);
+        const problems = modificationProblems(definition.ir as BpmnIr, engine, plan);
+        if (problems.length > 0) throw new CamundaRejection('MODIFY', 'INVALID_ARGUMENT', problems.join('; '));
+      }
+      await wf.executeUpdate(modifyDef, { args: [{ inputId: inputId(), plan }] });
+    },
+
+    async migrateProcessInstance(processInstanceKey, request, scope) {
+      const instance = await get('processInstance', processInstanceKey);
+      if (!inScope(instance, scope) || instance.state !== 'ACTIVE') throw new CamundaRejection('MIGRATE', 'NOT_FOUND', reasons.migrateNotFound(processInstanceKey));
+      const target = await get('processDefinition', request.targetProcessDefinitionKey);
+      if (!inScope(target, scope) || String(target.tenantId ?? DEFAULT_TENANT) !== String(instance.tenantId ?? DEFAULT_TENANT)) {
+        throw new CamundaRejection('MIGRATE', 'NOT_FOUND', reasons.processDefinitionKeyNotFound(request.targetProcessDefinitionKey));
+      }
+      const targetIrSha256 = String(target.irSha256);
+      const plan: MigrationPlan = { targetIrSha256, mappings: request.mappingInstructions };
+      const wf = handle(processInstanceKey);
+      const source = await get('processDefinition', String(instance.processDefinitionKey));
+      if (source?.ir && target.ir && 'query' in wf && typeof wf.query === 'function') {
+        const { engine } = await wf.query(stateQuery);
+        const problems = migrationProblems(source.ir as BpmnIr, engine, plan, target.ir as BpmnIr);
+        if (problems.length > 0) throw new CamundaRejection('MIGRATE', 'INVALID_ARGUMENT', problems.join('; '));
+      }
+      await wf.executeUpdate(migrateDef, {
+        args: [
+          {
+            inputId: inputId(),
+            plan,
+            targetDefinitionKey: request.targetProcessDefinitionKey,
+            targetIrSha256,
+            targetProcessDefinitionVersion: Number(target.version),
+          },
+        ],
+      });
     },
 
     async setVariables(elementInstanceKey, request, scope) {

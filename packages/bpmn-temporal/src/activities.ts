@@ -150,6 +150,20 @@ export interface BroadcastInput {
   readonly payload: Json;
 }
 
+/** `rf.juelBean`: evaluate a JUEL bean property read or method call outside the workflow task so I/O stays deterministic. */
+export interface JuelBeanActivityInput {
+  readonly processInstanceKey: string;
+  readonly tenantId: string;
+  readonly definitionKey: string;
+  readonly bean: string;
+  readonly operation: 'get' | 'invoke';
+  readonly property?: string;
+  readonly method?: string;
+  readonly args?: readonly Json[];
+}
+
+export type JuelBeanActivityResult = { readonly ok: true; readonly value: Json } | { readonly ok: false; readonly code: string; readonly message: string };
+
 /**
  * The activity names, as registered on the worker. Contract notes for implementers:
  * - `rf.loadDefinition` refuses an IR whose canonical hash differs from `irSha256`.
@@ -169,6 +183,7 @@ export interface BpmnInstanceActivities {
   'rf.allocateKeys'(input: AllocateKeysInput): Promise<KeyBlock>;
   'rf.broadcastSignal'(input: BroadcastInput): Promise<void>;
   'rf.publishMessage'(input: BroadcastInput): Promise<void>;
+  'rf.juelBean'?(input: JuelBeanActivityInput): Promise<JuelBeanActivityResult>;
 }
 
 /** Input of a native job: a Temporal activity of type `job.type` on `job.taskQueue`, written with any Temporal SDK. */

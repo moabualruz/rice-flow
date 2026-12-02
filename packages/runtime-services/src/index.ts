@@ -6,6 +6,7 @@ export * from './derived.js';
 export * from './forms.js';
 export * from './history.js';
 export * from './jobs.js';
+export * from './juel.js';
 export * from './messages.js';
 export * from './ports.js';
 export * from './projection.js';
