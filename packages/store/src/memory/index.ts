@@ -171,7 +171,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       live();
       assertKey(processInstanceKey, 'processInstanceKey');
       const pi = table(tables, 'processInstance').get(processInstanceKey) as Record<string, unknown> | undefined;
-      if (pi?.state === 'ACTIVE') throw new StoreError('invalid-state', `process instance ${processInstanceKey} is still active`);
+      if (pi?.state === 'ACTIVE' || pi?.state === 'SUSPENDED') throw new StoreError('invalid-state', `process instance ${processInstanceKey} is still active`);
       let deleted = pi !== undefined;
       const deletedJobKeys = new Set<string>();
       for (const entity of ENTITY_NAMES) {

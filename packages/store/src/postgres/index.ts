@@ -456,7 +456,7 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
       assertKey(processInstanceKey, 'processInstanceKey');
       return tx(async (c) => {
         const pi = (await getRow(c, 'processInstance', processInstanceKey, true)) as Record<string, unknown> | undefined;
-        if (pi?.state === 'ACTIVE') throw new StoreError('invalid-state', `process instance ${processInstanceKey} is still active`);
+        if (pi?.state === 'ACTIVE' || pi?.state === 'SUSPENDED') throw new StoreError('invalid-state', `process instance ${processInstanceKey} is still active`);
         const deleted: { entity: string; key: string }[] = [];
         const jobEvents = await c.query(
           `DELETE FROM ${S}.rf_entity WHERE entity = 'jobEvent' AND data->>'jobKey' IN (SELECT key FROM ${S}.rf_entity WHERE entity = 'job' AND process_instance_key = $1) RETURNING entity, key`,
