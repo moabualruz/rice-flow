@@ -178,6 +178,29 @@ describe('the /api/v1 proxy', () => {
     assert.equal(document.paths['/api/v1/namespaces/{namespace}/workflows/{workflowId}']?.post?.operationId, 'Temporal_StartWorkflowExecution');
     assert.ok(document.components.schemas.TemporalStartWorkflowExecutionRequest);
   });
+
+  test('every HTTP binding in the pinned protos answers with the upstream shape and enforces admin role checks', async () => {
+    const bindings = TEMPORAL_RPCS.flatMap((rpc) => rpc.http.map((binding) => ({ rpc, binding })));
+    assert.equal(bindings.length, 114);
+    for (const { rpc, binding } of bindings) {
+      const filledPath = binding.path.replace(/\{([^}]+)\}/g, (_match, name: string) => (name === 'namespace' ? 'default' : 'val-1'));
+      const policy = TEMPORAL_POLICY.get(rpc.grpcPath);
+      const bodyNamespace = policy?.scope === 'namespace' && !binding.path.includes('{namespace}');
+      const needsBody = binding.method === 'POST' || binding.method === 'PUT' || binding.method === 'PATCH';
+      const body = bodyNamespace ? JSON.stringify({ namespace: 'default' }) : needsBody ? '{}' : undefined;
+      const adminResponse = await call(binding.method, filledPath, 'admin', body);
+      assert.equal(adminResponse.status, 200, `${rpc.rpc} ${binding.method} ${filledPath}`);
+      assert.deepEqual(await adminResponse.json(), { ok: true });
+      assert.equal(seen.method, binding.method);
+      assert.equal(seen.url, filledPath);
+
+      if (policy?.role === 'admin') {
+        const writerResponse = await call(binding.method, filledPath, 'writer', body);
+        assert.equal(writerResponse.status, 403, `expected admin gate on ${rpc.rpc} (${binding.method} ${filledPath})`);
+        assert.equal(((await writerResponse.json()) as { code: number }).code, 7);
+      }
+    }
+  });
 });
 
 describe('the gRPC proxy', () => {
@@ -300,6 +323,18 @@ describe('the gRPC proxy', () => {
     assert.equal((await invoke('ListClusters', Buffer.alloc(0), 'writer')).error?.code, status.PERMISSION_DENIED);
   });
 
+  test('every admin gRPC RPC rejects writer with PERMISSION_DENIED and admits admin', async () => {
+    const adminPolicies = [...TEMPORAL_POLICY.values()].filter((p) => p.role === 'admin');
+    assert.ok(adminPolicies.length >= ADMIN_ELEVATIONS.length);
+    for (const policy of adminPolicies) {
+      const rpc = TEMPORAL_RPCS.find((r) => r.grpcPath === policy.grpcPath);
+      assert.ok(rpc, policy.grpcPath);
+      const payload = rpc.namespaceField !== null ? stringField(rpc.namespaceField, 'default') : Buffer.alloc(0);
+      assert.equal((await invoke(policy.grpcPath, payload, 'writer')).error?.code, status.PERMISSION_DENIED, `${policy.rpc} writer must be denied`);
+      assert.equal((await invoke(policy.grpcPath, payload, 'admin')).error, undefined, `${policy.rpc} admin must succeed`);
+    }
+  });
+
   test('methods outside the pinned services are UNIMPLEMENTED', async () => {
     const result = await invoke('/temporal.server.api.adminservice.v1.AdminService/DescribeCluster', Buffer.alloc(0), 'admin');
     assert.equal(result.error?.code, status.UNIMPLEMENTED);
@@ -324,5 +359,47 @@ describe('the proto bump diff', () => {
     assert.deepEqual(diff.removed, [second?.grpcPath]);
     assert.equal(diff.changed.length, 1);
     assert.match(diff.changed[0] ?? '', /bindings/);
+  });
+
+  test('CLI reports clean match (exit 0) and detects changes with --fail-on-change (exit 1)', async () => {
+    const { spawnSync } = await import('node:child_process');
+    const { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { VENDOR } = await import('../tools/generate-temporal.ts');
+    const dir = mkdtempSync(join(tmpdir(), 'proto-diff-'));
+    try {
+      const sameDir = join(dir, 'same');
+      const changedDir = join(dir, 'changed');
+      cpSync(VENDOR, sameDir, { recursive: true });
+      cpSync(VENDOR, changedDir, { recursive: true });
+      const serviceProto = join(changedDir, 'temporal/api/workflowservice/v1/service.proto');
+      const original = readFileSync(serviceProto, 'utf8');
+      writeFileSync(serviceProto, original.replace(/\brpc\s+GetSystemInfo\b/, 'rpc GetSystemInfoV2'), 'utf8');
+
+      const clean = spawnSync(process.execPath, ['--import', 'tsx', 'tools/temporal-proto-diff.ts', '--candidate', sameDir, '--fail-on-change'], {
+        cwd: new URL('..', import.meta.url),
+        encoding: 'utf8',
+      });
+      assert.equal(clean.status, 0, clean.stderr);
+      assert.match(clean.stdout, /temporal-proto-diff: 0 added, 0 removed, 0 changed/);
+
+      const changed = spawnSync(process.execPath, ['--import', 'tsx', 'tools/temporal-proto-diff.ts', '--candidate', changedDir, '--fail-on-change'], {
+        cwd: new URL('..', import.meta.url),
+        encoding: 'utf8',
+      });
+      assert.equal(changed.status, 1);
+      assert.match(changed.stdout, /added\s+\/temporal\.api\.workflowservice\.v1\.WorkflowService\/GetSystemInfoV2/);
+      assert.match(changed.stdout, /removed\s+\/temporal\.api\.workflowservice\.v1\.WorkflowService\/GetSystemInfo/);
+      assert.match(changed.stdout, /temporal-proto-diff: 1 added, 1 removed, 0 changed/);
+
+      const usage = spawnSync(process.execPath, ['--import', 'tsx', 'tools/temporal-proto-diff.ts'], {
+        cwd: new URL('..', import.meta.url),
+        encoding: 'utf8',
+      });
+      assert.equal(usage.status, 2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

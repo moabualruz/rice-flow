@@ -29,8 +29,11 @@
   "dependencies": {
     "@grpc/grpc-js": "1.14.7",
     "@moabualruz/rice-flow-bpmn": "0.1.0",
+    "@moabualruz/rice-flow-bpmn-runtime": "0.1.0",
     "@moabualruz/rice-flow-bpmn-temporal": "0.1.0",
+    "@moabualruz/rice-flow-camunda": "0.1.0",
     "@moabualruz/rice-flow-feel": "0.1.0",
+    "@moabualruz/rice-flow-model": "0.2.0",
     "@moabualruz/rice-flow-runtime-services": "0.1.0",
     "@moabualruz/rice-flow-store": "0.1.0",
     "@temporalio/client": "1.24.0",
