@@ -29,6 +29,7 @@
   "dependencies": {
     "@grpc/grpc-js": "1.14.7",
     "@moabualruz/rice-flow-bpmn": "0.1.0",
+    "@moabualruz/rice-flow-bpmn-runtime": "0.1.0",
     "@moabualruz/rice-flow-bpmn-temporal": "0.1.0",
     "@moabualruz/rice-flow-feel": "0.1.0",
     "@moabualruz/rice-flow-runtime-services": "0.1.0",

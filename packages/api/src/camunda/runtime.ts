@@ -3,6 +3,7 @@
 // Results are plain data; the API serializes them in Camunda's exact field order. A refused command throws a
 // CamundaRejection whose reason is the engine sentence; `reasons` holds the exact texts so every implementation produces
 // byte-identical errors.
+import type { MigrationPlan, ModificationPlan } from '@moabualruz/rice-flow-bpmn-runtime';
 import type { RejectionCode } from './problem.js';
 
 export class CamundaRejection extends Error {
@@ -23,6 +24,8 @@ export const reasons = {
   processDefinitionIdNotFound: (id: string) => `Expected to find process definition with process ID '${id}', but none found`,
   processDefinitionKeyNotFound: (key: string) => `Expected to find process definition with key '${key}', but none found`,
   processInstanceNotFound: (key: string) => `Expected to cancel a process instance with key '${key}', but no such process was found`,
+  modifyNotFound: (key: string) => `Expected to modify process instance with key '${key}', but no such process was found`,
+  migrateNotFound: (key: string) => `Expected to migrate process instance with key '${key}', but no such process was found`,
   suspendNotFound: (key: string) => `Expected to suspend a process instance with key '${key}', but no such process was found`,
   alreadySuspended: (key: string) => `Expected to suspend a process instance with key '${key}', but it is already suspended`,
   resumeNotFound: (key: string) => `Expected to resume a process instance with key '${key}', but no such process was found`,
@@ -238,6 +241,17 @@ export interface CamundaRuntime {
   assignBusinessId(processInstanceKey: string, businessId: string, scope: TenantScope): Promise<void>;
   /** Starts a batch operation resolving every incident of the instance. */
   resolveProcessInstanceIncidents(processInstanceKey: string, scope: TenantScope): Promise<{ readonly batchOperationKey: string; readonly batchOperationType: 'RESOLVE_INCIDENT' }>;
+  /** Modifies a running process instance (activate, move, terminate). */
+  modifyProcessInstance(processInstanceKey: string, plan: ModificationPlan, scope: TenantScope): Promise<void>;
+  /** Migrates a running process instance to a target process definition version. */
+  migrateProcessInstance(
+    processInstanceKey: string,
+    request: {
+      readonly targetProcessDefinitionKey: string;
+      readonly mappingInstructions: MigrationPlan['mappings'];
+    },
+    scope: TenantScope,
+  ): Promise<void>;
   /** Sets variables on a scope (process or element instance), propagating unless `local`. */
   setVariables(elementInstanceKey: string, request: { readonly variables: Readonly<Record<string, unknown>>; readonly local?: boolean }, scope: TenantScope): Promise<void>;
   activateJobs(request: ActivateJobs, signal: AbortSignal): Promise<readonly ActivatedJob[]>;
