@@ -47,6 +47,8 @@ import {
 } from '../activities.js';
 import {
   activateElements,
+  assignBusinessId,
+  assignUserTask,
   broadcastSignal,
   type CarriedState,
   cancel,
@@ -63,10 +65,15 @@ import {
   type ProcessInstanceResult,
   processInstanceWorkflowId,
   resolveIncident,
+  resume,
+  setClock,
   setVariables,
   stateQuery,
+  suspend,
   tokensQuery,
   type UpdateAck,
+  unassignUserTask,
+  updateUserTask,
   variablesQuery,
 } from '../definitions.js';
 
@@ -104,11 +111,26 @@ export interface BpmnWorkflowOptions {
 
 type Deferred = { resolve: (ack: UpdateAck) => void; reject: (error: unknown) => void };
 interface QueueItem {
-  readonly event: EngineEvent;
+  readonly event?: EngineEvent;
+  readonly local?: () => Error | undefined;
+  readonly inputId?: string;
   readonly deferred?: Deferred;
   /** Set on a migrate event: the definition the instance continues on once the engine accepted the plan. */
   readonly definition?: { readonly definitionKey: string; readonly irSha256: string; readonly processDefinitionVersion: number };
 }
+
+const SUSPENDED_HELD = new Set<EngineEvent['type']>([
+  'jobCompleted',
+  'jobFailed',
+  'jobError',
+  'timerFired',
+  'message',
+  'signal',
+  'childCompleted',
+  'childFailed',
+  'decisionEvaluated',
+  'userTaskCompleted',
+]);
 
 const finishedFailure = () => ApplicationFailure.nonRetryable('the process instance has finished', 'ProcessInstanceFinished');
 
@@ -128,7 +150,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     const processInstanceKey = input.keyBlock.start;
     const tenantId = input.tenantId ?? DEFAULT_TENANT;
     const rootProcessInstanceKey = input.parent?.rootProcessInstanceKey ?? processInstanceKey;
-    const businessId = input.businessId ?? null;
+    let businessId = input.resumed?.businessId !== undefined ? input.resumed.businessId : (input.businessId ?? null);
     const short = proxyActivities<BpmnInstanceActivities>({ startToCloseTimeout: '1 minute' });
     const jobs = proxyActivities<BpmnInstanceActivities>({
       taskQueue: options.jobTaskQueue ?? info.taskQueue,
@@ -142,6 +164,9 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     const runs = (carried?.runs ?? 0) + 1;
     const openJobs = new Map((carried?.jobs ?? []).map((j) => [j.jobKey, j]));
     const children = new Map<string, OpenChild>((carried?.children ?? []).map((c) => [c.request.childKey, c]));
+    let clockOffsetMs = carried?.clock?.offsetMs ?? input.clock?.offsetMs ?? 0;
+    let pinnedAtMs: number | null = carried?.clock?.pinnedAtMs ?? input.clock?.pinnedAtMs ?? null;
+    const nowMs = () => (pinnedAtMs !== null ? pinnedAtMs : Date.now() + clockOffsetMs);
 
     const queue: QueueItem[] = [];
     const inFlight = new Map<string, Promise<UpdateAck>>();
@@ -165,7 +190,11 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     const waitingStart: { readonly inputId: string; readonly deferred: Deferred }[] = [];
 
     const seen = (inputId: string) => engine.dedupe.includes(inputId);
-    const enqueue = (event: EngineEvent) => queue.push({ event });
+    const rememberDedupe = (inputId: string) => {
+      if (!engine.dedupe.includes(inputId)) engine.dedupe.push(inputId);
+      if (engine.dedupe.length > DEDUPE_WINDOW) engine.dedupe.splice(0, engine.dedupe.length - DEDUPE_WINDOW);
+    };
+    const enqueue = (event: EngineEvent) => queue.push({ event, inputId: event.inputId });
     const replay = (inputId: string): Promise<UpdateAck> | undefined =>
       inFlight.get(inputId) ?? (seen(inputId) ? Promise.resolve({ accepted: true, sequence: engine.sequence }) : undefined);
     const submit = (event: EngineEvent & { readonly inputId: string }, extra: Pick<QueueItem, 'definition'> = {}): Promise<UpdateAck> => {
@@ -174,8 +203,17 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       if (prior) return prior;
       // An async handler (migrate) can resume after the instance finished; the loop no longer drains the queue then.
       if (finished) return Promise.reject(finishedFailure());
-      const promise = new Promise<UpdateAck>((resolve, reject) => queue.push({ event, deferred: { resolve, reject }, ...extra }));
+      const promise = new Promise<UpdateAck>((resolve, reject) => queue.push({ event, inputId: event.inputId, deferred: { resolve, reject }, ...extra }));
       inFlight.set(event.inputId, promise);
+      return promise;
+    };
+    const submitLocal = (inputId: string, localFn: () => Error | undefined): Promise<UpdateAck> => {
+      updates++;
+      const prior = replay(inputId);
+      if (prior) return prior;
+      if (finished) return Promise.reject(finishedFailure());
+      const promise = new Promise<UpdateAck>((resolve, reject) => queue.push({ local: localFn, inputId, deferred: { resolve, reject } }));
+      inFlight.set(inputId, promise);
       return promise;
     };
     const refuseWhenFinished = () => {
@@ -282,6 +320,88 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         },
       },
     );
+    setHandler(suspend, (u) => submit({ type: 'suspend', inputId: u.inputId }), {
+      validator: (u) => {
+        refuseWhenFinished();
+        if (!known(u.inputId) && engine.suspended) throw ApplicationFailure.nonRetryable('the process instance is already suspended', 'AlreadySuspended');
+      },
+    });
+    setHandler(resume, (u) => submit({ type: 'resume', inputId: u.inputId }), {
+      validator: (u) => {
+        refuseWhenFinished();
+        if (!known(u.inputId) && !engine.suspended) throw ApplicationFailure.nonRetryable('the process instance is not suspended', 'NotSuspended');
+      },
+    });
+    setHandler(
+      assignBusinessId,
+      (u) =>
+        submitLocal(u.inputId, () => {
+          if (businessId !== null) return ApplicationFailure.nonRetryable('business id already assigned', 'BusinessIdAlreadyAssigned');
+          businessId = u.businessId;
+          engine.sequence += 1;
+          records.push({ processInstanceKey, sequence: engine.sequence, valueType: 'processInstance', intent: 'updated', key: processInstanceKey, value: { businessId } });
+          return undefined;
+        }),
+      {
+        validator: (u) => {
+          refuseWhenFinished();
+          if (!known(u.inputId) && businessId !== null) throw ApplicationFailure.nonRetryable('business id already assigned', 'BusinessIdAlreadyAssigned');
+        },
+      },
+    );
+    setHandler(
+      assignUserTask,
+      (u) =>
+        submit({
+          type: 'assignUserTask',
+          inputId: u.inputId,
+          userTaskKey: u.userTaskKey,
+          assignee: u.assignee,
+          ...(u.allowOverride !== undefined ? { allowOverride: u.allowOverride } : {}),
+        }),
+      {
+        validator: (u) => {
+          refuseWhenFinished();
+          if (known(u.inputId)) return;
+          const instanceKey = engine.userTasks[u.userTaskKey];
+          if (instanceKey === undefined) throw ApplicationFailure.nonRetryable(`user task ${u.userTaskKey} is not open`, 'UserTaskNotOpen');
+          if (u.allowOverride === false && engine.instances[instanceKey]?.attrs?.assignee !== undefined && engine.instances[instanceKey]?.attrs?.assignee !== null) {
+            throw ApplicationFailure.nonRetryable(`user task ${u.userTaskKey} is already assigned`, 'UserTaskAlreadyAssigned');
+          }
+        },
+      },
+    );
+    setHandler(unassignUserTask, (u) => submit({ type: 'unassignUserTask', inputId: u.inputId, userTaskKey: u.userTaskKey }), {
+      validator: (u) => {
+        refuseWhenFinished();
+        if (!known(u.inputId) && engine.userTasks[u.userTaskKey] === undefined) throw ApplicationFailure.nonRetryable(`user task ${u.userTaskKey} is not open`, 'UserTaskNotOpen');
+      },
+    });
+    setHandler(
+      updateUserTask,
+      (u) => submit({ type: 'updateUserTask', inputId: u.inputId, userTaskKey: u.userTaskKey, ...(u.changeset !== undefined ? { changeset: u.changeset } : {}) }),
+      {
+        validator: (u) => {
+          refuseWhenFinished();
+          if (!known(u.inputId) && engine.userTasks[u.userTaskKey] === undefined)
+            throw ApplicationFailure.nonRetryable(`user task ${u.userTaskKey} is not open`, 'UserTaskNotOpen');
+        },
+      },
+    );
+    setHandler(
+      setClock,
+      (u) =>
+        submitLocal(u.inputId, () => {
+          if (u.pinnedAtMs !== undefined) pinnedAtMs = u.pinnedAtMs;
+          if (u.offsetMs !== undefined) clockOffsetMs = u.offsetMs;
+          for (const key of [...scopes.keys()]) if (key.startsWith('timer:')) cancelScope(key);
+          if (!engine.suspended) {
+            for (const trigger of Object.values(engine.triggers)) if (trigger.kind === 'timer' && trigger.at) armTimer(trigger.id, trigger.at);
+          }
+          return undefined;
+        }),
+      { validator: (_u) => refuseWhenFinished() },
+    );
     setHandler(broadcastSignal, (s) => {
       signals++;
       if (!finished && !seen(s.inputId)) enqueue({ type: 'signal', inputId: s.inputId, name: s.name, variables: s.variables });
@@ -375,11 +495,17 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     };
 
     const armTimer = (timerId: string, at: string) => {
-      const delay = Math.max(0, Date.parse(at) - Date.now());
+      if (engine.suspended) return;
+      const targetMs = Date.parse(at);
+      if (pinnedAtMs !== null) {
+        if (targetMs <= pinnedAtMs && engine.triggers[timerId]?.kind === 'timer') enqueue({ type: 'timerFired', timerId });
+        return;
+      }
+      const delay = Math.max(0, targetMs - nowMs());
       inScope(`timer:${timerId}`, () => sleep(delay)).then(
         () => {
           // The engine ignores a timer whose trigger it no longer holds, so a late fire is harmless.
-          if (engine.triggers[timerId]?.kind === 'timer') enqueue({ type: 'timerFired', timerId });
+          if (!engine.suspended && pinnedAtMs === null && engine.triggers[timerId]?.kind === 'timer') enqueue({ type: 'timerFired', timerId });
         },
         (error: unknown) => {
           if (!isCancellation(error)) fail(error);
@@ -400,6 +526,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
             tenantId,
             businessId,
             ...(prepared.options ? { options: prepared.options } : {}),
+            ...(pinnedAtMs !== null || clockOffsetMs !== 0 ? { clock: { offsetMs: clockOffsetMs, pinnedAtMs } } : {}),
             ...(setSearchAttributes ? {} : { searchAttributes: false }),
             parent: { workflowId, processInstanceKey, childKey: request.childKey, elementInstanceKey: request.elementInstanceKey, rootProcessInstanceKey },
           };
@@ -504,7 +631,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
                 tenantId,
                 decisionId: command.request.decisionId,
                 variables: command.request.variables,
-                now: new Date(Date.now()).toISOString(),
+                now: new Date(nowMs()).toISOString(),
                 processInstanceKey,
                 processDefinitionKey: definition.definitionKey,
                 elementInstanceKey: command.request.elementInstanceKey,
@@ -546,19 +673,38 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     };
 
     const reject = (item: QueueItem, error: unknown) => {
-      if (item.event.inputId) inFlight.delete(item.event.inputId);
+      const id = item.inputId ?? item.event?.inputId;
+      if (id) inFlight.delete(id);
       item.deferred?.reject(error);
     };
 
     /** 'applied', 'rejected' (an update refused at apply time) or 'deferred' (wait for keys, then retry the event). */
     const apply = (item: QueueItem): 'applied' | 'rejected' | 'deferred' => {
-      let { event } = item;
+      if (item.local) {
+        if (item.inputId && seen(item.inputId)) return 'applied';
+        const error = item.local();
+        if (error) {
+          reject(item, error);
+          return 'rejected';
+        }
+        if (item.inputId) rememberDedupe(item.inputId);
+        return 'applied';
+      }
+      let event = item.event!;
       if (event.type === 'start') {
         // Start messages that arrived before the start ran: merge their variables without draining until step() succeeds.
         const variables = Object.assign({}, isObjectJson(event.variables) ? event.variables : {}, ...startMessages.map((m) => m.variables));
         event = { ...event, variables };
       }
       if (event.inputId && seen(event.inputId)) return 'applied';
+      if (event.type === 'suspend' && engine.suspended) {
+        reject(item, ApplicationFailure.nonRetryable('the process instance is already suspended', 'AlreadySuspended'));
+        return 'rejected';
+      }
+      if (event.type === 'resume' && !engine.suspended) {
+        reject(item, ApplicationFailure.nonRetryable('the process instance is not suspended', 'NotSuspended'));
+        return 'rejected';
+      }
       if (event.type === 'message' && !canDeliver(engine, event.subscriptionId)) {
         reject(item, ApplicationFailure.nonRetryable(`subscription ${event.subscriptionId} closed before delivery`, 'SubscriptionClosed'));
         return 'rejected';
@@ -587,7 +733,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       if (event.type === 'cancel') cancelRequested = true;
       let result: ReturnType<typeof step>;
       try {
-        result = step(ir!, engine, event, { now: new Date(Date.now()).toISOString(), feel: options.feel });
+        result = step(ir!, engine, event, { now: new Date(nowMs()).toISOString(), feel: options.feel });
       } catch (error) {
         if (error instanceof EngineFault && error.code === 'KEY_BLOCK_EXHAUSTED') {
           // The step needs more keys than the block holds; nothing changed (step is pure). Refill and retry the event.
@@ -619,6 +765,12 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         definition = item.definition;
         rebase = true;
       }
+      if (event.type === 'suspend' && engine.suspended) {
+        for (const key of [...scopes.keys()]) if (key.startsWith('timer:')) cancelScope(key);
+      }
+      if (event.type === 'resume' && !engine.suspended) {
+        for (const trigger of Object.values(engine.triggers)) if (trigger.kind === 'timer' && trigger.at) armTimer(trigger.id, trigger.at);
+      }
       steps++;
       if (options.commandLog) commandLog.push(...result.commands);
       for (const command of result.commands) execute(command);
@@ -626,7 +778,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     };
 
     const context = (): ProjectionContext => ({
-      at: new Date(Date.now()).toISOString(),
+      at: new Date(nowMs()).toISOString(),
       tenantId,
       processDefinitionKey: definition.definitionKey,
       processDefinitionId: ir!.bpmnProcessId,
@@ -654,7 +806,8 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         }
       }
       for (const item of waiting) {
-        if (item.event.inputId) inFlight.delete(item.event.inputId);
+        const id = item.inputId ?? item.event?.inputId;
+        if (id) inFlight.delete(id);
         item.deferred?.resolve({ accepted: true, sequence: engine.sequence });
       }
       waiting = [];
@@ -664,7 +817,14 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       }
     };
 
-    const carry = (): CarriedState => ({ engine, runs, jobs: [...openJobs.values()], children: [...children.values()] });
+    const carry = (): CarriedState => ({
+      engine,
+      runs,
+      jobs: [...openJobs.values()],
+      children: [...children.values()],
+      businessId,
+      clock: { offsetMs: clockOffsetMs, pinnedAtMs },
+    });
 
     const wantsContinueAsNew = () => {
       const current = workflowInfo();
@@ -703,6 +863,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
               type: 'start',
               variables: input.variables,
               ...(input.startEvent ? { startEvent: input.startEvent } : {}),
+              ...(input.startInstructions?.length ? { startInstructions: input.startInstructions } : {}),
               key: input.keyBlock,
               ...(input.options ? { options: input.options } : {}),
             },
@@ -710,10 +871,10 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         }
         // Blocked: an event needs more keys than the block holds; nothing else runs before the refill arrives.
         let blocked = false;
-        const isKeys = (q: QueueItem) => q.event.type === 'keys';
+        const isRunnable = (q: QueueItem) => (blocked ? q.event?.type === 'keys' : !engine.suspended || !q.event || !SUSPENDED_HELD.has(q.event.type));
         for (;;) {
           while (queue.length > 0 && !finished) {
-            const at = blocked ? queue.findIndex(isKeys) : 0;
+            const at = queue.findIndex(isRunnable);
             if (at < 0) break;
             const [item] = queue.splice(at, 1);
             blocked = false;
@@ -730,7 +891,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
           if (!blocked && wantsContinueAsNew() && quiescent()) {
             await continueAsNew<typeof bpmnProcessInstance>({ ...input, ...definition, resumed: carry() });
           }
-          await condition(() => fatal !== undefined || (blocked ? queue.some(isKeys) : queue.length > 0 || (wantsContinueAsNew() && quiescent())));
+          await condition(() => fatal !== undefined || queue.some(isRunnable) || (wantsContinueAsNew() && quiescent()));
         }
         // Finished: refuse queued inputs, stop open work, let outbound effects (messages, signals) land, cancel children
         // still open (they are ABANDON children, so nothing else would), tell a parent instance, then drain handlers.

@@ -193,7 +193,7 @@ export async function startHarness({ timeSkipping = false } = {}) {
     runtime,
     worker,
     /** Deploy `ir` (or reuse `deployed`), allocate a key block and start the instance. */
-    async start(ir, variables = {}, { deployed, startEvent, options: engineOptions, searchAttributes = !timeSkipping } = {}) {
+    async start(ir, variables = {}, { deployed, startEvent, startInstructions, options: engineOptions, clock, searchAttributes = !timeSkipping } = {}) {
       const { definitionKey, irSha256 } = deployed ?? runtime.deploy(ir, { options: engineOptions });
       const keyBlock = runtime.allocate(10_000);
       const input = {
@@ -203,7 +203,9 @@ export async function startHarness({ timeSkipping = false } = {}) {
         variables,
         keyBlock,
         ...(startEvent ? { startEvent } : {}),
+        ...(startInstructions?.length ? { startInstructions } : {}),
         ...(engineOptions ? { options: engineOptions } : {}),
+        ...(clock ? { clock } : {}),
         ...(searchAttributes ? {} : { searchAttributes: false }),
       };
       const { workflowType, ...options } = processInstanceStartOptions(input, { taskQueue: TASK_QUEUE, bpmnProcessId: ir.bpmnProcessId, searchAttributes });

@@ -40,7 +40,10 @@ export function processInstanceInput(start: StartInstance) {
     irSha256: start.irSha256,
     variables: start.variables,
     ...(start.startEvent !== undefined ? { startEvent: start.startEvent } : {}),
+    ...(start.startInstructions?.length ? { startInstructions: start.startInstructions } : {}),
+    ...(start.businessId !== undefined ? { businessId: start.businessId } : {}),
     ...(start.options !== undefined ? { options: start.options } : {}),
+    ...(start.clock !== undefined ? { clock: start.clock } : {}),
     keyBlock: start.keyBlock,
     tenantId: start.tenantId,
   };

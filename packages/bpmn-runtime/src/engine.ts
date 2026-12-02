@@ -71,10 +71,25 @@ export class Run {
     }
     if (event.type === 'start') {
       if (event.options && this.state.status === 'new') this.state.options = { ...event.options };
-      this.startProcess(event.variables, event.startEvent, event.key, event.processInstanceKey);
+      this.startProcess(event.variables, event.startEvent, event.key, event.processInstanceKey, event.startInstructions);
     } else {
       if (this.state.status !== 'active') return;
       switch (event.type) {
+        case 'suspend':
+          this.onSuspend();
+          break;
+        case 'resume':
+          this.onResume();
+          break;
+        case 'assignUserTask':
+          this.onAssignUserTask(event.userTaskKey, event.assignee, event.allowOverride !== false);
+          break;
+        case 'unassignUserTask':
+          this.onUnassignUserTask(event.userTaskKey);
+          break;
+        case 'updateUserTask':
+          this.onUpdateUserTask(event.userTaskKey, event.changeset ?? {});
+          break;
         case 'jobCompleted':
           this.onJobCompleted(event.jobKey, event.payload);
           break;
@@ -333,7 +348,13 @@ export class Run {
 
   // ---- process start, end and cancel ----
 
-  startProcess(variables: Json, startEvent: string | undefined, block: { start: string; end: string }, processInstanceKey?: string): void {
+  startProcess(
+    variables: Json,
+    startEvent: string | undefined,
+    block: { start: string; end: string },
+    processInstanceKey?: string,
+    startInstructions?: readonly { readonly elementId: string }[],
+  ): void {
     if (this.state.status !== 'new') return;
     const s = this.state;
     s.irSha256 = this.ir.sha256;
@@ -345,8 +366,21 @@ export class Run {
     const root = this.createInstance(this.ir.bpmnProcessId, null, 'process');
     if (isObject(variables)) for (const [name, value] of Object.entries(variables)) this.setLocal(root.key, name, value);
     if (!this.initScope(root, this.graph.rootScope)) return;
-    if (startEvent !== undefined) this.enter(startEvent, root.key);
+    if (startInstructions?.length) this.onModify({ activate: startInstructions.map((i) => ({ elementId: i.elementId })) });
+    else if (startEvent !== undefined) this.enter(startEvent, root.key);
     else this.startScope(root, this.graph.rootScope);
+  }
+
+  onSuspend(): void {
+    if (this.state.suspended) return;
+    this.state.suspended = true;
+    this.record('processInstance', 'suspended', this.state.processInstanceKey);
+  }
+
+  onResume(): void {
+    if (!this.state.suspended) return;
+    delete this.state.suspended;
+    this.record('processInstance', 'resumed', this.state.processInstanceKey);
   }
 
   // Start a scope at its none start event; a scope without one starts every flow node that has no incoming sequence flow
@@ -1106,6 +1140,7 @@ export class Run {
     this.state.userTasks[userTaskKey] = instance.key;
     instance.status = 'waiting';
     instance.wait = { kind: 'userTask', userTaskKey };
+    if (fields.assignee !== undefined) instance.attrs = { ...instance.attrs, assignee: fields.assignee };
     const task = {
       userTaskKey,
       processInstanceKey: this.state.processInstanceKey,
@@ -1238,6 +1273,30 @@ export class Run {
     if (!instance) return;
     this.record('userTask', 'completed', userTaskKey, { elementId: instance.elementId, elementInstanceKey: instance.key });
     this.completeSoon(instance, isObject(variables) ? variables : {});
+  }
+
+  onAssignUserTask(userTaskKey: string, assignee: string, allowOverride: boolean): void {
+    const instanceKey = this.state.userTasks[userTaskKey];
+    const instance = instanceKey ? this.instance(instanceKey) : undefined;
+    if (!instance) return;
+    if (!allowOverride && instance.attrs?.assignee !== undefined && instance.attrs.assignee !== null) return;
+    instance.attrs = { ...instance.attrs, assignee };
+    this.record('userTask', 'assigned', userTaskKey, { elementId: instance.elementId, elementInstanceKey: instance.key, value: { assignee } });
+  }
+
+  onUnassignUserTask(userTaskKey: string): void {
+    const instanceKey = this.state.userTasks[userTaskKey];
+    const instance = instanceKey ? this.instance(instanceKey) : undefined;
+    if (!instance) return;
+    instance.attrs = { ...instance.attrs, assignee: null };
+    this.record('userTask', 'unassigned', userTaskKey, { elementId: instance.elementId, elementInstanceKey: instance.key });
+  }
+
+  onUpdateUserTask(userTaskKey: string, changeset: Readonly<Record<string, Json>>): void {
+    const instanceKey = this.state.userTasks[userTaskKey];
+    const instance = instanceKey ? this.instance(instanceKey) : undefined;
+    if (!instance) return;
+    this.record('userTask', 'updated', userTaskKey, { elementId: instance.elementId, elementInstanceKey: instance.key, value: changeset });
   }
 
   // Embedded, event and transaction subprocesses (scopes unit).
