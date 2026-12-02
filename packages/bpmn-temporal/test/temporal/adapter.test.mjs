@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import {
   activateElements,
+  assignBusinessId,
+  assignUserTask,
   broadcastSignal,
   cancel,
   completeUserTask,
@@ -14,9 +16,14 @@ import {
   modify,
   processInstanceWorkflowId,
   resolveIncident,
+  resume,
+  setClock,
   setVariables,
   stateQuery,
+  suspend,
   timerStartScheduleId,
+  unassignUserTask,
+  updateUserTask,
   upsertTimerStartSchedule,
   variablesQuery,
 } from '../../dist/index.js';
@@ -474,4 +481,82 @@ test('per-deployment terminateEndEvent option ends the instance terminated in sp
   const fast2 = await until(() => h.runtime.keyOf(terminated.processInstanceKey, 'userTask', 'fast'));
   await terminated.handle.executeUpdate(completeUserTask, { args: [{ inputId: 'u-fast-2', userTaskKey: fast2, variables: {} }] });
   assert.equal((await terminated.handle.result()).outcome, 'terminated');
+});
+
+test('suspend/resume holds events, businessId assigns once, user task assign/unassign/update and startInstructions work', async () => {
+  const ir = bind(
+    await compileProcess(
+      `<process id="ops" isExecutable="true">
+        <startEvent id="start" />
+        <serviceTask id="work" />
+        <userTask id="review" />
+        <endEvent id="end" />
+        ${flow(['start', 'work', 'review', 'end'])}
+      </process>`,
+    ),
+    { work: job('op-job') },
+  );
+
+  // Start directly at userTask `review` via startInstructions, skipping `work`.
+  const direct = await h.start(ir, {}, { startInstructions: [{ elementId: 'review' }] });
+  const directTask = await until(() => h.runtime.keyOf(direct.processInstanceKey, 'userTask', 'review'));
+  await direct.handle.executeUpdate(assignBusinessId, { args: [{ inputId: 'biz-1', businessId: 'order-42' }] });
+  await rejectsWith(direct.handle.executeUpdate(assignBusinessId, { args: [{ inputId: 'biz-2', businessId: 'order-99' }] }), /already assigned/);
+
+  await direct.handle.executeUpdate(assignUserTask, { args: [{ inputId: 'assign-1', userTaskKey: directTask, assignee: 'alice' }] });
+  await rejectsWith(
+    direct.handle.executeUpdate(assignUserTask, { args: [{ inputId: 'assign-2', userTaskKey: directTask, assignee: 'bob', allowOverride: false }] }),
+    /already assigned/,
+  );
+  await direct.handle.executeUpdate(updateUserTask, { args: [{ inputId: 'upd-1', userTaskKey: directTask, changeset: { priority: 80 } }] });
+  await direct.handle.executeUpdate(unassignUserTask, { args: [{ inputId: 'unassign-1', userTaskKey: directTask }] });
+
+  // Resume while active is rejected; suspend holds completion until resumed.
+  await rejectsWith(direct.handle.executeUpdate(resume, { args: [{ inputId: 'res-0' }] }), /not suspended/);
+  await direct.handle.executeUpdate(suspend, { args: [{ inputId: 'susp-1' }] });
+  await rejectsWith(direct.handle.executeUpdate(suspend, { args: [{ inputId: 'susp-2' }] }), /already suspended/);
+  const heldCompletion = direct.handle.executeUpdate(completeUserTask, { args: [{ inputId: 'comp-1', userTaskKey: directTask, variables: { approved: true } }] });
+  await new Promise((r) => setTimeout(r, 150));
+  const mid = await direct.handle.query(stateQuery);
+  assert.equal(mid.engine.suspended, true);
+  assert.equal(mid.engine.status, 'active');
+
+  await direct.handle.executeUpdate(resume, { args: [{ inputId: 'res-1' }] });
+  await heldCompletion;
+  const done = await direct.handle.result();
+  assert.equal(done.outcome, 'completed');
+  assert.equal(done.variables.approved, true);
+  const recs = h.runtime.records(direct.processInstanceKey);
+  assert.equal(
+    recs.some((r) => r.valueType === 'job'),
+    false,
+  );
+  assert.ok(recs.some((r) => r.valueType === 'processInstance' && r.intent === 'updated' && r.value?.businessId === 'order-42'));
+  assert.ok(recs.some((r) => r.valueType === 'processInstance' && r.intent === 'suspended'));
+  assert.ok(recs.some((r) => r.valueType === 'processInstance' && r.intent === 'resumed'));
+  assert.ok(recs.some((r) => r.valueType === 'userTask' && r.intent === 'assigned' && r.value?.assignee === 'alice'));
+  assert.ok(recs.some((r) => r.valueType === 'userTask' && r.intent === 'updated' && r.value?.priority === 80));
+  assert.ok(recs.some((r) => r.valueType === 'userTask' && r.intent === 'unassigned'));
+});
+
+test('setClock pins workflow time and fires due timers', async () => {
+  const ir = await compileProcess(
+    `<process id="clock-timer" isExecutable="true">
+      <startEvent id="start" />
+      <intermediateCatchEvent id="wait">
+        <timerEventDefinition><timeDate>2026-03-01T09:00:00Z</timeDate></timerEventDefinition>
+      </intermediateCatchEvent>
+      <endEvent id="end" />
+      ${flow(['start', 'wait', 'end'])}
+    </process>`,
+  );
+  const { handle } = await h.start(ir, {}, { clock: { pinnedAtMs: Date.parse('2026-01-01T00:00:00Z') } });
+  const before = await until(async () => {
+    const s = await handle.query(stateQuery);
+    return s.engine.status === 'active' ? s : undefined;
+  });
+  assert.equal(Object.keys(before.engine.triggers).length, 1);
+  await handle.executeUpdate(setClock, { args: [{ inputId: 'clk-1', pinnedAtMs: Date.parse('2026-03-01T09:00:01Z') }] });
+  const res = await handle.result();
+  assert.equal(res.outcome, 'completed');
 });

@@ -183,6 +183,7 @@ export type EngineEvent = Input &
         readonly type: 'start';
         readonly variables: Json;
         readonly startEvent?: string;
+        readonly startInstructions?: readonly { readonly elementId: string }[];
         readonly key: KeyBlock;
         // A child instance started by a call activity keeps the key its parent allocated; the block then serves only the
         // other keys.
@@ -190,6 +191,11 @@ export type EngineEvent = Input &
         // Per-deployment engine options, fixed for the life of the instance (carried across continue-as-new).
         readonly options?: EngineOptions;
       }
+    | { readonly type: 'suspend' }
+    | { readonly type: 'resume' }
+    | { readonly type: 'assignUserTask'; readonly userTaskKey: string; readonly assignee: string; readonly allowOverride?: boolean }
+    | { readonly type: 'unassignUserTask'; readonly userTaskKey: string }
+    | { readonly type: 'updateUserTask'; readonly userTaskKey: string; readonly changeset?: Readonly<Record<string, Json>> }
     | { readonly type: 'jobCompleted' | 'jobFailed' | 'jobError'; readonly jobKey: string; readonly payload: Json }
     | { readonly type: 'timerFired'; readonly timerId: string }
     | { readonly type: 'message'; readonly subscriptionId: string; readonly messageKey: string; readonly variables: Json }
@@ -321,6 +327,7 @@ export interface EngineState {
   bpmnProcessId: string;
   processInstanceKey: string;
   status: 'new' | 'active' | 'completed' | 'terminated';
+  suspended?: boolean;
   keys: { next: string; end: string; requested: boolean };
   sequence: number;
   order: number;

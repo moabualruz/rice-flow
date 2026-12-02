@@ -211,13 +211,84 @@ describe('CamundaRuntime adapter', () => {
     });
     const port = (await gateway.listen()).port;
     try {
-      const response = await fetch(`http://127.0.0.1:${port}/v2/process-instances/2251799813685300/suspension`, { method: 'POST' });
+      const response = await fetch(`http://127.0.0.1:${port}/v2/process-instances/2251799813685301/deletion`, { method: 'POST' });
       assert.equal(response.status, 501);
       const body = (await response.json()) as { title: string; detail: string };
       assert.equal(body.title, 'NOT_IMPLEMENTED');
-      assert.match(body.detail, /suspension is not supported/);
+      assert.match(body.detail, /history deletion is not supported/);
     } finally {
       await gateway.close();
     }
+  });
+
+  test('suspend, resume, business id, user task lifecycle, startInstructions and clock forward to Temporal', async () => {
+    const { store, runtime, calls } = await setup();
+    await store.seedRows([
+      { entity: 'processInstance', row: instance('2251799813685302', 'SUSPENDED') },
+      {
+        entity: 'userTask',
+        row: {
+          name: 'Approve',
+          state: 'CREATED',
+          assignee: null,
+          elementId: 'approve',
+          candidateGroups: [],
+          candidateUsers: [],
+          processDefinitionId: 'p',
+          creationDate: '2026-12-01T00:00:00.000Z',
+          completionDate: null,
+          followUpDate: null,
+          dueDate: null,
+          tenantId: '<default>',
+          externalFormReference: null,
+          processDefinitionVersion: 2,
+          customHeaders: {},
+          priority: 50,
+          userTaskKey: '2251799813685310',
+          elementInstanceKey: '2251799813685311',
+          processName: 'p',
+          processDefinitionKey: '2251799813685250',
+          processInstanceKey: '2251799813685300',
+          rootProcessInstanceKey: '2251799813685300',
+          tags: [],
+          businessId: null,
+        },
+      },
+    ]);
+
+    await rejects(runtime.suspendProcessInstance('2251799813685302', undefined), 'SUSPEND', 'INVALID_STATE', /already suspended/);
+    await rejects(runtime.suspendProcessInstance('2251799813685301', undefined), 'SUSPEND', 'NOT_FOUND', /no such process/);
+    await runtime.suspendProcessInstance('2251799813685300', undefined);
+    assert.equal((calls.at(-1) as { name: string }).name, 'suspend');
+
+    await rejects(runtime.resumeProcessInstance('2251799813685300', undefined), 'RESUME', 'INVALID_STATE', /not currently suspended/);
+    await runtime.resumeProcessInstance('2251799813685302', undefined);
+    assert.equal((calls.at(-1) as { name: string }).name, 'resume');
+
+    await runtime.assignBusinessId('2251799813685300', 'biz-1', undefined);
+    assert.deepEqual((calls.at(-1) as { name: string; args: unknown }).name, 'assignBusinessId');
+
+    await runtime.assignUserTask('2251799813685310', { assignee: 'alice', allowOverride: false }, undefined);
+    assert.equal((calls.at(-1) as { name: string; args: { assignee: string } }).args.assignee, 'alice');
+    await runtime.updateUserTask('2251799813685310', { changeset: { priority: 90 } }, undefined);
+    assert.equal((calls.at(-1) as { name: string; args: { changeset: { priority: number } } }).args.changeset.priority, 90);
+    await runtime.unassignUserTask('2251799813685310', undefined);
+    assert.equal((calls.at(-1) as { name: string }).name, 'unassignUserTask');
+
+    await runtime.pinClock(1_700_000_000_000);
+    assert.equal(calls.filter((c) => c.name === 'setClock').length, 2);
+    await runtime.createProcessInstance({
+      processDefinitionId: 'p',
+      tenantId: '<default>',
+      startInstructions: [{ elementId: 'task-2' }],
+    });
+    const startCall = calls.at(-1) as { kind: string; args: { startInstructions?: unknown[]; clock?: { pinnedAtMs?: number } } };
+    assert.equal(startCall.kind, 'start');
+    assert.deepEqual(startCall.args.startInstructions, [{ elementId: 'task-2' }]);
+    assert.equal(startCall.args.clock?.pinnedAtMs, 1_700_000_000_000);
+
+    await runtime.resetClock();
+    const resetCalls = calls.filter((c) => c.name === 'setClock' && (c.args as { pinnedAtMs: number | null }).pinnedAtMs === null);
+    assert.equal(resetCalls.length, 2);
   });
 });
