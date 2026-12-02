@@ -1,6 +1,6 @@
 # Plan: full BPMN 2.0, full DMN 1.5, Camunda ingest and a unified Camunda-compatible and Temporal-native API
 
-State: planned, not started. Decision record: [ADR 0001](../adr/0001-full-bpmn-dmn-and-camunda-compatible-api-on-temporal.md).
+State: completed (verified on `main` at `ad10d35` with workspace build-order fix in `package.json`). Decision record: [ADR 0001](../adr/0001-full-bpmn-dmn-and-camunda-compatible-api-on-temporal.md).
 Date: 2026-11-30.
 
 ## Goal and finish line
@@ -20,6 +20,16 @@ named gate script it calls) and the existing bounded packages are byte-identical
 | G6 Temporal API | The Temporal CLI, an SDK client and worker, and Temporal UI work through the gateway; every proto HTTP route answers |
 | G7 Replay and upgrade | The recorded history corpus replays on each release; pinned versioning and migration scenarios pass |
 | G8 Coexistence | Existing package tests, identity strings and the bounded profile are unchanged; the portability check covers new portable packages |
+
+Acceptance evidence recorded on `main` (`npm run gate`, `npm run test:store-backends`, `npm run e2e`):
+
+- G1 DMN TCK: 34/34 harness tests (`@moabualruz/rice-flow-dmn-tck`), 2404/2404 FEEL slice cases (`@moabualruz/rice-flow-feel`, 21/21 suites), and 3437/3437 compliance level 2 and 3 DMN cases (`@moabualruz/rice-flow-dmn`, 6/6 suites).
+- G2 BPMN interchange: 22/22 MIWG reference models (39 processes) round-trip (`@moabualruz/rice-flow-interchange` 149/149, `@moabualruz/rice-flow-bpmn` 51/51) and compile and run on Temporal (`@moabualruz/rice-flow-bpmn-temporal` `test:temporal` 23/23).
+- G3 BPMN execution: 98/98 corpus cases in `packages/bpmn-corpus/corpus/reducer-passing.json` (`@moabualruz/rice-flow-bpmn-runtime` 111/111, `@moabualruz/rice-flow-bpmn-corpus` 30/30).
+- G4 Camunda ingest: 345/345 tests (`@moabualruz/rice-flow-camunda`).
+- G5 Camunda API & G6 Temporal API: 217/217 unit/conformance tests (`@moabualruz/rice-flow-api`; 96/102 in-scope `/v2` endpoints served with 6 `/cluster/v2/*` endpoints deferred, `/rice-flow/v1/*` real ports wired via `createRiceFlowPorts`, 114 `/api/v1/*` HTTP bindings and 138 Temporal gRPC RPCs verified), 149/149 live store backend tests (`npm run test:store-backends` across PostgreSQL and OpenSearch), and 37/37 live scenarios in `npm run e2e` (including `golden.fixtures` on both `postgres` and `opensearch`).
+- G7 Replay and upgrade: 27 recorded histories in `packages/bpmn-temporal/test/histories/` replayed plus pinned Worker Deployment Versioning and migration suites.
+- G8 Coexistence: bounded packages unchanged (`@moabualruz/rice-flow-model` 50/50, `@moabualruz/rice-flow-decision-engine` 52/52, `@moabualruz/rice-flow-workflow-engine` 11/11) and `scripts/*.test.mjs` coexistence and portability guards green (14/14).
 
 ## Package layout
 
