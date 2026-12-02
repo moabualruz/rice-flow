@@ -1338,4 +1338,64 @@ export function runContract(name, factory) {
       );
     });
   });
+
+  describe(`${name}: batch operations`, () => {
+    withStore('writes and searches batchOperation and batchOperationItem rows and preserves items after instance deletion', async (store) => {
+      await store.projections.apply(
+        [{ valueType: 'processInstance', intent: 'activated', key: '9001', processInstanceKey: '9001', sequence: 1, elementId: 'p', bpmnProcessId: 'p' }],
+        {
+          processDefinitionKey: '100',
+          processDefinitionId: 'p',
+          processDefinitionVersion: 1,
+          tenantId: '<default>',
+          at: iso(T0),
+        },
+      );
+      await store.projections.apply(
+        [{ valueType: 'processInstance', intent: 'completed', key: '9001', processInstanceKey: '9001', sequence: 2, elementId: 'p', bpmnProcessId: 'p' }],
+        { processDefinitionKey: '100', processDefinitionId: 'p', processDefinitionVersion: 1, tenantId: '<default>', at: iso(T0 + 1000) },
+      );
+      await store.projections.write([
+        {
+          entity: 'batchOperation',
+          row: {
+            batchOperationKey: '8000',
+            state: 'COMPLETED',
+            batchOperationType: 'DELETE_PROCESS_INSTANCE',
+            startDate: iso(T0 + 2000),
+            endDate: iso(T0 + 3000),
+            actorType: 'CLIENT',
+            actorId: 'test',
+            operationsTotalCount: 1,
+            operationsFailedCount: 0,
+            operationsCompletedCount: 1,
+            errors: [],
+            tenantId: '<default>',
+          },
+        },
+        {
+          entity: 'batchOperationItem',
+          row: {
+            batchOperationItemKey: '8001',
+            operationType: 'DELETE_PROCESS_INSTANCE',
+            batchOperationKey: '8000',
+            itemKey: '9001',
+            processInstanceKey: '9001',
+            rootProcessInstanceKey: '9001',
+            state: 'COMPLETED',
+            processedDate: iso(T0 + 3000),
+            errorMessage: null,
+            tenantId: '<default>',
+          },
+        },
+      ]);
+      assert.equal(await store.projections.deleteProcessInstance('9001'), true);
+      const op = await store.projections.get('batchOperation', '8000');
+      assert.equal(op?.state, 'COMPLETED');
+      const items = await store.projections.search('batchOperationItem', { filter: { batchOperationKey: '8000' } });
+      assert.equal(items.items.length, 1);
+      assert.equal(items.items[0]?.itemKey, '9001');
+      assert.equal(items.items[0]?.state, 'COMPLETED');
+    });
+  });
 }

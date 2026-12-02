@@ -14,7 +14,17 @@ import type { EntityRow } from './entities.js';
 export type { ProjectionRecord } from '@moabualruz/rice-flow-bpmn-runtime';
 export type { ApplyContext } from './core/project.js';
 
-export const WRITABLE_ENTITIES = ['processDefinition', 'decisionDefinition', 'decisionRequirements', 'form', 'resource', 'deployment', 'decisionInstance'] as const;
+export const WRITABLE_ENTITIES = [
+  'processDefinition',
+  'decisionDefinition',
+  'decisionRequirements',
+  'form',
+  'resource',
+  'deployment',
+  'decisionInstance',
+  'batchOperation',
+  'batchOperationItem',
+] as const;
 export type WritableEntity = (typeof WRITABLE_ENTITIES)[number];
 
 export type RowWrite = {
