@@ -3,6 +3,7 @@
 // projection store (search and get); commands go to the CamundaRuntime port. Tenants map to the caller's principal: a
 // principal limited to some tenants only sees and acts in those.
 import type { IncomingMessage } from 'node:http';
+import type { ActivateInstruction, AncestorScope, ModificationPlan, MoveInstruction, TerminateInstruction, VariableInstruction } from '@moabualruz/rice-flow-bpmn-runtime';
 import { type Entity, entitySpec, isStoreError, MAX_LIMIT, type ProjectionStore, toCamundaItem } from '@moabualruz/rice-flow-store';
 import { GatewayError } from '../errors.js';
 import type { GatewayModule, ModuleContext } from '../gateway.js';
@@ -401,6 +402,140 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
         await visibleInstance(c, key);
         const result = await runtime().resolveProcessInstanceIncidents(key, tenantsOf(c.principal));
         return json(200, { batchOperationKey: result.batchOperationKey, batchOperationType: result.batchOperationType });
+      },
+      'writer',
+    );
+    const varInstSchema = obj({ variables: map, scopeId: str });
+    const modificationSchema = obj({
+      operationReference: int,
+      activateInstructions: arr(obj({ elementId: str, ancestorElementInstanceKey: str, variableInstructions: arr(varInstSchema) })),
+      moveInstructions: arr(
+        obj({
+          sourceElementInstruction: obj({ sourceType: enumOf(['byId', 'byKey']), sourceElementId: str, sourceElementInstanceKey: str }),
+          targetElementId: str,
+          ancestorScopeInstruction: obj({ ancestorScopeType: enumOf(['direct', 'inferred', 'sourceParent']), ancestorElementInstanceKey: str }),
+          variableInstructions: arr(varInstSchema),
+        }),
+      ),
+      terminateInstructions: arr(obj({ elementInstanceKey: str, elementId: str })),
+    });
+    const toVariableInstructions = (list: readonly { variables?: Record<string, unknown>; scopeId?: string }[] | undefined): VariableInstruction[] | undefined =>
+      list?.map((v) => {
+        if (!v.variables) throw invalidArgument('Each variableInstruction requires variables.');
+        return { variables: v.variables as VariableInstruction['variables'], ...(v.scopeId !== undefined ? { scopeId: v.scopeId } : {}) };
+      });
+    const toAncestorScope = (raw: { ancestorScopeType?: string; ancestorElementInstanceKey?: string } | undefined): AncestorScope | undefined => {
+      if (!raw) return undefined;
+      if (!raw.ancestorScopeType) throw invalidArgument('ancestorScopeInstruction.ancestorScopeType is required.');
+      if (raw.ancestorScopeType === 'direct') {
+        if (raw.ancestorElementInstanceKey !== undefined && !KEY_VALUE.test(raw.ancestorElementInstanceKey)) {
+          throw invalidKey('ancestorElementInstanceKey', raw.ancestorElementInstanceKey);
+        }
+        return { kind: 'direct', ancestorElementInstanceKey: raw.ancestorElementInstanceKey ?? '-1' };
+      }
+      if (raw.ancestorElementInstanceKey !== undefined) {
+        throw invalidArgument(`ancestorElementInstanceKey is only allowed when ancestorScopeType is 'direct'.`);
+      }
+      return { kind: raw.ancestorScopeType as 'inferred' | 'sourceParent' };
+    };
+    const parseModificationPlan = (raw: {
+      activateInstructions?: { elementId?: string; ancestorElementInstanceKey?: string; variableInstructions?: { variables?: Record<string, unknown>; scopeId?: string }[] }[];
+      moveInstructions?: {
+        sourceElementInstruction?: { sourceType?: string; sourceElementId?: string; sourceElementInstanceKey?: string };
+        targetElementId?: string;
+        ancestorScopeInstruction?: { ancestorScopeType?: string; ancestorElementInstanceKey?: string };
+        variableInstructions?: { variables?: Record<string, unknown>; scopeId?: string }[];
+      }[];
+      terminateInstructions?: { elementInstanceKey?: string; elementId?: string }[];
+    }): ModificationPlan => {
+      const activate: ActivateInstruction[] | undefined = raw.activateInstructions?.map((inst) => {
+        if (!inst.elementId) throw invalidArgument('activateInstructions.elementId is required.');
+        if (inst.ancestorElementInstanceKey !== undefined && !KEY_VALUE.test(inst.ancestorElementInstanceKey)) {
+          throw invalidKey('ancestorElementInstanceKey', inst.ancestorElementInstanceKey);
+        }
+        const variables = toVariableInstructions(inst.variableInstructions);
+        return {
+          elementId: inst.elementId,
+          ...(inst.ancestorElementInstanceKey !== undefined ? { ancestorElementInstanceKey: inst.ancestorElementInstanceKey } : {}),
+          ...(variables !== undefined ? { variables } : {}),
+        };
+      });
+      const move: MoveInstruction[] | undefined = raw.moveInstructions?.map((inst) => {
+        const src = inst.sourceElementInstruction;
+        if (!src) throw invalidArgument('moveInstructions.sourceElementInstruction is required.');
+        if (!inst.targetElementId) throw invalidArgument('moveInstructions.targetElementId is required.');
+        let source: MoveInstruction['source'];
+        if (src.sourceType === 'byId') {
+          if (!src.sourceElementId || src.sourceElementInstanceKey !== undefined) {
+            throw invalidArgument("sourceElementInstruction with sourceType 'byId' requires sourceElementId.");
+          }
+          source = { elementId: src.sourceElementId };
+        } else if (src.sourceType === 'byKey') {
+          if (!src.sourceElementInstanceKey || src.sourceElementId !== undefined) {
+            throw invalidArgument("sourceElementInstruction with sourceType 'byKey' requires sourceElementInstanceKey.");
+          }
+          if (!KEY_VALUE.test(src.sourceElementInstanceKey)) throw invalidKey('sourceElementInstanceKey', src.sourceElementInstanceKey);
+          source = { elementInstanceKey: src.sourceElementInstanceKey };
+        } else {
+          throw invalidArgument('sourceElementInstruction.sourceType is required.');
+        }
+        const ancestor = toAncestorScope(inst.ancestorScopeInstruction);
+        const variables = toVariableInstructions(inst.variableInstructions);
+        return {
+          source,
+          targetElementId: inst.targetElementId,
+          ...(ancestor !== undefined ? { ancestor } : {}),
+          ...(variables !== undefined ? { variables } : {}),
+        };
+      });
+      const terminate: TerminateInstruction[] | undefined = raw.terminateInstructions?.map((inst) => {
+        const hasId = inst.elementId !== undefined && inst.elementId !== '';
+        const hasKey = inst.elementInstanceKey !== undefined;
+        if (hasId === hasKey) throw invalidArgument('terminateInstructions entries must set exactly one of elementId or elementInstanceKey.');
+        if (hasKey) {
+          if (!KEY_VALUE.test(inst.elementInstanceKey as string)) throw invalidKey('elementInstanceKey', inst.elementInstanceKey);
+          return { elementInstanceKey: inst.elementInstanceKey as string };
+        }
+        return { elementId: inst.elementId as string };
+      });
+      return {
+        ...(activate !== undefined ? { activate } : {}),
+        ...(move !== undefined ? { move } : {}),
+        ...(terminate !== undefined ? { terminate } : {}),
+      };
+    };
+    add(
+      'POST',
+      '/process-instances/{processInstanceKey}/modification',
+      'modifyProcessInstance',
+      async (c) => {
+        const body = bind<Parameters<typeof parseModificationPlan>[0]>(modificationSchema, await bodyOf(c.req)) ?? {};
+        await runtime().modifyProcessInstance(instanceKey(c), parseModificationPlan(body), tenantsOf(c.principal));
+        return noContent;
+      },
+      'writer',
+    );
+    const migrationSchema = obj({
+      targetProcessDefinitionKey: str,
+      mappingInstructions: arr(obj({ sourceElementId: str, targetElementId: str })),
+      operationReference: int,
+    });
+    add(
+      'POST',
+      '/process-instances/{processInstanceKey}/migration',
+      'migrateProcessInstance',
+      async (c) => {
+        const body =
+          bind<{ targetProcessDefinitionKey?: string; mappingInstructions?: { sourceElementId?: string; targetElementId?: string }[] }>(migrationSchema, await bodyOf(c.req)) ?? {};
+        if (!body.targetProcessDefinitionKey) throw invalidArgument('No targetProcessDefinitionKey provided.');
+        if (!KEY_VALUE.test(body.targetProcessDefinitionKey)) throw invalidKey('targetProcessDefinitionKey', body.targetProcessDefinitionKey);
+        if (body.mappingInstructions === undefined) throw invalidArgument('No mappingInstructions provided.');
+        const mappingInstructions = body.mappingInstructions.map((m) => {
+          if (!m.sourceElementId || !m.targetElementId) throw invalidArgument('Each mappingInstruction requires sourceElementId and targetElementId.');
+          return { sourceElementId: m.sourceElementId, targetElementId: m.targetElementId };
+        });
+        await runtime().migrateProcessInstance(instanceKey(c), { targetProcessDefinitionKey: body.targetProcessDefinitionKey, mappingInstructions }, tenantsOf(c.principal));
+        return noContent;
       },
       'writer',
     );
