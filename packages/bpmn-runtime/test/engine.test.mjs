@@ -189,6 +189,28 @@ test('engine options are fixed at start: a later start cannot change them', () =
   assert.deepEqual(initialState().options, {});
 });
 
+test('expression evaluators see the evaluating scope local variables apart from the visible ones', () => {
+  const seen = [];
+  const spy = {
+    evaluate(program, context) {
+      if (program.source === 'probe') seen.push({ variables: context.variables, local: context.local });
+      return testEvaluator.evaluate(program, context);
+    },
+  };
+  const ir = process({
+    elements: [start('s'), serviceTask('w', 'w', { io: io({ inputs: { mine: '1', probed: 'probe' }, outputs: { after: 'probe' } }) }), end('e')],
+    flows: chain('s', 'w', 'e'),
+  });
+  const started = step(ir, initialState(), { type: 'start', variables: { outer: 2, probe: 'x' }, key: DEFAULT_KEY }, { now: DEFAULT_NOW, feel: spy }).state;
+  step(ir, started, { type: 'jobCompleted', jobKey: Object.keys(started.jobs)[0], payload: {} }, { now: DEFAULT_NOW, feel: spy });
+  assert.equal(seen.length, 2);
+  assert.deepEqual(seen[0].local, {});
+  assert.deepEqual(seen[0].variables, { outer: 2, probe: 'x', mine: 1 });
+  // At completion the task's own scope holds its input mappings; the process variables stay outside `local`.
+  assert.deepEqual(seen[1].local, { mine: 1, probed: 'x' });
+  assert.equal(seen[1].variables.outer, 2);
+});
+
 test('a send task with a message and no binding publishes the message and completes (plan C5)', () => {
   const sendTask = { kind: 'task', id: 'send', scope: 'p', taskType: 'send', io: { inputs: [], outputs: [] }, message: 'm' };
   const ir = process({ elements: [start('s'), sendTask, end('e')], flows: chain('s', 'send', 'e'), messages: [{ id: 'm', name: 'orderShipped' }] });
