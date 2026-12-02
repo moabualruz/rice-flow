@@ -6,8 +6,8 @@
 // Temporal workflow sandbox.
 import type { ExpressionEvaluator } from './expressions.js';
 import { type Graph, graphOf } from './graph.js';
-import type { BpmnIr, IoParameter, IrElement, IrEventDefinition, IrExpression, IrFlow, IrProgram, JobBinding } from './ir.js';
-import { compareKeys, EngineFault, initialState, KEY_LOW_WATERMARK, KEY_REQUEST_COUNT, remainingKeys, sortedKeys, visibleVariables } from './state.js';
+import type { BpmnIr, IoParameter, IrElement, IrEventDefinition, IrExpression, IrFlow, IrProgram, JobBinding, UserTaskBinding } from './ir.js';
+import { compareKeys, EngineFault, KEY_LOW_WATERMARK, KEY_REQUEST_COUNT, remainingKeys, sortedKeys, visibleVariables } from './state.js';
 import { nextCycle, scheduleTimer } from './time.js';
 import type {
   ElementInstanceState,
@@ -41,23 +41,12 @@ type EventElement = Extract<IrElement, { readonly event: IrEventDefinition }>;
 
 const isObject = (value: Json | undefined): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-export function step(ir: BpmnIr, state: EngineState, event: EngineEvent, env: StepEnv): StepResult {
-  if (event.inputId !== undefined && state.dedupe.includes(event.inputId)) return { state, commands: [] };
-  const run = new Run(ir, JSON.parse(JSON.stringify(state)) as EngineState, env);
-  run.apply(event);
-  return run.finish(event.inputId);
-}
-
-export function start(ir: BpmnIr, event: Extract<EngineEvent, { type: 'start' }>, env: StepEnv): StepResult {
-  return step(ir, initialState(), event, env);
-}
-
 export class Run {
   readonly graph: Graph;
   readonly commands: EngineCommand[] = [];
   readonly records: ProjectionRecord[] = [];
-  private readonly queue: Work[] = [];
-  private variablesChanged = false;
+  protected readonly queue: Work[] = [];
+  protected variablesChanged = false;
   private iterations = 0;
 
   constructor(
@@ -80,7 +69,8 @@ export class Run {
       return;
     }
     if (event.type === 'start') {
-      this.startProcess(event.variables, event.startEvent, event.key);
+      if (event.options && this.state.status === 'new') this.state.options = { ...event.options };
+      this.startProcess(event.variables, event.startEvent, event.key, event.processInstanceKey);
     } else {
       if (this.state.status !== 'active') return;
       switch (event.type) {
@@ -272,7 +262,14 @@ export class Run {
       .filter((i) => i.parentKey === key);
   }
 
-  createInstance(elementId: string, parentKey: string | null, role: ElementInstanceState['role'] = 'element'): ElementInstanceState {
+  // An element with loop characteristics enters as its loop body; the body's inner instances are plain elements.
+  createInstance(elementId: string, parentKey: string | null, role?: ElementInstanceState['role']): ElementInstanceState {
+    if (role === undefined) {
+      const element = this.graph.element(elementId);
+      const parent = parentKey === null ? undefined : this.instance(parentKey);
+      const looped = 'loop' in element && element.loop !== undefined;
+      role = looped && !(parent?.role === 'body' && parent.elementId === elementId) ? 'body' : 'element';
+    }
     const key = role === 'process' ? this.state.processInstanceKey : this.nextKey();
     const instance: ElementInstanceState = { key, elementId, parentKey, role, status: 'active' };
     this.state.instances[key] = instance;
@@ -315,24 +312,43 @@ export class Run {
 
   // ---- process start, end and cancel ----
 
-  startProcess(variables: Json, startEvent: string | undefined, block: { start: string; end: string }): void {
+  startProcess(variables: Json, startEvent: string | undefined, block: { start: string; end: string }, processInstanceKey?: string): void {
     if (this.state.status !== 'new') return;
     const s = this.state;
     s.irSha256 = this.ir.sha256;
     s.bpmnProcessId = this.ir.bpmnProcessId;
-    s.processInstanceKey = block.start;
-    s.keys = { next: (BigInt(block.start) + 1n).toString(), end: block.end, requested: false };
+    s.processInstanceKey = processInstanceKey ?? block.start;
+    s.keys = { next: processInstanceKey === undefined ? (BigInt(block.start) + 1n).toString() : block.start, end: block.end, requested: false };
     s.status = 'active';
     this.record('processInstance', 'activated', s.processInstanceKey, { value: { bpmnProcessId: s.bpmnProcessId, irSha256: s.irSha256 } });
     const root = this.createInstance(this.ir.bpmnProcessId, null, 'process');
     if (isObject(variables)) for (const [name, value] of Object.entries(variables)) this.setLocal(root.key, name, value);
     if (!this.initScope(root, this.graph.rootScope)) return;
-    const startId = startEvent ?? this.noneStart(this.graph.rootScope);
-    if (startId === undefined) {
-      this.raise(root, 'UNSUPPORTED_ELEMENT', `process '${s.bpmnProcessId}' has no none start event`, { kind: 'none' });
+    if (startEvent !== undefined) this.enter(startEvent, root.key);
+    else this.startScope(root, this.graph.rootScope);
+  }
+
+  // Start a scope at its none start event; a scope without one starts every flow node that has no incoming sequence flow
+  // (BPMN 2.0.2 13.3.4).
+  startScope(scope: ElementInstanceState, scopeId: string): void {
+    const startId = this.noneStart(scopeId);
+    if (startId !== undefined) {
+      this.enter(startId, scope.key);
       return;
     }
-    this.enter(startId, root.key);
+    const entries = this.graph.elementsIn(scopeId).filter((e) => {
+      if (this.graph.incoming(e.id).length > 0) return false;
+      if (e.kind === 'startEvent' || e.kind === 'boundaryEvent') return false;
+      if (e.kind === 'intermediateCatch' && e.event.type === 'link') return false;
+      if (e.kind === 'subProcess' && e.triggeredByEvent) return false;
+      if ('isForCompensation' in e && e.isForCompensation) return false;
+      return true;
+    });
+    if (entries.length === 0) {
+      this.raise(scope, 'UNSUPPORTED_ELEMENT', `scope '${scopeId}' has neither a none start event nor a flow node without incoming flows`, { kind: 'none' });
+      return;
+    }
+    for (const e of entries) this.enter(e.id, scope.key);
   }
 
   noneStart(scopeId: string): string | undefined {
@@ -446,38 +462,47 @@ export class Run {
     return false;
   }
 
-  // Complex gateway (BPMN 2.0.2 13.3.5): waiting for start, it fires when its activation condition holds (with
-  // `activationCount`, the number of tokens present on its incoming flows) and consumes one token per flow that has one.
-  // It then waits for reset: tokens of the same wave arriving on the other flows are absorbed, and it resets when no
-  // token can still reach a flow of the wave that has not delivered.
+  // Complex gateway (BPMN 2.0.2 13.4.5). Waiting for start, it fires when its activation condition holds; the condition
+  // reads each incoming flow id as that flow's token count (`activationCount`) and `waitingForStart` (true). Firing consumes
+  // one token per flow that has one and remembers those flows. It then waits for reset: when every other incoming flow
+  // holds a token or can no longer receive one, it fires again (`waitingForStart` false), consuming those tokens, and is
+  // back to waiting for start. Outgoing conditions see `waitingForStart` too. Without an activation condition it waits for
+  // every incoming flow that can still receive a token, like an inclusive join.
   tryComplex(scope: ElementInstanceState, gateway: Extract<IrElement, { kind: 'gateway' }>, incoming: readonly IrFlow[], arrived: string[], positions: string[]): boolean {
     const arrivals = this.arrivals(scope, gateway.id);
     const wave = scope.complexReset?.[gateway.id];
     if (wave) {
-      const absorb = arrived.filter((id) => !wave.includes(id));
-      if (absorb.length > 0) {
-        this.consume(scope, gateway.id, absorb);
-        wave.push(...absorb);
-      }
       const pending = incoming.filter((f) => !wave.includes(f.id));
-      if (pending.some((f) => this.canStillArrive(gateway.id, f, positions))) return absorb.length > 0;
+      const ready = pending.every((f) => (arrivals[f.id] ?? 0) > 0 || !this.canStillArrive(gateway.id, f, positions));
+      if (!ready) return false;
       delete scope.complexReset?.[gateway.id];
       if (scope.complexReset && Object.keys(scope.complexReset).length === 0) delete scope.complexReset;
+      const resetFlows = pending.filter((f) => (arrivals[f.id] ?? 0) > 0).map((f) => f.id);
+      if (resetFlows.length === 0) return true;
+      this.consume(scope, gateway.id, resetFlows);
+      const instance = this.createInstance(gateway.id, scope.key);
+      instance.attrs = { waitingForStart: false };
+      this.activate(instance);
       return true;
     }
-    const count = Object.values(arrivals).reduce((a, n) => a + n, 0);
     let fire: boolean;
     if (gateway.activation) {
-      const v = this.evaluate(gateway.activation, { ...this.visible(scope.key), activationCount: count });
+      const counts: Record<string, Json> = { activationCount: Object.values(arrivals).reduce((a, n) => a + n, 0), waitingForStart: true };
+      for (const f of incoming) counts[f.id] = arrivals[f.id] ?? 0;
+      const v = this.evaluate(gateway.activation, { ...this.visible(scope.key), ...counts });
       fire = v.ok && v.value === true;
     } else {
       fire = !incoming.some((f) => (arrivals[f.id] ?? 0) === 0 && this.canStillArrive(gateway.id, f, positions));
     }
     if (!fire) return false;
     this.consume(scope, gateway.id, arrived);
-    scope.complexReset ??= {};
-    scope.complexReset[gateway.id] = [...arrived];
-    this.activate(this.createInstance(gateway.id, scope.key));
+    if (arrived.length < incoming.length) {
+      scope.complexReset ??= {};
+      scope.complexReset[gateway.id] = [...arrived];
+    }
+    const instance = this.createInstance(gateway.id, scope.key);
+    instance.attrs = { waitingForStart: true };
+    this.activate(instance);
     return true;
   }
 
@@ -535,16 +560,15 @@ export class Run {
   endEvent(instance: ElementInstanceState, element: EventElement): void {
     const def = element.event;
     if (def.type === 'terminate') {
+      // A terminate end event first ends every other token of its scope, then completes.
       const scope = instance.parentKey === null ? undefined : this.instance(instance.parentKey);
       if (scope) {
-        for (const sibling of this.childrenOf(scope.key)) if (sibling.key !== instance.key) this.terminate(sibling);
+        for (const sibling of this.childrenOf(scope.key).reverse()) if (sibling.key !== instance.key) this.terminate(sibling);
         delete scope.joins;
         delete scope.complexReset;
       }
-      this.completeSoon(instance);
-      return;
     }
-    if (def.type === 'none') {
+    if (def.type === 'none' || def.type === 'terminate') {
       this.completeSoon(instance);
       return;
     }
@@ -570,28 +594,32 @@ export class Run {
           this.raise(instance, name.type, name.message, { kind: 'activate', key: instance.key });
           return;
         }
-        this.commands.push({ type: 'throwSignal', payload: { name: name.value, variables: this.state.variables[instance.key] ? this.localValues(instance.key) : {} } });
+        this.commands.push({ type: 'throwSignal', payload: { name: name.value, elementId: instance.elementId, variables: this.localValues(instance.key) } });
         this.completeSoon(instance);
         return;
       }
-      case 'message': {
-        const resolved = this.messageOf(def.message ?? '', instance.key);
-        if (!resolved.ok) {
-          this.raise(instance, resolved.type, resolved.message, { kind: 'activate', key: instance.key });
-          return;
-        }
-        const { name, correlationKey } = resolved.value;
-        this.commands.push({
-          type: 'publishMessage',
-          payload: { name, ...(correlationKey !== undefined ? { correlationKey } : {}), variables: this.localValues(instance.key) },
-        });
-        this.completeSoon(instance);
+      case 'message':
+        this.publish(instance, def.message ?? '');
         return;
-      }
       default:
         this.throwScopeEvent(instance, element, def);
         return;
     }
+  }
+
+  // Publish a message (send task, message throw or end event without a job binding) and complete.
+  publish(instance: ElementInstanceState, messageId: string): void {
+    const resolved = this.messageOf(messageId, instance.key);
+    if (!resolved.ok) {
+      this.raise(instance, resolved.type, resolved.message, { kind: 'activate', key: instance.key });
+      return;
+    }
+    const { name, correlationKey } = resolved.value;
+    this.commands.push({
+      type: 'publishMessage',
+      payload: { name, ...(correlationKey !== undefined ? { correlationKey } : {}), elementId: instance.elementId, variables: this.localValues(instance.key) },
+    });
+    this.completeSoon(instance);
   }
 
   // Error, escalation, compensation and cancel throws (scopes unit).
@@ -659,7 +687,9 @@ export class Run {
         return ok('armed');
       }
       case 'message': {
-        const resolved = this.messageOf(def.message ?? '', conditionScope);
+        // A catch that names no message (an interchange model) subscribes to nothing and never fires, like an empty timer.
+        if (def.message === undefined) return ok('armed');
+        const resolved = this.messageOf(def.message, conditionScope);
         if (!resolved.ok) return resolved;
         this.openSubscription(owner, elementId, 'message', resolved.value.name, resolved.value.correlationKey, interrupting);
         return ok('armed');
@@ -882,7 +912,9 @@ export class Run {
     if (flows.length === 0) return ok([]);
     if (element.kind === 'gateway' && element.gatewayType === 'parallel') return ok([...flows]);
     if (element.kind === 'gateway' && element.gatewayType === 'eventBased') return ok([]);
-    const vars = this.visible(instance.parentKey ?? instance.key);
+    const base = this.visible(instance.parentKey ?? instance.key);
+    const waitingForStart = instance.attrs?.waitingForStart;
+    const vars = typeof waitingForStart === 'boolean' ? { ...base, waitingForStart } : base;
     const chosen: IrFlow[] = [];
     let defaultFlow: IrFlow | undefined;
     const exclusive = element.kind === 'gateway' && element.gatewayType === 'exclusive';
@@ -909,6 +941,8 @@ export class Run {
     }
     if (element.kind === 'gateway') {
       if (chosen.length === 0 && defaultFlow) chosen.push(defaultFlow);
+      // A complex gateway firing on reset may take no flow.
+      if (chosen.length === 0 && waitingForStart === false) return ok(chosen);
       if (chosen.length === 0) return fail('CONDITION_ERROR', `no outgoing sequence flow of gateway '${element.id}' could be taken`);
       return ok(chosen);
     }
@@ -935,17 +969,21 @@ export class Run {
       instance.wait = { kind: 'event' };
       return;
     }
-    if (!binding && element.taskType === 'send' && element.message) {
-      // Plan C5: a send task with a message and no job binding publishes the message and completes, like a message throw.
-      this.throwEvent(instance, { ...element, kind: 'intermediateThrow', event: { type: 'message', message: element.message } } as EventElement);
-      return;
-    }
     if (!binding) {
       if (element.taskType === 'none' || element.taskType === 'manual') {
         this.completeSoon(instance);
         return;
       }
-      this.raise(instance, 'UNSUPPORTED_ELEMENT', `${element.taskType} task '${element.id}' has no binding`, { kind: 'activate', key: instance.key });
+      if (element.taskType === 'send' && element.message) {
+        this.publish(instance, element.message);
+        return;
+      }
+      if (element.taskType === 'user') {
+        this.createUserTask(instance, { kind: 'userTask', headers: {} });
+        return;
+      }
+      // Plain BPMN service, send, script and business rule tasks without a binding run as jobs typed by their element id.
+      this.scheduleJob(instance, { kind: 'job', mode: 'job', type: element.id, retries: 3, headers: {} });
       return;
     }
     if (binding.kind === 'job') {
@@ -986,46 +1024,48 @@ export class Run {
       });
       return;
     }
-    if (binding.kind === 'userTask') {
-      const vars = this.visible(instance.key);
-      const fields: Record<string, Json> = {};
-      for (const name of ['assignee', 'candidateUsers', 'candidateGroups', 'dueDate', 'followUpDate', 'priority'] as const) {
-        const expr = binding[name];
-        if (expr === undefined) continue;
-        const v = this.value(expr, vars);
-        if (!v.ok) {
-          this.raise(instance, v.type, v.message, { kind: 'activate', key: instance.key });
-          return;
-        }
-        fields[name] = v.value;
+    if (binding.kind === 'userTask') this.createUserTask(instance, binding);
+  }
+
+  createUserTask(instance: ElementInstanceState, binding: UserTaskBinding): void {
+    const elementId = instance.elementId;
+    const vars = this.visible(instance.key);
+    const fields: Record<string, Json> = {};
+    for (const name of ['assignee', 'candidateUsers', 'candidateGroups', 'dueDate', 'followUpDate', 'priority'] as const) {
+      const expr = binding[name];
+      if (expr === undefined) continue;
+      const v = this.value(expr, vars);
+      if (!v.ok) {
+        this.raise(instance, v.type, v.message, { kind: 'activate', key: instance.key });
+        return;
       }
-      let form: UserTaskRequest['form'];
-      if (binding.form) {
-        const v = this.text(binding.form.value, vars, 'form reference');
-        if (!v.ok) {
-          this.raise(instance, v.type, v.message, { kind: 'activate', key: instance.key });
-          return;
-        }
-        form = { kind: binding.form.kind, value: v.value, ...(binding.form.binding ? { binding: binding.form.binding } : {}) };
-      }
-      const userTaskKey = this.nextKey();
-      this.state.userTasks[userTaskKey] = instance.key;
-      instance.status = 'waiting';
-      instance.wait = { kind: 'userTask', userTaskKey };
-      const task = {
-        userTaskKey,
-        processInstanceKey: this.state.processInstanceKey,
-        elementInstanceKey: instance.key,
-        elementId: element.id,
-        ...fields,
-        ...(form ? { form } : {}),
-        headers: binding.headers,
-        variables: vars,
-      };
-      this.record('userTask', 'created', userTaskKey, { elementId: element.id, elementInstanceKey: instance.key, value: task as unknown as Json });
-      this.commands.push({ type: 'createUserTask', task });
-      return;
+      fields[name] = v.value;
     }
+    let form: UserTaskRequest['form'];
+    if (binding.form) {
+      const v = this.text(binding.form.value, vars, 'form reference');
+      if (!v.ok) {
+        this.raise(instance, v.type, v.message, { kind: 'activate', key: instance.key });
+        return;
+      }
+      form = { kind: binding.form.kind, value: v.value, ...(binding.form.binding ? { binding: binding.form.binding } : {}) };
+    }
+    const userTaskKey = this.nextKey();
+    this.state.userTasks[userTaskKey] = instance.key;
+    instance.status = 'waiting';
+    instance.wait = { kind: 'userTask', userTaskKey };
+    const task = {
+      userTaskKey,
+      processInstanceKey: this.state.processInstanceKey,
+      elementInstanceKey: instance.key,
+      elementId,
+      ...fields,
+      ...(form ? { form } : {}),
+      headers: binding.headers,
+      variables: vars,
+    };
+    this.record('userTask', 'created', userTaskKey, { elementId, elementInstanceKey: instance.key, value: task as unknown as Json });
+    this.commands.push({ type: 'createUserTask', task });
   }
 
   scheduleJob(instance: ElementInstanceState, binding: JobBinding, retryCount?: number, jobKey?: string): void {
@@ -1400,11 +1440,28 @@ export class Run {
     this.closeTriggersOf(instance.key);
     this.resolveIncidentsOf(instance);
     this.recordElement('completed', instance);
-    this.afterComplete(instance);
     this.removeInstance(instance);
+    this.afterComplete(instance);
     const scopeKey = instance.parentKey;
     if (scopeKey === null) return;
     const element = this.graph.element(instance.elementId);
+    if (element.kind === 'endEvent' && element.event.type === 'terminate') {
+      // After a terminate end event its scope completes (Camunda 8, the default) or, under `terminateEndEvent: 'terminate'`,
+      // is abnormally terminated (BPMN 2.0.2 clause 13.5.6).
+      const scope = this.instance(scopeKey);
+      if (scope) {
+        if (this.state.options.terminateEndEvent === 'terminate') {
+          if (scope.role === 'process') {
+            this.cancelProcess();
+            return;
+          }
+          const parentKey = scope.parentKey;
+          this.terminate(scope);
+          if (parentKey !== null) this.queue.push({ op: 'scopeCheck', key: parentKey });
+          return;
+        }
+      }
+    }
     if (element.kind === 'intermediateThrow' && element.event.type === 'link') {
       const target = element.event.target ?? this.graph.linkTarget(element.scope, element.event.name);
       if (target) this.enter(target, scopeKey);
@@ -1464,7 +1521,13 @@ export class Run {
       delete this.state.children[wait.childKey];
       this.commands.push({
         type: 'cancelChild',
-        child: { childKey: wait.childKey, processInstanceKey: this.state.processInstanceKey, elementInstanceKey: instance.key, elementId: instance.elementId },
+        child: {
+          childKey: wait.childKey,
+          processInstanceKey: this.state.processInstanceKey,
+          elementInstanceKey: instance.key,
+          elementId: instance.elementId,
+          ...(wait.bpmnProcessId !== undefined ? { bpmnProcessId: wait.bpmnProcessId } : {}),
+        },
       });
     } else if (wait?.kind === 'decision') {
       delete this.state.decisions[wait.requestId];

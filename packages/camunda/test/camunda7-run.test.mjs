@@ -31,9 +31,9 @@ const OUTCOMES = {
   [`${C7}TwitterDemoProcess.bpmn`]: { TwitterDemoProcess: 'completed' },
   [`${C7}camunda-testing-job-announcement-publication.bpmn`]: { 'camunda-testing-job-announcement-publication': 'completed' },
   [`${C7}xslt-example.bpmn`]: { 'xslt-example': 'completed' },
-  // The parents call children (U08); each child runs on its own.
-  [`${MIGRATION}CallActivityComplex.bpmn`]: { CallActivityComplexParent: 'u08', CallActivityComplexChild: 'u08', CallActivityComplexGrandChild: 'completed' },
-  [`${MIGRATION}MultiInstancesCallActivity.bpmn`]: { MultiInstancesCallActivity: 'u08', MultiInstancesCallActivityChild: 'completed' },
+  // The parents call their children (U08); the test driver completes each child.
+  [`${MIGRATION}CallActivityComplex.bpmn`]: { CallActivityComplexParent: 'completed', CallActivityComplexChild: 'completed', CallActivityComplexGrandChild: 'completed' },
+  [`${MIGRATION}MultiInstancesCallActivity.bpmn`]: { MultiInstancesCallActivity: 'completed', MultiInstancesCallActivityChild: 'completed' },
   // Beans are resolved by the host (a JuelResolver); this test provides none, so JUEL reports the bean unknown.
   [`${MIGRATION}process.bpmn`]: { 'sample-process-solution-process': 'juel incident: juel.unknown-identifier sampleBean' },
   [`${C7}camunda-testing-job-announcement.bpmn`]: { 'camunda-testing-job-announcement': 'juel incident: juel.unknown-identifier jobAnnouncementService' },
@@ -62,7 +62,7 @@ const VARIABLES = {
   [`${C7}xslt-example.bpmn`]: { customers: ['a', 'b'] },
   [`${PLATFORM}invoice.v2.bpmn`]: { approved: true, clarified: true },
   [`${PLATFORM}reviewInvoice.bpmn`]: { reviewer: 'demo' },
-  [`${MIGRATION}CallActivityComplex.bpmn`]: { region: 'USA', automaticAccept: true, accountFrom: 'a', accountTo: 'b', amountTransfer: 5 },
+  [`${MIGRATION}CallActivityComplex.bpmn`]: { region: 'USA', automaticAccept: true, accountFrom: 'a', accountTo: 'b', amountTransfer: 5, listAccounts: ['a-1'] },
   [`${MIGRATION}MultiInstancesCallActivity.bpmn`]: { callActivityMarker: 'LoopPara', listOfColors: ['red', 'blue'] },
 };
 

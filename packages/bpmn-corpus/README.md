@@ -227,6 +227,13 @@ ratchet is the only corpus gate on the reducer. Unit acceptance is measured agai
 tagged `core` is listed, U08 when every case tagged `scopes`, `compensation`, `transaction`, `multi-instance` or `adhoc`
 is. New cases may land ahead of the engine; they stay unlisted until it passes them.
 
+## Running the reducer
+
+After `npm run build`, `npm run reducer-report -w @moabualruz/rice-flow-bpmn-corpus` runs the whole corpus against the
+pure reducer through the BPMN compiler (`tools/reducer-subject.mjs`, FEEL from feelin until `rice-flow-feel` ships) and
+prints the per-clause report. `-- --tags core` narrows it; `-- --default-bindings` adds the plain-task bindings the
+compiler does not apply yet, to show the engine's behavior beyond them. The report is not part of the gate.
+
 ## Sources
 
 Accessed 2026-11-30.
