@@ -97,9 +97,12 @@ test('the guard detects an evaluator digest change', () => {
 });
 
 test('every portable standards package that exists declares and keeps a portable runtime closure', () => {
-  const { problems } = checkWorkspacePortability(repoRoot);
+  const { checked, problems } = checkWorkspacePortability(repoRoot);
   assert.deepEqual(problems, []);
   assert.deepEqual(expectedPortablePackages, ['feel', 'juel', 'dmn', 'bpmn', 'bpmn-runtime', 'bpmn-temporal']);
+  for (const name of expectedPortablePackages) assert.ok(checked.includes(name), `${name} must be checked`);
+  const temporalManifest = JSON.parse(readFileSync(join(repoRoot, 'packages/bpmn-temporal/package.json'), 'utf8'));
+  assert.deepEqual(temporalManifest.riceFlow.portable.entries, ['src/workflows.ts']);
 });
 
 test('the portability check refuses Node built-ins, host globals and undeclared modules, and follows relative imports', () => {
