@@ -61,8 +61,13 @@ export const bpmnProcessInstance = createBpmnProcessInstance({ feel });
   profile bounds sit below Temporal's hard limits to leave that headroom.
 - Timer start events are Temporal Schedules whose action starts `bpmnTimerStart`, which allocates the key and starts
   `pi-<key>`; a Schedule cannot name the workflows it starts.
-- Workers use Worker Deployment Versioning with pinned workflows. A patch id under `rice-flow.bpmn.` is only for an
-  emergency fix to a live build and is registered in `BPMN_PATCH_IDS`.
+- Workers use Worker Deployment Versioning with pinned workflows (`bpmnWorkerDeploymentOptions`). When a pinned long-running
+  instance continues as new while `workflowInfo().targetWorkerDeploymentVersionChanged` is true, it upgrades onto the
+  new current version (`initialVersioningBehavior: 'AUTO_UPGRADE'`, controlled by `upgradeOnContinueAsNew`, default
+  `true`) so old builds drain. A patch id under `rice-flow.bpmn.` is only for an emergency fix to a live build and is
+  registered in `BPMN_PATCH_IDS`. See the [worker deployment upgrade runbook](../../docs/runbooks/worker-deployment-upgrade.md).
+- On child instances (`input.parent !== undefined`), `modify` refuses terminating the last active element (`ModificationRefused`);
+  terminate the parent call activity instead.
 
 Expression languages: `bpmnExpressionEvaluator()` (the engine's `env.feel`) and `bpmnCompilerLanguages()` (the compiler's
 options) are the one wiring the tests, the runtime services worker (U12) and the end-to-end harness (U19) share: FEEL
@@ -72,8 +77,9 @@ deployment never compiles for an evaluator the worker does not run, and every la
 ## Tests
 
 - `npm test`: unit tests (patch id registry, ids, start options, schedule specs). The root `scripts/portability.mjs` check covers the `./workflows` import closure (`riceFlow.portable` in `package.json`).
-- `npm test` also replays the recorded histories in `test/histories` (the replay gate); re-record them with
-  `RF_RECORD_HISTORIES=1 npm run test:temporal` after a deliberate workflow change.
+- `npm test` also replays the append-only recorded histories in `test/histories` (the G7 replay gate); append new
+  histories with `RF_RECORD_HISTORIES=1 npm run test:temporal` (optional `RF_HISTORY_RELEASE=<tag>`) after a deliberate
+  workflow change without deleting prior releases.
 - `npm run test:temporal`: the adapter on a real Temporal dev server (the Temporal CLI dev server that
   `@temporalio/testing` starts), with BPMN models compiled by the U06 parser and the U05 compiler, the real token engine and in-memory
   fakes of the runtime services activities.
