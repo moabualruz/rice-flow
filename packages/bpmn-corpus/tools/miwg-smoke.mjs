@@ -57,10 +57,8 @@ const byKey = (a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -
  */
 export const ENGINE_ISSUES = [
   { match: /subprocess '[^']*' is not supported yet/, issue: 37 },
-  { match: /unknown message ''/, issue: 48 },
   { match: /juel\.unknown-identifier/, issue: 58 },
   { match: /call activity '[^']*' is not supported yet/, issue: 60 },
-  { match: /unknown signal 'undefined'/, issue: 61 },
 ];
 
 export function engineBlockerOf(detail = '') {
