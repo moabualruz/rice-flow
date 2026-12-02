@@ -238,7 +238,9 @@ export function step(ir: BpmnIr, state: EngineState, event: EngineEvent, env: { 
 
 As built (U07): `env.feel` is an `ExpressionEvaluator` (JSON variables in, JSON value or failure out) that
 `fromFeelEvaluator(evaluator, codec)` builds from a C1 `FeelEvaluator`, so engine state never holds FEEL values. A seen
-`inputId` makes a step a no-op. The engine asks for keys with `requestKeys` and receives them as a `keys` event. Payload
+`inputId` makes a step a no-op. The engine asks for keys with `requestKeys` and receives them as a `keys` event. As built
+(U08): `start` takes an optional `processInstanceKey`, so a call activity child keeps the key its parent allocated. `start` also takes per-deployment `options`
+(`terminateEndEvent`, ADR 0001 ruling), kept in state for the life of the instance. Payload
 shapes and the full type definitions are in `packages/bpmn-runtime/src/types.ts` and its README.
 
 ### C5 Execution trace (conformance corpus)
