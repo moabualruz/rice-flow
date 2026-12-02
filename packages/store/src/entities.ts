@@ -135,6 +135,7 @@ export const ENTITIES = {
       version: i(),
       formKey: k(),
       deploymentKey: internal(k(true)),
+      versionTag: internal(s(true)),
     },
     sortable: ['formKey', 'formId', 'version', 'tenantId'],
     text: ['formId'],
@@ -462,6 +463,23 @@ export const ENTITIES = {
       'tenantId',
     ],
     text: ['decisionDefinitionName', 'decisionDefinitionId', 'evaluationFailure'],
+  },
+  // A deployed resource that is not a process, decision or form (Camunda generic resources, for example RPA scripts).
+  resource: {
+    key: 'resourceKey',
+    keyType: 'key',
+    fields: {
+      resourceName: s(),
+      version: i(),
+      versionTag: s(true),
+      resourceId: s(),
+      tenantId: s(),
+      resourceKey: k(),
+      deploymentKey: internal(k(true)),
+      content: internal(s(true)),
+    },
+    sortable: ['resourceKey', 'resourceName', 'resourceId', 'version', 'versionTag', 'deploymentKey', 'tenantId'],
+    text: ['resourceName', 'resourceId'],
   },
   deployment: {
     key: 'deploymentKey',
