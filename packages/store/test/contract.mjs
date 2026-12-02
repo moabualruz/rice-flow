@@ -951,6 +951,62 @@ export function runContract(name, factory) {
         ['106', '108'],
       );
     });
+
+    withStore('migrating an open job updates its element and definition metadata, keeping state and token', async (store) => {
+      await store.jobs.insert(
+        job('120', { elementId: 'oldTask', elementInstanceKey: '21', processDefinitionId: 'order', processDefinitionKey: '100', processDefinitionVersion: 1 }),
+      );
+      await store.jobs.insert(job('122', { elementId: 'doneTask', elementInstanceKey: '22' }));
+      await store.jobs.resolve('122', { kind: 'complete' });
+      const migrated = await store.jobs.migrate({
+        jobKey: '120',
+        elementId: 'newTask',
+        elementInstanceKey: '21',
+        processDefinitionKey: '101',
+        processDefinitionId: 'orderV2',
+        processDefinitionVersion: 2,
+      });
+      assert.equal(migrated.elementId, 'newTask');
+      assert.equal(migrated.processDefinitionKey, '101');
+      assert.equal(migrated.processDefinitionId, 'orderV2');
+      assert.equal(migrated.processDefinitionVersion, 2);
+      assert.equal(migrated.state, 'CREATED');
+      assert.equal(migrated.taskToken, 'token-120');
+      assert.equal((await store.jobs.get('120')).elementId, 'newTask');
+      assert.equal(
+        await store.jobs.migrate({
+          jobKey: '122',
+          elementId: 'other',
+          processDefinitionKey: '101',
+          processDefinitionId: 'orderV2',
+          processDefinitionVersion: 2,
+        }),
+        undefined,
+        'terminal jobs are ignored',
+      );
+      assert.equal(
+        await store.jobs.migrate({
+          jobKey: '99999',
+          elementId: 'other',
+          processDefinitionKey: '101',
+          processDefinitionId: 'orderV2',
+          processDefinitionVersion: 2,
+        }),
+        undefined,
+        'missing jobs are ignored',
+      );
+      const reinserted = await store.jobs.insert(
+        job('120', {
+          elementId: 'newTask',
+          elementInstanceKey: '21',
+          processDefinitionId: 'orderV2',
+          processDefinitionKey: '101',
+          processDefinitionVersion: 2,
+          taskToken: 'token-120b',
+        }),
+      );
+      assert.equal(reinserted.taskToken, 'token-120b');
+    });
   });
 
   describe(`${name}: message correlation`, () => {
@@ -1172,6 +1228,52 @@ export function runContract(name, factory) {
         const viaSubscribe = drained ? 1 : 0;
         assert.equal(viaPublish + viaSubscribe, 1, `iteration ${i}: ${viaPublish} by publish, ${viaSubscribe} by subscribe`);
       }
+    });
+
+    withStore('migrating an open subscription updates its elementId and definition metadata', async (store) => {
+      await store.correlation.subscribe(sub('2300', { elementId: 'oldCatch', processDefinitionKey: '100', bpmnProcessId: 'order' }));
+      await store.correlation.subscribe(
+        sub('2302', { kind: 'signal', name: 'alarm', correlationKey: undefined, elementId: 'oldSig', processDefinitionKey: '100', bpmnProcessId: 'order' }),
+      );
+      await store.correlation.subscribe(sub('2304', { elementId: 'closedCatch' }));
+      await store.correlation.unsubscribe('2304');
+      const movedMsg = await store.correlation.migrate({
+        id: '2300',
+        elementId: 'newCatch',
+        processDefinitionKey: '101',
+        bpmnProcessId: 'orderV2',
+        processDefinitionVersion: 2,
+        processDefinitionName: 'Order v2',
+      });
+      assert.equal(movedMsg.elementId, 'newCatch');
+      assert.equal(movedMsg.processDefinitionKey, '101');
+      assert.equal(movedMsg.bpmnProcessId, 'orderV2');
+      const searchRow = await store.projections.get('messageSubscription', '2300');
+      assert.equal(searchRow.elementId, 'newCatch');
+      assert.equal(searchRow.processDefinitionKey, '101');
+      assert.equal(searchRow.processDefinitionId, 'orderV2');
+      assert.equal(searchRow.processDefinitionVersion, 2);
+      assert.equal(searchRow.processDefinitionName, 'Order v2');
+      assert.equal(searchRow.messageSubscriptionState, 'CREATED');
+      const movedSig = await store.correlation.migrate({
+        id: '2302',
+        elementId: 'newSig',
+        processDefinitionKey: '101',
+        bpmnProcessId: 'orderV2',
+      });
+      assert.equal(movedSig.elementId, 'newSig');
+      const targets = await store.correlation.signalTargets('alarm', '<default>');
+      assert.equal(targets.subscriptions.find((s) => s.id === '2302').elementId, 'newSig');
+      assert.equal(
+        await store.correlation.migrate({ id: '2304', elementId: 'other', processDefinitionKey: '101', bpmnProcessId: 'orderV2' }),
+        undefined,
+        'closed subscriptions are ignored',
+      );
+      assert.equal(
+        await store.correlation.migrate({ id: '99999', elementId: 'other', processDefinitionKey: '101', bpmnProcessId: 'orderV2' }),
+        undefined,
+        'missing subscriptions are ignored',
+      );
     });
   });
 }
