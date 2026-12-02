@@ -3,7 +3,7 @@ import type { CamundaSearchBody, CamundaSearchResult, CompileOptions } from './c
 import type { CorrelationTable } from './correlation.js';
 import type { Entity, EntityRow } from './entities.js';
 import type { JobTable } from './jobs.js';
-import type { KeyBlock } from './keys.js';
+import type { Key, KeyBlock } from './keys.js';
 import type { AggregateGroup, AggregateSpec, BackendPage, NormalizedQuery, TextQuery } from './query.js';
 import type { ApplyContext, ApplyResult, ProjectionRecord, RowWrite } from './records.js';
 
@@ -46,6 +46,10 @@ export interface ProjectionStore {
   ): Promise<EntityRow<E> | undefined>;
   /** A fresh key block; with `operationId`, the same block for every call with that id (a retried activity). */
   allocateKeys(count: number, operationId?: string): Promise<KeyBlock>;
+  /** Delete every row of a completed or terminated process instance; refuses ACTIVE (`invalid-state`), idempotent when absent. */
+  deleteProcessInstance(processInstanceKey: Key): Promise<boolean>;
+  /** Delete every decisionInstance row for a decision evaluation key; returns deleted row count. */
+  deleteDecisionInstance(decisionEvaluationKey: Key): Promise<number>;
 }
 
 export interface RiceFlowStore {

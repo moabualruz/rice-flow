@@ -351,6 +351,68 @@ export function runContract(name, factory) {
       await rejectsCode(store.projections.write([{ entity: 'processDefinition', row: { processDefinitionKey: '1' } }]), 'invalid-record');
     });
 
+    withStore('history deletion removes non-active process instances and decision evaluations, refusing active ones', async (store) => {
+      const first = engineStart();
+      await store.projections.apply(projectRecords(first.commands), CONTEXT);
+      const jobKey = Object.keys(first.state.jobs)[0];
+      const wKey = Object.values(first.state.instances).find((i) => i.elementId === 'w').key;
+      await store.jobs.insert({
+        jobKey,
+        type: 'pay',
+        processInstanceKey: ENGINE_PI,
+        elementInstanceKey: wKey,
+        elementId: 'w',
+        processDefinitionId: 'order',
+        processDefinitionKey: '100',
+        tenantId: '<default>',
+        customHeaders: {},
+        variables: {},
+        retries: 3,
+      });
+      await store.correlation.subscribe(sub('2400', { processInstanceKey: ENGINE_PI, elementInstanceKey: wKey }));
+      await rejectsCode(store.projections.deleteProcessInstance(ENGINE_PI), 'invalid-state');
+      const done = engineStep(first.state, { type: 'jobCompleted', jobKey, payload: { variables: { paid: true } } });
+      await store.projections.apply(projectRecords(done.commands), { ...CONTEXT, at: '2026-01-01T00:01:00.000Z' });
+      await store.jobs.resolve(jobKey, { kind: 'complete' });
+      assert.equal(await store.projections.deleteProcessInstance(ENGINE_PI), true);
+      assert.equal(await store.projections.get('processInstance', ENGINE_PI), undefined);
+      assert.equal(await store.projections.get('elementInstance', wKey), undefined);
+      assert.equal(await store.jobs.get(jobKey), undefined);
+      assert.equal(await store.projections.get('messageSubscription', '2400'), undefined);
+      assert.equal((await store.projections.search('variable', { filter: { processInstanceKey: ENGINE_PI } })).items.length, 0);
+      assert.equal((await store.projections.search('sequenceFlow', { filter: { processInstanceKey: ENGINE_PI } })).items.length, 0);
+      assert.equal(await store.projections.deleteProcessInstance(ENGINE_PI), false, 'repeat deletion is idempotent');
+
+      await store.projections.write([
+        {
+          entity: 'decisionInstance',
+          row: {
+            businessId: null,
+            decisionDefinitionId: 'tier',
+            decisionDefinitionKey: '70',
+            decisionDefinitionName: 'Tier',
+            decisionDefinitionType: 'DECISION_TABLE',
+            decisionDefinitionVersion: 1,
+            decisionEvaluationInstanceKey: '800-1',
+            decisionEvaluationKey: '800',
+            elementInstanceKey: null,
+            evaluationDate: iso(T0),
+            evaluationFailure: null,
+            processDefinitionKey: null,
+            processInstanceKey: null,
+            result: '"small"',
+            rootDecisionDefinitionKey: '70',
+            rootProcessInstanceKey: null,
+            state: 'EVALUATED',
+            tenantId: '<default>',
+          },
+        },
+      ]);
+      assert.equal(await store.projections.deleteDecisionInstance('800'), 1);
+      assert.equal(await store.projections.get('decisionInstance', '800-1'), undefined);
+      assert.equal(await store.projections.deleteDecisionInstance('800'), 0);
+    });
+
     withStore('allocateKeys hands out contiguous, disjoint 64-bit decimal blocks', async (store) => {
       const blocks = await Promise.all(Array.from({ length: 20 }, (_, i) => store.projections.allocateKeys(i + 1)));
       const seen = new Set();
