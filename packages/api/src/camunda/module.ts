@@ -3,7 +3,8 @@
 // projection store (search and get); commands go to the CamundaRuntime port. Tenants map to the caller's principal: a
 // principal limited to some tenants only sees and acts in those.
 import type { IncomingMessage } from 'node:http';
-import { type Entity, entitySpec, isStoreError, MAX_LIMIT, type ProjectionStore, toCamundaItem } from '@moabualruz/rice-flow-store';
+import { createStatisticsService, type StatisticsService } from '@moabualruz/rice-flow-runtime-services';
+import { type Entity, entitySpec, isStoreError, MAX_LIMIT, type ProjectionStore, type RiceFlowStore, toCamundaItem } from '@moabualruz/rice-flow-store';
 import { GatewayError } from '../errors.js';
 import type { GatewayModule, ModuleContext } from '../gateway.js';
 import { readBody } from '../http.js';
@@ -21,6 +22,10 @@ export interface CamundaModuleOptions {
   readonly store: ProjectionStore;
   /** Absent: command endpoints answer 503 UNAVAILABLE. */
   readonly runtime?: CamundaRuntime;
+  /** Optional read-side services (defaulted directly over `store` when omitted). */
+  readonly services?: {
+    readonly statistics?: StatisticsService;
+  };
   /** Maximum multipart deployment size. Defaults to 4 MiB, the documented request limit. */
   readonly maxDeploymentBytes?: number;
   /** Cluster facts for topology and status. Absent: both answer 503. */
@@ -173,6 +178,7 @@ export function parseMultipart(body: Buffer, contentType: string | undefined): {
 
 export function camundaModule(options: CamundaModuleOptions): GatewayModule {
   const { store } = options;
+  const statisticsService = options.services?.statistics ?? createStatisticsService({ store: { projections: store } as unknown as RiceFlowStore });
   const runtime = (): CamundaRuntime => {
     if (!options.runtime) throw rejection('UNAVAILABLE', 'The runtime services are not configured on this gateway.');
     return options.runtime;
@@ -344,6 +350,74 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
       const row = (await store.get('processInstance', key)) as Readonly<Record<string, unknown>> | undefined;
       if (!visible(c, row)) throw notFoundProblem(`Process Instance with key '${key}' not found`);
     };
+    add('GET', '/process-instances/{processInstanceKey}/statistics/element-instances', 'getProcessInstanceElementStatistics', async (c) => {
+      const key = instanceKey(c);
+      await visibleInstance(c, key);
+      return json(200, await statisticsService.processInstanceElements(key));
+    });
+    add('GET', '/process-instances/{processInstanceKey}/statistics/wait-states', 'getProcessInstanceWaitStatesStatistics', async (c) => {
+      const key = instanceKey(c);
+      await visibleInstance(c, key);
+      return json(200, await statisticsService.processInstanceWaitStates(key));
+    });
+    add('POST', '/process-definitions/{processDefinitionKey}/statistics/element-instances', 'getProcessDefinitionElementStatistics', async (c) => {
+      const key = parseLongParam('processDefinitionKey', c.params.processDefinitionKey as string);
+      const row = (await store.get('processDefinition', key)) as Readonly<Record<string, unknown>> | undefined;
+      if (!visible(c, row)) throw notFoundProblem(`Process Definition with key '${key}' not found`);
+      const body = bind<{ filter?: Record<string, unknown> }>(obj({ filter: map }), await bodyOf(c.req));
+      return json(200, await statisticsService.processDefinitionElements(key, body, { tenantIds: tenantsOf(c.principal) }));
+    });
+    const offsetStatsSchema = obj({
+      filter: map,
+      page: obj({ from: int, limit: int }),
+      sort: arr(obj({ field: str, order: enumOf(['ASC', 'DESC']) })),
+    });
+    const cursorStatsSchema = obj({
+      filter: map,
+      page: obj({ after: str, limit: int }),
+    });
+    add('POST', '/process-definitions/statistics/process-instances', 'getProcessDefinitionInstanceStatistics', async (c) => {
+      const body = bind(obj({ page: obj({ from: int, limit: int }), sort: arr(obj({ field: str, order: enumOf(['ASC', 'DESC']) })) }), await bodyOf(c.req));
+      return json(200, await statisticsService.processDefinitionInstances(body, { tenantIds: tenantsOf(c.principal) }));
+    });
+    add('POST', '/process-definitions/statistics/process-instances-by-version', 'getProcessDefinitionInstanceVersionStatistics', async (c) => {
+      const body = bind(offsetStatsSchema, await bodyOf(c.req));
+      return json(200, await statisticsService.processDefinitionInstanceVersions(body, { tenantIds: tenantsOf(c.principal) }));
+    });
+    add('POST', '/process-definitions/statistics/message-subscriptions', 'getProcessDefinitionMessageSubscriptionStatistics', async (c) => {
+      const body = bind(cursorStatsSchema, await bodyOf(c.req));
+      return json(200, await statisticsService.processDefinitionMessageSubscriptions(body, { tenantIds: tenantsOf(c.principal) }));
+    });
+    add('POST', '/incidents/statistics/process-instances-by-error', 'getIncidentProcessInstanceStatisticsByError', async (c) => {
+      const body = bind(obj({ page: obj({ from: int, limit: int }), sort: arr(obj({ field: str, order: enumOf(['ASC', 'DESC']) })) }), await bodyOf(c.req));
+      return json(200, await statisticsService.incidentsByError(body, { tenantIds: tenantsOf(c.principal) }));
+    });
+    add('POST', '/incidents/statistics/process-instances-by-definition', 'getIncidentProcessInstanceStatisticsByDefinition', async (c) => {
+      const body = bind(offsetStatsSchema, await bodyOf(c.req));
+      return json(200, await statisticsService.incidentsByDefinition(body, { tenantIds: tenantsOf(c.principal) }));
+    });
+    add('GET', '/jobs/statistics/global', 'getGlobalJobStatistics', async (c) => {
+      const from = c.url.searchParams.get('from') ?? undefined;
+      const to = c.url.searchParams.get('to') ?? undefined;
+      const jobType = c.url.searchParams.get('jobType') ?? undefined;
+      return json(200, await statisticsService.jobsGlobal({ from, to, jobType }, { tenantIds: tenantsOf(c.principal) }));
+    });
+    add('POST', '/jobs/statistics/by-types', 'getJobStatisticsByTypes', async (c) => {
+      const body = bind(cursorStatsSchema, await bodyOf(c.req));
+      return json(200, await statisticsService.jobsByTypes(body, { tenantIds: tenantsOf(c.principal) }));
+    });
+    add('POST', '/jobs/statistics/by-workers', 'getJobStatisticsByWorkers', async (c) => {
+      const body = bind(cursorStatsSchema, await bodyOf(c.req));
+      return json(200, await statisticsService.jobsByWorkers(body, { tenantIds: tenantsOf(c.principal) }));
+    });
+    add('POST', '/jobs/statistics/time-series', 'getJobStatisticsTimeSeries', async (c) => {
+      const body = bind(cursorStatsSchema, await bodyOf(c.req));
+      return json(200, await statisticsService.jobsTimeSeries(body, { tenantIds: tenantsOf(c.principal) }));
+    });
+    add('POST', '/jobs/statistics/errors', 'getJobStatisticsErrors', async (c) => {
+      const body = bind(cursorStatsSchema, await bodyOf(c.req));
+      return json(200, await statisticsService.jobsErrors(body, { tenantIds: tenantsOf(c.principal) }));
+    });
     add(
       'POST',
       '/process-instances/{processInstanceKey}/suspension',

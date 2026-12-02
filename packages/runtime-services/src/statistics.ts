@@ -48,15 +48,29 @@ const and = (...items: (Predicate | undefined)[]): Predicate => {
 };
 const eq = (field: string, value: string | number | boolean): Predicate => ({ kind: 'field', field, cond: { eq: value } });
 
-/** Offset paging over a computed list. PROVISIONAL: statistics pages carry no cursors. */
-function offsetPage<T>(items: readonly T[], page: OffsetPage | undefined): Paged<T> {
+/** Offset paging over a computed list, encoding cursors when `keyOf` is provided. */
+function offsetPage<T>(items: readonly T[], page: OffsetPage | undefined, keyOf?: (item: T) => readonly unknown[]): Paged<T> {
   const from = page?.from ?? 0;
   const limit = page?.limit ?? 100;
   if (!Number.isInteger(from) || from < 0 || !Number.isInteger(limit) || limit < 0 || limit > 10_000) invalid('page from and limit must be non-negative integers');
-  return { items: items.slice(from, from + limit), page: { totalItems: items.length, hasMoreTotalItems: false, startCursor: null, endCursor: null } };
+  const slice = items.slice(from, from + limit);
+  return {
+    items: slice,
+    page: {
+      totalItems: items.length,
+      hasMoreTotalItems: false,
+      startCursor: keyOf && slice.length > 0 ? cursorOf(keyOf(slice[0])) : null,
+      endCursor: keyOf && slice.length > 0 ? cursorOf(keyOf(slice[slice.length - 1])) : null,
+    },
+  };
 }
 
-const cursorOf = (key: readonly unknown[]): string => Buffer.from(JSON.stringify(key), 'utf8').toString('base64');
+/** Encodes a tuple as Base64 JSON; `{ rawKey }` values are emitted as bare 64-bit integer literals. */
+const cursorOf = (key: readonly unknown[]): string => {
+  const parts = key.map((v) => (v && typeof v === 'object' && 'rawKey' in v ? String((v as { rawKey: string }).rawKey) : JSON.stringify(v)));
+  return Buffer.from(`[${parts.join(',')}]`, 'utf8').toString('base64');
+};
+const rawKey = (key: string) => ({ rawKey: key });
 
 /** Cursor paging over a list sorted by `keyOf`. PROVISIONAL: the cursor is the Base64 JSON of the group key. */
 function cursorPage<T>(items: readonly T[], keyOf: (item: T) => readonly unknown[], page: CursorPage | undefined): Paged<T> {
@@ -157,7 +171,7 @@ export function createStatisticsService(options: { readonly store: RiceFlowStore
       } else if (state === 'COMPLETED') s.completed += g.count;
       else if (state === 'TERMINATED') s.canceled += g.count;
     }
-    return { items: [...byElement.values()] };
+    return { items: [...byElement.values()].sort((a, b) => compareCodePoints(a.elementId, b.elementId)) };
   }
 
   async function requireRow(entity: Entity, key: string, what: string) {
@@ -205,15 +219,19 @@ export function createStatisticsService(options: { readonly store: RiceFlowStore
   };
   const jobTypeFilter = (value: unknown): Predicate | undefined => (value === undefined ? undefined : compileFilter('jobEvent', { jobType: value as string }));
 
+  const tenantFilter = (tenantIds: readonly string[] | undefined): Predicate | undefined =>
+    tenantIds ? { kind: 'field', field: 'tenantId', cond: { in: [...tenantIds] } } : undefined;
+
   return {
     /** `POST /v2/process-definitions/{key}/statistics/element-instances`. */
-    async processDefinitionElements(processDefinitionKey: string, body: Body) {
+    async processDefinitionElements(processDefinitionKey: string, body: Body, opts?: { readonly tenantIds?: readonly string[] }) {
       await requireRow('processDefinition', processDefinitionKey, 'Process definition');
       const filter = body?.filter as Record<string, unknown> | undefined;
       const instances = filter ? compileFilter('processInstance', filter) : undefined;
       return elementStatistics(
         and(
           eq('processDefinitionKey', processDefinitionKey),
+          tenantFilter(opts?.tenantIds),
           instances ? { kind: 'related', entity: 'processInstance', on: [['processInstanceKey', 'processInstanceKey']], where: instances } : undefined,
         ),
       );
@@ -231,11 +249,11 @@ export function createStatisticsService(options: { readonly store: RiceFlowStore
         and(eq('processInstanceKey', processInstanceKey), eq('state', 'ACTIVE'), { kind: 'field', field: 'type', cond: { in: WAIT_STATE_TYPES } }),
         ['elementId'],
       );
-      return { items: groups.map((g) => ({ elementId: String(g.values[0]), waitingCount: g.count })) };
+      return { items: groups.map((g) => ({ elementId: String(g.values[0]), waitingCount: g.count })).sort((a, b) => compareCodePoints(a.elementId, b.elementId)) };
     },
     /** `POST /v2/process-definitions/statistics/process-instances`. */
-    async processDefinitionInstances(body: Body) {
-      const groups = await agg('processInstance', eq('state', 'ACTIVE'), ['processDefinitionId', 'tenantId', 'hasIncident']);
+    async processDefinitionInstances(body: Body, opts?: { readonly tenantIds?: readonly string[] }) {
+      const groups = await agg('processInstance', and(eq('state', 'ACTIVE'), tenantFilter(opts?.tenantIds)), ['processDefinitionId', 'tenantId', 'hasIncident']);
       const rows = new Map<string, Record<string, unknown>>();
       for (const g of groups) {
         const [processDefinitionId, tenantId, hasIncident] = g.values as [string, string, boolean];
@@ -266,16 +284,18 @@ export function createStatisticsService(options: { readonly store: RiceFlowStore
           { field: 'tenantId', order: 'ASC' },
         ],
       );
-      return offsetPage(sorted, body?.page as OffsetPage | undefined);
+      return offsetPage(sorted, body?.page as OffsetPage | undefined, (i) => [i.processDefinitionId]);
     },
     /** `POST /v2/process-definitions/statistics/process-instances-by-version`. */
-    async processDefinitionInstanceVersions(body: Body) {
-      const filter = (body?.filter ?? {}) as Record<string, unknown>;
-      if (typeof filter.processDefinitionId !== 'string') invalid('filter.processDefinitionId is required');
+    async processDefinitionInstanceVersions(body: Body, opts?: { readonly tenantIds?: readonly string[] }) {
+      const filter = body?.filter as Record<string, unknown> | undefined;
+      if (!filter || typeof filter !== 'object') invalid('No filter provided.');
+      if (typeof filter?.processDefinitionId !== 'string') invalid('No processDefinitionId provided.');
       const where = and(
         eq('state', 'ACTIVE'),
-        eq('processDefinitionId', String(filter.processDefinitionId)),
-        typeof filter.tenantId === 'string' ? eq('tenantId', filter.tenantId) : undefined,
+        eq('processDefinitionId', String(filter?.processDefinitionId)),
+        typeof filter?.tenantId === 'string' ? eq('tenantId', filter.tenantId) : undefined,
+        tenantFilter(opts?.tenantIds),
       );
       const groups = await agg('processInstance', where, ['processDefinitionKey', 'hasIncident']);
       const rows = new Map<string, Record<string, unknown>>();
@@ -285,10 +305,10 @@ export function createStatisticsService(options: { readonly store: RiceFlowStore
         if (!row) {
           const definition = (await store.projections.get('processDefinition', processDefinitionKey)) as Record<string, unknown> | undefined;
           row = {
-            processDefinitionId: String(filter.processDefinitionId),
+            processDefinitionId: String(filter?.processDefinitionId),
             processDefinitionKey,
             processDefinitionName: (definition?.name as string | null | undefined) ?? null,
-            tenantId: String(definition?.tenantId ?? filter.tenantId ?? ''),
+            tenantId: String(definition?.tenantId ?? filter?.tenantId ?? ''),
             processDefinitionVersion: Number(definition?.version ?? 0),
             activeInstancesWithIncidentCount: 0,
             activeInstancesWithoutIncidentCount: 0,
@@ -311,14 +331,15 @@ export function createStatisticsService(options: { readonly store: RiceFlowStore
         ],
         [{ field: 'processDefinitionVersion', order: 'DESC' }],
       );
-      return offsetPage(sorted, body?.page as OffsetPage | undefined);
+      return offsetPage(sorted, body?.page as OffsetPage | undefined, (i) => [i.processDefinitionVersion]);
     },
     /** `POST /v2/process-definitions/statistics/message-subscriptions`. */
-    async processDefinitionMessageSubscriptions(body: Body) {
+    async processDefinitionMessageSubscriptions(body: Body, opts?: { readonly tenantIds?: readonly string[] }) {
       const filter = body?.filter as Record<string, unknown> | undefined;
       const where = and(
         eq('messageSubscriptionState', 'CREATED'),
         eq('messageSubscriptionType', 'PROCESS_EVENT'),
+        tenantFilter(opts?.tenantIds),
         filter ? compileFilter('messageSubscription', filter) : undefined,
       );
       const groups: AggregateGroup[] = await agg('messageSubscription', where, ['processDefinitionId', 'tenantId', 'processDefinitionKey'], { distinct: 'processInstanceKey' });
@@ -329,24 +350,31 @@ export function createStatisticsService(options: { readonly store: RiceFlowStore
         processInstancesWithActiveSubscriptions: g.distinct ?? 0,
         activeSubscriptions: g.count,
       }));
-      return cursorPage(items, (i) => [i.processDefinitionId, i.tenantId, i.processDefinitionKey], body?.page as CursorPage | undefined);
+      return cursorPage(items, (i) => [rawKey(i.processDefinitionKey), i.tenantId], body?.page as CursorPage | undefined);
     },
     /** `POST /v2/incidents/statistics/process-instances-by-error`. */
-    async incidentsByError(body: Body) {
-      const groups = await agg('incident', eq('state', 'ACTIVE'), ['errorHashCode', 'errorMessage'], { distinct: 'processInstanceKey' });
+    async incidentsByError(body: Body, opts?: { readonly tenantIds?: readonly string[] }) {
+      const groups = await agg('incident', and(eq('state', 'ACTIVE'), tenantFilter(opts?.tenantIds)), ['errorHashCode', 'errorMessage'], { distinct: 'processInstanceKey' });
       const items = groups.map((g) => ({ errorHashCode: Number(g.values[0]), errorMessage: String(g.values[1] ?? ''), activeInstancesWithErrorCount: g.distinct ?? 0 }));
       return offsetPage(
         sortBy(items, body?.sort as Sort, ['errorMessage', 'activeInstancesWithErrorCount'], [{ field: 'activeInstancesWithErrorCount', order: 'DESC' }]),
         body?.page as OffsetPage | undefined,
+        (i) => [i.activeInstancesWithErrorCount],
       );
     },
     /** `POST /v2/incidents/statistics/process-instances-by-definition`. */
-    async incidentsByDefinition(body: Body) {
-      const filter = (body?.filter ?? {}) as Record<string, unknown>;
-      if (typeof filter.errorHashCode !== 'number' || !Number.isInteger(filter.errorHashCode)) invalid('filter.errorHashCode is required');
-      const groups = await agg('incident', and(eq('state', 'ACTIVE'), eq('errorHashCode', Number(filter.errorHashCode))), ['processDefinitionKey'], {
-        distinct: 'processInstanceKey',
-      });
+    async incidentsByDefinition(body: Body, opts?: { readonly tenantIds?: readonly string[] }) {
+      const filter = body?.filter as Record<string, unknown> | undefined;
+      if (!filter || typeof filter !== 'object') invalid('No filter provided.');
+      if (typeof filter?.errorHashCode !== 'number' || !Number.isInteger(filter.errorHashCode)) invalid('No errorHashCode provided.');
+      const groups = await agg(
+        'incident',
+        and(eq('state', 'ACTIVE'), eq('errorHashCode', Number(filter?.errorHashCode)), tenantFilter(opts?.tenantIds)),
+        ['processDefinitionKey'],
+        {
+          distinct: 'processInstanceKey',
+        },
+      );
       const items: Record<string, unknown>[] = [];
       for (const g of groups) {
         const definition = (await store.projections.get('processDefinition', String(g.values[0]))) as Record<string, unknown> | undefined;
@@ -362,20 +390,21 @@ export function createStatisticsService(options: { readonly store: RiceFlowStore
       return offsetPage(
         sortBy(items, body?.sort as Sort, ['activeInstancesWithErrorCount', 'processDefinitionKey', 'tenantId'], [{ field: 'activeInstancesWithErrorCount', order: 'DESC' }]),
         body?.page as OffsetPage | undefined,
+        (i) => [rawKey(String(i.processDefinitionKey))],
       );
     },
     /** `GET /v2/jobs/statistics/global?from&to&jobType`. */
-    async jobsGlobal(query: { readonly from?: string; readonly to?: string; readonly jobType?: string }) {
+    async jobsGlobal(query: { readonly from?: string; readonly to?: string; readonly jobType?: string }, opts?: { readonly tenantIds?: readonly string[] }) {
       const { where } = window(query);
-      const [m] = await jobMetrics(and(where, query.jobType !== undefined ? eq('jobType', query.jobType) : undefined), []);
+      const [m] = await jobMetrics(and(where, tenantFilter(opts?.tenantIds), query.jobType !== undefined ? eq('jobType', query.jobType) : undefined), []);
       const none = metric(0, null);
       return { created: m?.created ?? none, completed: m?.completed ?? none, failed: m?.failed ?? none, isIncomplete: false };
     },
     /** `POST /v2/jobs/statistics/by-types`. */
-    async jobsByTypes(body: Body) {
+    async jobsByTypes(body: Body, opts?: { readonly tenantIds?: readonly string[] }) {
       const filter = body?.filter as Body;
       const { where } = window(filter);
-      const scoped = and(where, jobTypeFilter(filter?.jobType));
+      const scoped = and(where, tenantFilter(opts?.tenantIds), jobTypeFilter(filter?.jobType));
       const metrics = await jobMetrics(scoped, ['jobType']);
       const workers = await agg('jobEvent', and(scoped, { kind: 'not', item: eq('worker', '') }), ['jobType'], { distinct: 'worker' });
       const items = metrics.map((m) => ({
@@ -388,28 +417,28 @@ export function createStatisticsService(options: { readonly store: RiceFlowStore
       return cursorPage(items, (i) => [i.jobType], body?.page as CursorPage | undefined);
     },
     /** `POST /v2/jobs/statistics/by-workers`. */
-    async jobsByWorkers(body: Body) {
+    async jobsByWorkers(body: Body, opts?: { readonly tenantIds?: readonly string[] }) {
       const filter = body?.filter as Body;
-      if (typeof filter?.jobType !== 'string') invalid('filter.jobType is required');
+      if (typeof filter?.jobType !== 'string' || filter.jobType === '') invalid('No jobType provided.');
       const { where } = window(filter);
-      const metrics = await jobMetrics(and(where, eq('jobType', String(filter?.jobType)), { kind: 'not', item: eq('worker', '') }), ['worker']);
+      const metrics = await jobMetrics(and(where, tenantFilter(opts?.tenantIds), eq('jobType', String(filter?.jobType)), { kind: 'not', item: eq('worker', '') }), ['worker']);
       const items = metrics.map((m) => ({ worker: String(m.key[0]), created: m.created, completed: m.completed, failed: m.failed }));
       return cursorPage(items, (i) => [i.worker], body?.page as CursorPage | undefined);
     },
     /** `POST /v2/jobs/statistics/time-series`. */
-    async jobsTimeSeries(body: Body) {
+    async jobsTimeSeries(body: Body, opts?: { readonly tenantIds?: readonly string[] }) {
       const filter = body?.filter as Body;
-      if (typeof filter?.jobType !== 'string') invalid('filter.jobType is required');
+      if (typeof filter?.jobType !== 'string' || filter.jobType === '') invalid('No jobType provided.');
       const { where, r } = window(filter);
       const ms = resolutionMs(filter?.resolution as string | undefined, r.fromMs, r.toMs);
-      const metrics = await jobMetrics(and(where, eq('jobType', String(filter?.jobType))), [], { field: 'at', ms });
+      const metrics = await jobMetrics(and(where, tenantFilter(opts?.tenantIds), eq('jobType', String(filter?.jobType))), [], { field: 'at', ms });
       const items = metrics.map((m) => ({ time: String(m.key[0]), created: m.created, completed: m.completed, failed: m.failed }));
       return cursorPage(items, (i) => [i.time], body?.page as CursorPage | undefined);
     },
     /** `POST /v2/jobs/statistics/errors`: failed and thrown-error events by code and message (PROVISIONAL: both count). */
-    async jobsErrors(body: Body) {
+    async jobsErrors(body: Body, opts?: { readonly tenantIds?: readonly string[] }) {
       const filter = body?.filter as Body;
-      if (typeof filter?.jobType !== 'string') invalid('filter.jobType is required');
+      if (typeof filter?.jobType !== 'string' || filter.jobType === '') invalid('No jobType provided.');
       const { where } = window(filter);
       const codeAndMessage: Record<string, unknown> = {};
       if (filter?.errorCode !== undefined) codeAndMessage.errorCode = filter.errorCode;
@@ -418,6 +447,7 @@ export function createStatisticsService(options: { readonly store: RiceFlowStore
         'jobEvent',
         and(
           where,
+          tenantFilter(opts?.tenantIds),
           eq('jobType', String(filter?.jobType)),
           { kind: 'field', field: 'kind', cond: { in: ['FAILED', 'ERROR_THROWN'] } },
           Object.keys(codeAndMessage).length > 0 ? compileFilter('jobEvent', codeAndMessage) : undefined,
