@@ -145,6 +145,7 @@ export interface ActivateElementsInput extends InputId {
   readonly elementInstanceKey: string;
   readonly elements: readonly string[];
   readonly variables?: JsonObject;
+  readonly cancelRemainingInstances?: boolean;
 }
 export interface AssignBusinessIdInput extends InputId {
   readonly businessId: string;

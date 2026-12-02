@@ -30,7 +30,13 @@ test('selections are refused when they break the ordering, name the wrong elemen
   assert.deepEqual(refused.commands, []);
   state = step(sequential, state, { type: 'activateElements', elementInstanceKey: ah, elements: ['a'], variables: { note: 1 } }, env).state;
   assert.deepEqual(adHocProblems(sequential, state, ah, ['b']), ["'ah' is sequential and an activity is still running"]);
+  assert.deepEqual(adHocProblems(sequential, state, ah, ['b'], false, true), []);
   assert.equal(state.variables[ah].note.value, 1);
+  const replaced = step(sequential, state, { type: 'activateElements', elementInstanceKey: ah, elements: ['b'], cancelRemainingInstances: true }, env);
+  assert.ok(replaced.commands.some((c) => c.type === 'cancelJob'));
+  assert.equal(Object.values(replaced.state.instances).filter((i) => i.parentKey === ah).length, 1);
+  assert.equal(Object.values(replaced.state.instances).find((i) => i.parentKey === ah)?.elementId, 'b');
+  state = replaced.state;
   const job = Object.keys(state.jobs)[0];
   state = step(sequential, state, { type: 'jobCompleted', jobKey: job, payload: { variables: { done: true } } }, env).state;
   assert.equal(state.status, 'completed');
