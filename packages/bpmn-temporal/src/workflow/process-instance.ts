@@ -392,12 +392,13 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
           elementInstanceKey: u.elementInstanceKey,
           elements: u.elements,
           ...(u.variables !== undefined ? { variables: u.variables } : {}),
+          ...(u.cancelRemainingInstances !== undefined ? { cancelRemainingInstances: u.cancelRemainingInstances } : {}),
         }),
       {
         validator: (u) => {
           refuseWhenFinished();
           if (!awaitingStart() && !known(u.inputId) && ir) {
-            const problems = adHocProblems(ir, engine, u.elementInstanceKey, u.elements);
+            const problems = adHocProblems(ir, engine, u.elementInstanceKey, u.elements, false, u.cancelRemainingInstances === true);
             if (problems.length > 0) throw ApplicationFailure.nonRetryable(`activateElements refused: ${problems.join('; ')}`, 'AdHocSelectionRefused', problems);
           }
         },
@@ -807,7 +808,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         }
       }
       if (event.type === 'activateElements') {
-        const problems = adHocProblems(ir!, engine, event.elementInstanceKey, event.elements);
+        const problems = adHocProblems(ir!, engine, event.elementInstanceKey, event.elements, false, event.cancelRemainingInstances === true);
         if (problems.length > 0) {
           reject(item, ApplicationFailure.nonRetryable(`activateElements refused: ${problems.join('; ')}`, 'AdHocSelectionRefused', problems));
           return 'rejected';

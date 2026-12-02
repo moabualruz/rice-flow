@@ -683,8 +683,11 @@ export class Engine extends Run {
     this.queue.push({ op: 'scopeCheck', key: instance.key });
   }
 
-  override onActivateElements(elementInstanceKey: string, elements: readonly string[], variables: JsonObject): void {
-    if (adHocProblems(this.ir, this.state, elementInstanceKey, elements).length > 0) return;
+  override onActivateElements(elementInstanceKey: string, elements: readonly string[], variables: JsonObject, cancelRemainingInstances = false): void {
+    if (adHocProblems(this.ir, this.state, elementInstanceKey, elements, false, cancelRemainingInstances).length > 0) return;
+    if (cancelRemainingInstances) {
+      for (const child of this.childrenOf(elementInstanceKey).reverse()) this.terminate(child);
+    }
     for (const [name, value] of Object.entries(variables)) this.setLocal(elementInstanceKey, name, value);
     const scope = this.instance(elementInstanceKey);
     if (scope) scope.attrs = { ...(scope.attrs ?? {}), activated: true };
@@ -731,7 +734,14 @@ export class Engine extends Run {
 
 // Why a selection of activities in a running ad hoc subprocess instance would be refused (empty when it is accepted). The
 // adapter's update validator calls this; `step` ignores a refused selection.
-export function adHocProblems(ir: BpmnIr, state: EngineState, elementInstanceKey: string, elements: readonly string[], initial = false): string[] {
+export function adHocProblems(
+  ir: BpmnIr,
+  state: EngineState,
+  elementInstanceKey: string,
+  elements: readonly string[],
+  initial = false,
+  cancelRemainingInstances = false,
+): string[] {
   const instance = state.instances[elementInstanceKey];
   const graph = graphOf(ir);
   const element = instance && instance.role === 'element' && graph.has(instance.elementId) ? graph.element(instance.elementId) : undefined;
@@ -744,7 +754,7 @@ export function adHocProblems(ir: BpmnIr, state: EngineState, elementInstanceKey
   if (element.adHoc.ordering === 'sequential') {
     if (elements.length > 1) problems.push(`'${element.id}' is sequential: select one activity at a time`);
     const running = Object.values(state.instances).some((i) => i.parentKey === elementInstanceKey);
-    if (!initial && running) problems.push(`'${element.id}' is sequential and an activity is still running`);
+    if (!initial && !cancelRemainingInstances && running) problems.push(`'${element.id}' is sequential and an activity is still running`);
   }
   return problems;
 }
