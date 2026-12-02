@@ -52,6 +52,8 @@ export function byLanguage(languages: {
           return languages.xpath ? languages.xpath.evaluate(program, context) : { ok: false, message: 'no XPath evaluator is configured' };
         case 'juel':
           return languages.juel ? languages.juel.evaluate(program, context) : { ok: false, message: 'no JUEL evaluator is configured' };
+        case 'variable':
+          return { ok: true, value: Object.hasOwn(context.variables, program.source) ? (context.variables[program.source] ?? null) : null };
         case 'unevaluable':
           return { ok: false, message: `expression ${JSON.stringify(program.source)} compiles in no supported language (${program.reason})` };
         default:
