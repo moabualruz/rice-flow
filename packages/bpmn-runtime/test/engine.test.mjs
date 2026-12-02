@@ -200,7 +200,10 @@ test('a send task with a message and no binding publishes the message and comple
 test('every taken sequence flow is projected with its flow id, source instance, scope and time', () => {
   const first = step(oneJob, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
   const second = step(oneJob, first.state, { type: 'jobCompleted', jobKey: Object.keys(first.state.jobs)[0], payload: {} }, env);
-  const flows = [...first.commands, ...second.commands].filter((c) => c.type === 'project').flatMap((c) => c.records).filter((r) => r.valueType === 'sequenceFlow');
+  const flows = [...first.commands, ...second.commands]
+    .filter((c) => c.type === 'project')
+    .flatMap((c) => c.records)
+    .filter((r) => r.valueType === 'sequenceFlow');
   assert.deepEqual(
     flows.map((r) => [r.intent, r.elementId, r.scopeKey, r.value]),
     [

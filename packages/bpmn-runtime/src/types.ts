@@ -106,7 +106,17 @@ export interface Incident {
   readonly jobKey?: string;
 }
 
-export type ProjectionValueType = 'processInstance' | 'elementInstance' | 'variable' | 'incident' | 'job' | 'userTask' | 'messageSubscription' | 'signalSubscription' | 'timer' | 'sequenceFlow';
+export type ProjectionValueType =
+  | 'processInstance'
+  | 'elementInstance'
+  | 'variable'
+  | 'incident'
+  | 'job'
+  | 'userTask'
+  | 'messageSubscription'
+  | 'signalSubscription'
+  | 'timer'
+  | 'sequenceFlow';
 
 export interface ProjectionRecord {
   readonly processInstanceKey: string;
