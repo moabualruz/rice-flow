@@ -1,5 +1,6 @@
 export * from './activities.js';
 export * from './compiler.js';
+export * from './conditionals.js';
 export * from './decision.js';
 export * from './deployment.js';
 export * from './derived.js';

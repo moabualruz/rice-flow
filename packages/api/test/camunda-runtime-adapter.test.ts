@@ -306,4 +306,87 @@ describe('CamundaRuntime adapter', () => {
     const resetCalls = calls.filter((c) => c.name === 'setClock' && (c.args as { pinnedAtMs: number | null }).pinnedAtMs === null);
     assert.equal(resetCalls.length, 2);
   });
+
+  test('conditional evaluation starts matching deployed conditional start events via /v2/conditionals/evaluation', async () => {
+    const { store, calls } = await setup();
+    const { createBpmnCompiler, createConditionalEvaluationService, createDeploymentService } = await import('@moabualruz/rice-flow-runtime-services');
+    const { bpmnLanguages } = await import('@moabualruz/rice-flow-bpmn-temporal');
+    const { conditionalStartProcess } = await import('../src/camunda/conformance/scenarios.ts');
+    const { feel } = bpmnLanguages();
+    const gatewayPort = {
+      deliverMessage: async () => 'accepted' as const,
+      startInstance: async (start: unknown) => void calls.push({ kind: 'start', args: start }),
+      signal: async () => undefined,
+    };
+    const schedules = { upsert: async () => undefined, remove: async () => undefined, list: async () => [] as string[] };
+    const deployments = createDeploymentService({ store, bpmn: createBpmnCompiler({ feel }), schedules });
+    const conditionals = createConditionalEvaluationService({ store, gateway: gatewayPort });
+    const runtime = createCamundaRuntimeAdapter({
+      store,
+      services: {
+        deployments,
+        conditionals,
+        router: {
+          publish: async () => ({ tenantId: '<default>', messageKey: '1' }),
+          correlate: async () => ({ tenantId: '<default>', messageKey: '1', processInstanceKey: '1' }),
+          broadcastSignal: async () => ({ tenantId: '<default>', signalKey: '1' }),
+        },
+        jobs: {
+          activate: async () => [],
+          complete: async () => undefined,
+          fail: async () => undefined,
+          throwError: async () => undefined,
+          pumpOutcomes: async () => 0,
+        },
+        decide: async () => ({ decisionEvaluationKey: '1', output: null }),
+      },
+      gateway: gatewayPort,
+      client: { workflow: { getHandle: () => ({}) } } as never,
+    });
+    const gateway = createGateway({
+      auth: { anonymous: { subject: 'a', roles: ['admin'], namespaces: ['*'], tenants: ['*'] } },
+      modules: [camundaModule({ store: store.projections, runtime })],
+    });
+    const port = (await gateway.listen()).port;
+    try {
+      const deployRes = await deployments.deploy({ resources: [{ name: 'rf-cond.bpmn', content: conditionalStartProcess('rf-cond') }], tenantId: '<default>' });
+      const defKey = deployRes.deployments[0]?.processDefinition?.processDefinitionKey as string;
+
+      const missing = await fetch(`http://127.0.0.1:${port}/v2/conditionals/evaluation`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ variables: { go: true }, processDefinitionKey: '1' }),
+      });
+      assert.equal(missing.status, 404);
+
+      const noMatch = await fetch(`http://127.0.0.1:${port}/v2/conditionals/evaluation`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ variables: { go: false } }),
+      });
+      assert.equal(noMatch.status, 200);
+      const noMatchBody = (await noMatch.json()) as { processInstances: unknown[] };
+      assert.deepEqual(noMatchBody.processInstances, []);
+
+      const match = await fetch(`http://127.0.0.1:${port}/v2/conditionals/evaluation`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ variables: { go: true }, processDefinitionKey: defKey }),
+      });
+      assert.equal(match.status, 200);
+      const matchBody = (await match.json()) as {
+        conditionalEvaluationKey: string;
+        tenantId: string;
+        processInstances: { processDefinitionKey: string; processInstanceKey: string }[];
+      };
+      assert.ok(matchBody.conditionalEvaluationKey);
+      assert.equal(matchBody.tenantId, '<default>');
+      assert.equal(matchBody.processInstances.length, 1);
+      assert.equal(matchBody.processInstances[0].processDefinitionKey, defKey);
+      assert.equal(calls.filter((c) => c.kind === 'start').length, 1);
+    } finally {
+      await gateway.close();
+      await store.close();
+    }
+  });
 });
