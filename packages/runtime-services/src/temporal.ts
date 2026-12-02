@@ -68,7 +68,7 @@ export function createTemporalGateway(options: TemporalOptions): ProcessInstance
     },
     async startInstance(start) {
       try {
-        await client.workflow.start(PROCESS_INSTANCE_WORKFLOW, startOptions(start) as never);
+        await client.workflow.start(PROCESS_INSTANCE_WORKFLOW, startOptions(start));
       } catch (error) {
         if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;
       }
@@ -110,7 +110,7 @@ export function createTemporalSchedules(options: TemporalOptions): TimerSchedule
         definitionKey: schedule.definitionKey,
         irSha256: schedule.irSha256,
         processDefinitionVersion: schedule.processDefinitionVersion,
-      } as Parameters<typeof upsertTimerStartSchedule>[1]);
+      });
     },
     async remove(ref) {
       try {
