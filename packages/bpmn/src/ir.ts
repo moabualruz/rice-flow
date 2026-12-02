@@ -123,6 +123,8 @@ interface IrElementBase {
 export interface IrEvent extends IrElementBase {
   readonly kind: IrEventKind;
   readonly event: IrEventDefinition;
+  /** Camunda 7 asynchronous continuations before or after the event (a persistence boundary; every Temporal step is one). */
+  readonly async?: IrAsync;
   /** Start events of event subprocesses and boundary events; omitted elsewhere. */
   readonly interrupting?: boolean;
   /** Boundary events: the activity id they are attached to. */
@@ -156,6 +158,8 @@ export interface IrTask extends IrElementBase {
 export interface IrGateway extends IrElementBase {
   readonly kind: 'gateway';
   readonly gatewayType: IrGatewayType;
+  /** Camunda 7 asynchronous continuations before or after the gateway. */
+  readonly async?: IrAsync;
   /** Complex gateway activation condition. */
   readonly activation?: IrProgram;
   /** Event-based gateways that instantiate the process. */
@@ -351,6 +355,8 @@ export interface IrFlow {
   readonly condition?: IrProgram;
   readonly isDefault: boolean;
   readonly name?: string;
+  /** Vendor data the engine does not execute (for example Camunda 7 `camunda:properties` on a flow), kept for export. */
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export type IrScopeKind = 'process' | 'subProcess' | 'eventSubProcess' | 'transaction' | 'adHocSubProcess' | 'multiInstanceBody';
