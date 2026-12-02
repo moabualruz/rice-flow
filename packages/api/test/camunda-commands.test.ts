@@ -96,6 +96,7 @@ function fakeRuntime(ops: OpsState = { suspended: false, businessId: false }): C
     migrateProcessInstance: async () => undefined,
     activateAdHocActivities: async () => undefined,
     setVariables: async () => undefined,
+    createBatchOperation: async (request) => ({ batchOperationKey: '1', batchOperationType: request.type }),
   };
 }
 

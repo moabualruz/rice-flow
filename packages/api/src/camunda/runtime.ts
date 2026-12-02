@@ -229,6 +229,48 @@ export interface DecisionEvaluation {
  */
 export type TenantScope = readonly string[] | undefined;
 
+export type BatchOperationType =
+  | 'CANCEL_PROCESS_INSTANCE'
+  | 'DELETE_PROCESS_INSTANCE'
+  | 'MIGRATE_PROCESS_INSTANCE'
+  | 'MODIFY_PROCESS_INSTANCE'
+  | 'RESOLVE_INCIDENT'
+  | 'RESUME_PROCESS_INSTANCE'
+  | 'SUSPEND_PROCESS_INSTANCE'
+  | 'DELETE_DECISION_INSTANCE'
+  | 'UPDATE_JOB';
+
+export type BatchOperationRequest =
+  | { readonly type: 'CANCEL_PROCESS_INSTANCE'; readonly filter: Readonly<Record<string, unknown>> }
+  | { readonly type: 'DELETE_PROCESS_INSTANCE'; readonly filter: Readonly<Record<string, unknown>> }
+  | {
+      readonly type: 'MIGRATE_PROCESS_INSTANCE';
+      readonly filter: Readonly<Record<string, unknown>>;
+      readonly migrationPlan: {
+        readonly targetProcessDefinitionKey: string;
+        readonly mappingInstructions: MigrationPlan['mappings'];
+      };
+    }
+  | {
+      readonly type: 'MODIFY_PROCESS_INSTANCE';
+      readonly filter: Readonly<Record<string, unknown>>;
+      readonly moveInstructions: readonly { readonly sourceElementId: string; readonly targetElementId: string }[];
+    }
+  | { readonly type: 'RESOLVE_INCIDENT'; readonly filter: Readonly<Record<string, unknown>> }
+  | { readonly type: 'RESUME_PROCESS_INSTANCE'; readonly filter: Readonly<Record<string, unknown>> }
+  | { readonly type: 'SUSPEND_PROCESS_INSTANCE'; readonly filter: Readonly<Record<string, unknown>> }
+  | { readonly type: 'DELETE_DECISION_INSTANCE'; readonly filter: Readonly<Record<string, unknown>> }
+  | {
+      readonly type: 'UPDATE_JOB';
+      readonly filter: Readonly<Record<string, unknown>>;
+      readonly changeset: { readonly retries?: number; readonly timeout?: number; readonly priority?: number };
+    };
+
+export interface BatchActor {
+  readonly actorType: 'CLIENT' | 'USER' | null;
+  readonly actorId: string | null;
+}
+
 export interface CamundaRuntime {
   deploy(resources: readonly DeploymentResource[], tenantId: string): Promise<DeploymentResult>;
   createProcessInstance(request: CreateProcessInstance): Promise<CreatedProcessInstance>;
@@ -303,4 +345,10 @@ export interface CamundaRuntime {
   deleteResource(resourceKey: string, options: { readonly deleteHistory?: boolean }, scope: TenantScope): Promise<{ readonly resourceKey: string; readonly batchOperation: null }>;
   pinClock(timestamp: number): Promise<void>;
   resetClock(): Promise<void>;
+  /** Creates and executes a batch operation across entities matching `request.filter` inside `scope`. */
+  createBatchOperation(
+    request: BatchOperationRequest,
+    scope: TenantScope,
+    actor?: BatchActor,
+  ): Promise<{ readonly batchOperationKey: string; readonly batchOperationType: BatchOperationType }>;
 }

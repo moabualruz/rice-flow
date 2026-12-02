@@ -187,6 +187,9 @@ const VIRTUAL: Partial<Record<Entity, Readonly<Record<string, Virtual>>>> = {
     batchOperationId: renamed('batchOperationIds'),
     batchOperationKey: renamed('batchOperationIds'),
   },
+  batchOperation: {
+    operationType: renamed('batchOperationType'),
+  },
 };
 
 /** Process instance filters that test one element instance together. */

@@ -1,4 +1,5 @@
 export * from './auth.js';
+export * from './camunda/batch.js';
 export * from './camunda/body.js';
 export * from './camunda/cluster.js';
 export * from './camunda/conformance/scenario.js';

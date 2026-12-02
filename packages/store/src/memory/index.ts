@@ -111,7 +111,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
         const t = table(tables, write.entity);
         const before = t.get(key) as Record<string, unknown> | undefined;
         if ('delete' in write) t.delete(key);
-        else put(write.entity, key, write.row);
+        else put(write.entity, key, write.row as EntityRow<Entity>);
         for (const row of [before, 'delete' in write ? undefined : (write.row as Record<string, unknown>)]) {
           const g = row && LATEST_FLAGGED.includes(write.entity) ? versionGroup(write.entity, row) : undefined;
           if (g) groups.add(g);
@@ -175,7 +175,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       let deleted = pi !== undefined;
       const deletedJobKeys = new Set<string>();
       for (const entity of ENTITY_NAMES) {
-        if (entity === 'jobEvent') continue;
+        if (entity === 'jobEvent' || entity === 'batchOperationItem') continue;
         const t = table(tables, entity);
         for (const [k, row] of [...t.entries()]) {
           const r = row as Record<string, unknown>;

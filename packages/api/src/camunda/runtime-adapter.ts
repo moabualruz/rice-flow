@@ -39,6 +39,7 @@ import {
 import { isStoreError, type RiceFlowStore } from '@moabualruz/rice-flow-store';
 import type { Client } from '@temporalio/client';
 import { GatewayError, GrpcCode } from '../errors.js';
+import { runBatchOperation } from './batch.js';
 import { CamundaRejection, type CamundaRuntime, reasons, type TenantScope } from './runtime.js';
 
 type JsonObject = { [key: string]: unknown };
@@ -152,7 +153,14 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
     return item ? await get('processDefinition', String(item.processDefinitionKey)) : undefined;
   };
 
-  return {
+  const resolveInstanceIncidents = async (processInstanceKey: string, scope: TenantScope) => {
+    const incidents = await projections.search('incident', { filter: { processInstanceKey, state: 'ACTIVE' }, page: { limit: 1000 } }, scope ? { tenantIds: scope } : {});
+    for (const incident of incidents.items) {
+      await handle(processInstanceKey).executeUpdate(resolveIncidentDef, { args: [{ inputId: inputId(), incidentKey: String(incident.incidentKey) }] });
+    }
+  };
+
+  const runtime: CamundaRuntime = {
     async deploy(resources, tenantId) {
       try {
         return (await services.deployments.deploy({
@@ -258,10 +266,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
     },
 
     async resolveProcessInstanceIncidents(processInstanceKey, scope) {
-      const incidents = await projections.search('incident', { filter: { processInstanceKey, state: 'ACTIVE' }, page: { limit: 1000 } }, scope ? { tenantIds: scope } : {});
-      for (const incident of incidents.items) {
-        await handle(processInstanceKey).executeUpdate(resolveIncidentDef, { args: [{ inputId: inputId(), incidentKey: String(incident.incidentKey) }] });
-      }
+      await resolveInstanceIncidents(processInstanceKey, scope);
       const key = (await projections.allocateKeys(1)).start;
       return { batchOperationKey: key, batchOperationType: 'RESOLVE_INCIDENT' };
     },
@@ -568,5 +573,26 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
       pinnedClockMs = null;
       await broadcastClock(null);
     },
+
+    async createBatchOperation(request, scope, actor) {
+      return runBatchOperation(
+        {
+          projections,
+          now: clockNow,
+          cancelProcessInstance: (key, s) => runtime.cancelProcessInstance(key, s),
+          deleteProcessInstance: (key, s) => runtime.deleteProcessInstance(key, s),
+          migrateProcessInstance: (key, req, s) => runtime.migrateProcessInstance(key, req, s),
+          modifyProcessInstance: (key, plan, s) => runtime.modifyProcessInstance(key, plan, s),
+          resolveProcessInstanceIncidents: (key, s) => resolveInstanceIncidents(key, s),
+          resumeProcessInstance: (key, s) => runtime.resumeProcessInstance(key, s),
+          suspendProcessInstance: (key, s) => runtime.suspendProcessInstance(key, s),
+          updateJob: (key, changeset, s) => runtime.updateJob(key, changeset, s),
+        },
+        request,
+        scope,
+        actor,
+      );
+    },
   };
+  return runtime;
 }

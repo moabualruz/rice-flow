@@ -30,10 +30,6 @@ export const IN_SCOPE_GROUPS: readonly string[] = [
 /** Deferred in-scope endpoints, matched by `<METHOD> <path>`, each with the reason. */
 export const DEFERRED: readonly (readonly [RegExp, string])[] = [
   [/^[A-Z]+ \/cluster\/v2\//, 'cluster-wide endpoints describe Zeebe brokers and partitions; mapping them to the Temporal cluster is a follow-up'],
-  [
-    /^POST \/v2\/(process-instances\/(cancellation|deletion|migration|modification|incident-resolution|resumption|suspension)|decision-instances\/deletion|jobs\/batch-update)$/,
-    'batch operations need the batch operation service',
-  ],
 ];
 
 export function deferralOf(method: string, path: string): string | undefined {

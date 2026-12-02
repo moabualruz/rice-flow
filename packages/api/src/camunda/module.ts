@@ -22,7 +22,7 @@ import { ALL, type Principal } from '../principal.js';
 import type { HandlerResult, HttpMethod, RouteContext, RouteDefinition } from '../router.js';
 import { any, arr, bind, bool, enumOf, filterOf, int, map, obj, parseJson, type Schema, str } from './body.js';
 import { type ClusterInfoSource, topologyBody } from './cluster.js';
-import { AUDIT_LOG_SPEC, CORRELATED_MESSAGE_SUBSCRIPTION_SPEC, project, RESOURCE_SPEC, RESOURCES, type ResourceSpec } from './entities.js';
+import { AUDIT_LOG_SPEC, CORRELATED_MESSAGE_SUBSCRIPTION_SPEC, project, RESOURCE_BY_SEGMENT, RESOURCE_SPEC, RESOURCES, type ResourceSpec } from './entities.js';
 import { evaluateExpression } from './expression.js';
 import inventory from './inventory.json' with { type: 'json' };
 import { bindingError, commandRejection, invalidArgument, invalidKey, notFoundProblem, rejection, renderCamundaProblem } from './problem.js';
@@ -83,7 +83,7 @@ function scalarSchema(entity: Entity, resource: ResourceSpec, field: string): Sc
   }
 }
 
-function searchSchema(resource: ResourceSpec): Schema {
+function searchFilterFields(resource: ResourceSpec): Record<string, Schema> {
   const filterFields: Record<string, Schema> = {};
   for (const field of [...resource.fields, ...(resource.filterExtras ?? [])]) {
     if (resource.filterExcluded?.includes(field)) continue;
@@ -94,17 +94,75 @@ function searchSchema(resource: ResourceSpec): Schema {
     filterFields.candidateGroup = filterOf(str);
     filterFields.candidateUser = filterOf(str);
   }
+  return filterFields;
+}
+
+function searchSchema(resource: ResourceSpec): Schema {
   return obj({
-    filter: obj(filterFields),
+    filter: obj(searchFilterFields(resource)),
     sort: arr(obj({ field: enumOf(resource.sortable), order: enumOf(['ASC', 'DESC']) })),
     page: obj({ from: int, limit: int, after: str, before: str }),
   });
+}
+
+const PROCESS_INSTANCE_BATCH_EXTRAS: Readonly<Record<string, Schema>> = {
+  variables: arr(obj({ name: str, value: any })),
+  elementId: filterOf(str),
+  elementInstanceState: filterOf(enumOf(['ACTIVE', 'COMPLETED', 'TERMINATED'])),
+  hasElementInstanceIncident: filterOf(bool),
+  errorMessage: filterOf(str),
+  incidentErrorHashCode: filterOf(int),
+  hasRetriesLeft: bool,
+  batchOperationId: filterOf(str),
+  batchOperationKey: filterOf(str),
+};
+
+function batchFilterSchema(resource: ResourceSpec): Schema {
+  const base = searchFilterFields(resource);
+  if (resource.entity !== 'processInstance') return obj(base);
+  const all = { ...base, ...PROCESS_INSTANCE_BATCH_EXTRAS };
+  return obj({ ...all, $or: arr(obj(all)) });
 }
 
 interface SearchBody {
   filter?: Record<string, unknown>;
   sort?: { field: string; order?: string }[];
   page?: { from?: number; limit?: number; after?: string; before?: string };
+}
+
+function validateFilterKeys(resource: ResourceSpec, filter: Record<string, unknown> | undefined): void {
+  if (!filter) return;
+  for (const [field, value] of Object.entries(filter)) {
+    if (field === '$or' && Array.isArray(value)) {
+      for (const branch of value) {
+        if (branch && typeof branch === 'object') validateFilterKeys(resource, branch as Record<string, unknown>);
+      }
+      continue;
+    }
+    if (!resource.keyFields.includes(field)) continue;
+    const values =
+      typeof value === 'object' && value !== null
+        ? Object.entries(value).flatMap(([op, operand]) => (op === '$exists' ? [] : Array.isArray(operand) ? operand : [operand]))
+        : [value];
+    for (const item of values) if (!KEY_VALUE.test(String(item))) throw invalidKey(field, item);
+  }
+}
+
+function validateAllowedBatchState(filter: Record<string, unknown>, allowed: readonly string[]): void {
+  const raw = filter.state;
+  if (raw === undefined) return;
+  const reject = (value: unknown) => invalidArgument(`Batch operation filter state '${String(value)}' is invalid; only [${allowed.join(', ')}] may be targeted.`);
+  if (typeof raw === 'string') {
+    if (!allowed.includes(raw)) throw reject(raw);
+    return;
+  }
+  if (typeof raw === 'object' && raw !== null) {
+    const op = raw as Record<string, unknown>;
+    if (typeof op.$eq === 'string' && !allowed.includes(op.$eq)) throw reject(op.$eq);
+    if (Array.isArray(op.$in)) {
+      for (const item of op.$in) if (typeof item !== 'string' || !allowed.includes(item)) throw reject(item);
+    }
+  }
 }
 
 function validateSearch(resource: ResourceSpec, body: SearchBody): void {
@@ -115,14 +173,7 @@ function validateSearch(resource: ResourceSpec, body: SearchBody): void {
     const value = page[name];
     if (value !== undefined && value < 0) throw invalidArgument(`The value for page.${name} is '${value}' but must be a non-negative number.`);
   }
-  for (const [field, value] of Object.entries(body.filter ?? {})) {
-    if (!resource.keyFields.includes(field)) continue;
-    const values =
-      typeof value === 'object' && value !== null
-        ? Object.entries(value).flatMap(([op, operand]) => (op === '$exists' ? [] : Array.isArray(operand) ? operand : [operand]))
-        : [value];
-    for (const item of values) if (!KEY_VALUE.test(String(item))) throw invalidKey(field, item);
-  }
+  validateFilterKeys(resource, body.filter);
 }
 
 async function bodyOf(req: IncomingMessage, maxBytes?: number): Promise<unknown> {
@@ -803,6 +854,138 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
       mappingInstructions: arr(obj({ sourceElementId: str, targetElementId: str })),
       operationReference: int,
     });
+    const piResource = RESOURCE_BY_SEGMENT.get('process-instances') as ResourceSpec;
+    const diResource = RESOURCE_BY_SEGMENT.get('decision-instances') as ResourceSpec;
+    const jobResource = RESOURCE_BY_SEGMENT.get('jobs') as ResourceSpec;
+    const piBatchFilter = batchFilterSchema(piResource);
+    const diBatchFilter = batchFilterSchema(diResource);
+    const jobBatchFilter = batchFilterSchema(jobResource);
+    const batchActor = (c: RouteContext) => (c.principal ? { actorType: 'CLIENT' as const, actorId: c.principal.subject } : undefined);
+    const registerProcessFilterBatch = (
+      path: string,
+      operationId: string,
+      type: 'CANCEL_PROCESS_INSTANCE' | 'DELETE_PROCESS_INSTANCE' | 'RESOLVE_INCIDENT' | 'RESUME_PROCESS_INSTANCE' | 'SUSPEND_PROCESS_INSTANCE',
+      allowedStates?: readonly string[],
+    ) => {
+      const schema = obj({ filter: piBatchFilter, operationReference: int });
+      add(
+        'POST',
+        path,
+        operationId,
+        async (c) => {
+          const body = bind<{ filter?: Record<string, unknown> }>(schema, await bodyOf(c.req));
+          if (body.filter === undefined) throw invalidArgument('No filter provided.');
+          validateFilterKeys(piResource, body.filter);
+          if (allowedStates) validateAllowedBatchState(body.filter, allowedStates);
+          return json(200, await runtime().createBatchOperation({ type, filter: body.filter }, tenantsOf(c.principal), batchActor(c)));
+        },
+        'writer',
+      );
+    };
+    registerProcessFilterBatch('/process-instances/cancellation', 'cancelProcessInstancesBatchOperation', 'CANCEL_PROCESS_INSTANCE', ['ACTIVE', 'SUSPENDED']);
+    registerProcessFilterBatch('/process-instances/deletion', 'deleteProcessInstancesBatchOperation', 'DELETE_PROCESS_INSTANCE');
+    registerProcessFilterBatch('/process-instances/incident-resolution', 'resolveIncidentsBatchOperation', 'RESOLVE_INCIDENT');
+    registerProcessFilterBatch('/process-instances/resumption', 'resumeProcessInstancesBatchOperation', 'RESUME_PROCESS_INSTANCE', ['SUSPENDED']);
+    registerProcessFilterBatch('/process-instances/suspension', 'suspendProcessInstancesBatchOperation', 'SUSPEND_PROCESS_INSTANCE', ['ACTIVE']);
+    add(
+      'POST',
+      '/process-instances/migration',
+      'migrateProcessInstancesBatchOperation',
+      async (c) => {
+        const body = bind<{
+          filter?: Record<string, unknown>;
+          migrationPlan?: { targetProcessDefinitionKey?: string; mappingInstructions?: { sourceElementId?: string; targetElementId?: string }[] };
+        }>(
+          obj({
+            filter: piBatchFilter,
+            migrationPlan: obj({ targetProcessDefinitionKey: str, mappingInstructions: arr(obj({ sourceElementId: str, targetElementId: str })) }),
+            operationReference: int,
+          }),
+          await bodyOf(c.req),
+        );
+        if (body.filter === undefined) throw invalidArgument('No filter provided.');
+        validateFilterKeys(piResource, body.filter);
+        if (!body.migrationPlan) throw invalidArgument('No migrationPlan provided.');
+        if (!body.migrationPlan.targetProcessDefinitionKey) throw invalidArgument('No targetProcessDefinitionKey provided.');
+        if (!KEY_VALUE.test(body.migrationPlan.targetProcessDefinitionKey)) throw invalidKey('targetProcessDefinitionKey', body.migrationPlan.targetProcessDefinitionKey);
+        if (body.migrationPlan.mappingInstructions === undefined) throw invalidArgument('No mappingInstructions provided.');
+        const mappingInstructions = body.migrationPlan.mappingInstructions.map((m) => {
+          if (!m.sourceElementId || !m.targetElementId) throw invalidArgument('Each mappingInstruction requires sourceElementId and targetElementId.');
+          return { sourceElementId: m.sourceElementId, targetElementId: m.targetElementId };
+        });
+        return json(
+          200,
+          await runtime().createBatchOperation(
+            {
+              type: 'MIGRATE_PROCESS_INSTANCE',
+              filter: body.filter,
+              migrationPlan: { targetProcessDefinitionKey: body.migrationPlan.targetProcessDefinitionKey, mappingInstructions },
+            },
+            tenantsOf(c.principal),
+            batchActor(c),
+          ),
+        );
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/process-instances/modification',
+      'modifyProcessInstancesBatchOperation',
+      async (c) => {
+        const body = bind<{
+          filter?: Record<string, unknown>;
+          moveInstructions?: { sourceElementId?: string; targetElementId?: string }[];
+        }>(
+          obj({
+            filter: piBatchFilter,
+            moveInstructions: arr(obj({ sourceElementId: str, targetElementId: str })),
+            operationReference: int,
+          }),
+          await bodyOf(c.req),
+        );
+        if (body.filter === undefined) throw invalidArgument('No filter provided.');
+        validateFilterKeys(piResource, body.filter);
+        if (!body.moveInstructions?.length) throw invalidArgument('No moveInstructions provided.');
+        const moveInstructions = body.moveInstructions.map((m) => {
+          if (!m.sourceElementId || !m.targetElementId) throw invalidArgument('Each moveInstruction requires sourceElementId and targetElementId.');
+          return { sourceElementId: m.sourceElementId, targetElementId: m.targetElementId };
+        });
+        return json(200, await runtime().createBatchOperation({ type: 'MODIFY_PROCESS_INSTANCE', filter: body.filter, moveInstructions }, tenantsOf(c.principal), batchActor(c)));
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/decision-instances/deletion',
+      'deleteDecisionInstancesBatchOperation',
+      async (c) => {
+        const body = bind<{ filter?: Record<string, unknown> }>(obj({ filter: diBatchFilter, operationReference: int }), await bodyOf(c.req));
+        if (body.filter === undefined) throw invalidArgument('No filter provided.');
+        validateFilterKeys(diResource, body.filter);
+        return json(200, await runtime().createBatchOperation({ type: 'DELETE_DECISION_INSTANCE', filter: body.filter }, tenantsOf(c.principal), batchActor(c)));
+      },
+      'writer',
+    );
+    add(
+      'POST',
+      '/jobs/batch-update',
+      'updateJobsBatchOperation',
+      async (c) => {
+        const body = bind<{ filter?: Record<string, unknown>; changeset?: { retries?: number; timeout?: number; priority?: number } }>(
+          obj({ filter: jobBatchFilter, changeset: obj({ retries: int, timeout: int, priority: int }), operationReference: int }),
+          await bodyOf(c.req),
+        );
+        if (body.filter === undefined || Object.keys(body.filter).length === 0) throw invalidArgument('No job filter criteria provided.');
+        validateFilterKeys(jobResource, body.filter);
+        const changeset = body.changeset ?? {};
+        if (changeset.retries === undefined && changeset.timeout === undefined && changeset.priority === undefined)
+          throw invalidArgument('At least one of [retries, timeout, priority] is required.');
+        return json(200, await runtime().createBatchOperation({ type: 'UPDATE_JOB', filter: body.filter, changeset }, tenantsOf(c.principal), batchActor(c)));
+      },
+      'writer',
+    );
+
     add(
       'POST',
       '/process-instances/{processInstanceKey}/migration',
