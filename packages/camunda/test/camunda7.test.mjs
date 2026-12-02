@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { validateIr } from '@moabualruz/rice-flow-bpmn';
-import { juelIdentity } from '@moabualruz/rice-flow-juel';
+import { juelCollectionSource, juelIdentity } from '@moabualruz/rice-flow-juel';
 import {
   CAMUNDA7_COVERAGE,
   compileCamunda,
@@ -15,8 +15,6 @@ import {
   exportCamunda7,
   ingestCamunda7,
   ingestCamunda8,
-  JUEL_COLLECTION_REASON,
-  JUEL_LANGUAGE,
   SCRIPT_PARAMETER_REASON,
 } from '../dist/index.js';
 import { run } from './engine-driver.mjs';
@@ -127,8 +125,8 @@ const checks = {
   InputOutputParameter: () => assert.deepEqual(f('charge').io.inputs[2], { target: 'nothing' }),
   InputOutputParameterDefinition: () => assert.ok(f('charge').io.inputs[4].source.feel),
   List: () => {
-    // Interim (owner ruling): a list with JUEL entries waits for compileJuelCollection in rice-flow-juel.
-    assert.deepEqual(f('charge').io.inputs[3], { target: 'tags', source: { kind: 'unevaluable', source: 'a, ${tag}', language: JUEL_LANGUAGE, reason: JUEL_COLLECTION_REASON } });
+    // One JUEL collection program (rice-flow-juel compileJuelCollection): `a` stays a literal, `${tag}` is evaluated.
+    assert.deepEqual(f('charge').io.inputs[3], { target: 'tags', source: { juel: juelCollectionSource({ kind: 'list', items: ['a', '${tag}'] }) } });
     assert.equal(f('charge').extensions.parameterDefinitions['input tags'].$type, 'camunda:List');
   },
   Map: () => assert.deepEqual(f('charge').io.inputs[4], { target: 'meta', source: { feel: '{"k": "v", "n": ["1"]}' } }),
@@ -388,7 +386,7 @@ test('JUEL programs record the expected type of their site', async () => {
   // `object` is the default and is omitted from the IR form (toIrJuelProgram).
   assert.deepEqual(
     [u.assignee.expectedType, u.dueDate.expectedType, u.priority.expectedType, x.binding.type.expectedType, x.io.inputs[0].source.expectedType],
-    ['string', 'string', 'long', 'string', undefined],
+    ['string', undefined, 'long', 'string', undefined],
   );
 });
 
@@ -400,3 +398,15 @@ function juelText(value, path = '') {
   if (typeof value.kind === 'string' && typeof value.source === 'string') return [];
   return Object.entries(value).flatMap(([key, inner]) => (key === 'headers' || key === 'extensions' ? [] : juelText(inner, `${path}.${key}`)));
 }
+
+test('a list parameter with JUEL entries compiles to one JUEL collection program and runs', async () => {
+  const xml = wrap(
+    '<bpmn:startEvent id="s" /><bpmn:sequenceFlow id="f0" sourceRef="s" targetRef="t" /><bpmn:task id="t"><bpmn:extensionElements><camunda:inputOutput><camunda:inputParameter name="tags"><camunda:list><camunda:value>a</camunda:value><camunda:value>${tag}</camunda:value></camunda:list></camunda:inputParameter></camunda:inputOutput></bpmn:extensionElements></bpmn:task><bpmn:sequenceFlow id="f1" sourceRef="t" targetRef="e" /><bpmn:endEvent id="e" />',
+  );
+  const r = await ingestCamunda7(xml, { feel });
+  assert.equal(r.fragments.get('t').io.inputs[0].source.kind, 'juel');
+  const [ir] = (await compileIngest(xml, r, feel, compileCamunda)).irs;
+  assert.equal(run(ir, { variables: { tag: 'x' } }).status, 'completed');
+  // An unknown entry identifier fails the mapping, as in Camunda 7.
+  assert.equal(run(ir, {}).status, 'incident');
+});
