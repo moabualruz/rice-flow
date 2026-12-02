@@ -30,6 +30,7 @@
   "13.3.4/call-activity-child-error",
   "13.3.4/call-activity-timeout",
   "13.3.4/embedded-subprocess",
+  "13.3.4/empty-embedded-subprocess",
   "13.3.4/subprocess-without-start-event",
   "13.3.5/camunda8-activate-api",
   "13.3.5/camunda8-active-elements",

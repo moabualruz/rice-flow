@@ -57,10 +57,7 @@ const byKey = (a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -
  * Known engine and compiler gaps, each with the open issue that tracks it. A failure whose detail matches is pinned as
  * `engine:#<issue>`; an unmatched failure is never pinned. Remove an entry once its issue closes.
  */
-export const ENGINE_ISSUES = [
-  { match: /subprocess '[^']*' is not supported yet/, issue: 37 },
-  { match: /call activity '[^']*' is not supported yet/, issue: 60 },
-];
+export const ENGINE_ISSUES = [];
 
 export function engineBlockerOf(detail = '') {
   const known = ENGINE_ISSUES.find((entry) => entry.match.test(detail));
