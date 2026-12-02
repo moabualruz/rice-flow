@@ -62,6 +62,14 @@ export function createHistoryService(options: { readonly store: RiceFlowStore })
       }
       return chain.length <= 1 ? [] : chain.reverse();
     },
+    /** `POST /v2/process-instances/{key}/deletion`: delete history of a completed or terminated process instance. */
+    async deleteProcessInstance(processInstanceKey: string): Promise<boolean> {
+      return store.projections.deleteProcessInstance(processInstanceKey);
+    },
+    /** `POST /v2/decision-instances/{key}/deletion`: delete all decision instance rows of a decision evaluation key. */
+    async deleteDecisionInstance(decisionEvaluationKey: string): Promise<number> {
+      return store.projections.deleteDecisionInstance(decisionEvaluationKey);
+    },
   };
 }
 

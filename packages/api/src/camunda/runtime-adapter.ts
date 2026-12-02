@@ -227,9 +227,9 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
     },
     async deleteProcessInstance(processInstanceKey, scope) {
       const row = await get('processInstance', processInstanceKey);
-      if (inScope(row, scope) && (row.state === 'ACTIVE' || row.state === 'SUSPENDED'))
-        throw new CamundaRejection('DELETE', 'INVALID_STATE', reasons.deleteStillActive(processInstanceKey));
-      throw notSupported('Process instance history deletion', 'the store has no history deletion yet');
+      if (!inScope(row, scope)) return;
+      if (row.state === 'ACTIVE' || row.state === 'SUSPENDED') throw new CamundaRejection('DELETE', 'INVALID_STATE', reasons.deleteStillActive(processInstanceKey));
+      await projections.deleteProcessInstance(processInstanceKey);
     },
     async assignBusinessId(processInstanceKey, businessId, scope) {
       const row = await get('processInstance', processInstanceKey);

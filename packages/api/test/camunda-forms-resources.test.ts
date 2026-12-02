@@ -372,4 +372,36 @@ describe('/v2 forms, generic resources, deletion and call hierarchy', () => {
 
     assert.equal((await call('GET', '/v2/process-instances/2251799813685402/call-hierarchy', undefined, 'beta')).status, 404);
   });
+
+  test('decision instance deletion removes the evaluation rows and enforces tenant scope', async () => {
+    await store.projections.write([
+      {
+        entity: 'decisionInstance',
+        row: {
+          businessId: null,
+          decisionDefinitionId: 'tier',
+          decisionDefinitionKey: '70',
+          decisionDefinitionName: 'Tier',
+          decisionDefinitionType: 'DECISION_TABLE',
+          decisionDefinitionVersion: 1,
+          decisionEvaluationInstanceKey: '2251799813685900-1',
+          decisionEvaluationKey: '2251799813685900',
+          elementInstanceKey: null,
+          evaluationDate: '2026-01-01T00:00:00.000Z',
+          evaluationFailure: null,
+          processDefinitionKey: null,
+          processInstanceKey: null,
+          result: '"small"',
+          rootDecisionDefinitionKey: '70',
+          rootProcessInstanceKey: null,
+          state: 'EVALUATED',
+          tenantId: '<default>',
+        },
+      },
+    ]);
+    assert.equal((await call('POST', '/v2/decision-instances/2251799813685900/deletion', {}, 'beta')).status, 404);
+    assert.equal((await call('POST', '/v2/decision-instances/2251799813685900/deletion', {})).status, 204);
+    assert.equal((await call('GET', '/v2/decision-instances/2251799813685900-1')).status, 404);
+    assert.equal((await call('POST', '/v2/decision-instances/2251799813685900/deletion', {})).status, 404);
+  });
 });
