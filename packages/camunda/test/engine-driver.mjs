@@ -30,7 +30,10 @@ const keys = () => {
   return { start: String(startKey), end: String(startKey + 999999n) };
 };
 
-export function run(ir, { variables = {}, job = () => ({}), userTask = () => ({}), decision = () => ({}), juelResolver, maxSteps = 500, now = '2026-12-01T00:00:00Z' } = {}) {
+export function run(
+  ir,
+  { variables = {}, job = () => ({}), userTask = () => ({}), decision = () => ({}), child = () => ({}), juelResolver, maxSteps = 500, now = '2026-12-01T00:00:00Z' } = {},
+) {
   const env = {
     now,
     feel: juelResolver
@@ -58,7 +61,7 @@ export function run(ir, { variables = {}, job = () => ({}), userTask = () => ({}
           queue.push({ type: 'decisionEvaluated', requestId: c.request.requestId, result: decision(c.request) });
           break;
         case 'startChild':
-          queue.push({ type: 'childCompleted', childKey: c.child.childKey, payload: {} });
+          queue.push({ type: 'childCompleted', childKey: c.child.childKey, payload: { variables: child(c.child) } });
           break;
         case 'startTimer':
           timers.set(c.timerId, c.at);

@@ -175,3 +175,16 @@ test('a concurrent deployment of the same process gets the next version, never a
   assert.equal(deployed.processDefinitionVersion, 2);
   assert.notEqual(deployed.processDefinitionKey, '77');
 });
+
+test('per-deployment terminateEndEvent option versions the definition and flows through definition metadata', async () => {
+  const h = makeHarness();
+  const complete = (await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] })).deployments[0].processDefinition;
+  const term1 = (await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')], options: { terminateEndEvent: 'terminate' } })).deployments[0].processDefinition;
+  const term2 = (await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')], options: { terminateEndEvent: 'terminate' } })).deployments[0].processDefinition;
+  assert.equal(term1.processDefinitionVersion, 2);
+  assert.notEqual(term1.processDefinitionKey, complete.processDefinitionKey);
+  assert.equal(term2.processDefinitionVersion, 2);
+  assert.equal(term2.processDefinitionKey, term1.processDefinitionKey);
+  assert.deepEqual((await h.deployments.definition(term1.processDefinitionKey))?.options, { terminateEndEvent: 'terminate' });
+  assert.equal((await h.deployments.definition(complete.processDefinitionKey))?.options, undefined);
+});

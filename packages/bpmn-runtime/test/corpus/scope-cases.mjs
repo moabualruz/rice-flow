@@ -505,4 +505,24 @@ scopeCases.push(
     inputs: [{ type: 'start', variables: {}, options: { terminateEndEvent: 'terminate' } }],
     expected: [...subOpening, cmd('cancelJob', {}), el('sub', 'terminated'), el('p', 'completed'), cmd('complete', {})],
   }),
+  scoped('scopes', {
+    id: 'empty-multi-instance-subprocess',
+    clause: '13.3.4 an empty multi-instance embedded sub-process completes without incident',
+    ir: process({
+      elements: [start('s'), subProcess('sub', { loop: multiInstance() }), end('e')],
+      flows: chain('s', 'sub', 'e'),
+    }),
+    inputs: [{ type: 'start', variables: {} }],
+    expected: [
+      ...andThen('p', 's'),
+      el('sub', 'activated'),
+      el('sub', 'activated', 2),
+      el('sub', 'completed', 2),
+      el('sub', 'completed'),
+      el('e', 'activated'),
+      el('e', 'completed'),
+      el('p', 'completed'),
+      cmd('complete', {}),
+    ],
+  }),
 );

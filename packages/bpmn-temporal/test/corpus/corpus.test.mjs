@@ -123,8 +123,8 @@ const temporalSubject = {
     }
   },
   async runCase(testCase) {
-    const nonDefault = Object.entries(testCase.options ?? {}).filter(([name, value]) => !(name === 'terminateEndEvent' && value === 'complete'));
-    if (nonDefault.length) return { status: 'unsupported', reason: `engine options not available: ${nonDefault.map(([n, v]) => `${n}=${v}`).join(', ')}` };
+    const unsupported = Object.entries(testCase.options ?? {}).filter(([name, value]) => !(name === 'terminateEndEvent' && (value === 'complete' || value === 'terminate')));
+    if (unsupported.length) return { status: 'unsupported', reason: `engine options not available: ${unsupported.map(([n, v]) => `${n}=${v}`).join(', ')}` };
     let irs;
     try {
       irs = await compile(readFileSync(testCase.bpmnPath), testCase.format);
@@ -154,7 +154,10 @@ const temporalSubject = {
       for (const r of h.runtime.records(processInstanceKey)) if (r.valueType === 'timer' && r.elementId) timerElements.set(r.key, r.elementId);
       return state;
     };
-    const { handle, processInstanceKey, definitionKey } = await h.start(ir, first.variables ?? {}, first.startEvent ? { startEvent: first.startEvent } : {});
+    const { handle, processInstanceKey, definitionKey } = await h.start(ir, first.variables ?? {}, {
+      ...(first.startEvent ? { startEvent: first.startEvent } : {}),
+      ...(testCase.options ? { options: testCase.options } : {}),
+    });
     this.current = handle;
     try {
       let engine = remember(await settled(handle, undefined));

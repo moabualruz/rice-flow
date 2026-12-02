@@ -514,13 +514,14 @@ class Camunda7Writer {
         this.lossy(id, 'call-mapping', `a ${direction.toLowerCase()} mapping without a source has no Camunda 7 form`);
         return undefined;
       }
+      const local = p.scope === 'local' ? { local: true } : {};
       const name = isFeelProgram(p.source) ? variableName(p.source.source) : undefined;
-      if (name !== undefined) return this.c(direction, { source: name, target: p.target });
+      if (name !== undefined) return this.c(direction, { source: name, target: p.target, ...local });
       // A local read (`localRead`) is a camunda:in with `local`.
       const localName = direction === 'In' && typeof p.source !== 'string' && p.source.kind === 'juel' ? localReadName(p.source.source) : undefined;
       if (localName !== undefined) return this.c(direction, { source: localName, target: p.target, local: true });
       const expression = this.juel(id, p.source, orig.get(`camunda:${direction}:${p.target}`), `${direction.toLowerCase()} ${p.target}`);
-      return expression === undefined ? undefined : this.c(direction, { sourceExpression: expression, target: p.target });
+      return expression === undefined ? undefined : this.c(direction, { sourceExpression: expression, target: p.target, ...local });
     };
     values.push(...(fragment.io?.inputs ?? []).map(mapping('In')).filter((v): v is ModdleElement => !!v));
     if (called.propagate.toChild) values.push(this.c('In', { variables: 'all' }));
