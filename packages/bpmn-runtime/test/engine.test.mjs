@@ -16,7 +16,24 @@ import {
 } from '../src/index.ts';
 import { DEFAULT_KEY, DEFAULT_NOW, execute } from './corpus/runner.mjs';
 import { testEvaluator } from './support/feel.mjs';
-import { boundary, catchEvent, chain, end, eventGateway, flow, io, message, process, serviceTask, start, throwEvent, timer } from './support/ir.mjs';
+import {
+  boundary,
+  callActivity,
+  catchEvent,
+  chain,
+  end,
+  eventGateway,
+  feel,
+  flow,
+  io,
+  message,
+  multiInstance,
+  process,
+  serviceTask,
+  start,
+  throwEvent,
+  timer,
+} from './support/ir.mjs';
 
 const env = { now: DEFAULT_NOW, feel: testEvaluator };
 const PI = DEFAULT_KEY.start;
@@ -242,6 +259,65 @@ test('every taken sequence flow is projected with its flow id, source instance, 
   );
   assert.equal(new Set(flows.map((r) => r.key)).size, 2);
   assert.ok(flows.every((r) => /^\d+$/.test(r.key) && /^\d+$/.test(r.elementInstanceKey)));
+});
+
+test('IoParameter scope local reads only local on inputs and writes only local on outputs (#88)', () => {
+  const ir = process({
+    elements: [
+      start('s'),
+      callActivity('c', 'child', {
+        loop: multiInstance({ inputCollection: '[2]', inputElement: 'item' }),
+        propagate: {
+          inputs: [{ target: 'inVal', source: feel('item * 10'), scope: 'local' }],
+          outputs: [
+            { target: 'temp', source: feel('outVal'), scope: 'local' },
+            { target: 'final', source: feel('temp + 1') },
+          ],
+          propagateAll: { toChild: false, toParent: false },
+        },
+      }),
+      end('e'),
+    ],
+    flows: chain('s', 'c', 'e'),
+  });
+  const started = step(ir, initialState(), { type: 'start', variables: { outer: 5 }, key: DEFAULT_KEY }, env);
+  const startChild = started.commands.find((c) => c.type === 'startChild');
+  assert.deepEqual(startChild.child.variables, { inVal: 20 });
+  const done = step(ir, started.state, { type: 'childCompleted', childKey: startChild.child.childKey, payload: { variables: { outVal: 100 } } }, env);
+  assert.equal(done.state.status, 'completed');
+  const complete = done.commands.find((c) => c.type === 'complete');
+  assert.deepEqual(complete.variables, { outer: 5, final: 101 });
+
+  // An input with scope: 'local' cannot read an outer variable.
+  const blocked = process({
+    elements: [
+      start('s'),
+      callActivity('c', 'child', {
+        propagate: {
+          inputs: [{ target: 'inVal', source: feel('outer'), scope: 'local' }],
+          outputs: [],
+          propagateAll: { toChild: false, toParent: false },
+        },
+      }),
+      end('e'),
+    ],
+    flows: chain('s', 'c', 'e'),
+  });
+  const failed = step(
+    blocked,
+    initialState(),
+    { type: 'start', variables: { outer: 5 }, key: DEFAULT_KEY },
+    {
+      now: DEFAULT_NOW,
+      feel: {
+        evaluate(program, context) {
+          if (!Object.hasOwn(context.variables, program.source)) return { ok: false, message: `missing ${program.source}` };
+          return testEvaluator.evaluate(program, context);
+        },
+      },
+    },
+  );
+  assert.equal(failed.commands.find((c) => c.type === 'raiseIncident')?.incident.errorType, 'IO_MAPPING_ERROR');
 });
 
 test('message and signal catch events with no reference arm no subscription and never trigger (#48, #61)', () => {
