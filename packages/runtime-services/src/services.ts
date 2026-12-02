@@ -1,6 +1,8 @@
 // One call wires every runtime service over a store and the ports.
+import type { ExpressionEvaluator } from '@moabualruz/rice-flow-bpmn-runtime';
 import type { RiceFlowStore } from '@moabualruz/rice-flow-store';
 import { createInstanceActivities } from './activities.js';
+import { createConditionalEvaluationService } from './conditionals.js';
 import { createDecisionActivity } from './decision.js';
 import { type BpmnResourceCompiler, createDeploymentService, type DmnResourceReader } from './deployment.js';
 import { createDerivedSearchService } from './derived.js';
@@ -21,6 +23,7 @@ export interface RuntimeServicesOptions {
   readonly bpmn: BpmnResourceCompiler;
   readonly dmn?: DmnResourceReader;
   readonly evaluator?: DecisionEvaluator;
+  readonly expressionEvaluator?: ExpressionEvaluator;
   readonly juelBeans?: JuelBeanMap | JuelBeanService;
   readonly onError?: (error: unknown) => void;
 }
@@ -46,5 +49,11 @@ export function createRuntimeServices(options: RuntimeServicesOptions) {
   const statistics = createStatisticsService({ store: options.store });
   const history = createHistoryService({ store: options.store });
   const derived = createDerivedSearchService({ store: options.store });
-  return { deployments, router, jobs, project, decide, instances, resources, statistics, history, derived, juel };
+  const conditionals = createConditionalEvaluationService({
+    store: options.store,
+    gateway: options.gateway,
+    ...(options.expressionEvaluator ? { evaluator: options.expressionEvaluator } : {}),
+    juel,
+  });
+  return { deployments, router, jobs, project, decide, instances, resources, statistics, history, derived, juel, conditionals };
 }

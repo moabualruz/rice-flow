@@ -48,6 +48,14 @@ function fakeRuntime(ops: OpsState = { suspended: false, businessId: false }): C
     correlateMessage: async (request) =>
       request.correlationKey === 'o-7' ? bodyOf('message-correlation', 'correlate') : fail('CORRELATE', reasons.subscriptionNotFound(request.name, request.correlationKey)),
     broadcastSignal: async () => bodyOf('signal-broadcast', 'broadcast'),
+    evaluateConditionals: async (request) => {
+      if (request.processDefinitionKey === '1') return fail('EVALUATE', reasons.conditionalProcessNotFound('1'));
+      if (ops.step === 'variables only, nothing deployed') return bodyOf('conditional-evaluation', 'variables only, nothing deployed');
+      if (ops.step === 'no match') return bodyOf('conditional-evaluation', 'no match');
+      if (ops.step === 'match') return bodyOf('conditional-evaluation', 'match');
+      if (ops.step === 'match by definition key') return bodyOf('conditional-evaluation', 'match by definition key');
+      throw new Error(`unexpected conditional step: ${ops.step}`);
+    },
     assignUserTask: async () => undefined,
     unassignUserTask: async () => undefined,
     completeUserTask: async (key) => fail('COMPLETE', reasons.userTaskNotFound('complete', key)),
@@ -94,6 +102,7 @@ function fakeRuntime(ops: OpsState = { suspended: false, businessId: false }): C
 const OPS_KEY = bodyOf('instance-operations', 'create instance').processInstanceKey as string;
 const RESOURCE_KEY = bodyOf('resources', 'delete').resourceKey as string;
 const DRAINING_DEF_KEY = bodyOf('process-definition-deletion', 'delete').resourceKey as string;
+const COND_DEF_KEY = bodyOf('conditional-evaluation', 'deploy').deployments[0].processDefinition.processDefinitionKey as string;
 const OPS_STATE: Readonly<Record<string, { suspended: boolean; businessId: boolean }>> = {
   'suspend again': { suspended: true, businessId: false },
   resume: { suspended: true, businessId: false },
@@ -159,6 +168,13 @@ const CASES: readonly [string, string, ((request: Record<string, unknown>) => Re
   ['process-definition-deletion', 'delete again'],
   ['process-definition-deletion', 'delete history while draining'],
   ['process-definition-deletion', 'create on draining'],
+  ['conditional-evaluation', 'empty body'],
+  ['conditional-evaluation', 'variables only, nothing deployed'],
+  ['conditional-evaluation', 'unknown property'],
+  ['conditional-evaluation', 'missing definition key'],
+  ['conditional-evaluation', 'no match'],
+  ['conditional-evaluation', 'match'],
+  ['conditional-evaluation', 'match by definition key', (request) => ({ ...request, processDefinitionKey: COND_DEF_KEY })],
 ];
 
 describe('Camunda 8.10 command serialization, byte for byte', () => {
