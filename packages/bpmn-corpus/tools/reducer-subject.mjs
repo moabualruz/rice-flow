@@ -80,10 +80,10 @@ function pick(state, kind, input) {
 // event (undefined for a message the case expects nobody to receive; throws Unresolvable or Unsupported), `normalize` turns a
 // C4 command into a corpus observation given `known = { jobs: Map<jobKey, elementId>, timers: Map<timerId, elementId> }`
 // kept from earlier commands and state, and `withDefaultBindings` adds the plan C5 plain-task bindings to an IR.
-export function toEvent(state, input, index) {
+export function toEvent(state, input, index, options = undefined) {
   switch (input.type) {
     case 'start':
-      return { type: 'start', variables: input.variables ?? {}, ...(input.startEvent ? { startEvent: input.startEvent } : {}), key: KEY_BLOCK };
+      return { type: 'start', variables: input.variables ?? {}, ...(input.startEvent ? { startEvent: input.startEvent } : {}), ...(options ? { options } : {}), key: KEY_BLOCK };
     case 'jobCompleted':
       return { type: 'jobCompleted', jobKey: pick(state, 'job', input), payload: { variables: input.variables ?? {} } };
     case 'jobFailed':
@@ -203,9 +203,6 @@ export const reducerSubject = {
   name: 'bpmn-runtime reducer (feelin stand-in FEEL)',
   defaultBindings: false,
   async run(testCase) {
-    // The reducer has no deployment options yet; it runs the defaults (terminate end event: complete).
-    const nonDefault = Object.entries(testCase.options ?? {}).filter(([name, value]) => !(name === 'terminateEndEvent' && value === 'complete'));
-    if (nonDefault.length) return { status: 'unsupported', reason: `engine options not available: ${nonDefault.map(([name, value]) => `${name}=${value}`).join(', ')}` };
     const results = await compile(testCase.bpmnPath, testCase.format);
     const compiled = results.find((result) => result.ir) ?? results[0];
     if (!compiled?.ir) {
@@ -221,7 +218,7 @@ export const reducerSubject = {
     try {
       for (const [index, input] of testCase.inputs.entries()) {
         if (input.now) now = input.now;
-        const event = toEvent(state, input, index);
+        const event = toEvent(state, input, index, testCase.options);
         if (!event) continue;
         const result = step(ir, state, event, { now, feel: feelinEvaluator });
         for (const trigger of Object.values(result.state.triggers)) if (trigger.kind === 'timer') known.timers.set(trigger.id, trigger.elementId);

@@ -114,7 +114,9 @@ anything unexecutable with a stable diagnostic code.
   scope. Timers are Temporal timers created from ISO 8601 date, duration or cycle; timer start events are Temporal
   Schedules created by deployment.
 - **Scopes.** Embedded and event subprocesses, transaction subprocess (cancel end event triggers compensation then the
-  cancel boundary), error, escalation and compensation propagation are reducer logic inside the same workflow.
+  cancel boundary), error, escalation and compensation propagation are reducer logic inside the same workflow. A terminate
+  end event ends every other token of its scope; the scope then completes (Camunda 8, the default) or, under a
+  per-deployment option, is abnormally terminated (BPMN 2.0.2 clause 13.5.6; see the ruling below).
 - **Call activity** starts a child workflow (`pi-<childKey>`) with a parent close policy derived from BPMN semantics
   (terminate the child when the parent scope is cancelled). **Multi-instance** runs inline up to a bound recorded in the
   profile; above it, or for nested call activities, it fans out to child workflows in batches.
@@ -293,6 +295,7 @@ Rows marked Ruled record the owner ruling, which replaces the default.
 | Terminate end event outcome (BPMN 2.0.2 clause 13.5.6 says the process is abnormally terminated; Camunda 8 completes it after terminating its work) | Ruled 2026-12-01: configurable per deployment. Default: Camunda 8 behavior, the process (or sub-process) completes and the parent continues. Option `terminateEndEvent: terminate`: the specification behavior, the process is terminated. The execution corpus covers both modes |
 | TCK error flag for the FEEL slice and G1 | Ruled 2026-12-01: the `expected` mode at 100 percent; `strict` stays reported, not gated (`packages/dmn-tck/test/error-flag.test.mjs` pins the contradictory pairs) |
 | Byte-level Camunda 8 compatibility versus a documented subset of behavior differences (for example element instance key values, error detail text, eventual consistency of search) | Ruled 2026-11-30: byte-level compatibility. Responses are identical down to field names and order, error codes and texts, problem detail shapes, key formats, pagination and search semantics and HTTP status codes. The surface stays a clean-room rebuild from the public docs; where the docs are silent, behavior observed on a real Camunda 8.10 run (a disposable non-production container) is recorded as golden fixtures, and a byte-level conformance harness compares responses against them |
+| Terminate end event semantics: Camunda 8 ends the instance (or subprocess) completed after ending every other token; BPMN 2.0.2 clause 13.5.6 says the scope is abnormally terminated | Ruled 2026-12-01: configurable per deployment. The default follows Camunda 8 (the instance ends completed, byte-level on the API); a deployment option (`terminateEndEvent: 'terminate'`, engine option fixed at instance start) follows clause 13.5.6 (the scope ends terminated). Each execution corpus case names its mode (`options.terminateEndEvent`, default `complete`) |
 
 ## Links
 
