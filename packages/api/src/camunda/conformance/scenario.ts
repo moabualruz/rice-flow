@@ -132,7 +132,7 @@ export class Normalizer {
     const cursors = body.replace(CURSOR, (_whole, field: string, cursor: string) => {
       const decoded = Buffer.from(cursor, 'base64').toString('utf8');
       const canonical = Buffer.from(decoded, 'utf8').toString('base64');
-      const inner = canonical === cursor ? this.#keysIn(decoded) : `undecodable:${cursor}`;
+      const inner = canonical === cursor ? this.#keysIn(decoded).replace(ISO_INSTANT, '"<instant>"') : `undecodable:${cursor}`;
       return `"${field}":"<cursor:${inner.replaceAll('"', "'")}>"`;
     });
     return this.#keysIn(cursors.replace(ISO_INSTANT, '"<instant>"').replace(UUID, '"<uuid>"').replace(EPOCH_MS, '<epoch-ms>'));

@@ -3,8 +3,19 @@
 // write the Camunda decision instance rows. The evaluator is injected (rice-flow-dmn, U04).
 import type { Json, JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
 import { createDmnEvaluator } from '@moabualruz/rice-flow-dmn';
-import { createFeelEvaluator, DEFAULT_LIMITS, type FeelContext, type FeelEvaluator, fromJson, parseDateTime, toJson } from '@moabualruz/rice-flow-feel';
+import {
+  createFeelEvaluator,
+  DEFAULT_LIMITS,
+  type FeelContext,
+  type FeelDateTime,
+  type FeelEvaluator,
+  fromJson,
+  isDiagnostics,
+  parseDateTime,
+  toJson,
+} from '@moabualruz/rice-flow-feel';
 import { parseDmn } from '@moabualruz/rice-flow-interchange';
+import type { DmnDecisionTable, DmnDefinitions } from '@moabualruz/rice-flow-interchange/dmn/types';
 import { type RiceFlowStore, type RowWrite, StoreError } from '@moabualruz/rice-flow-store';
 import type { DecisionEvaluation, DecisionEvaluator } from './ports.js';
 
@@ -89,6 +100,22 @@ export function createDecisionActivity(options: { readonly store: RiceFlowStore;
   };
 }
 
+function evalFeelJson(feel: FeelEvaluator, text: string | undefined, scopeVars: JsonObject, now: FeelDateTime): Json {
+  if (text === undefined || text.trim() === '') return null;
+  const program = feel.compileExpression(text, Object.keys(scopeVars));
+  if (isDiagnostics(program)) return null;
+  const res = feel.evaluate(program, { variables: fromJson(scopeVars) as FeelContext, now, limits: DEFAULT_LIMITS });
+  return res.failure ? null : (toJson(res.value) as Json);
+}
+
+function rawTablesById(definitions: DmnDefinitions): Map<string, DmnDecisionTable> {
+  const tables = new Map<string, DmnDecisionTable>();
+  for (const el of definitions.drgElements) {
+    if (el.kind === 'decision' && el.id && el.decisionLogic?.kind === 'decisionTable') tables.set(el.id, el.decisionLogic);
+  }
+  return tables;
+}
+
 /** Evaluates deployed DMN 1.5 requirements XML with `@moabualruz/rice-flow-dmn`. */
 export function createDmnDecisionEvaluator(feel: FeelEvaluator = createFeelEvaluator()): DecisionEvaluator {
   const dmn = createDmnEvaluator(feel);
@@ -107,21 +134,40 @@ export function createDmnDecisionEvaluator(feel: FeelEvaluator = createFeelEvalu
       if (!instant) throw new StoreError('invalid-argument', `invalid DMN evaluation timestamp: ${now}`);
       const evaluated = dmn.evaluateDecision(compiled, decisionId, fromJson(input) as FeelContext, { now: instant, limits: DEFAULT_LIMITS });
       const model = compiled.models[compiled.namespace];
+      const tables = rawTablesById(definitions);
       const traceIdMap = new Map<string, string>();
       for (const [id, element] of Object.entries(model.elements)) {
         if (element.kind === 'decision') traceIdMap.set(element.name, id);
       }
+      const scopeVars: Record<string, Json> = { ...input };
       let firstFailure: { decisionId: string; message: string } | undefined;
       const decisions = evaluated.decisions.map((trace) => {
         const xmlId = traceIdMap.get(trace.id) ?? model.byName[trace.id] ?? trace.id;
         const element = model.elements[xmlId];
         const logic = element?.kind === 'decision' ? element.logic : undefined;
         const type = logic?.kind === 'decisionTable' ? 'DECISION_TABLE' : logic?.kind === 'literal' ? 'LITERAL_EXPRESSION' : 'UNSPECIFIED';
+        const rawTable = tables.get(xmlId);
+        const inputs = (rawTable?.inputs ?? []).map((clause, index) => ({
+          inputId: clause.id ?? `input-${index + 1}`,
+          inputName: clause.label ?? clause.inputExpression?.text ?? clause.id ?? '',
+          inputValue: JSON.stringify(evalFeelJson(feel, clause.inputExpression?.text, scopeVars, instant)),
+        }));
         const rules = logic?.kind === 'decisionTable' ? logic.rules : [];
         const matchedRules = trace.matchedRules.map((ruleId) => {
           const index = rules.findIndex((r) => r.id === ruleId);
-          return { ruleId, ruleIndex: index >= 0 ? index + 1 : 0, evaluatedOutputs: [] };
+          const ruleIndex = index >= 0 ? index + 1 : 0;
+          const rawRule = index >= 0 ? rawTable?.rules[index] : undefined;
+          const evaluatedOutputs = (rawTable?.outputs ?? []).map((outClause, outIndex) => ({
+            outputId: outClause.id ?? `output-${outIndex + 1}`,
+            outputName: outClause.label ?? outClause.name ?? outClause.id ?? '',
+            outputValue: JSON.stringify(evalFeelJson(feel, rawRule?.outputEntries[outIndex]?.text, scopeVars, instant)),
+            ruleId,
+            ruleIndex,
+          }));
+          return { ruleId, ruleIndex, evaluatedOutputs };
         });
+        const resultJson = toJson(trace.result) as Json;
+        if (element?.name) scopeVars[element.name] = resultJson;
         if (!firstFailure && trace.errors.length > 0) {
           firstFailure = { decisionId: xmlId, message: trace.errors.join('; ') };
         }
@@ -129,9 +175,9 @@ export function createDmnDecisionEvaluator(feel: FeelEvaluator = createFeelEvalu
           id: xmlId,
           name: element?.name ?? trace.id,
           type,
-          result: toJson(trace.result) as Json,
+          result: resultJson,
           matchedRules,
-          inputs: [],
+          inputs,
         };
       });
       const output = toJson(evaluated.outputs[decisionId] ?? null) as Json;
