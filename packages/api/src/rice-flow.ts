@@ -27,7 +27,7 @@ export interface IrSource {
   getProcessDefinitionIr(processDefinitionKey: string): Promise<DeployedIr | undefined>;
 }
 
-export type ModelFormat = 'bpmn' | 'camunda7' | 'camunda8' | 'ir';
+export type ModelFormat = 'bpmn' | 'camunda7' | 'camunda8' | 'ir' | 'bounded';
 
 export interface ConversionRequest {
   readonly source: ModelFormat;
@@ -81,7 +81,7 @@ export interface RiceFlowModuleOptions {
   readonly conformance?: ConformanceSource;
 }
 
-const FORMATS: readonly ModelFormat[] = ['bpmn', 'camunda7', 'camunda8', 'ir'];
+const FORMATS: readonly ModelFormat[] = ['bpmn', 'camunda7', 'camunda8', 'ir', 'bounded'];
 const unconfigured = (what: string) => notImplemented(`${what} is not configured on this gateway`);
 const json = (schema: string) => ({ content: { 'application/json': { schema: { $ref: `#/components/schemas/${schema}` } } } });
 const problem = { description: 'Problem detail.', content: { 'application/problem+json': { schema: { type: 'object' } } } };
@@ -163,7 +163,7 @@ export function riceFlowModule(options: RiceFlowModuleOptions = {}): GatewayModu
       },
       openapi: {
         tags: ['rice-flow'],
-        summary: 'Convert a model between Camunda 7 BPMN, Camunda 8 BPMN, plain BPMN and the IR; every lossy construct is reported.',
+        summary: 'Convert a model between bounded model, Camunda 7 BPMN, Camunda 8 BPMN, plain BPMN and the IR; every lossy construct is reported.',
         requestBody: { required: true, ...json('RiceFlowConversionRequest') },
         responses: { '200': { description: 'The converted model.', ...json('RiceFlowConversionResult') }, '400': problem, '501': problem },
       },
