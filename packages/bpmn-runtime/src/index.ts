@@ -1,4 +1,5 @@
-export { DEDUPE_WINDOW, migrationProblems } from './engine.js';
+export { migrationProblems, modificationProblems } from './changes.js';
+export { DEDUPE_WINDOW } from './engine.js';
 export type { ExpressionContext, ExpressionEvaluator, ExpressionResult, FeelCodec, LanguageEvaluator } from './expressions.js';
 export { byLanguage, DEFAULT_LIMITS, fromFeelEvaluator } from './expressions.js';
 export { adHocProblems } from './scopes.js';

@@ -217,6 +217,29 @@ export function runContract(name, factory) {
       );
     });
 
+    withStore('a migrated instance projects onto the target definition with the same element instance keys', async (store) => {
+      await store.projections.write([
+        { entity: 'processDefinition', row: pdef('100', 'order', 1, { name: 'Order', elementNames: { w: 'Work' } }) },
+        { entity: 'processDefinition', row: pdef('101', 'order', 2, { name: 'Order', elementNames: { w2: 'Work again' } }) },
+      ]);
+      const first = engineStart();
+      await store.projections.apply(projectRecords(first.commands), CONTEXT);
+      const target = { ...process({ id: 'order', elements: [start('s'), serviceTask('w2', 'pay'), end('e')], flows: chain('s', 'w2', 'e') }), sha256: 'v2' };
+      const plan = { targetIrSha256: 'v2', mappings: [{ sourceElementId: 'w', targetElementId: 'w2' }] };
+      const migrated = engineStep(first.state, { type: 'migrate', plan, target });
+      const result = await store.projections.apply(projectRecords(migrated.commands), { ...CONTEXT, processDefinitionKey: '101', processDefinitionVersion: 2 });
+      assert.equal(result.unknown, 0);
+      const pi = await store.projections.get('processInstance', ENGINE_PI);
+      assert.equal(pi.processDefinitionKey, '101');
+      assert.equal(pi.processDefinitionVersion, 2);
+      const wKey = Object.values(first.state.instances).find((i) => i.elementId === 'w').key;
+      const element = await store.projections.get('elementInstance', wKey);
+      assert.equal(element.elementId, 'w2');
+      assert.equal(element.elementName, 'Work again');
+      assert.equal(element.processDefinitionKey, '101');
+      assert.equal(element.state, 'ACTIVE');
+    });
+
     withStore('apply is idempotent on (processInstanceKey, sequence) and skips stale records', async (store) => {
       const batch = projectRecords(engineStart().commands);
       const first = await store.projections.apply(batch, CONTEXT);

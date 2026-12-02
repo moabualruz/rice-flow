@@ -72,6 +72,32 @@ Additions to the plan's C4 sketch, recorded in the plan:
 | Call activity | `startChild` with the called process id, its binding and the variables (all visible ones unless `propagateAll.toChild` is false, plus mapped inputs); on completion all child variables merge unless `propagateAll.toParent` is false, then output mappings apply. A child failure with an error code is a BPMN error at the call activity. A started child keeps the key its parent allocated (`start.processInstanceKey`) |
 | Ad hoc subprocess | Owner ruling 2026-12-01. On entry the `activeElements` expression (a list of element ids, Camunda 8) starts those activities. An `activateElements` event selects more: any inner flow node without incoming flows, repeatable, inner flows still ordering what follows; `adHocProblems` explains a refusal (unknown or non-selectable element, an empty selection, sequential ordering with more than one element or with an activity still running, a completion condition that already held), and a refused selection changes nothing. After each inner completion the `completionCondition` is evaluated; once it holds, `cancelRemainingInstances` terminates what still runs, else the subprocess waits for it. Without a condition the subprocess completes once something was activated and nothing inside runs |
 
+### Modification and migration (`src/changes.ts`, unit U17)
+
+Both follow Camunda 8 (sources below). `modificationProblems(ir, state, plan)` and `migrationProblems(source, state, plan,
+target)` list every reason a plan cannot apply; the adapter refuses a plan with any problem, as a whole, and the reducer
+ignores such a plan, so a refusal changes nothing. The `/v2` request bodies map one to one: `activateInstructions` to
+`activate` (`variableInstructions` to `variables`), `moveInstructions` to `move` (`sourceElementInstruction` to `source`,
+`ancestorScopeInstruction` to `ancestor`), `terminateInstructions` to `terminate`, `mappingInstructions` to `mappings`.
+
+| Area | Behavior |
+| --- | --- |
+| Modification order | Activated instances (with their variables, and any new flow scope instance) are created first, then terminations run, then the activated elements run. A scope, or the process instance, left with nothing running after the terminations is terminated (not completed) |
+| Activation placement | Without an ancestor (or `-1`): the single live instance of the nearest flow scope that has one; several are ambiguous and refused. With an ancestor (the process instance or an instance of one of the element's flow scopes): flow scopes between are created anew, without running their start events, with their data objects, event subprocess starts and boundary events armed |
+| Refused activations | Start events, boundary events, events after an event-based gateway, unknown elements, and elements inside a multi-instance or loop (use a move). An activated event subprocess starts at its start event without interrupting |
+| Moves | Source by element id (every top-level instance; a loop body, not its inner instances) or by key; ancestor `direct`, `inferred` (the nearest ancestor of the source that is a flow scope of the target) or `sourceParent`. A move may stay inside a multi-instance inner instance; it may not create one |
+| Variables | Set before the element runs (before its input mappings), on the process instance (no `scopeId`), the element itself or one of its flow scopes |
+| Terminations | By key (never the process instance: cancel it) or by element id (every top-level instance); an unknown or inactive one is refused |
+| Migration mapping | Each active element (and each joining gateway holding tokens) is mapped once to an element of the same type (task type, gateway type, subprocess kind, event kind and definition, loop kind) in the corresponding flow scope. The process itself needs no mapping |
+| Migrated state | Keys, variables, jobs, user tasks, incidents, timers (due dates) and subscriptions stay; element ids change. Nothing is re-run: no job, input mapping or expression is re-created. Tokens waiting at a joining gateway arrive at the mapped gateway; the target needs as many incoming flows and the taken flow ids |
+| Catch events | A mapped catch event keeps its trigger and stays attached to its owner (a boundary to the mapped activity, an event subprocess start to the mapped scope, an event to the mapped event-based gateway); its interrupting flag follows the target. Each catch event is the target of one mapping. An unmapped source catch event closes; a target catch event with no mapped source opens. A message subscription closed and re-opened under the same static name is refused: map it instead |
+| User tasks | A job worker user task may become a native user task (its job is canceled and the user task created from the target definition; resolve an incident on it first); a native user task may not become a job worker user task |
+| Also refused | A finished instance, a target whose hash is not the plan's, a running compensation |
+| Records | `processInstance`, `elementInstance`, `job`, `userTask`, `incident`, `timer` and subscription records with intent `migrated` carry the new element ids; the adapter projects them with the target definition's key and version |
+
+Not modeled: Camunda 8 refuses terminating the last element of a child instance (terminate the call activity instead); the
+adapter, which knows the parent, enforces that.
+
 ### Known gaps
 
 - An error uncaught at a child's process level becomes an incident in the child; it reaches the parent only when the
@@ -93,7 +119,9 @@ Additions to the plan's C4 sketch, recorded in the plan:
   its BPMN 2.0.2 clause and provenance) on the pure reducer, through `test/corpus/runner.mjs`.
 - `test/properties.test.mjs`: seeded property tests; token conservation at parallel joins, inclusive joins never deadlocking
   over 400 random acyclic models, determinism, no input mutation, JSON round trip at every step.
-- `test/engine.test.mjs`: dedupe, key blocks, variables, data objects, modification, migration, timers, views.
+- `test/engine.test.mjs`: dedupe, key blocks, variables, data objects, timers, views.
+- `test/changes.test.mjs`: modification and migration scenarios (order, placement, refusals, moves in a multi-instance,
+  triggers, joins, user task implementations).
 - Test IR is built by `test/support/ir.mjs`, sealed with `sealIr` and rejected unless `validateIr` passes. Expressions run
   on a small test evaluator (`test/support/feel.mjs`) until the FEEL engine lands.
 
@@ -109,5 +137,10 @@ Accessed 2026-11-30.
 - Camunda 8 timer events (ISO 8601 date, duration, cycle): https://docs.camunda.io/docs/components/modeler/bpmn/timer-events/
 - Camunda 8 incidents and job retries: https://docs.camunda.io/docs/components/concepts/incidents/
 - Temporal execution limits (why the state is compact and inputs carry ids): https://docs.temporal.io/workflow-execution/limits
+- Camunda 8 process instance modification and migration (accessed 2026-12-02):
+  https://docs.camunda.io/docs/components/concepts/process-instance-modification/ ;
+  https://docs.camunda.io/docs/components/concepts/process-instance-migration/ ; request shapes from the Camunda 8
+  orchestration cluster REST API specification (`ProcessInstanceModificationInstruction`,
+  `ProcessInstanceMigrationInstruction`): https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/specifications/modify-process-instance/
 - bpmn-lean-experiment (MIT), a pure kernel over a compiled IL on Temporal, a design reference only:
   https://github.com/mbackschat/bpmn-lean-experiment

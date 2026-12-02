@@ -1,4 +1,4 @@
-// Reducer behavior outside the trace corpus: dedupe, key blocks, variables, modification, migration, timers, views.
+// Reducer behavior outside the trace corpus: dedupe, key blocks, variables, timers, views.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -7,7 +7,6 @@ import {
   elementInstances,
   initialState,
   KEY_REQUEST_COUNT,
-  migrationProblems,
   nextCycle,
   parseDuration,
   scheduleTimer,
@@ -140,32 +139,6 @@ test('canDeliver rejects a message whose subscription closed (event gateway lost
   assert.equal(canDeliver(state, sub.id), false);
   const late = step(ir, state, { type: 'message', subscriptionId: sub.id, messageKey: '1', variables: {} }, env);
   assert.deepEqual(late.commands, []);
-});
-
-test('modification terminates and activates element instances', () => {
-  const ir = process({ elements: [start('s'), serviceTask('a'), task('b'), end('e')], flows: [...chain('s', 'a', 'e'), flow('b', 'e', { id: 'b-e' })] });
-  let { state } = step(ir, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
-  const aKey = Object.values(state.instances).find((i) => i.elementId === 'a').key;
-  const result = step(ir, state, { type: 'modify', plan: { terminate: [{ elementInstanceKey: aKey }], activate: [{ elementId: 'b', variables: { via: 'modify' } }] } }, env);
-  state = result.state;
-  assert.ok(result.commands.some((c) => c.type === 'cancelJob'));
-  assert.equal(state.status, 'completed');
-  assert.equal(visibleVariables(state).via, 'modify');
-});
-
-test('migration maps active elements to the target definition', () => {
-  const source = oneJob;
-  const target = { ...process({ id: 'p', elements: [start('s2'), serviceTask('w2', 'w'), end('e2')], flows: chain('s2', 'w2', 'e2') }), sha256: 'test-target' };
-  let { state } = step(source, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
-  const bad = { targetIrSha256: 'test-target', mappings: [] };
-  assert.deepEqual(migrationProblems(state, bad, target), ["active element 'w' has no mapping"]);
-  const plan = { targetIrSha256: 'test-target', mappings: [{ sourceElementId: 'w', targetElementId: 'w2' }] };
-  assert.deepEqual(migrationProblems(state, plan, target), []);
-  state = step(source, state, { type: 'migrate', plan, target }, env).state;
-  assert.equal(state.irSha256, 'test-target');
-  const jobKey = Object.keys(state.jobs)[0];
-  state = step(target, state, { type: 'jobCompleted', jobKey, payload: {} }, env).state;
-  assert.equal(state.status, 'completed');
 });
 
 test('views: tokens and element instances', () => {

@@ -15,13 +15,13 @@ type CompensationStep = { readonly elementId: string; readonly instanceKey: stri
 
 const ARMABLE = new Set(['timer', 'message', 'signal', 'conditional']);
 
-const isActivity = (e: IrElement): boolean => e.kind === 'task' || e.kind === 'subProcess' || e.kind === 'callActivity';
+export const isActivity = (e: IrElement): boolean => e.kind === 'task' || e.kind === 'subProcess' || e.kind === 'callActivity';
 
 function singles(def: IrEventDefinition): readonly IrSingleEventDefinition[] {
   return def.type === 'multiple' ? def.definitions : [def];
 }
 
-function armable(def: IrEventDefinition): boolean {
+export function armable(def: IrEventDefinition): boolean {
   return singles(def).every((d) => ARMABLE.has(d.type));
 }
 
