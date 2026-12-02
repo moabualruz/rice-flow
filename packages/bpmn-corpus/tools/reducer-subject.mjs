@@ -9,7 +9,7 @@ import { BpmnModdle } from 'bpmn-moddle';
 import { evaluate as feelinEvaluate } from 'feelin';
 import { compileBpmn } from '../../bpmn/src/index.ts';
 import { standInFeel } from '../../bpmn/test/support/feelin-compiler.mjs';
-import { initialState, step } from '../../bpmn-runtime/src/index.ts';
+import { adHocProblems, initialState, step } from '../../bpmn-runtime/src/index.ts';
 import { compileCamunda, compileIngest, ingestCamunda8 } from '../../camunda/src/index.ts';
 
 const KEY_BLOCK = { start: '2251799813685248', end: '2251799813785248' };
@@ -80,10 +80,10 @@ function pick(state, kind, input) {
 // event (undefined for a message the case expects nobody to receive; throws Unresolvable or Unsupported), `normalize` turns a
 // C4 command into a corpus observation given `known = { jobs: Map<jobKey, elementId>, timers: Map<timerId, elementId> }`
 // kept from earlier commands and state, and `withDefaultBindings` adds the plan C5 plain-task bindings to an IR.
-export function toEvent(state, input, index) {
+export function toEvent(state, input, index, options = undefined, ir = undefined) {
   switch (input.type) {
     case 'start':
-      return { type: 'start', variables: input.variables ?? {}, ...(input.startEvent ? { startEvent: input.startEvent } : {}), key: KEY_BLOCK };
+      return { type: 'start', variables: input.variables ?? {}, ...(input.startEvent ? { startEvent: input.startEvent } : {}), ...(options ? { options } : {}), key: KEY_BLOCK };
     case 'jobCompleted':
       return { type: 'jobCompleted', jobKey: pick(state, 'job', input), payload: { variables: input.variables ?? {} } };
     case 'jobFailed':
@@ -121,9 +121,23 @@ export function toEvent(state, input, index) {
       return { type: 'resolveIncident', incidentKey: pick(state, 'incident', input) };
     case 'cancel':
       return { type: 'cancel' };
-    case 'activateElements':
-      // C4 has no ad-hoc activation event yet (issue filed for U07 and U08).
-      throw new Unsupported('activateElements: the reducer has no ad-hoc activation event');
+    case 'activateElements': {
+      // Selects activities of a running ad hoc subprocess; `expectRejected` asserts the engine refuses the selection.
+      const keys = Object.values(state.instances)
+        .filter((i) => i.elementId === input.element)
+        .map((i) => i.key)
+        .sort((a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -1 : a > b ? 1 : 0));
+      const key = keys[(input.instance ?? 1) - 1];
+      if (key === undefined) throw new Unresolvable(`activateElements: no live instance of ${input.element}`);
+      if (!ir) throw new Unsupported('activateElements: the subject was given no IR to validate the selection');
+      const problems = adHocProblems(ir, state, key, input.elements);
+      if (input.expectRejected === true) {
+        if (problems.length === 0) throw new Unresolvable(`activateElements ${JSON.stringify(input.elements)} was expected to be refused`);
+        return undefined;
+      }
+      if (problems.length > 0) throw new Unresolvable(`activateElements refused: ${problems.join('; ')}`);
+      return { type: 'activateElements', elementInstanceKey: key, elements: input.elements };
+    }
   }
   throw new Error(`unknown input ${input.type}`);
 }
@@ -203,9 +217,6 @@ export const reducerSubject = {
   name: 'bpmn-runtime reducer (feelin stand-in FEEL)',
   defaultBindings: false,
   async run(testCase) {
-    // The reducer has no deployment options yet; it runs the defaults (terminate end event: complete).
-    const nonDefault = Object.entries(testCase.options ?? {}).filter(([name, value]) => !(name === 'terminateEndEvent' && value === 'complete'));
-    if (nonDefault.length) return { status: 'unsupported', reason: `engine options not available: ${nonDefault.map(([name, value]) => `${name}=${value}`).join(', ')}` };
     const results = await compile(testCase.bpmnPath, testCase.format);
     const compiled = results.find((result) => result.ir) ?? results[0];
     if (!compiled?.ir) {
@@ -221,7 +232,7 @@ export const reducerSubject = {
     try {
       for (const [index, input] of testCase.inputs.entries()) {
         if (input.now) now = input.now;
-        const event = toEvent(state, input, index);
+        const event = toEvent(state, input, index, testCase.options, ir);
         if (!event) continue;
         const result = step(ir, state, event, { now, feel: feelinEvaluator });
         for (const trigger of Object.values(result.state.triggers)) if (trigger.kind === 'timer') known.timers.set(trigger.id, trigger.elementId);

@@ -1,5 +1,5 @@
 // Writes src/identity.generated.ts: the evaluator's implementationDigest, sha256 over the semantic sources (every
-// src/*.ts except the generated file itself, in sorted path order, each as "<path>\n<bytes>\n") plus the pinned runtime
+// src/**/*.ts except the generated file itself, in sorted path order, each as "<path>\n<bytes>\n") plus the pinned runtime
 // dependency versions. A changed source or dependency is a new evaluator identity, so compiled programs pin the exact
 // implementation they were produced by.
 //
@@ -7,7 +7,7 @@
 //   node tools/identity.mjs --check   fail when the committed file is stale
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -16,7 +16,9 @@ const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 
 export function computeDigest() {
   const hash = createHash('sha256');
-  const files = readdirSync(join(root, 'src'))
+  // Every .ts file under src, subfolders included, as a slash-separated relative path.
+  const files = readdirSync(join(root, 'src'), { recursive: true })
+    .map((f) => String(f).split(sep).join('/'))
     .filter((f) => f.endsWith('.ts') && f !== GENERATED)
     .sort();
   for (const file of files) {
@@ -25,6 +27,13 @@ export function computeDigest() {
     hash.update('\n');
   }
   hash.update(`dependencies\n${JSON.stringify(manifest.dependencies ?? {})}\n`);
+  // A workspace dependency (the shared regex engine) contributes its own committed implementation digest, so a change
+  // there is a new identity here too.
+  for (const name of Object.keys(manifest.dependencies ?? {}).sort()) {
+    if (!name.startsWith('@moabualruz/rice-flow-')) continue;
+    const dependency = join(root, '..', name.slice('@moabualruz/rice-flow-'.length), 'src', GENERATED);
+    hash.update(`${name}\n${readFileSync(dependency)}\n`);
+  }
   return hash.digest('hex');
 }
 

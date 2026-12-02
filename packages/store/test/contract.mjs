@@ -217,6 +217,29 @@ export function runContract(name, factory) {
       );
     });
 
+    withStore('a migrated instance projects onto the target definition with the same element instance keys', async (store) => {
+      await store.projections.write([
+        { entity: 'processDefinition', row: pdef('100', 'order', 1, { name: 'Order', elementNames: { w: 'Work' } }) },
+        { entity: 'processDefinition', row: pdef('101', 'order', 2, { name: 'Order', elementNames: { w2: 'Work again' } }) },
+      ]);
+      const first = engineStart();
+      await store.projections.apply(projectRecords(first.commands), CONTEXT);
+      const target = { ...process({ id: 'order', elements: [start('s'), serviceTask('w2', 'pay'), end('e')], flows: chain('s', 'w2', 'e') }), sha256: 'v2' };
+      const plan = { targetIrSha256: 'v2', mappings: [{ sourceElementId: 'w', targetElementId: 'w2' }] };
+      const migrated = engineStep(first.state, { type: 'migrate', plan, target });
+      const result = await store.projections.apply(projectRecords(migrated.commands), { ...CONTEXT, processDefinitionKey: '101', processDefinitionVersion: 2 });
+      assert.equal(result.unknown, 0);
+      const pi = await store.projections.get('processInstance', ENGINE_PI);
+      assert.equal(pi.processDefinitionKey, '101');
+      assert.equal(pi.processDefinitionVersion, 2);
+      const wKey = Object.values(first.state.instances).find((i) => i.elementId === 'w').key;
+      const element = await store.projections.get('elementInstance', wKey);
+      assert.equal(element.elementId, 'w2');
+      assert.equal(element.elementName, 'Work again');
+      assert.equal(element.processDefinitionKey, '101');
+      assert.equal(element.state, 'ACTIVE');
+    });
+
     withStore('apply is idempotent on (processInstanceKey, sequence) and skips stale records', async (store) => {
       const batch = projectRecords(engineStart().commands);
       const first = await store.projections.apply(batch, CONTEXT);
@@ -556,6 +579,60 @@ export function runContract(name, factory) {
       assert.deepEqual(await pi({ $gt: '9007199254740992' }), ['9']);
       assert.deepEqual(await pi({ $lt: '-12.3' }), ['11']);
       assert.deepEqual(await pi({ $gte: '-12.25', $lte: '0' }), ['12']);
+    });
+
+    withStore('aggregate groups, counts exactly, counts distinct values and buckets time', async (store) => {
+      await seed(store);
+      await store.seed([
+        up('elementInstance', elementInstance('600', '9', 'pay', 'ACTIVE')),
+        up('elementInstance', elementInstance('601', '10', 'pay', 'ACTIVE', { hasIncident: true })),
+        up('elementInstance', elementInstance('602', '10', 'pay', 'COMPLETED', { startDate: '2026-01-01T01:30:00.000Z' })),
+        up('elementInstance', elementInstance('603', '9', 'ship', 'TERMINATED', { startDate: '2026-01-01T02:10:00.000Z' })),
+      ]);
+      const groups = await store.projections.aggregate('elementInstance', {
+        where: { kind: 'all' },
+        groupBy: ['elementId', 'state'],
+        distinct: 'processInstanceKey',
+        latest: 'startDate',
+        limit: 100,
+      });
+      assert.deepEqual(
+        groups.map((g) => [g.values, g.count, g.distinct, g.latest]),
+        [
+          [['pay', 'ACTIVE'], 2, 2, '2026-01-01T00:00:00.000Z'],
+          [['pay', 'COMPLETED'], 1, 1, '2026-01-01T01:30:00.000Z'],
+          [['ship', 'TERMINATED'], 1, 1, '2026-01-01T02:10:00.000Z'],
+        ],
+      );
+      const incidents = await store.projections.aggregate('elementInstance', { where: { kind: 'field', field: 'hasIncident', cond: { eq: true } }, groupBy: [], limit: 1 });
+      assert.deepEqual(
+        incidents.map((g) => g.count),
+        [1],
+      );
+      const none = await store.projections.aggregate('elementInstance', { where: { kind: 'field', field: 'elementId', cond: { eq: 'nope' } }, groupBy: [], limit: 1 });
+      assert.deepEqual(none, []);
+      const hourly = await store.projections.aggregate('elementInstance', { where: { kind: 'all' }, groupBy: [], bucket: { field: 'startDate', ms: 3_600_000 }, limit: 100 });
+      assert.deepEqual(
+        hourly.map((g) => [g.values[0], g.count]),
+        [
+          ['2026-01-01T00:00:00.000Z', 2],
+          ['2026-01-01T01:00:00.000Z', 1],
+          ['2026-01-01T02:00:00.000Z', 1],
+        ],
+      );
+      const byInstance = await store.projections.aggregate('processInstance', { where: { kind: 'all' }, groupBy: ['businessId'], limit: 100 });
+      assert.deepEqual(
+        byInstance.map((g) => [g.values[0], g.count]),
+        [
+          ['a*1', 1],
+          ['a?1', 1],
+          ['b-1', 1],
+          [null, 3],
+        ],
+        'null groups sort last',
+      );
+      await rejectsCode(store.projections.aggregate('elementInstance', { where: { kind: 'all' }, groupBy: ['elementId'], limit: 1 }), 'invalid-query');
+      await rejectsCode(store.projections.aggregate('processInstance', { where: { kind: 'all' }, groupBy: ['tags'], limit: 10 }), 'invalid-query');
     });
 
     withStore('totalItems caps with hasMoreTotalItems', async (store) => {
@@ -1041,6 +1118,26 @@ export function runContract(name, factory) {
       );
       await store.correlation.acknowledge(deliveries[0].deliveryId);
       await rejectsCode(store.correlation.acknowledge('999999'), 'not-found');
+    });
+
+    withStore('every correlation is recorded: acknowledged deliveries and drained buffered messages', async (store) => {
+      await store.correlation.subscribe(sub('2200'));
+      const { deliveries } = await store.correlation.publish(msg());
+      await store.correlation.acknowledge(deliveries[0].deliveryId);
+      const buffered = await store.correlation.publish(msg({ correlationKey: 'order-2' }));
+      await store.correlation.subscribe(sub('2202', { correlationKey: 'order-2', processInstanceKey: '5002' }));
+      const rows = await store.projections.search('correlatedMessageSubscription', { sort: [{ field: 'subscriptionKey' }] });
+      assert.deepEqual(
+        rows.items.map((r) => [r.subscriptionKey, r.messageKey, r.processInstanceKey, r.messageName, r.correlationKey, r.partitionId]),
+        [
+          ['2200', deliveries[0].message.messageKey, '5000', 'paid', 'order-1', 1],
+          ['2202', buffered.messageKey, '5002', 'paid', 'order-2', 1],
+        ],
+      );
+      assert.ok(!('correlationId' in rows.items[0]), 'the internal id is not part of the item');
+      const rejectedOnly = await store.correlation.publish(msg({ correlationKey: 'order-3' }));
+      assert.equal(rejectedOnly.deliveries.length, 0);
+      assert.equal((await store.projections.search('correlatedMessageSubscription', {})).page.totalItems, 2, 'only correlated messages are recorded');
     });
 
     withStore('signal targets list open signal subscriptions and signal starts', async (store) => {

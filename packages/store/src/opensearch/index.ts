@@ -9,8 +9,8 @@ import { LATEST_FLAGGED } from '../core/apply.js';
 import { ENTITY_NAMES, type Entity, type EntityRow, entitySpec, type FieldSpec } from '../entities.js';
 import { StoreError } from '../errors.js';
 import { compareKeys } from '../keys.js';
-import type { BackendPage, Condition, ExternalSearchBackend, NormalizedQuery, Predicate, Scalar, SortSpec, SortValues } from '../query.js';
-import { fuzzyBudget, JSON_NUMBER, normalizeText, scalarMatches, sortableDecimal, soundex, words } from '../semantics.js';
+import type { AggregateGroup, AggregateSpec, BackendPage, Condition, ExternalSearchBackend, NormalizedQuery, Predicate, Scalar, SortSpec, SortValues } from '../query.js';
+import { checkAggregate, fuzzyBudget, JSON_NUMBER, normalizeText, scalarMatches, sortableDecimal, sortGroups, soundex, words } from '../semantics.js';
 import type { RankedHit, RankedTextQuery } from '../store.js';
 
 export interface OpenSearchOptions {
@@ -204,7 +204,11 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
     } catch {
       json = { raw: text };
     }
-    if (response.status >= 500) throw new StoreError('unavailable', `OpenSearch ${method} ${path} answered ${response.status}`);
+    if (response.status >= 500) {
+      const error = json.error as { root_cause?: { reason?: string }[]; reason?: string } | undefined;
+      const reason = error?.root_cause?.[0]?.reason ?? error?.reason ?? '';
+      throw new StoreError('unavailable', `OpenSearch ${method} ${path} answered ${response.status}${reason ? `: ${reason.slice(0, 300)}` : ''}`);
+    }
     return { status: response.status, json };
   }
 
@@ -358,6 +362,73 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
     };
   }
 
+  /**
+   * Grouped counts through composite aggregations, paged to the end: every count is exact. A distinct count adds the
+   * distinct field as the last composite source (a missing value is its own bucket, not counted) and counts its buckets
+   * per group (a cardinality aggregation would be approximate). Key fields group on their keyword copy, so 64-bit values never pass through a JSON number.
+   */
+  async function aggregate(entity: Entity, spec: AggregateSpec): Promise<AggregateGroup[]> {
+    const fields = entitySpec(entity).fields;
+    checkAggregate(entity, fields, spec);
+    const fieldOf = (f: string) => (fields[f].type === 'key' ? `${F(f)}.s` : F(f));
+    const sources: Json[] = spec.groupBy.map((f, i) => ({ [`g${i}`]: { terms: { field: fieldOf(f), missing_bucket: true } } }));
+    if (spec.bucket) sources.push({ b: { date_histogram: { field: F(spec.bucket.field), fixed_interval: `${spec.bucket.ms}ms` } } });
+    if (spec.distinct) sources.push({ d: { terms: { field: fieldOf(spec.distinct), missing_bucket: true } } });
+    const where = await compile(entity, spec.where);
+    const query = spec.bucket ? bool({ must: [where], filter: [{ exists: { field: F(spec.bucket.field) } }] }) : where;
+    const types = [...spec.groupBy.map((f) => fields[f].type), ...(spec.bucket ? (['date'] as const) : [])];
+    const groups = new Map<string, { values: (Scalar | null)[]; count: number; distinct: number; latest: string | null }>();
+    const typed = (type: string, v: unknown): Scalar | null => {
+      if (v === null || v === undefined) return null;
+      if (type === 'int') return Number(v);
+      if (type === 'bool') return v === true || v === 1 || v === 'true';
+      if (type === 'date') return new Date(Number(v)).toISOString();
+      return String(v);
+    };
+    const subs: Json = spec.latest ? { latest: { max: { field: F(spec.latest) } } } : {};
+    if (sources.length === 0) {
+      const r = await search(entity, { size: 0, query, track_total_hits: true, aggs: subs });
+      const n = ((r.hits as Json).total as { value: number }).value;
+      if (n === 0) return [];
+      const latest = (r.aggregations as Json | undefined)?.latest as { value_as_string?: string; value: number | null } | undefined;
+      return [{ values: [], count: n, ...(spec.latest ? { latest: latest?.value === null || latest === undefined ? null : new Date(latest.value).toISOString() } : {}) }];
+    }
+    let after: Json | undefined;
+    for (;;) {
+      const r = await search(entity, {
+        size: 0,
+        query,
+        aggs: { a: { composite: { size: 1000, sources, ...(after ? { after } : {}) }, ...(spec.latest ? { aggs: subs } : {}) } },
+      });
+      const agg = (r.aggregations as Json).a as { buckets: { key: Record<string, unknown>; doc_count: number; latest?: { value: number | null } }[]; after_key?: Json };
+      for (const b of agg.buckets) {
+        const values = [...spec.groupBy.map((f, i) => typed(fields[f].type, b.key[`g${i}`])), ...(spec.bucket ? [typed('date', b.key.b)] : [])];
+        const id = JSON.stringify(values);
+        let g = groups.get(id);
+        if (!g) {
+          if (groups.size >= spec.limit) throw new StoreError('invalid-query', `more than ${spec.limit} groups`);
+          g = { values, count: 0, distinct: 0, latest: null };
+          groups.set(id, g);
+        }
+        g.count += b.doc_count;
+        if (spec.distinct && b.key.d !== null && b.key.d !== undefined) g.distinct += 1;
+        const latest = b.latest?.value;
+        if (latest !== null && latest !== undefined) {
+          const iso = new Date(latest).toISOString();
+          if (g.latest === null || iso > g.latest) g.latest = iso;
+        }
+      }
+      // A short page is the last one. Asking past the last date_histogram bucket fails inside OpenSearch 2.19 (an
+      // "Index 0 out of bounds" server error), so never ask for a page that cannot exist.
+      if (!agg.after_key || agg.buckets.length < 1000) break;
+      after = agg.after_key;
+    }
+    return sortGroups(
+      [...groups.values()].map((g) => ({ values: g.values, count: g.count, ...(spec.distinct ? { distinct: g.distinct } : {}), ...(spec.latest ? { latest: g.latest } : {}) })),
+      types,
+    );
+  }
+
   async function count(entity: Entity, query: NormalizedQuery): Promise<number> {
     const r = await search(entity, { size: 0, query: await compile(entity, query.where), track_total_hits: query.totalCap + 1 });
     return ((r.hits as Json).total as { value: number }).value;
@@ -368,6 +439,7 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
   return {
     id: 'opensearch',
     body,
+    aggregate,
     async ensure() {
       for (const entity of ENTITY_NAMES) {
         const exists = await call('HEAD', `/${index(entity)}`);

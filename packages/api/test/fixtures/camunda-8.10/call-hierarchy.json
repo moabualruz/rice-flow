@@ -1,0 +1,87 @@
+{
+  "scenario": "call-hierarchy",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-12-02T08:41:11.369Z",
+  "exchanges": [
+    {
+      "name": "deploy",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"deploymentKey\":\"2251799813685394\",\"tenantId\":\"<default>\",\"deployments\":[{\"processDefinition\":{\"processDefinitionId\":\"rf-child\",\"processDefinitionVersion\":1,\"resourceName\":\"rf-call.bpmn\",\"tenantId\":\"<default>\",\"processDefinitionKey\":\"2251799813685395\"},\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":null,\"resource\":null},{\"processDefinition\":{\"processDefinitionId\":\"rf-parent\",\"processDefinitionVersion\":1,\"resourceName\":\"rf-call.bpmn\",\"tenantId\":\"<default>\",\"processDefinitionKey\":\"2251799813685396\"},\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":null,\"resource\":null}]}"
+      }
+    },
+    {
+      "name": "parent",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "processDefinitionId": "rf-parent"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-parent\",\"processDefinitionVersion\":1,\"tenantId\":\"<default>\",\"variables\":{},\"processDefinitionKey\":\"2251799813685396\",\"processInstanceKey\":\"2251799813685397\",\"tags\":[],\"businessId\":null}"
+      }
+    },
+    {
+      "name": "find the child",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "body": {
+          "filter": {
+            "parentProcessInstanceKey": "2251799813685397"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"processDefinitionId\":\"rf-child\",\"processDefinitionName\":\"Child\",\"processDefinitionVersion\":1,\"processDefinitionVersionTag\":null,\"startDate\":\"2026-12-02T08:41:10.797Z\",\"endDate\":null,\"state\":\"ACTIVE\",\"suspendedDate\":null,\"hasIncident\":false,\"tenantId\":\"<default>\",\"processInstanceKey\":\"2251799813685402\",\"processDefinitionKey\":\"2251799813685395\",\"parentProcessInstanceKey\":\"2251799813685397\",\"parentElementInstanceKey\":\"2251799813685401\",\"rootProcessInstanceKey\":\"2251799813685397\",\"tags\":[],\"businessId\":null}],\"page\":{\"totalItems\":1,\"hasMoreTotalItems\":false,\"startCursor\":\"WzIyNTE3OTk4MTM2ODU0MDJd\",\"endCursor\":\"WzIyNTE3OTk4MTM2ODU0MDJd\"}}"
+      }
+    },
+    {
+      "name": "child hierarchy",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-instances/2251799813685402/call-hierarchy"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "[{\"processInstanceKey\":\"2251799813685397\",\"processDefinitionKey\":\"2251799813685396\",\"processDefinitionName\":\"Parent\"},{\"processInstanceKey\":\"2251799813685402\",\"processDefinitionKey\":\"2251799813685395\",\"processDefinitionName\":\"Child\"}]"
+      }
+    },
+    {
+      "name": "parent hierarchy",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-instances/2251799813685397/call-hierarchy"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "[]"
+      }
+    },
+    {
+      "name": "missing instance",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-instances/1/call-hierarchy"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Process Instance with key '1' not found\",\"instance\":\"/v2/process-instances/1/call-hierarchy\"}"
+      }
+    }
+  ]
+}

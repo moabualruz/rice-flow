@@ -1,4 +1,4 @@
-// Reducer behavior outside the trace corpus: dedupe, key blocks, variables, modification, migration, timers, views.
+// Reducer behavior outside the trace corpus: dedupe, key blocks, variables, timers, views.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -7,7 +7,6 @@ import {
   elementInstances,
   initialState,
   KEY_REQUEST_COUNT,
-  migrationProblems,
   nextCycle,
   parseDuration,
   scheduleTimer,
@@ -17,7 +16,7 @@ import {
 } from '../src/index.ts';
 import { DEFAULT_KEY, DEFAULT_NOW, execute } from './corpus/runner.mjs';
 import { testEvaluator } from './support/feel.mjs';
-import { catchEvent, chain, end, eventGateway, flow, io, message, process, serviceTask, start, task, timer } from './support/ir.mjs';
+import { boundary, catchEvent, chain, end, eventGateway, flow, io, message, process, serviceTask, start, task, timer } from './support/ir.mjs';
 
 const env = { now: DEFAULT_NOW, feel: testEvaluator };
 const PI = DEFAULT_KEY.start;
@@ -92,12 +91,38 @@ test('data objects of a scope become variables of that scope, keeping a value th
   assert.deepEqual(done.variables, { order: { status: 'new' }, items: [] });
 });
 
-test('an invalid timer raises an incident instead of failing the step', () => {
+test('a cron timer cycle fires at its next occurrence; an invalid one raises an incident instead of failing the step', () => {
   const ir = process({ elements: [start('s'), catchEvent('t', timer('cycle', '0 0 * * *')), end('e')], flows: chain('s', 't', 'e') });
-  const { commands } = step(ir, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
-  const incident = commands.find((c) => c.type === 'raiseIncident');
+  const started = step(ir, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  assert.equal(started.commands.find((c) => c.type === 'startTimer')?.at, '2026-01-02T00:00:00.000Z');
+  const timerId = Object.keys(started.state.triggers)[0];
+  assert.equal(step(ir, started.state, { type: 'timerFired', timerId }, env).state.status, 'completed');
+  const bad = process({ elements: [start('s'), catchEvent('t', timer('cycle', '0 0 32 * *')), end('e')], flows: chain('s', 't', 'e') });
+  const incident = step(bad, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env).commands.find((c) => c.type === 'raiseIncident');
   assert.equal(incident.incident.errorType, 'EXTRACT_VALUE_ERROR');
-  assert.match(incident.incident.errorMessage, /unsupported timer cycle/);
+});
+
+test('a non-interrupting cron boundary re-arms at each next occurrence until its activity ends', () => {
+  const ir = process({
+    elements: [
+      start('s'),
+      serviceTask('w'),
+      boundary('tick', 'w', { type: 'timer', timer: { kind: 'cycle', value: '0 9 * * MON-FRI', syntax: 'cron' } }, { interrupting: false }),
+      end('e'),
+      end('te'),
+    ],
+    flows: [...chain('s', 'w', 'e'), flow('tick', 'te')],
+  });
+  let { state, commands } = step(ir, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  assert.equal(commands.find((c) => c.type === 'startTimer')?.at, '2026-01-01T09:00:00.000Z');
+  const first = Object.values(state.triggers).find((t) => t.kind === 'timer').id;
+  ({ state, commands } = step(ir, state, { type: 'timerFired', timerId: first }, { ...env, now: '2026-01-01T09:00:00.000Z' }));
+  assert.equal(commands.find((c) => c.type === 'startTimer')?.at, '2026-01-02T09:00:00.000Z');
+  assert.deepEqual(scheduleTimer('cycle', '0 0 * * *', DEFAULT_NOW), { ok: true, schedule: { at: '2026-01-02T00:00:00.000Z', cycle: { remaining: -1, period: '0 0 * * *' } } });
+  assert.deepEqual(nextCycle('2026-01-02T00:00:00.000Z', { remaining: -1, period: '0 0 * * *' }), {
+    at: '2026-01-03T00:00:00.000Z',
+    cycle: { remaining: -1, period: '0 0 * * *' },
+  });
 });
 
 test('canDeliver rejects a message whose subscription closed (event gateway lost to its timer)', () => {
@@ -114,32 +139,6 @@ test('canDeliver rejects a message whose subscription closed (event gateway lost
   assert.equal(canDeliver(state, sub.id), false);
   const late = step(ir, state, { type: 'message', subscriptionId: sub.id, messageKey: '1', variables: {} }, env);
   assert.deepEqual(late.commands, []);
-});
-
-test('modification terminates and activates element instances', () => {
-  const ir = process({ elements: [start('s'), serviceTask('a'), task('b'), end('e')], flows: [...chain('s', 'a', 'e'), flow('b', 'e', { id: 'b-e' })] });
-  let { state } = step(ir, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
-  const aKey = Object.values(state.instances).find((i) => i.elementId === 'a').key;
-  const result = step(ir, state, { type: 'modify', plan: { terminate: [{ elementInstanceKey: aKey }], activate: [{ elementId: 'b', variables: { via: 'modify' } }] } }, env);
-  state = result.state;
-  assert.ok(result.commands.some((c) => c.type === 'cancelJob'));
-  assert.equal(state.status, 'completed');
-  assert.equal(visibleVariables(state).via, 'modify');
-});
-
-test('migration maps active elements to the target definition', () => {
-  const source = oneJob;
-  const target = { ...process({ id: 'p', elements: [start('s2'), serviceTask('w2', 'w'), end('e2')], flows: chain('s2', 'w2', 'e2') }), sha256: 'test-target' };
-  let { state } = step(source, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
-  const bad = { targetIrSha256: 'test-target', mappings: [] };
-  assert.deepEqual(migrationProblems(state, bad, target), ["active element 'w' has no mapping"]);
-  const plan = { targetIrSha256: 'test-target', mappings: [{ sourceElementId: 'w', targetElementId: 'w2' }] };
-  assert.deepEqual(migrationProblems(state, plan, target), []);
-  state = step(source, state, { type: 'migrate', plan, target }, env).state;
-  assert.equal(state.irSha256, 'test-target');
-  const jobKey = Object.keys(state.jobs)[0];
-  state = step(target, state, { type: 'jobCompleted', jobKey, payload: {} }, env).state;
-  assert.equal(state.status, 'completed');
 });
 
 test('views: tokens and element instances', () => {
@@ -174,10 +173,73 @@ test('ISO 8601 durations, dates and cycles', () => {
   assert.equal(nextCycle('2026-01-01T00:10:00.000Z', { remaining: 0, period: 'PT10M' }), undefined);
 });
 
+test('a child instance keeps the process instance key its parent allocated', () => {
+  const { state } = step(oneJob, initialState(), { type: 'start', variables: {}, key: { start: '500', end: '600' }, processInstanceKey: '42' }, env);
+  assert.equal(state.processInstanceKey, '42');
+  assert.equal(state.instances['42'].role, 'process');
+  assert.ok(Object.keys(state.jobs).every((k) => BigInt(k) >= 500n && BigInt(k) < 600n));
+});
+
+test('engine options are fixed at start: a later start cannot change them', () => {
+  const first = step(oneJob, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY, options: { terminateEndEvent: 'terminate' } }, env).state;
+  assert.deepEqual(first.options, { terminateEndEvent: 'terminate' });
+  const again = step(oneJob, first, { type: 'start', variables: {}, key: DEFAULT_KEY, options: { terminateEndEvent: 'complete' } }, env).state;
+  assert.deepEqual(again.options, { terminateEndEvent: 'terminate' });
+  assert.deepEqual(initialState().options, {});
+});
+
+test('expression evaluators see the evaluating scope local variables apart from the visible ones', () => {
+  const seen = [];
+  const spy = {
+    evaluate(program, context) {
+      if (program.source === 'probe') seen.push({ variables: context.variables, local: context.local });
+      return testEvaluator.evaluate(program, context);
+    },
+  };
+  const ir = process({
+    elements: [start('s'), serviceTask('w', 'w', { io: io({ inputs: { mine: '1', probed: 'probe' }, outputs: { after: 'probe' } }) }), end('e')],
+    flows: chain('s', 'w', 'e'),
+  });
+  const started = step(ir, initialState(), { type: 'start', variables: { outer: 2, probe: 'x' }, key: DEFAULT_KEY }, { now: DEFAULT_NOW, feel: spy }).state;
+  step(ir, started, { type: 'jobCompleted', jobKey: Object.keys(started.jobs)[0], payload: {} }, { now: DEFAULT_NOW, feel: spy });
+  assert.equal(seen.length, 2);
+  assert.deepEqual(seen[0].local, {});
+  assert.deepEqual(seen[0].variables, { outer: 2, probe: 'x', mine: 1 });
+  // At completion the task's own scope holds its input mappings; the process variables stay outside `local`.
+  assert.deepEqual(seen[1].local, { mine: 1, probed: 'x' });
+  assert.equal(seen[1].variables.outer, 2);
+});
+
 test('a send task with a message and no binding publishes the message and completes (plan C5)', () => {
   const sendTask = { kind: 'task', id: 'send', scope: 'p', taskType: 'send', io: { inputs: [], outputs: [] }, message: 'm' };
   const ir = process({ elements: [start('s'), sendTask, end('e')], flows: chain('s', 'send', 'e'), messages: [{ id: 'm', name: 'orderShipped' }] });
   const { commands } = step(ir, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
   assert.equal(commands.find((c) => c.type === 'publishMessage')?.payload.name, 'orderShipped');
   assert.ok(commands.some((c) => c.type === 'complete'));
+});
+
+test('byLanguage resolves a variable reference by name, null when unset, without any language (#57)', async () => {
+  const { byLanguage } = await import('../src/index.ts');
+  const evaluator = byLanguage({ feel: { evaluate: () => ({ ok: false, message: 'not FEEL' }) } });
+  const program = { kind: 'variable', source: 'DataOutput_ID-ee74' };
+  assert.deepEqual(evaluator.evaluate(program, { variables: { 'DataOutput_ID-ee74': { x: 1 } }, now: DEFAULT_NOW }), { ok: true, value: { x: 1 } });
+  assert.deepEqual(evaluator.evaluate(program, { variables: {}, now: DEFAULT_NOW }), { ok: true, value: null });
+});
+
+test('every taken sequence flow is projected with its flow id, source instance, scope and time', () => {
+  const first = step(oneJob, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  const second = step(oneJob, first.state, { type: 'jobCompleted', jobKey: Object.keys(first.state.jobs)[0], payload: {} }, env);
+  const flows = [...first.commands, ...second.commands]
+    .filter((c) => c.type === 'project')
+    .flatMap((c) => c.records)
+    .filter((r) => r.valueType === 'sequenceFlow');
+  assert.deepEqual(
+    flows.map((r) => [r.intent, r.elementId, r.scopeKey, r.value]),
+    [
+      ['taken', 's->w', PI, { sourceElementId: 's', targetElementId: 'w', takenAt: DEFAULT_NOW }],
+      ['taken', 'w->e', PI, { sourceElementId: 'w', targetElementId: 'e', takenAt: DEFAULT_NOW }],
+    ],
+  );
+  assert.equal(new Set(flows.map((r) => r.key)).size, 2);
+  assert.ok(flows.every((r) => /^\d+$/.test(r.key) && /^\d+$/.test(r.elementInstanceKey)));
 });

@@ -2,7 +2,8 @@
 // the IR from the base BPMN tree and merges each fragment into the element with the same id. Until the bpmn package lands
 // the compiler is injected, and `fragmentsFromIr` is the inverse that export uses to write an IR back out.
 import { createHash } from 'node:crypto';
-import type { BpmnIr, IrElement, IrFlow, IrSource } from '@moabualruz/rice-flow-bpmn';
+import type { BpmnIr, IrElement, IrExpression, IrFlow, IrSource } from '@moabualruz/rice-flow-bpmn';
+import type { Json } from '@moabualruz/rice-flow-feel';
 import type { ConversionDiagnostic } from './diagnostics.js';
 import type { FeelCompiler } from './feel.js';
 import type { ElementFragment, IngestResult } from './fragment.js';
@@ -41,56 +42,14 @@ export async function compileIngest(xml: string, ingest: IngestResult, feel: Fee
   if (ingest.diagnostics.some((d) => d.severity === 'error')) return { ingest, irs: [], diagnostics: ingest.diagnostics };
   if (ingest.dialect === 'bpmn') throw new Error('compileIngest: plain BPMN goes to the bpmn compiler directly');
   const output = await compile({ xml, definitions: ingest.definitions, format: ingest.dialect, resourceSha256: resourceSha256(xml), fragments: ingest.fragments, feel });
-  const { irs, withheld, diagnostics } = withholdPending(output.irs, ingest.fragments);
-  return { ingest, irs, diagnostics: [...ingest.diagnostics, ...output.diagnostics, ...diagnostics, ...droppedByCompile(ingest.fragments, irs, withheld)] };
-}
-
-/**
- * Temporary (lifts once the IR records an expression's language, plan C3): a process that reads a carried JUEL program
- * (`extensions.juel`) or a carried script parameter (`extensions.scripts`, Camunda 7) is withheld, because a sealed IR must
- * never run with a guard, mapping or assignee missing. Each withheld process is a warning, never an error or a refusal:
- * the model is valid and what it carries is kept. A script parameter will compile to an unevaluable program that raises an
- * incident when it runs; rice-flow never executes model-embedded code.
- */
-export function withholdPending(
-  irs: readonly BpmnIr[],
-  fragments: ReadonlyMap<string, ElementFragment>,
-): { irs: BpmnIr[]; withheld: Set<string>; diagnostics: ConversionDiagnostic[] } {
-  const kept: BpmnIr[] = [];
-  const withheld = new Set<string>();
-  const diagnostics: ConversionDiagnostic[] = [];
-  for (const ir of irs) {
-    const ids = [ir.bpmnProcessId, ...[...ir.elements, ...ir.flows, ...ir.messages, ...ir.signals, ...ir.errors, ...ir.escalations].map((x) => x.id)];
-    const juel = ids.filter((id) => fragments.get(id)?.extensions?.juel !== undefined);
-    const scripts = ids.filter((id) => fragments.get(id)?.extensions?.scripts !== undefined);
-    if (!juel.length && !scripts.length) {
-      kept.push(ir);
-      continue;
-    }
-    for (const id of ids) withheld.add(id);
-    if (juel.length)
-      diagnostics.push({
-        code: 'camunda.juel-evaluator-pending',
-        severity: 'warning',
-        element: ir.bpmnProcessId,
-        message: `process ${ir.bpmnProcessId} reads JUEL at ${juel.join(', ')}; it is withheld until the IR carries JUEL programs`,
-      });
-    if (scripts.length)
-      diagnostics.push({
-        code: 'camunda.script-parameter-pending',
-        severity: 'warning',
-        element: ir.bpmnProcessId,
-        message: `process ${ir.bpmnProcessId} has script parameters at ${scripts.join(', ')}; it is withheld until the IR carries them as unevaluable programs`,
-      });
-  }
-  return { irs: kept, withheld, diagnostics };
+  return { ingest, irs: output.irs, diagnostics: [...ingest.diagnostics, ...output.diagnostics, ...droppedByCompile(ingest.fragments, output.irs)] };
 }
 
 /**
  * Every fragment field the IR does not carry back, as a lossy diagnostic: the compiler must never drop ingest data
  * silently. Extension data and expression sites are compared entry by entry.
  */
-export function droppedByCompile(fragments: ReadonlyMap<string, ElementFragment>, irs: readonly BpmnIr[], withheld: ReadonlySet<string> = new Set()): ConversionDiagnostic[] {
+export function droppedByCompile(fragments: ReadonlyMap<string, ElementFragment>, irs: readonly BpmnIr[]): ConversionDiagnostic[] {
   const back = new Map<string, ElementFragment>();
   for (const ir of irs) for (const [id, fragment] of fragmentsFromIr(ir)) back.set(id, fragment);
   const out: ConversionDiagnostic[] = [];
@@ -98,7 +57,6 @@ export function droppedByCompile(fragments: ReadonlyMap<string, ElementFragment>
     out.push({ code: 'ir.fragment-dropped', severity: 'warning', lossy: true, element: id, message: `${field} has no form in the compiled IR; it is not executed or exported` });
   const roots = new Set(irs.flatMap((ir) => [...ir.messages, ...ir.signals, ...ir.errors, ...ir.escalations].map((r) => r.id)));
   for (const [id, fragment] of fragments) {
-    if (withheld.has(id)) continue;
     if (ROOT_TYPES.has(fragment.bpmnType) && !roots.has(id)) {
       out.push({
         code: 'ir.unreferenced-root',
@@ -149,20 +107,29 @@ export function fragmentsFromIr(ir: BpmnIr): Map<string, ElementFragment> {
     const fragment = flowFragment(flow);
     if (fragment) out.set(flow.id, fragment);
   }
-  // The IR keeps the process version tag; process listeners and other process extension data have no IR field yet.
-  if (ir.versionTag !== undefined) out.set(ir.bpmnProcessId, { element: ir.bpmnProcessId, bpmnType: 'bpmn:Process', extensions: { versionTag: ir.versionTag } });
+  const processExtensions = { ...ir.extensions, ...(ir.versionTag !== undefined ? { versionTag: ir.versionTag } : {}) };
+  if (ir.listeners?.length || Object.keys(processExtensions).length) {
+    out.set(ir.bpmnProcessId, {
+      element: ir.bpmnProcessId,
+      bpmnType: 'bpmn:Process',
+      ...(ir.listeners?.length ? { listeners: [...ir.listeners] } : {}),
+      ...(Object.keys(processExtensions).length ? { extensions: processExtensions } : {}),
+    });
+  }
   for (const message of ir.messages) {
     const fragment: ElementFragment = { element: message.id, bpmnType: 'bpmn:Message' };
     if (message.correlationKey) fragment.correlationKey = message.correlationKey;
     if (typeof message.name !== 'string') fragment.expressions = { name: message.name };
+    if (message.extensions) fragment.extensions = { ...message.extensions };
     if (Object.keys(fragment).length > 2) out.set(message.id, fragment);
   }
-  for (const signal of ir.signals) if (typeof signal.name !== 'string') out.set(signal.id, { element: signal.id, bpmnType: 'bpmn:Signal', expressions: { name: signal.name } });
-  for (const error of ir.errors)
-    if (error.code !== undefined && typeof error.code !== 'string') out.set(error.id, { element: error.id, bpmnType: 'bpmn:Error', expressions: { errorCode: error.code } });
-  for (const escalation of ir.escalations)
-    if (escalation.code !== undefined && typeof escalation.code !== 'string')
-      out.set(escalation.id, { element: escalation.id, bpmnType: 'bpmn:Escalation', expressions: { escalationCode: escalation.code } });
+  const root = (id: string, bpmnType: string, expressions: ElementFragment['expressions'] | undefined, extensions: Readonly<Record<string, Json>> | undefined) => {
+    if (expressions || extensions) out.set(id, { element: id, bpmnType, ...(expressions ? { expressions } : {}), ...(extensions ? { extensions: { ...extensions } } : {}) });
+  };
+  const feelOnly = (value: IrExpression | undefined) => (value !== undefined && typeof value !== 'string' ? value : undefined);
+  for (const s of ir.signals) root(s.id, 'bpmn:Signal', feelOnly(s.name) && { name: s.name }, s.extensions);
+  for (const r of ir.errors) root(r.id, 'bpmn:Error', feelOnly(r.code) && { errorCode: r.code as IrExpression }, r.extensions);
+  for (const r of ir.escalations) root(r.id, 'bpmn:Escalation', feelOnly(r.code) && { escalationCode: r.code as IrExpression }, r.extensions);
   return out;
 }
 
@@ -178,6 +145,7 @@ function elementFragment(element: IrElement): ElementFragment | undefined {
       if (element.async && (element.async.before || element.async.after)) fragment.async = element.async;
       break;
     case 'subProcess':
+      if (element.binding) fragment.binding = element.binding;
       if (element.loop) fragment.loop = element.loop;
       if (element.adHoc) fragment.adHoc = element.adHoc;
       if (element.io && (element.io.inputs.length || element.io.outputs.length)) fragment.io = element.io;
@@ -196,8 +164,10 @@ function elementFragment(element: IrElement): ElementFragment | undefined {
     }
     case 'gateway':
       if (element.activation) fragment.expressions = { activationCondition: element.activation };
+      if (element.async && (element.async.before || element.async.after)) fragment.async = element.async;
       break;
     default: {
+      if (element.async && (element.async.before || element.async.after)) fragment.async = element.async;
       if (element.binding) fragment.binding = element.binding;
       if (element.io && (element.io.inputs.length || element.io.outputs.length)) fragment.io = element.io;
       const definitions = element.event.type === 'multiple' ? element.event.definitions : [element.event];
@@ -221,5 +191,8 @@ function timerSite(kind: 'date' | 'duration' | 'cycle'): 'timeDate' | 'timeDurat
 }
 
 function flowFragment(flow: IrFlow): ElementFragment | undefined {
-  return flow.condition ? { element: flow.id, bpmnType: 'bpmn:SequenceFlow', expressions: { condition: flow.condition } } : undefined;
+  const fragment: ElementFragment = { element: flow.id, bpmnType: 'bpmn:SequenceFlow' };
+  if (flow.condition) fragment.expressions = { condition: flow.condition };
+  if (flow.extensions && Object.keys(flow.extensions).length) fragment.extensions = { ...flow.extensions };
+  return Object.keys(fragment).length > 2 ? fragment : undefined;
 }

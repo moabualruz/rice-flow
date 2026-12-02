@@ -52,7 +52,17 @@ export interface IrUnevaluableProgram {
 }
 
 /** Any compiled expression, discriminated by `kind`. FEEL programs keep the C1 kinds `expression` and `unaryTests`. */
-export type IrProgram = FeelProgram | IrXPathProgram | IrJuelProgram | IrUnevaluableProgram;
+/**
+ * A plain reference to a variable by name (issue #57): a data association source, a loop data input or output item whose
+ * name is not a FEEL name, such as `DataOutput_ID-ee74`. It evaluates to the visible variable, or null when it is unset,
+ * without parsing the name in any expression language. `source` is the name.
+ */
+export interface IrVariableProgram {
+  readonly kind: 'variable';
+  readonly source: string;
+}
+
+export type IrProgram = FeelProgram | IrXPathProgram | IrJuelProgram | IrUnevaluableProgram | IrVariableProgram;
 
 /** A compiled expression or a static literal string. Camunda 8 writes FEEL with a leading `=`; anything else is static. */
 export type IrExpression = IrProgram | string;
@@ -80,6 +90,10 @@ export interface BpmnIr {
   readonly dataStores: readonly IrDataStore[];
   readonly collaboration?: IrCollaboration;
   readonly source: IrSource;
+  /** Process execution listeners (for example Camunda 8 process start and end listeners), run as jobs. */
+  readonly listeners?: readonly IrListener[];
+  /** Process level vendor data the engine does not execute (for example `zeebe:properties`), kept so export is lossless. */
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export interface IrSource {
@@ -119,6 +133,8 @@ interface IrElementBase {
 export interface IrEvent extends IrElementBase {
   readonly kind: IrEventKind;
   readonly event: IrEventDefinition;
+  /** Camunda 7 asynchronous continuations before or after the event (a persistence boundary; every Temporal step is one). */
+  readonly async?: IrAsync;
   /** Start events of event subprocesses and boundary events; omitted elsewhere. */
   readonly interrupting?: boolean;
   /** Boundary events: the activity id they are attached to. */
@@ -152,6 +168,8 @@ export interface IrTask extends IrElementBase {
 export interface IrGateway extends IrElementBase {
   readonly kind: 'gateway';
   readonly gatewayType: IrGatewayType;
+  /** Camunda 7 asynchronous continuations before or after the gateway. */
+  readonly async?: IrAsync;
   /** Complex gateway activation condition. */
   readonly activation?: IrProgram;
   /** Event-based gateways that instantiate the process. */
@@ -169,6 +187,8 @@ export interface IrSubProcess extends IrElementBase {
   readonly triggeredByEvent: boolean;
   readonly transaction: boolean;
   readonly adHoc?: IrAdHoc;
+  /** An ad hoc subprocess that runs as a job (the Camunda 8 agent implementation of a task definition). */
+  readonly binding?: JobBinding;
   readonly io?: IoMapping;
   readonly loop?: LoopSpec;
   readonly compensation?: string;
@@ -308,6 +328,8 @@ export interface IrTimer {
   readonly kind?: 'date' | 'duration' | 'cycle';
   /** Absent when the value is empty: the timer never fires (ADR 0001 coordinator default 2026-12-01). */
   readonly value?: IrExpression;
+  /** Present only on a cycle whose literal value is a cron expression (Quartz or Spring, five to seven fields). */
+  readonly syntax?: 'cron';
 }
 
 export type IrSingleEventDefinition =
@@ -343,6 +365,8 @@ export interface IrFlow {
   readonly condition?: IrProgram;
   readonly isDefault: boolean;
   readonly name?: string;
+  /** Vendor data the engine does not execute (for example Camunda 7 `camunda:properties` on a flow), kept for export. */
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export type IrScopeKind = 'process' | 'subProcess' | 'eventSubProcess' | 'transaction' | 'adHocSubProcess' | 'multiInstanceBody';
@@ -366,23 +390,27 @@ export interface IrMessage {
   readonly correlationKey?: IrProgram;
   /** Camunda 8 message time to live for buffered start messages, as ISO 8601 duration. */
   readonly timeToLive?: string;
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export interface IrSignal {
   readonly id: string;
   readonly name: IrExpression;
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export interface IrError {
   readonly id: string;
   readonly code?: IrExpression;
   readonly name?: string;
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export interface IrEscalation {
   readonly id: string;
   readonly code?: IrExpression;
   readonly name?: string;
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export interface IrDataObject {

@@ -89,7 +89,9 @@ table; `execution.setVariable` and similar host calls return effects the engine 
 or method is a runtime failure with a stable code, which the engine raises as an incident. How an IR expression records
 its language (FEEL, JUEL or XPath) belongs to U05 and U06. The IR stores `IrJuelProgram` (`kind`, `source`, `ast`, an
 optional `expectedType`, `evaluator`): `toIrJuelProgram` drops the fields derivable from the AST, and `evaluate` accepts
-either form.
+either form. `compileJuelCollection` compiles a Camunda 7 `camunda:list` or `camunda:map` parameter with JUEL entries to
+one program whose root is a rice-flow `list` or `map` node (EL 2.2 has no collection literal); it evaluates to a JSON
+array or object.
 
 ### C2 DMN (`rice-flow-dmn`)
 
@@ -169,6 +171,10 @@ Every `IrElement` may also carry `listeners?: readonly IrListener[]` (execution 
 `extensions?: Readonly<Record<string, Json>>` (vendor data the engine does not execute, such as `zeebe:properties` or a
 version tag, kept so export is lossless). `JobBinding.retries` accepts `number | FeelProgram` (Camunda 8 allows a FEEL
 retries expression). A `callActivity` binding also accepts `{ mode: 'versionTag'; versionTag }` as in `ResourceBinding`.
+The IR itself also carries optional process `listeners` and `extensions`; messages, signals, errors and escalations carry
+optional `extensions`; and a subprocess (an ad hoc subprocess run as a Camunda 8 agent job) carries an optional `binding:
+JobBinding`. The Camunda units overlay these from their fragments, so no vendor data is lost on the way to the IR. Sequence flows carry optional `extensions`, and events and gateways carry the optional `async` that activities
+already have (Camunda 7 `asyncBefore` and `asyncAfter`).
 
 `IrEventDefinition` covers none, message (name, correlation key program), signal, timer (date, duration or cycle program),
 error (code), escalation (code), compensation (activity ref, waitForCompletion), conditional (condition program, variable
@@ -201,7 +207,8 @@ JUEL. Runtime: `byLanguage({ feel, xpath?, juel? })` in `bpmn-runtime` is the on
 program or a missing evaluator fails, which the engine raises as an incident), so U07 and U11 do not switch on `kind`. The BPMN XPath extension functions (`bpmn:getDataObject` and the rest of the spec's
 table) resolve against the variable scope; the JSON to XPath value mapping is documented with the evaluator. Empty timers
 and empty conditions follow the ADR 0001 coordinator defaults: an empty timer compiles to a timer event that never fires
-(`IrTimer.kind` and `value` become optional; no value means never; an empty conditional event condition likewise) with a warning, and an empty condition compiles to no condition with
+(`IrTimer.kind` and `value` become optional; no value means never; an empty conditional event condition likewise). A cron timeCycle compiles to `{ kind: 'cycle', value, syntax: 'cron' }`; the cron grammar (and, from U07, parse and
+next occurrence) lives in `packages/bpmn/src/cron.ts`, the one module the compiler, the engine and the Temporal adapter share with a warning, and an empty condition compiles to no condition with
 a warning. G2 runs are proven by the reducer corpus and by U11 running the 39 MIWG processes on a Temporal dev server.
 
 ### C4 Token engine (`rice-flow-bpmn-runtime`)
@@ -232,7 +239,18 @@ export function step(ir: BpmnIr, state: EngineState, event: EngineEvent, env: { 
 
 As built (U07): `env.feel` is an `ExpressionEvaluator` (JSON variables in, JSON value or failure out) that
 `fromFeelEvaluator(evaluator, codec)` builds from a C1 `FeelEvaluator`, so engine state never holds FEEL values. A seen
-`inputId` makes a step a no-op. The engine asks for keys with `requestKeys` and receives them as a `keys` event. Payload
+`inputId` makes a step a no-op. The engine asks for keys with `requestKeys` and receives them as a `keys` event. As built
+(U08): `start` takes an optional `processInstanceKey`, so a call activity child keeps the key its parent allocated. `start` also takes per-deployment `options`
+(`terminateEndEvent`, ADR 0001 ruling), kept in state for the life of the instance. The `activateElements` event
+(`{ elementInstanceKey, elements, variables? }`) selects activities of a running ad hoc subprocess; `adHocProblems` gives
+the refusal reasons for the update validator. As built (U17): `ModificationPlan` holds `activate`, `move` and `terminate`
+instructions (Camunda 8 `/v2` shapes; `VariableInstruction`, `AncestorScope`), and `modificationProblems(ir, state, plan)`
+and `migrationProblems(source, state, plan, target)` give the refusal reasons for the `modify` and `migrate` update
+validators; a plan with problems is refused whole and the reducer ignores it. Migration emits `migrated` records for
+element instances, jobs, user tasks, incidents, timers and subscriptions.
+Each taken sequence flow is a projection
+record (`valueType: sequenceFlow`, intent `taken`, a fresh key, the flow id as `elementId`, the source element instance, the
+scope, `{ sourceElementId, targetElementId, takenAt }`) for the store's sequence flow and history projections (C6). Payload
 shapes and the full type definitions are in `packages/bpmn-runtime/src/types.ts` and its README.
 
 ### C5 Execution trace (conformance corpus)

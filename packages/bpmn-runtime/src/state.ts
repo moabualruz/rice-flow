@@ -22,6 +22,7 @@ export function initialState(): EngineState {
     compensation: [],
     incidents: {},
     dedupe: [],
+    options: {},
   };
 }
 

@@ -1,5 +1,6 @@
 // ISO 8601 timer arithmetic for BPMN timer event definitions: a date, a duration from now, or a repeating interval
 // (`R[n]/[start/]duration`). Pure: the current instant is always passed in, never read from the host.
+import { isCron, nextCron, parseCron } from '@moabualruz/rice-flow-bpmn';
 import type { Json } from './types.js';
 
 export interface Duration {
@@ -66,7 +67,7 @@ export type TimerResult = { readonly ok: true; readonly schedule: TimerSchedule 
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
-export function scheduleTimer(type: 'date' | 'duration' | 'cycle', value: Json, now: string): TimerResult {
+export function scheduleTimer(type: 'date' | 'duration' | 'cycle', value: Json, now: string, syntax?: 'cron'): TimerResult {
   const nowMs = parseInstant(now);
   if (nowMs === undefined) return { ok: false, message: `invalid current time '${now}'` };
   if (typeof value !== 'string') return { ok: false, message: `timer ${type} must evaluate to a string, got ${JSON.stringify(value)}` };
@@ -78,9 +79,17 @@ export function scheduleTimer(type: 'date' | 'duration' | 'cycle', value: Json, 
     const duration = parseDuration(value);
     return duration ? { ok: true, schedule: { at: iso(addDuration(nowMs, duration)) } } : { ok: false, message: `invalid timer duration '${value}'` };
   }
+  if (type === 'cycle' && (syntax === 'cron' || isCron(value))) {
+    // A cron cycle repeats without end; its expression is kept as the period.
+    const parsed = parseCron(value);
+    if (!parsed.ok) return { ok: false, message: parsed.message };
+    const at = nextCron(parsed.cron, nowMs);
+    if (at === undefined) return { ok: false, message: `cron cycle '${value}' never fires` };
+    return { ok: true, schedule: { at: iso(at), cycle: { remaining: -1, period: value.trim() } } };
+  }
   const parts = value.trim().split('/');
   const repeat = /^R(\d*)$/.exec(parts[0] ?? '');
-  if (!repeat || parts.length < 2 || parts.length > 3) return { ok: false, message: `unsupported timer cycle '${value}' (expected R[n]/[start/]duration)` };
+  if (!repeat || parts.length < 2 || parts.length > 3) return { ok: false, message: `unsupported timer cycle '${value}' (expected R[n]/[start/]duration or a cron expression)` };
   const count = repeat[1] === '' ? -1 : Number(repeat[1]);
   if (count === 0) return { ok: false, message: `timer cycle '${value}' repeats zero times` };
   const periodText = parts[parts.length - 1] as string;
@@ -99,6 +108,11 @@ export function scheduleTimer(type: 'date' | 'duration' | 'cycle', value: Json, 
 export function nextCycle(previous: string, cycle: { readonly remaining: number; readonly period: string }): TimerSchedule | undefined {
   if (cycle.remaining === 0) return undefined;
   const prev = parseInstant(previous);
+  if (prev !== undefined && isCron(cycle.period)) {
+    const parsed = parseCron(cycle.period);
+    const at = parsed.ok ? nextCron(parsed.cron, prev) : undefined;
+    return at === undefined ? undefined : { at: iso(at), cycle: { remaining: -1, period: cycle.period } };
+  }
   const period = parseDuration(cycle.period);
   if (prev === undefined || !period) return undefined;
   return { at: iso(addDuration(prev, period)), cycle: { remaining: cycle.remaining === -1 ? -1 : cycle.remaining - 1, period: cycle.period } };

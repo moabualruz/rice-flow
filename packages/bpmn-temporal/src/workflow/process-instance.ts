@@ -505,7 +505,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         return 'rejected';
       }
       if (event.type === 'migrate') {
-        const problems = migrationProblems(engine, event.plan, event.target);
+        const problems = migrationProblems(ir!, engine, event.plan, event.target);
         if (problems.length > 0) {
           reject(item, ApplicationFailure.nonRetryable(`migration refused: ${problems.join('; ')}`, 'MigrationRefused', problems));
           return 'rejected';

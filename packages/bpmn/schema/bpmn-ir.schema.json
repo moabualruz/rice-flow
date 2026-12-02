@@ -106,6 +106,15 @@
           "$ref": "#/definitions/Sha256"
         }
       }
+    },
+    "listeners": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Listener"
+      }
+    },
+    "extensions": {
+      "type": "object"
     }
   },
   "definitions": {
@@ -403,6 +412,9 @@
         },
         "value": {
           "$ref": "#/definitions/Expression"
+        },
+        "syntax": {
+          "const": "cron"
         }
       }
     },
@@ -629,6 +641,9 @@
                 "$ref": "#/definitions/Listener"
               }
             },
+            "async": {
+              "$ref": "#/definitions/Async"
+            },
             "extensions": {
               "type": "object"
             }
@@ -748,6 +763,9 @@
                 "$ref": "#/definitions/Listener"
               }
             },
+            "async": {
+              "$ref": "#/definitions/Async"
+            },
             "extensions": {
               "type": "object"
             }
@@ -797,6 +815,9 @@
                   "$ref": "#/definitions/Program"
                 }
               }
+            },
+            "binding": {
+              "$ref": "#/definitions/JobBinding"
             },
             "io": {
               "$ref": "#/definitions/IoMapping"
@@ -916,6 +937,9 @@
         },
         "name": {
           "type": "string"
+        },
+        "extensions": {
+          "type": "object"
         }
       }
     },
@@ -960,6 +984,9 @@
         },
         "timeToLive": {
           "type": "string"
+        },
+        "extensions": {
+          "type": "object"
         }
       }
     },
@@ -973,6 +1000,9 @@
         },
         "name": {
           "$ref": "#/definitions/Expression"
+        },
+        "extensions": {
+          "type": "object"
         }
       }
     },
@@ -989,6 +1019,9 @@
         },
         "name": {
           "type": "string"
+        },
+        "extensions": {
+          "type": "object"
         }
       }
     },
@@ -1225,8 +1258,25 @@
         },
         {
           "$ref": "#/definitions/UnevaluableProgram"
+        },
+        {
+          "$ref": "#/definitions/VariableProgram"
         }
       ]
+    },
+    "VariableProgram": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "source"],
+      "properties": {
+        "kind": {
+          "const": "variable"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "."
+        }
+      }
     }
   }
 }

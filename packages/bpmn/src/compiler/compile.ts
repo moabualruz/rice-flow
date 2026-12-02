@@ -6,6 +6,7 @@
 // Nothing is dropped silently: every element type is either compiled, knowingly ignored (diagram-only artifacts) or
 // reported. Camunda extension elements are not read here; the camunda package converts them.
 
+import { isCron } from '../cron.js';
 import type { EvaluatorIdentity, FeelCompiler, FeelDiagnostics, FeelProgram } from '../feel-contract.js';
 import { sealIr } from '../hash.js';
 import type {
@@ -31,6 +32,7 @@ import type {
   IrSingleEventDefinition,
   IrTaskType,
   IrTimer,
+  IrVariableProgram,
   IrXPathProgram,
   JobBinding,
   JuelExpectedType,
@@ -153,6 +155,8 @@ const IGNORED_FLOW_ELEMENTS = new Set(['bpmn:DataObjectReference', 'bpmn:DataSto
 // ISO 8601 literal shapes accepted as static timer values (date-time, duration, repeating interval).
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}|@[A-Za-z_/+-]+)?$/;
 const ISO_DURATION = /^-?P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+(\.\d+)?S)?)?$/;
+/** A name every expression language reads as a plain variable reference (letters, digits, underscores). */
+const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const ISO_CYCLE = /^R\d*\/[^/\s]+(\/[^/\s]+)?$/;
 
 // ---- Entry -------------------------------------------------------------------------------------
@@ -684,6 +688,8 @@ class ProcessCompiler {
     const literal = kind === 'date' ? ISO_DATE_TIME : kind === 'duration' ? ISO_DURATION : ISO_CYCLE;
     // An ISO 8601 literal is a static value in every expression language, as Camunda 7 and 8 read timer definitions.
     if (literal.test(body)) return { kind, value: body };
+    // A cron cycle is a static value too; the engine and Temporal Schedules read it as cron.
+    if (kind === 'cycle' && isCron(body)) return { kind, value: body, syntax: 'cron' };
     // A timer value valid in no language stays the error bpmn.timer.value: an unevaluable timer would never fire, and
     // the Camunda converters pin that code for cron cycles until the IR timer accepts cron.
     const value = this.expression(expression, at, 'string', C.timerValue);
@@ -772,9 +778,12 @@ class ProcessCompiler {
     return nameOf(target) ?? target.id;
   }
 
-  private variableProgram(item: ModdleNode | undefined, at: string): FeelProgram | undefined {
+  /** A data reference: FEEL when the name is a plain FEEL name, else a variable reference that needs no parsing (#57). */
+  private variableProgram(item: ModdleNode | undefined, at: string): FeelProgram | IrVariableProgram | undefined {
     const name = this.variableName(item);
-    return name === undefined ? undefined : this.compileFeel(name, at, [name]);
+    if (name === undefined) return undefined;
+    if (!PLAIN_NAME.test(name)) return { kind: 'variable', source: name };
+    return this.compileFeel(name, at, [name]);
   }
 
   private io(element: ModdleNode): IoMapping {

@@ -22,6 +22,19 @@ API servers and activity workers, never in the workflow sandbox.
 - `createInstanceActivities`: `rf.allocateInstance` and `rf.allocateKeys` (half-open key blocks; the instance key is
   the block's first key), `rf.prepareChild` (latest, version, versionTag and deployment bindings) and `rf.broadcastSignal`
   and `rf.publishMessage` for an instance's own throws (a retried publish of the same message id is idempotent).
+- `createResourceService`: forms by key, the start form of a process and the form of a user task (linked forms only;
+  embedded and external forms answer no form), generic resources (RPA scripts) with their content, and resource
+  deletion: forms, resources and decision requirements go at once; a process definition drains while instances run,
+  then goes, and the highest remaining version owns the start events again. `deleteHistory` waits for the batch
+  operation service. The projection activity resolves a user task's form id to the deployed form key.
+- `createStatisticsService`: the Camunda statistics endpoints (element, wait state, per definition, per version,
+  message subscription, incident and job statistics) over the store's exact grouped counts. Job statistics read a
+  `jobEvent` entity the job table writes on every created, completed, failed and error transition. Choices the
+  documentation leaves open are marked PROVISIONAL in the source until the golden recordings settle them.
+- `createDerivedSearchService`: correlated message subscriptions (a store entity the correlation table writes on every
+  correlation), variable names per process definition, a user task's local and effective variables (the innermost scope
+  wins), and element instance wait states (jobs, messages and user tasks; timer, signal and condition waits need rows
+  the store does not keep yet).
 - `createDecisionActivity` (`rf.decision`): evaluates through the injected DMN evaluator (C2) and writes decision
   instance rows.
 - `createRuntimeServices` wires all of them; `./temporal` holds the Temporal ports (`createTemporalGateway`,
@@ -35,6 +48,11 @@ retry to incident, BPMN error, early, duplicate and late messages, rejected and 
 correlate, signal broadcast, versioning, and timer start Schedule replacement on redeploy.
 
 ## Sources
+
+Provenance: Camunda 8 response shapes (field names and order, filter and sort fields, enum values, the cursor format)
+come from the public documentation and, by owner decision, the type definitions of the Apache-2.0
+`@camunda8/orchestration-cluster-api` 10.3.0 (https://github.com/camunda/orchestration-cluster-api-js); see NOTICE. Every
+shape is confirmed against the responses recorded from a real Camunda 8.10 run (`packages/api/test/fixtures/camunda-8.10`).
 
 - Camunda 8 job workers, messages and signals: https://docs.camunda.io/docs/components/concepts/job-workers/ ,
   https://docs.camunda.io/docs/components/concepts/messages/ , https://docs.camunda.io/docs/components/concepts/signals/

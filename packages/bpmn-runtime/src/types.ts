@@ -6,6 +6,13 @@ import type { BpmnIr, ResourceBinding } from './ir.js';
 export type { Json };
 export type JsonObject = { readonly [key: string]: Json };
 
+// Per-deployment options. `terminateEndEvent`: what a terminate end event does to its scope after ending every other
+// token: `complete` (Camunda 8, the default; the process instance ends completed) or `terminate` (BPMN 2.0.2 clause
+// 13.5.6; the scope is abnormally terminated, at the process level the instance ends terminated).
+export interface EngineOptions {
+  readonly terminateEndEvent?: 'complete' | 'terminate';
+}
+
 export const ENGINE_STATE_SCHEMA = 'rice-flow.bpmn-engine-state/1' as const;
 
 // A half-open range [start, end) of 64-bit decimal keys. The first key of the block given at start is the process
@@ -99,7 +106,17 @@ export interface Incident {
   readonly jobKey?: string;
 }
 
-export type ProjectionValueType = 'processInstance' | 'elementInstance' | 'variable' | 'incident' | 'job' | 'userTask' | 'messageSubscription' | 'signalSubscription' | 'timer';
+export type ProjectionValueType =
+  | 'processInstance'
+  | 'elementInstance'
+  | 'variable'
+  | 'incident'
+  | 'job'
+  | 'userTask'
+  | 'messageSubscription'
+  | 'signalSubscription'
+  | 'timer'
+  | 'sequenceFlow';
 
 export interface ProjectionRecord {
   readonly processInstanceKey: string;
@@ -114,13 +131,45 @@ export interface ProjectionRecord {
   readonly value?: Json;
 }
 
-// Instance modification (Camunda: activate elements, terminate element instances, set variables). U17 extends it.
-export interface ModificationPlan {
-  readonly activate?: readonly { readonly elementId: string; readonly ancestorElementInstanceKey?: string; readonly variables?: JsonObject }[];
-  readonly terminate?: readonly { readonly elementInstanceKey: string }[];
+// Instance modification (Camunda 8 `POST /v2/process-instances/{key}/modification`): activate elements, move element
+// instances, terminate element instances. Validation and semantics: `modificationProblems` and the package README.
+
+// Variables to create or update before the activated element runs. `scopeId` names the element whose instance holds
+// them: the activated element itself or one of its flow scopes; absent or empty means the process instance (global).
+export interface VariableInstruction {
+  readonly variables: JsonObject;
+  readonly scopeId?: string;
 }
 
-// Instance migration: every active element is mapped to an element of the target definition.
+export interface ActivateInstruction {
+  readonly elementId: string;
+  // An instance of one of the element's flow scopes (or the process instance) to activate in; flow scopes between it and
+  // the element are created anew. Absent or "-1": the single live instance of the nearest flow scope that has one.
+  readonly ancestorElementInstanceKey?: string;
+  readonly variables?: readonly VariableInstruction[];
+}
+
+// Where a moved element instance is activated: a direct ancestor key (as in an activation), the nearest ancestor of the
+// source that is an instance of one of the target's flow scopes (`inferred`), or the source's parent (`sourceParent`).
+export type AncestorScope = { readonly kind: 'direct'; readonly ancestorElementInstanceKey: string } | { readonly kind: 'inferred' } | { readonly kind: 'sourceParent' };
+
+export interface MoveInstruction {
+  readonly source: { readonly elementId: string } | { readonly elementInstanceKey: string };
+  readonly targetElementId: string;
+  readonly ancestor?: AncestorScope;
+  readonly variables?: readonly VariableInstruction[];
+}
+
+export type TerminateInstruction = { readonly elementInstanceKey: string } | { readonly elementId: string };
+
+export interface ModificationPlan {
+  readonly activate?: readonly ActivateInstruction[];
+  readonly move?: readonly MoveInstruction[];
+  readonly terminate?: readonly TerminateInstruction[];
+}
+
+// Instance migration (Camunda 8 `POST /v2/process-instances/{key}/migration`): every active element is mapped to an
+// element of the target definition. Validation and semantics: `migrationProblems` and the package README.
 export interface MigrationPlan {
   readonly targetIrSha256: string;
   readonly mappings: readonly { readonly sourceElementId: string; readonly targetElementId: string }[];
@@ -130,7 +179,17 @@ type Input = { readonly inputId?: string };
 
 export type EngineEvent = Input &
   (
-    | { readonly type: 'start'; readonly variables: Json; readonly startEvent?: string; readonly key: KeyBlock }
+    | {
+        readonly type: 'start';
+        readonly variables: Json;
+        readonly startEvent?: string;
+        readonly key: KeyBlock;
+        // A child instance started by a call activity keeps the key its parent allocated; the block then serves only the
+        // other keys.
+        readonly processInstanceKey?: string;
+        // Per-deployment engine options, fixed for the life of the instance (carried across continue-as-new).
+        readonly options?: EngineOptions;
+      }
     | { readonly type: 'jobCompleted' | 'jobFailed' | 'jobError'; readonly jobKey: string; readonly payload: Json }
     | { readonly type: 'timerFired'; readonly timerId: string }
     | { readonly type: 'message'; readonly subscriptionId: string; readonly messageKey: string; readonly variables: Json }
@@ -145,6 +204,9 @@ export type EngineEvent = Input &
     | { readonly type: 'resolveIncident'; readonly incidentKey: string }
     // A fresh key block, answering a `requestKeys` command.
     | { readonly type: 'keys'; readonly key: KeyBlock }
+    // Select activities of a running ad hoc subprocess (`adHocProblems` says why a selection would be refused; a refused
+    // selection changes nothing). `variables` are set locally on the ad hoc subprocess first.
+    | { readonly type: 'activateElements'; readonly elementInstanceKey: string; readonly elements: readonly string[]; readonly variables?: Json }
   );
 
 export type EngineCommand =
@@ -173,7 +235,7 @@ export type Wait =
   | { readonly kind: 'job'; readonly jobKey: string }
   | { readonly kind: 'userTask'; readonly userTaskKey: string }
   | { readonly kind: 'decision'; readonly requestId: string }
-  | { readonly kind: 'child'; readonly childKey: string }
+  | { readonly kind: 'child'; readonly childKey: string; readonly bpmnProcessId?: string }
   | { readonly kind: 'event' }
   | { readonly kind: 'compensation' }
   | { readonly kind: 'incident'; readonly incidentKey: string };
@@ -236,8 +298,9 @@ export interface CompensationEntry {
   readonly elementInstanceKey: string;
   // The scope instance the completed activity ran in, kept after that scope ends so outer compensation can find it.
   readonly scopeKey: string;
-  // Variables visible when the activity completed (a snapshot for the compensation handler).
-  readonly variables: JsonObject;
+  // The compensation handler activity; absent for a subprocess or multi-instance body whose inner entries compensate
+  // in its place (default compensation).
+  readonly handler?: string;
   readonly order: number;
 }
 
@@ -272,6 +335,7 @@ export interface EngineState {
   compensation: CompensationEntry[];
   incidents: Record<string, IncidentState>;
   dedupe: string[];
+  options: EngineOptions;
 }
 
 export interface StepEnv {

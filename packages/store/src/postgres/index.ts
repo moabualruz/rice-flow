@@ -11,6 +11,7 @@ import {
   checkMessage,
   checkStart,
   checkSubscription,
+  correlatedRow,
   isInterrupting,
   messageRow,
   partition,
@@ -21,7 +22,7 @@ import {
   startSearchRow,
   subscriptionSearchRow,
 } from '../core/correlation.js';
-import { checkClaimArgs, claimJob, isClaimable, iso, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
+import { checkClaimArgs, claimJob, eventKindOf, isClaimable, iso, jobEvent, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
 import { project, rowsNeeded } from '../core/project.js';
 import type {
   CorrelateResult,
@@ -39,9 +40,10 @@ import { type Entity, type EntityRow, entitySpec } from '../entities.js';
 import { StoreError } from '../errors.js';
 import { type JobInsert, type JobOutcome, type JobRow, type JobTable, type PendingOutcome, TERMINAL_JOB_STATES } from '../jobs.js';
 import { assertKey, assertKeyCount, compareKeys, type Key, type KeyBlock, makeBlock } from '../keys.js';
-import type { BackendPage, ExternalSearchBackend, NormalizedQuery, Predicate, SearchBackend } from '../query.js';
+import type { AggregateGroup, AggregateSpec, BackendPage, ExternalSearchBackend, NormalizedQuery, Predicate, Scalar, SearchBackend } from '../query.js';
 import type { ApplyContext, ProjectionRecord, RowWrite } from '../records.js';
 import { rowKey, validateRow } from '../rows.js';
+import { checkAggregate, sortGroups } from '../semantics.js';
 import {
   DEFAULT_CLAIM_POLL_MS,
   DEFAULT_DELIVERY_LEASE_MS,
@@ -53,7 +55,7 @@ import {
   type StoreOptions,
 } from '../store.js';
 import { checkIdentifier, type MigrationResult, migrate, type OptionalExtension } from './migrations.js';
-import { compileSearch, Params, textPredicate } from './sql.js';
+import { compileAggregate, compileSearch, Params, textPredicate } from './sql.js';
 
 export { MIGRATIONS, OPTIONAL_EXTENSIONS, REQUIRED_EXTENSIONS } from './migrations.js';
 
@@ -212,6 +214,20 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
     if (external) await c.query(`INSERT INTO ${S}.rf_search_outbox (entity, key) VALUES ($1, $2)`, [entity, key]);
   }
 
+  /** Set the `latest` flag on every version of one definition group (a `versionGroup` id). */
+  async function refreshLatest(c: Client, g: string): Promise<void> {
+    const [entity, id, tenantId] = JSON.parse(g) as [Entity, string, string];
+    if (!LATEST_FLAGGED.includes(entity)) return;
+    const idField = VERSIONED[entity] as string;
+    const members = await c.query(`SELECT data FROM ${S}.rf_entity WHERE entity = $1 AND data->>$2 = $3 AND data->>'tenantId' = $4 FOR UPDATE`, [entity, idField, id, tenantId]);
+    if (members.rows.length === 0) return;
+    const top = Math.max(...members.rows.map((m) => Number(m.data.version)));
+    for (const { data } of members.rows) {
+      const latest = Number(data.version) === top;
+      if (data.latest !== latest) await putRow(c, entity, { ...data, latest });
+    }
+  }
+
   async function getRow<E extends Entity>(c: Client | pg.Pool, entity: E, key: string, lock = false): Promise<EntityRow<E> | undefined> {
     const r = await c.query(`SELECT data FROM ${S}.rf_entity WHERE entity = $1 AND key = $2${lock ? ' FOR UPDATE' : ''}`, [entity, key]);
     return r.rows[0]?.data as EntityRow<E> | undefined;
@@ -228,6 +244,30 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
   };
   const search: SearchBackend = {
     id: 'postgres',
+    async aggregate(entity: Entity, spec: AggregateSpec): Promise<AggregateGroup[]> {
+      live();
+      const fields = entitySpec(entity).fields;
+      checkAggregate(entity, fields, spec);
+      const sql = compileAggregate(S, entity, spec);
+      const r = await pool.query(sql.text, sql.values);
+      if (r.rows.length > spec.limit) throw new StoreError('invalid-query', `more than ${spec.limit} groups`);
+      const types = [...spec.groupBy.map((f) => fields[f].type), ...(spec.bucket ? (['date'] as const) : [])];
+      const typed = (type: string, v: unknown): Scalar | null => {
+        if (v === null || v === undefined) return null;
+        if (type === 'int') return Number(v);
+        if (type === 'bool') return v === true || v === 'true';
+        return String(v);
+      };
+      const groups = r.rows
+        .filter((row) => !(spec.groupBy.length === 0 && !spec.bucket && Number(row.n) === 0))
+        .map((row) => ({
+          values: types.map((t, i) => typed(t, row[`g${i}`])),
+          count: Number(row.n),
+          ...(spec.distinct ? { distinct: Number(row.d) } : {}),
+          ...(spec.latest ? { latest: row.latest ? new Date(row.latest).toISOString() : null } : {}),
+        }));
+      return sortGroups(groups, types);
+    },
     async search<E extends Entity>(entity: E, query: NormalizedQuery): Promise<BackendPage<E>> {
       live();
       textLanguageOf(query.where);
@@ -273,7 +313,7 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
         const present = refs.filter((r) => found.has(`${r.entity}\u0000${r.key}`));
         await backend.upsert(present.map((r) => ({ entity: r.entity, key: r.key, row: found.get(`${r.entity}\u0000${r.key}`) as EntityRow<Entity>, version: r.version })));
         await backend.remove(refs.filter((r) => !found.has(`${r.entity}\u0000${r.key}`)).map((r) => [r.entity, r.key, r.version] as const));
-        return taken.rows.length;
+        return refs.length;
       });
       total += n;
       if (n === 0) break;
@@ -387,22 +427,7 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
             if (external) await c.query(`INSERT INTO ${S}.rf_search_outbox (entity, key) VALUES ($1, $2)`, [write.entity, key]);
           } else await putRow(c, write.entity, write.row as Record<string, unknown>);
         }
-        for (const g of groups) {
-          const [entity, id, tenantId] = JSON.parse(g) as [Entity, string, string];
-          if (!LATEST_FLAGGED.includes(entity)) continue;
-          const idField = VERSIONED[entity] as string;
-          const members = await c.query(`SELECT data FROM ${S}.rf_entity WHERE entity = $1 AND data->>$2 = $3 AND data->>'tenantId' = $4 FOR UPDATE`, [
-            entity,
-            idField,
-            id,
-            tenantId,
-          ]);
-          const top = Math.max(...members.rows.map((m) => Number(m.data.version)));
-          for (const { data } of members.rows) {
-            const latest = Number(data.version) === top;
-            if (data.latest !== latest) await putRow(c, entity, { ...data, latest });
-          }
-        }
+        for (const g of groups) await refreshLatest(c, g);
       });
     },
     async latestVersion(entity, id, tenantId) {
@@ -421,6 +446,7 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
       return formatCamundaPage(entity, normalized, await reader.search(entity, normalized));
     },
     query: (entity, query) => reader.search(entity, query),
+    aggregate: (entity, spec) => reader.aggregate(entity, spec),
     rank: (entity, query) => (external ? external.rank(entity, query) : rank(entity, query)),
     get: (entity, key) => search.get(entity, key),
     allocateKeys: allocate,
@@ -470,6 +496,7 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
         const existing = input && typeof input.jobKey === 'string' ? await getRow(c, 'job', input.jobKey, true) : undefined;
         const row = existing ? reinsertJob(existing as JobRow, input, now) : newJobRow(input, now);
         await putRow(c, 'job', row as unknown as Record<string, unknown>);
+        if (!existing) await putRow(c, 'jobEvent', jobEvent('CREATED', (await allocate(1)).start, row, '', now));
         return row;
       });
     },
@@ -487,9 +514,22 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
     async resolve(jobKey: Key, outcome: JobOutcome) {
       assertKey(jobKey, 'jobKey');
       const outcomeId = (await allocate(1)).start;
+      const eventKey = (await allocate(1)).start;
       return tx(async (c) => {
-        const t = transitionJob((await getRow(c, 'job', jobKey, true)) as JobRow | undefined, outcome, clock());
+        const now = clock();
+        const before = (await getRow(c, 'job', jobKey, true)) as JobRow | undefined;
+        const t = transitionJob(before, outcome, now);
         await putRow(c, 'job', t.row as unknown as Record<string, unknown>);
+        const kind = eventKindOf(outcome);
+        if (kind && before) {
+          const error =
+            outcome.kind === 'error'
+              ? { code: outcome.errorCode, message: outcome.errorMessage ?? null }
+              : outcome.kind === 'fail'
+                ? { message: outcome.errorMessage ?? null }
+                : undefined;
+          await putRow(c, 'jobEvent', jobEvent(kind, eventKey, t.row, before.worker, now, error));
+        }
         if (t.report) await c.query(`INSERT INTO ${S}.rf_job_outcome (outcome_id, job_key, outcome) VALUES ($1, $2, $3::jsonb)`, [outcomeId, jobKey, json(outcome)]);
         return t.row;
       });
@@ -565,6 +605,11 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
        DELETE FROM ${S}.rf_message_correlation WHERE message_key IN (SELECT message_key FROM gone)`,
       [messageKey, iso(now)],
     );
+
+  async function recordCorrelation(c: Client, message: MessageRow, target: DeliveryTarget, now: number): Promise<void> {
+    const id = (await allocate(1)).start;
+    await putRow(c, 'correlatedMessageSubscription', correlatedRow(id, message, target, now) as unknown as Record<string, unknown>);
+  }
 
   /** Record a delivery; undefined when the message already reached that process (the unique correlation row). */
   async function deliver(c: Client, m: MessageRow, target: DeliveryTarget, now: number, activeStart?: unknown): Promise<Delivery | undefined> {
@@ -701,6 +746,7 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
           drained = await nextBuffered(c, sub, now);
           if (drained) {
             await c.query(`INSERT INTO ${S}.rf_message_correlation (message_key, bpmn_process_id) VALUES ($1, $2)`, [drained.messageKey, sub.bpmnProcessId]);
+            await recordCorrelation(c, drained, { kind: 'instance', subscription: sub }, now);
             if (isInterrupting(sub)) status = 'closed';
           }
         }
@@ -727,6 +773,7 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
         if (d.state !== 'pending') return undefined;
         await c.query(`UPDATE ${S}.rf_delivery SET state = 'acked' WHERE delivery_id = $1`, [deliveryId]);
         const now = clock();
+        await recordCorrelation(c, d.delivery.message, d.delivery.target, now);
         let next: Delivery | undefined;
         if (d.delivery.target.kind === 'instance') {
           const s = await subscriptionRow(c, d.delivery.target.subscription.id);
@@ -869,11 +916,16 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
     pool,
     async seedRows(rows) {
       await tx(async (c) => {
+        const groups = new Set<string>();
         for (const { entity, row } of rows) {
           const valid = validateRow(entity, row);
           rowKey(entity, valid);
           await putRow(c, entity, valid as Record<string, unknown>);
+          const g = versionGroup(entity, valid as Record<string, unknown>);
+          if (g) groups.add(g);
         }
+        // Seeded definitions get their latest flag like written ones (OpenSearch filters on it).
+        for (const g of groups) await refreshLatest(c, g);
       });
     },
     async close() {

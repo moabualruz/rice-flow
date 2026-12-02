@@ -7,6 +7,7 @@ import {
   checkMessage,
   checkStart,
   checkSubscription,
+  correlatedRow,
   isAlive,
   isInterrupting,
   messageRow,
@@ -17,7 +18,7 @@ import {
   startSearchRow,
   subscriptionSearchRow,
 } from '../core/correlation.js';
-import { checkClaimArgs, claimJob, isClaimable, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
+import { checkClaimArgs, claimJob, eventKindOf, isClaimable, jobEvent, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
 import { project, rowsNeeded } from '../core/project.js';
 import type { CorrelationTable, Delivery, DeliveryTarget, MessageInput, MessageRow, PublishResult, StartSubscription, Subscription, SweepResult } from '../correlation.js';
 import type { Entity, EntityRow } from '../entities.js';
@@ -143,6 +144,10 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       live();
       return search.search(entity, query);
     },
+    async aggregate(entity, spec) {
+      live();
+      return search.aggregate(entity, spec);
+    },
     async rank(entity, query) {
       live();
       return search.rank(entity, query);
@@ -164,6 +169,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
 
   // Jobs.
   const jobsTable = () => table(tables, 'job') as Map<string, JobRow>;
+  const recordEvent = (event: Record<string, unknown>) => put('jobEvent', String(event.eventKey), event as EntityRow<'jobEvent'>);
   const pending = new Map<string, { outcomeId: Key; jobKey: Key; outcome: JobOutcome }>();
   const waiters = new Set<() => void>();
   const wake = () => {
@@ -190,6 +196,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       const existing = jobsTable().get(input?.jobKey);
       const row = existing ? reinsertJob(existing, input, now) : newJobRow(input, now);
       jobsTable().set(row.jobKey, row);
+      if (!existing) recordEvent(jobEvent('CREATED', allocate(1).start, row, '', now));
       wake();
       return row;
     },
@@ -215,8 +222,20 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
     async resolve(jobKey: Key, outcome: JobOutcome) {
       live();
       assertKey(jobKey, 'jobKey');
-      const t = transitionJob(jobsTable().get(jobKey), outcome, clock());
+      const now = clock();
+      const before = jobsTable().get(jobKey);
+      const t = transitionJob(before, outcome, now);
       jobsTable().set(jobKey, t.row);
+      const kind = eventKindOf(outcome);
+      if (kind && before) {
+        const error =
+          outcome.kind === 'error'
+            ? { code: outcome.errorCode, message: outcome.errorMessage ?? null }
+            : outcome.kind === 'fail'
+              ? { message: outcome.errorMessage ?? null }
+              : undefined;
+        recordEvent(jobEvent(kind, allocate(1).start, t.row, before.worker, now, error));
+      }
       if (t.report) {
         const outcomeId = allocate(1).start;
         pending.set(outcomeId, { outcomeId, jobKey, outcome });
@@ -265,6 +284,10 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
   const activeByInstance = new Map<string, string>();
   const deliveries = new Map<string, DeliveryState>();
   const subRows = () => table(tables, 'messageSubscription');
+  const recordCorrelation = (message: MessageRow, target: DeliveryTarget, now: number) => {
+    const id = allocate(1).start;
+    put('correlatedMessageSubscription', id, correlatedRow(id, message, target, now) as EntityRow<'correlatedMessageSubscription'>);
+  };
 
   const openSubscriptions = (tenantId: string, name: string, correlationKey: string) =>
     [...subs.values()]
@@ -380,6 +403,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
         if (m) {
           m.correlated.add(sub.bpmnProcessId);
           state.drained = m.row;
+          recordCorrelation(m.row, { kind: 'instance', subscription: sub }, now);
           if (isInterrupting(sub)) state.status = 'closed';
         }
         setSubState(sub, state.drained ? 'CORRELATED' : 'CREATED', now);
@@ -401,6 +425,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       if (d.state !== 'pending') return undefined;
       d.state = 'acked';
       const now = clock();
+      recordCorrelation(d.delivery.message, d.delivery.target, now);
       let next: Delivery | undefined;
       if (d.delivery.target.kind === 'instance') {
         const s = subs.get(d.delivery.target.subscription.id);

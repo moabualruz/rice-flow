@@ -1,13 +1,23 @@
 // U14 acceptance: every camunda extension element and attribute is read (each has a check against the owned fixture),
-// JUEL is carried as JUEL (constants are exact FEEL), delegates and scripts become jobs, refusals are errors with stable
+// JUEL compiles to JUEL programs (constants are exact FEEL), delegates and scripts become jobs, refusals are errors with stable
 // codes, and export round trips to Camunda 7 and converts to Camunda 8.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { validateIr } from '@moabualruz/rice-flow-bpmn';
-import { createJuelEvaluator } from '@moabualruz/rice-flow-juel';
-import { CAMUNDA7_COVERAGE, compileCamunda, compileIngest, convertCamunda7ToCamunda8, exportCamunda7, ingestCamunda7, ingestCamunda8 } from '../dist/index.js';
+import { juelCollectionSource, juelIdentity } from '@moabualruz/rice-flow-juel';
+import {
+  CAMUNDA7_COVERAGE,
+  compileCamunda,
+  compileIngest,
+  convertCamunda7ToCamunda8,
+  exportCamunda7,
+  ingestCamunda7,
+  ingestCamunda8,
+  SCRIPT_PARAMETER_REASON,
+} from '../dist/index.js';
+import { run } from './engine-driver.mjs';
 import { feel, strip } from './feel-compiler.mjs';
 
 const require = createRequire(import.meta.url);
@@ -28,7 +38,7 @@ const checks = {
   In: () => {
     assert.deepEqual(f('child').io.inputs, [
       { target: 'items', source: { feel: 'items' } },
-      { target: 'doubled', source: '${order.total * 2}' },
+      { target: 'doubled', source: { juel: '${order.total * 2}' } },
     ]);
     assert.equal(f('child').called.propagate.toChild, true);
     assert.equal(f('child').extensions.businessId, '#{orderId}');
@@ -84,7 +94,7 @@ const checks = {
     const b = f('approve').binding;
     assert.deepEqual(
       [b.assignee, b.candidateUsers, b.candidateGroups, b.dueDate, b.followUpDate, b.priority],
-      ['${initiator}', 'ann, bob', '${groups}', '${due}', '2026-12-01T10:00:00', '75'],
+      [{ juel: '${initiator}' }, 'ann, bob', { juel: '${groups}' }, { juel: '${due}' }, '2026-12-01T10:00:00', '75'],
     );
   },
   CallActivity: () => assert.deepEqual(f('child').called.binding, { mode: 'versionTag', versionTag: 'v2' }),
@@ -92,9 +102,7 @@ const checks = {
     assert.deepEqual(f('charge').binding, job('org.example.ChargeDelegate', { currency: 'EUR', mode: 'sync', amountExpr: '${order.total}' }, 5));
     assert.deepEqual(f('charge').extensions.implementation, { kind: 'class', value: 'org.example.ChargeDelegate' });
     assert.deepEqual(f('delegate').binding, job('paymentDelegate'));
-    assert.equal(f('compute').binding, undefined);
-    assert.deepEqual(f('compute').extensions.implementation, { kind: 'expression', value: '${a + b}', resultVariable: 'sum' });
-    assert.deepEqual(f('compute').extensions.juel, { 'camunda:expression': { kind: 'juel', source: '${a + b}', expectedType: 'object' } });
+    assert.deepEqual(f('compute').binding, { kind: 'feelScript', expression: { juel: '${a + b}' }, resultVariable: 'sum' });
     assert.deepEqual(f('bean').binding, job('mailer.send(order)'));
     assert.ok(codes('bean').includes('camunda7.expression-job'));
     assert.deepEqual(f('notify').binding, job('org.example.SendMail'));
@@ -109,15 +117,16 @@ const checks = {
   Property: () => assert.equal(f('all-extensions-7').extensions.properties.owner, 'ops'),
   Connector: () => {
     assert.deepEqual(f('rest').binding, job('connector:http-connector'));
-    assert.deepEqual(f('rest').io, { inputs: [{ target: 'url', source: 'https://api.example/orders' }], outputs: [{ target: 'status', source: '${statusCode}' }] });
+    assert.deepEqual(f('rest').io, { inputs: [{ target: 'url', source: 'https://api.example/orders' }], outputs: [{ target: 'status', source: { juel: '${statusCode}' } }] });
     assert.deepEqual(f('rest').extensions.implementation, { kind: 'connector', value: 'http-connector', inputs: 1, outputs: 1 });
   },
   InputOutput: () => assert.equal(f('charge').io.inputs.length, 5),
   InputOutputParameter: () => assert.deepEqual(f('charge').io.inputs[2], { target: 'nothing' }),
   InputOutputParameterDefinition: () => assert.ok(f('charge').io.inputs[4].source.feel),
   List: () => {
-    assert.deepEqual(f('charge').io.inputs[3], { target: 'tags' });
-    assert.equal(f('charge').extensions.juel['input tags'].definition.$type, 'camunda:List');
+    // One JUEL collection program (rice-flow-juel compileJuelCollection): `a` stays a literal, `${tag}` is evaluated.
+    assert.deepEqual(f('charge').io.inputs[3], { target: 'tags', source: { juel: juelCollectionSource({ kind: 'list', items: ['a', '${tag}'] }) } });
+    assert.equal(f('charge').extensions.parameterDefinitions['input tags'].$type, 'camunda:List');
   },
   Map: () => assert.deepEqual(f('charge').io.inputs[4], { target: 'meta', source: { feel: '{"k": "v", "n": ["1"]}' } }),
   Entry: () => assert.match(f('charge').io.inputs[4].source.feel, /"k": "v"/),
@@ -129,18 +138,22 @@ const checks = {
       ),
       { feel },
     );
-    // Never refused, never run: carried as written, and its process withheld until the IR holds an unevaluable program.
+    // Never refused, never run: an unevaluable program (an incident when it runs); the definition is kept for export.
     assert.ok(r.diagnostics.some((d) => d.code === 'camunda7.script-parameter' && d.severity === 'warning' && d.element === 't'));
     assert.ok(!r.diagnostics.some((d) => d.severity === 'error'));
-    assert.equal(r.fragments.get('t').extensions.scripts['input x'].$type, 'camunda:Script');
+    assert.equal(r.fragments.get('t').extensions.parameterDefinitions['input x'].$type, 'camunda:Script');
+    assert.equal(r.fragments.get('t').io.inputs[0].source.kind, 'unevaluable');
     assert.deepEqual(f('approve').listeners[2].job, job('script:javascript', { script: 'print(1)' }));
   },
   Field: () => assert.deepEqual(f('charge').listeners[0].job.headers, { level: 'info' }),
-  InputParameter: () => assert.deepEqual(f('charge').io.inputs[0], { target: 'amount', source: '${order.total}' }),
-  OutputParameter: () => assert.deepEqual(f('charge').io.outputs, [{ target: 'receipt', source: '${result}' }]),
+  InputParameter: () => assert.deepEqual(f('charge').io.inputs[0], { target: 'amount', source: { juel: '${order.total}' } }),
+  OutputParameter: () => assert.deepEqual(f('charge').io.outputs, [{ target: 'receipt', source: { juel: '${result}' } }]),
   Collectable: () => {
     const loop = f('each').loop;
-    assert.deepEqual([loop.inputCollection, loop.inputElement, loop.sequential, loop.completionCondition], [undefined, 'item', true, undefined]);
+    assert.deepEqual(
+      [loop.inputCollection, loop.inputElement, loop.sequential, loop.completionCondition],
+      [{ juel: '${items}' }, 'item', true, { juel: '${nrOfCompletedInstances >= 3}' }],
+    );
     assert.deepEqual(f('each').extensions.multiInstanceAsync, { before: true, after: false });
   },
   FailedJobRetryTimeCycle: () => {
@@ -190,16 +203,15 @@ test('the owned fixture ingests without errors', () => {
   );
 });
 
-test('base BPMN expressions carry JUEL as JUEL; literals and constants stay exact', () => {
-  const juel = (source, expectedType) => ({ kind: 'juel', source, expectedType });
-  assert.equal(f('toApprove').expressions, undefined);
-  assert.deepEqual(f('toApprove').extensions.juel, { condition: juel('${amount > 1000 && !approved}', 'boolean') });
-  assert.deepEqual(f('wait').extensions.juel, { timeDuration: juel('${delay}', 'string') });
+test('base BPMN expressions compile JUEL to JUEL programs; literals and constants stay exact', () => {
+  assert.deepEqual(f('toApprove').expressions, { condition: { juel: '${amount > 1000 && !approved}' } });
+  assert.equal(result.fragments.get('toApprove').expressions.condition.expectedType, 'boolean');
+  assert.deepEqual(f('wait').expressions, { timeDuration: { juel: '${delay}' } });
+  assert.equal(result.fragments.get('wait').expressions.timeDuration.expectedType, 'string');
   assert.deepEqual(f('waitStatic').expressions, { timeCycle: 'R3/PT10M' });
-  assert.deepEqual(f('cond').extensions.juel, { condition: juel('${total > 100}', 'boolean') });
-  assert.deepEqual(f('msgDyn').expressions, { name: 'paid-${region}' });
-  assert.ok(result.diagnostics.some((d) => d.code === 'camunda7.juel-program' && d.severity === 'info' && d.element === 'toApprove'));
-  assert.ok(!result.diagnostics.some((d) => d.code === 'camunda7.juel-program' && d.severity !== 'info'));
+  assert.deepEqual(f('cond').expressions, { condition: { juel: '${total > 100}' } });
+  assert.deepEqual(f('msgDyn').expressions, { name: { juel: 'paid-${region}' } });
+  assert.equal(result.fragments.get('toApprove').expressions.condition.evaluator.id, juelIdentity.id);
 });
 
 test('a JUEL constant is its exact FEEL literal', async () => {
@@ -249,7 +261,7 @@ test('Camunda 7 converts to Camunda 8 that re-ingests without errors, every loss
   assert.ok(converted.diagnostics.some((d) => d.code === 'camunda8.export-version-binding'));
 });
 
-test('JUEL the translator cannot express is carried, never refused, and dropped only for Camunda 8', async () => {
+test('JUEL the FEEL translator cannot express compiles and runs as JUEL, and is dropped only for Camunda 8', async () => {
   const xml = wrap(
     '<bpmn:startEvent id="s" /><bpmn:sequenceFlow id="f0" sourceRef="s" targetRef="g" /><bpmn:exclusiveGateway id="g" /><bpmn:endEvent id="e" /><bpmn:sequenceFlow id="t" sourceRef="g" targetRef="e"><bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${execution.getVariable("x")}</bpmn:conditionExpression></bpmn:sequenceFlow>',
   );
@@ -258,12 +270,14 @@ test('JUEL the translator cannot express is carried, never refused, and dropped 
     r.diagnostics.filter((d) => d.severity === 'error'),
     [],
   );
-  assert.deepEqual(r.fragments.get('t').extensions.juel, { condition: { kind: 'juel', source: '${execution.getVariable("x")}', expectedType: 'boolean' } });
-  // The process is withheld (a warning) until the IR can carry the program; nothing runs without its guard.
+  assert.deepEqual(strip(r.fragments.get('t')).expressions, { condition: { juel: '${execution.getVariable("x")}' } });
   const converted = await compileIngest(xml, r, feel, compileCamunda);
-  assert.deepEqual(converted.irs, []);
-  assert.ok(converted.diagnostics.some((d) => d.code === 'camunda.juel-evaluator-pending' && d.element === 'p' && d.severity === 'warning'));
   assert.ok(!converted.diagnostics.some((d) => d.severity === 'error'), JSON.stringify(converted.diagnostics));
+  const [ir] = converted.irs;
+  assert.equal(ir.flows.find((flow) => flow.id === 't').condition.kind, 'juel');
+  assert.equal(ir.evaluators.juel.id, juelIdentity.id);
+  // The read-only execution answers getVariable: x true takes the guarded flow.
+  assert.equal(run(ir, { variables: { x: true } }).status, 'completed');
   const exported = await exportCamunda7(r.definitions, 'camunda7', r.fragments);
   assert.match(exported.xml, /execution\.getVariable/);
   const c8 = await convertCamunda7ToCamunda8(r, { feel });
@@ -272,27 +286,48 @@ test('JUEL the translator cannot express is carried, never refused, and dropped 
   assert.doesNotMatch(c8.xml, /execution\.getVariable/);
 });
 
-test('an injected JUEL compiler compiles carried programs; a syntax error is an error', async () => {
+test('an injected JUEL compiler is used; JUEL that does not parse compiles to an unevaluable program', async () => {
+  const evaluator = { id: 'test-juel', version: '0', implementationDigest: '0'.repeat(64) };
   const juel = {
-    compileExpression: (source, options) =>
+    identity: evaluator,
+    compile: (source, options) =>
       source.includes('((')
         ? { kind: 'diagnostics', diagnostics: [{ code: 'juel.syntax', message: 'bad' }] }
-        : { kind: 'juel', source, expectedType: options?.expectedType ?? 'object', ast: { k: 'test' } },
+        : { kind: 'juel', source, ast: { k: 'test' }, ...(options?.expectedType && options.expectedType !== 'object' ? { expectedType: options.expectedType } : {}), evaluator },
   };
   const ok = await ingestCamunda7(wrap('<bpmn:userTask id="u" camunda:assignee="${owner.name}" />'), { feel, juel });
-  assert.deepEqual(ok.fragments.get('u').extensions.juel['camunda:assignee'], { kind: 'juel', source: '${owner.name}', expectedType: 'string', ast: { k: 'test' } });
+  assert.deepEqual(ok.fragments.get('u').binding.assignee, { kind: 'juel', source: '${owner.name}', ast: { k: 'test' }, expectedType: 'string', evaluator });
   const bad = await ingestCamunda7(wrap('<bpmn:userTask id="u" camunda:assignee="${((}" />'), { feel, juel });
-  assert.ok(bad.diagnostics.some((d) => d.code === 'camunda7.juel-invalid' && d.severity === 'error'));
+  assert.ok(bad.diagnostics.some((d) => d.code === 'camunda7.juel-invalid' && d.severity === 'warning'));
+  assert.ok(!bad.diagnostics.some((d) => d.severity === 'error'));
+  assert.equal(bad.fragments.get('u').binding.assignee.kind, 'unevaluable');
 });
 
-test('the owned fixture compiles: processes reading JUEL are withheld, and nothing else is dropped', async () => {
+test('the owned fixture compiles with nothing dropped and no JUEL left as text', async () => {
   const converted = await compileIngest(owned, result, feel, compileCamunda);
   assert.deepEqual(
     converted.diagnostics.filter((d) => d.severity === 'error'),
     [],
   );
-  assert.ok(converted.diagnostics.some((d) => d.code === 'camunda.juel-evaluator-pending' && d.element === 'all-extensions-7'));
-  for (const ir of converted.irs) assert.deepEqual(validateIr(ir), [], ir.bpmnProcessId);
+  assert.ok(converted.irs.length >= 1);
+  for (const ir of converted.irs) {
+    assert.deepEqual(validateIr(ir), [], ir.bpmnProcessId);
+    assert.deepEqual(juelText(ir), [], ir.bpmnProcessId);
+  }
+});
+
+test('script parameters compile to unevaluable programs that raise an incident when they run', async () => {
+  const xml = wrap(
+    '<bpmn:startEvent id="s" /><bpmn:sequenceFlow id="f0" sourceRef="s" targetRef="t" /><bpmn:task id="t"><bpmn:extensionElements><camunda:inputOutput><camunda:inputParameter name="x"><camunda:script scriptFormat="Groovy">return 1</camunda:script></camunda:inputParameter></camunda:inputOutput></bpmn:extensionElements></bpmn:task><bpmn:sequenceFlow id="f1" sourceRef="t" targetRef="e" /><bpmn:endEvent id="e" />',
+  );
+  const r = await ingestCamunda7(xml, { feel });
+  assert.deepEqual(r.fragments.get('t').io.inputs, [{ target: 'x', source: { kind: 'unevaluable', source: 'return 1', language: 'groovy', reason: SCRIPT_PARAMETER_REASON } }]);
+  const [ir] = (await compileIngest(xml, r, feel, compileCamunda)).irs;
+  const result = run(ir, {});
+  assert.equal(result.status, 'incident');
+  assert.match(result.incident.errorMessage ?? result.incident.message, /model-embedded script/);
+  const exported = await exportCamunda7(r.definitions, 'camunda7', r.fragments);
+  assert.match(exported.xml, /<camunda:script scriptFormat="Groovy">return 1<\/camunda:script>/);
 });
 
 test('invalid and misplaced extensions are errors or reported with stable codes', async () => {
@@ -337,7 +372,7 @@ test('ignored attributes, foreign extensions, empty properties and unsupported l
   assert.ok(by('camunda7.attribute-misplaced', 'v') || by('camunda7.attribute-ignored', 'v'));
 });
 
-test('carried JUEL records the expected type of its site', async () => {
+test('JUEL programs record the expected type of their site', async () => {
   const r = await ingestCamunda7(
     wrap(
       '<bpmn:userTask id="u" camunda:assignee="${a.b}" camunda:priority="${p.q}" camunda:dueDate="${d.e}" />' +
@@ -345,22 +380,45 @@ test('carried JUEL records the expected type of its site', async () => {
     ),
     { feel },
   );
-  const type = (id, site) => r.fragments.get(id).extensions.juel[site].expectedType;
+  const u = r.fragments.get('u').binding;
+  const x = r.fragments.get('x');
+  // `object` is the default and is omitted from the IR form (toIrJuelProgram).
   assert.deepEqual(
-    [type('u', 'camunda:assignee'), type('u', 'camunda:dueDate'), type('u', 'camunda:priority'), type('x', 'camunda:topic'), type('x', 'input v')],
-    ['string', 'string', 'long', 'string', 'object'],
+    [u.assignee.expectedType, u.dueDate.expectedType, u.priority.expectedType, x.binding.type.expectedType, x.io.inputs[0].source.expectedType],
+    ['string', undefined, 'long', 'string', undefined],
   );
 });
 
-test('the rice-flow-juel evaluator plugs in as the JUEL compiler', async () => {
-  const r = await ingestCamunda7(owned, { feel, juel: createJuelEvaluator() });
-  assert.deepEqual(
-    r.diagnostics.filter((d) => d.severity === 'error'),
-    [],
+// Every string in an IR outside job headers and extension data: none may still hold `${` or `#{` JUEL text.
+function juelText(value, path = '') {
+  if (typeof value === 'string') return /[$#]\{/.test(value) ? [path] : [];
+  if (!value || typeof value !== 'object') return [];
+  // A compiled program is in its own language (a FEEL string literal may contain `${`).
+  if (typeof value.kind === 'string' && typeof value.source === 'string') return [];
+  return Object.entries(value).flatMap(([key, inner]) => (key === 'headers' || key === 'extensions' ? [] : juelText(inner, `${path}.${key}`)));
+}
+
+test('a list parameter with JUEL entries compiles to one JUEL collection program and runs', async () => {
+  const xml = wrap(
+    '<bpmn:startEvent id="s" /><bpmn:sequenceFlow id="f0" sourceRef="s" targetRef="t" /><bpmn:task id="t"><bpmn:extensionElements><camunda:inputOutput><camunda:inputParameter name="tags"><camunda:list><camunda:value>a</camunda:value><camunda:value>${tag}</camunda:value></camunda:list></camunda:inputParameter></camunda:inputOutput></bpmn:extensionElements></bpmn:task><bpmn:sequenceFlow id="f1" sourceRef="t" targetRef="e" /><bpmn:endEvent id="e" />',
   );
-  const program = r.fragments.get('toApprove').extensions.juel.condition;
-  assert.equal(program.kind, 'juel');
-  assert.equal(program.expectedType, 'boolean');
-  assert.equal(program.source, '${amount > 1000 && !approved}');
-  assert.ok(program.ast);
+  const r = await ingestCamunda7(xml, { feel });
+  assert.equal(r.fragments.get('t').io.inputs[0].source.kind, 'juel');
+  const [ir] = (await compileIngest(xml, r, feel, compileCamunda)).irs;
+  assert.equal(run(ir, { variables: { tag: 'x' } }).status, 'completed');
+  // An unknown entry identifier fails the mapping, as in Camunda 7.
+  assert.equal(run(ir, {}).status, 'incident');
+});
+
+test('a local camunda:in source compiles to JUEL getVariableLocal and round trips', async () => {
+  const xml = wrap(
+    '<bpmn:callActivity id="c" calledElement="child"><bpmn:extensionElements><camunda:in source="x" target="y" local="true" /></bpmn:extensionElements></bpmn:callActivity>',
+  );
+  const r = await ingestCamunda7(xml, { feel });
+  assert.deepEqual(strip(r.fragments.get('c')).io.inputs, [{ target: 'y', source: { juel: '${execution.getVariableLocal("x")}' } }]);
+  assert.ok(!r.diagnostics.some((d) => d.code === 'camunda7.in-out-local'));
+  const exported = await exportCamunda7(r.definitions, 'camunda7', r.fragments);
+  assert.match(exported.xml, /<camunda:in source="x" target="y" local="true" \/>/);
+  const again = await ingestCamunda7(exported.xml, { feel });
+  assert.deepEqual(strip(again.fragments), strip(r.fragments));
 });
