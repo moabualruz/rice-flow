@@ -76,9 +76,13 @@ export function buildImage(name, dir) {
   try {
     docker(['image', 'inspect', tag]);
   } catch {
-    // The build context travels as a tar stream, so the same call works against a remote engine.
-    const context = execFileSync('tar', ['-C', dir, '-cf', '-', '.'], { env: { ...process.env, COPYFILE_DISABLE: '1' }, maxBuffer: 64 * 1024 * 1024 });
-    docker(['build', '-q', '-t', tag, '-'], { input: context, stdio: ['pipe', 'pipe', 'inherit'] });
+    if (!SSH) {
+      docker(['build', '-q', '-t', tag, dir], { stdio: ['ignore', 'pipe', 'inherit'] });
+    } else {
+      // A remote engine gets the context as a tar stream: plain ustar, so no pax headers or macOS metadata (extended
+      // attributes such as com.apple.provenance) can reach the Dockerfile parser.
+      docker(['build', '-q', '-t', tag, '-'], { input: buildContext(dir), stdio: ['pipe', 'pipe', 'inherit'] });
+    }
   }
   return tag;
 }
@@ -167,4 +171,14 @@ export async function startOpenSearch() {
     { what: `OpenSearch ${OPENSEARCH_IMAGE}`, timeoutMs: 180_000, intervalMs: 1000 },
   );
   return { url, stop: () => container.stop() };
+}
+
+/** A plain ustar archive of a directory (bsdtar flags first, GNU tar otherwise). */
+function buildContext(dir) {
+  const opts = { env: { ...process.env, COPYFILE_DISABLE: '1' }, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] };
+  try {
+    return execFileSync('tar', ['--format', 'ustar', '--no-xattrs', '--no-mac-metadata', '-C', dir, '-cf', '-', '.'], opts);
+  } catch {
+    return execFileSync('tar', ['--format', 'ustar', '-C', dir, '-cf', '-', '.'], opts);
+  }
 }
