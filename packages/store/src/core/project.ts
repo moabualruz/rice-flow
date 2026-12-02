@@ -43,12 +43,11 @@ export const HANDLED: Readonly<Record<string, readonly string[]>> = {
   messageSubscription: ['created', 'correlated', 'deleted', 'migrated'],
   signalSubscription: ['created', 'deleted', 'migrated'],
   timer: ['created', 'canceled', 'triggered', 'migrated'],
-  // Taken sequence flows (C4): accepted and counted until the sequence flow entity and its projection land (U10).
   sequenceFlow: ['taken'],
 };
 
 /** Value types whose rows other tables own. */
-const ROWLESS = new Set(['job', 'messageSubscription', 'signalSubscription', 'timer', 'sequenceFlow']);
+const ROWLESS = new Set(['job', 'messageSubscription', 'signalSubscription', 'timer']);
 
 const ELEMENT_TYPES: Readonly<Record<string, string>> = {
   process: 'PROCESS',
@@ -283,6 +282,23 @@ export function project(records: readonly ProjectionRecord[], context: ApplyCont
           if (element && element.incidentKey === r.key) write('elementInstance', elementInstanceKey, { ...element, hasIncident: false, incidentKey: null });
           setInstanceIncidents(pik, (keys) => keys.filter((k) => k !== r.key));
         }
+        break;
+      }
+      case 'sequenceFlow': {
+        // PROVISIONAL until a recording shows it: elementId is the flow id too (a sequence flow is a BPMN element).
+        const flowId = r.elementId ?? '';
+        write('sequenceFlow', r.key, {
+          sequenceFlowId: flowId,
+          processInstanceKey: pik,
+          rootProcessInstanceKey: context.rootProcessInstanceKey ?? null,
+          processDefinitionKey: context.processDefinitionKey,
+          processDefinitionId: context.processDefinitionId,
+          elementId: flowId,
+          tenantId: context.tenantId,
+          flowKey: r.key,
+          takenAt: str(value.takenAt) ?? at,
+          sourceElementInstanceKey: r.elementInstanceKey ?? null,
+        });
         break;
       }
       case 'userTask': {
