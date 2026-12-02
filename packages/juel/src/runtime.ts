@@ -6,6 +6,7 @@
 // fails closed instead of losing the write. Without an injected resolver, `execution` is a built-in read-only Camunda
 // execution over the variables, so `${execution.getVariable('x')}` works; any other bean is an unknown identifier.
 
+import { camundaFunctions } from './camunda.js';
 import { DEFAULT_JUEL_LIMITS, evaluateProgram } from './evaluator.js';
 import type { IrJuelProgram, Json, JuelFunctionRegistry, JuelHostObject, JuelHostResult, JuelLimits, JuelProgram, JuelResolver, JuelValue } from './types.js';
 import { coerceToString, fromJson, JuelError, listValue, toJson } from './values.js';
@@ -15,6 +16,7 @@ export type JuelLanguageResult = { readonly ok: true; readonly value: Json } | {
 export interface JuelLanguageEvaluatorOptions {
   /** Engine objects and beans. Without one, only the built-in read-only `execution` resolves. */
   readonly resolver?: JuelResolver;
+  /** The function mapper. Without one, Camunda 7's context functions (`camundaFunctions` at the context's `now`). */
   readonly functions?: JuelFunctionRegistry;
   readonly limits?: JuelLimits;
 }
@@ -121,13 +123,13 @@ function describeEffect(effect: { readonly kind: string; readonly name?: string;
   return effect.kind === 'host' ? `${effect.object}.${effect.operation}` : `${effect.kind} ${effect.name}`;
 }
 
-/** The JUEL evaluator for the engine's language dispatcher. `now` is not read: JUEL has no clock of its own. */
+/** The JUEL evaluator for the engine's language dispatcher. `now` (workflow time) is read only by the date functions. */
 export function createJuelLanguageEvaluator(options: JuelLanguageEvaluatorOptions = {}): JuelLanguageEvaluator {
   const limits = options.limits ?? DEFAULT_JUEL_LIMITS;
   return {
     evaluate(program, context) {
       const resolver = options.resolver ?? executionResolver(context.variables, context.local);
-      const result = evaluateProgram(program, { variables: context.variables, resolver, functions: options.functions, limits });
+      const result = evaluateProgram(program, { variables: context.variables, resolver, functions: options.functions ?? camundaFunctions(context.now), limits });
       const label = `JUEL ${JSON.stringify(program.source)}`;
       if (!result.ok) return { ok: false, message: `${label}: ${result.failure.code}: ${result.failure.message}` };
       if (result.effects.length > 0) {
@@ -141,5 +143,5 @@ export function createJuelLanguageEvaluator(options: JuelLanguageEvaluatorOption
   };
 }
 
-/** The default instance: built-in read-only `execution`, no beans, no functions, default limits. */
+/** The default instance: built-in read-only `execution`, no beans, Camunda 7's context functions at `now`, default limits. */
 export const juelLanguageEvaluator: JuelLanguageEvaluator = createJuelLanguageEvaluator();

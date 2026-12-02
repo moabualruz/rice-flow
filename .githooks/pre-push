@@ -8,4 +8,6 @@ if ! command -v node >/dev/null 2>&1; then
   printf '%s\n' 'pre-push: Node unavailable; install Node 24 (mise use node@24)' >&2
   exit 1
 fi
+# The gate tests the working tree, so refuse uncommitted changes: they would pass the gate without being pushed.
+node scripts/clean-tree.mjs
 npm run gate

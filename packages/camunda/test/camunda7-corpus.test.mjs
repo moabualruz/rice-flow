@@ -31,7 +31,7 @@ const JOBS = ['camunda7.delegate-job', 'camunda7.expression-job', 'camunda7.list
 
 // file suffix -> [expected warning and error codes, reason]. Every other warning or error fails.
 const SCRIPT =
-  'an input parameter computed by a model-embedded script. It is never refused and never run (ADR 0001): it is carried as written and its process is withheld (camunda.script-parameter-pending) until the IR holds it as an unevaluable program that raises an incident at runtime';
+  'an input parameter computed by a model-embedded script. It is never refused and never run (ADR 0001): it compiles to an unevaluable program that raises an incident when the mapping runs';
 const EXPECTED = {
   'loan-granting.bpmn': [['camunda7.script-parameter'], `a JavaScript script, ${SCRIPT}`],
   'invokeRestService.bpmn': [['camunda7.script-parameter'], `a JavaScript script, ${SCRIPT}`],
@@ -94,20 +94,22 @@ for (const entry of models) {
     const converted = await compileIngest(xml, ingest, feel, compileCamunda);
     if (ingest.diagnostics.some((d) => d.severity === 'error')) assert.deepEqual(converted.irs, []);
     else {
-      // Each process either compiled or is withheld (temporarily) for carried JUEL or script parameters.
-      const withheld = converted.diagnostics.filter((d) => d.code === 'camunda.juel-evaluator-pending' || d.code === 'camunda.script-parameter-pending').length;
       const [compileCodes, compileReason] = Object.entries(COMPILE_EXPECTED).find(([suffix]) => entry.file.endsWith(suffix))?.[1] ?? [[], ''];
       assert.deepEqual([...new Set(converted.diagnostics.filter((d) => d.severity === 'error').map((d) => d.code))].sort(), [...compileCodes].sort(), compileReason);
-      if (!compileCodes.length) assert.ok(converted.irs.length + withheld >= 1, 'no process compiled');
-      for (const ir of converted.irs) assert.deepEqual(validateIr(ir), [], ir.bpmnProcessId);
-      // Only the known IR gaps may be dropped: process listeners and extension data, root element extension data.
-      const processes = new Set(converted.irs.map((ir) => ir.bpmnProcessId));
-      const rootTypes = ['bpmn:Message', 'bpmn:Signal', 'bpmn:Error', 'bpmn:Escalation'];
-      for (const d of compileCodes.length ? [] : converted.diagnostics.filter((x) => x.code === 'ir.fragment-dropped')) {
-        const type = ingest.fragments.get(d.element)?.bpmnType;
-        const allowed = processes.has(d.element) || rootTypes.includes(type) ? /^(listeners|extensions\.)/ : /^extensions\.modeler /;
-        assert.match(d.message, allowed, `${d.element} (${type}): ${d.message}`);
+      if (!compileCodes.length) assert.ok(converted.irs.length >= 1, 'no process compiled');
+      for (const ir of converted.irs) {
+        assert.deepEqual(validateIr(ir), [], ir.bpmnProcessId);
+        assert.deepEqual(juelText(ir), [], ir.bpmnProcessId);
       }
+      // The compiled IR carries every fragment field (a process that does not compile is reported by its compile error
+      // instead), except extension data on a sequence flow: IR flows have no extensions field, so it is reported dropped.
+      if (!compileCodes.length)
+        assert.deepEqual(
+          converted.diagnostics.filter(
+            (x) => x.code === 'ir.fragment-dropped' && !(ingest.fragments.get(x.element)?.bpmnType === 'bpmn:SequenceFlow' && /^extensions\./.test(x.message)),
+          ),
+          [],
+        );
     }
 
     const exported = await exportCamunda7(ingest.definitions, 'camunda7', ingest.fragments);
@@ -178,3 +180,12 @@ test('every JUEL text in the Camunda 7 fixtures is accounted for by ingest', asy
   }
   assert.ok(total >= 60, String(total));
 });
+
+// Every string in an IR outside job headers and extension data: none may still hold `${` or `#{` JUEL text.
+function juelText(value, path = '') {
+  if (typeof value === 'string') return /[$#]\{/.test(value) ? [path] : [];
+  if (!value || typeof value !== 'object') return [];
+  // A compiled program is in its own language (a FEEL string literal may contain `${`).
+  if (typeof value.kind === 'string' && typeof value.source === 'string') return [];
+  return Object.entries(value).flatMap(([key, inner]) => (key === 'headers' || key === 'extensions' ? [] : juelText(inner, `${path}.${key}`)));
+}

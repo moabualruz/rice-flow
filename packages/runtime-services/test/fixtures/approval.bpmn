@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:modeler="http://camunda.org/schema/modeler/1.0" id="approvalDefs" targetNamespace="http://example.org/rice-flow" modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.10.0">
+  <bpmn:process id="approval" name="Approval" isExecutable="true">
+    <bpmn:startEvent id="requested" name="Requested">
+      <bpmn:extensionElements>
+        <zeebe:formDefinition formId="approve" />
+      </bpmn:extensionElements>
+      <bpmn:outgoing>a1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="decide" name="Decide">
+      <bpmn:extensionElements>
+        <zeebe:userTask />
+        <zeebe:formDefinition formId="approve" bindingType="deployment" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>a1</bpmn:incoming>
+      <bpmn:outgoing>a2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="decided">
+      <bpmn:incoming>a2</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="a1" sourceRef="requested" targetRef="decide" />
+    <bpmn:sequenceFlow id="a2" sourceRef="decide" targetRef="decided" />
+  </bpmn:process>
+</bpmn:definitions>

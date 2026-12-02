@@ -1,7 +1,9 @@
 // Drives the U07 token engine (rice-flow-bpmn-runtime) over a compiled IR the way the Temporal adapter would, with every
 // external party answered at once: jobs, user tasks, decisions and child processes complete, and when nothing else is
 // pending the oldest open timer fires or the oldest open message subscription receives a message. Test code only.
-import { start, step } from '@moabualruz/rice-flow-bpmn-runtime';
+import { byLanguage, start, step } from '@moabualruz/rice-flow-bpmn-runtime';
+import { juelLanguageEvaluator } from '@moabualruz/rice-flow-juel';
+import { xpathLanguageEvaluator } from '@moabualruz/rice-flow-xpath';
 import { evaluate } from 'feelin';
 
 const plain = (value) => JSON.parse(JSON.stringify(value ?? null, (_k, v) => (v && typeof v === 'object' && typeof v.toISO === 'function' ? v.toISO() : v)));
@@ -18,6 +20,9 @@ export const expressions = {
   },
 };
 
+// Every IR program kind: FEEL over feelin, XPath and JUEL over their rice-flow evaluators (the engine's byLanguage dispatcher).
+const languages = byLanguage({ feel: expressions, xpath: xpathLanguageEvaluator, juel: juelLanguageEvaluator });
+
 let block = 0n;
 const keys = () => {
   block += 1n;
@@ -26,7 +31,7 @@ const keys = () => {
 };
 
 export function run(ir, { variables = {}, job = () => ({}), userTask = () => ({}), decision = () => ({}), maxSteps = 500, now = '2026-12-01T00:00:00Z' } = {}) {
-  const env = { now, feel: expressions };
+  const env = { now, feel: languages };
   const trace = [];
   const timers = new Map();
   const subscriptions = new Map();

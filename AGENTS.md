@@ -38,3 +38,5 @@ Packages (npm workspaces, scope `@moabualruz`):
   `vendor-corpus.mjs --verify`).
 
 Enable hooks once per clone: `git config core.hooksPath .githooks` (pre-commit dash check, pre-push gate).
+The pre-push hook first refuses uncommitted changes, staged, unstaged or untracked (ignored paths excepted;
+`scripts/clean-tree.mjs`), because the gate tests the working tree and must test exactly what is pushed.

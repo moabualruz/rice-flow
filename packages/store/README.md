@@ -14,7 +14,7 @@ workflow sandbox.
   partition 1 of the Camunda key layout).
 - `JobTable`: idempotent insert, leased claims with long polling, complete, fail with retries and back-off, BPMN error,
   cancel, retry, timeout and priority updates, and pending outcomes the job broker acknowledges after the Temporal async
-  completion call.
+  completion call. A task token carries exactly one outcome; later outcomes of a job wait for its next activity.
 - `CorrelationTable`: Zeebe publish semantics with a time to live buffer, at most one delivery per process, correlate,
   acknowledged deliveries with reject to re-route or re-buffer, message start uniqueness per correlation key, start
   subscription replacement on redeploy, signal targets and lease based redelivery.
@@ -85,6 +85,11 @@ Cursors are the standard Base64 of the JSON sort values. Where the documentation
 module and follow the golden fixtures recorded against Camunda 8.10 (ADR 0001 byte-level ruling).
 
 ## Sources
+
+Provenance: Camunda 8 response shapes (field names and order, filter and sort fields, enum values, the cursor format)
+come from the public documentation and, by owner decision, the type definitions of the Apache-2.0
+`@camunda8/orchestration-cluster-api` 10.3.0 (https://github.com/camunda/orchestration-cluster-api-js); see NOTICE. Every
+shape is confirmed against the responses recorded from a real Camunda 8.10 run (`packages/api/test/fixtures/camunda-8.10`).
 
 - Camunda 8 Orchestration Cluster REST API, data fetching and advanced search filters:
   https://docs.camunda.io/docs/apis-tools/orchestration-cluster-api-rest/orchestration-cluster-api-rest-data-fetching/

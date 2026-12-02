@@ -173,3 +173,26 @@ test('ISO 8601 durations, dates and cycles', () => {
   assert.deepEqual(nextCycle('2026-01-01T00:10:00.000Z', { remaining: 2, period: 'PT10M' }), { at: '2026-01-01T00:20:00.000Z', cycle: { remaining: 1, period: 'PT10M' } });
   assert.equal(nextCycle('2026-01-01T00:10:00.000Z', { remaining: 0, period: 'PT10M' }), undefined);
 });
+
+test('a child instance keeps the process instance key its parent allocated', () => {
+  const { state } = step(oneJob, initialState(), { type: 'start', variables: {}, key: { start: '500', end: '600' }, processInstanceKey: '42' }, env);
+  assert.equal(state.processInstanceKey, '42');
+  assert.equal(state.instances['42'].role, 'process');
+  assert.ok(Object.keys(state.jobs).every((k) => BigInt(k) >= 500n && BigInt(k) < 600n));
+});
+
+test('engine options are fixed at start: a later start cannot change them', () => {
+  const first = step(oneJob, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY, options: { terminateEndEvent: 'terminate' } }, env).state;
+  assert.deepEqual(first.options, { terminateEndEvent: 'terminate' });
+  const again = step(oneJob, first, { type: 'start', variables: {}, key: DEFAULT_KEY, options: { terminateEndEvent: 'complete' } }, env).state;
+  assert.deepEqual(again.options, { terminateEndEvent: 'terminate' });
+  assert.deepEqual(initialState().options, {});
+});
+
+test('a send task with a message and no binding publishes the message and completes (plan C5)', () => {
+  const sendTask = { kind: 'task', id: 'send', scope: 'p', taskType: 'send', io: { inputs: [], outputs: [] }, message: 'm' };
+  const ir = process({ elements: [start('s'), sendTask, end('e')], flows: chain('s', 'send', 'e'), messages: [{ id: 'm', name: 'orderShipped' }] });
+  const { commands } = step(ir, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  assert.equal(commands.find((c) => c.type === 'publishMessage')?.payload.name, 'orderShipped');
+  assert.ok(commands.some((c) => c.type === 'complete'));
+});

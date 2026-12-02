@@ -3,6 +3,7 @@
 // Object. Arguments are coerced to the parameter types (section 1.18). Nothing else is reachable: host objects answer their
 // own methods, and an unknown name or arity fails with `juel.method-not-found`.
 
+import { type Charge, JavaRegexLimitError, JavaRegexRuntimeError, JavaRegexSyntaxError, javaMatches, javaReplace, javaSplit } from '@moabualruz/rice-flow-regex';
 import {
   type Decimal,
   decimalAdd,
@@ -42,7 +43,13 @@ import {
 } from './values.js';
 
 type Receiver = 'String' | 'List' | 'Map' | 'Long' | 'Double' | 'BigInteger' | 'BigDecimal' | 'Number' | 'Boolean' | 'Object';
-type Impl = (self: JuelValue, args: readonly JuelValue[], maxLength: number) => JuelValue;
+/** What a method may charge: the string bound and the evaluation step budget. */
+export interface MethodContext {
+  readonly maxLength: number;
+  readonly charge: Charge;
+}
+
+type Impl = (self: JuelValue, args: readonly JuelValue[], ctx: MethodContext) => JuelValue;
 
 const limit = (message: string): never => {
   throw new JuelError('juel.limit', message);
@@ -81,51 +88,19 @@ function checkRange(begin: number, end: number, length: number, method: string):
   if (begin < 0 || end > length || begin > end) invocation(`${method}: begin ${begin}, end ${end}, length ${length}`);
 }
 
-// ---- Java regex as ECMAScript ------------------------------------------------------------------------
+// ---- Java regex (regex/engine.ts: re2js in linear time, or the step-bounded backtracker) ----------------
 
-function regex(pattern: string, method: string, flags = ''): RegExp {
+/** Runs a regex operation, mapping a bad pattern or replacement to `juel.invocation` and an outgrown result to `juel.limit`. */
+function withRegex<T extends JuelValue>(method: string, run: () => T): T {
   try {
-    return new RegExp(pattern, flags);
-  } catch {
-    return invocation(`${method}: invalid regular expression ${pattern}`);
+    return run();
+  } catch (error) {
+    if (error instanceof JavaRegexSyntaxError) return invocation(`${method}: invalid regular expression: ${error.message}`);
+    if (error instanceof JavaRegexRuntimeError) return invocation(`${method}: ${error.message}`);
+    if (error instanceof JavaRegexLimitError) return limit(`${method}: ${error.message}`);
+    throw error;
   }
 }
-
-/** A java.util.regex replacement (`$1`, `${name}`, `\$`) as an ECMAScript replacement. */
-function replacement(text: string): string {
-  let out = '';
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '\\' && i + 1 < text.length) {
-      const next = text[++i];
-      out += next === '$' ? '$$' : next;
-    } else if (c === '$' && text[i + 1] === '{') {
-      const close = text.indexOf('}', i);
-      out += `$<${text.slice(i + 2, close)}>`;
-      i = close;
-    } else out += c;
-  }
-  return out;
-}
-
-/** `String.split(regex, limit)`: a zero limit drops trailing empty strings. */
-function split(self: string, pattern: string, limit: number): JuelValue {
-  if (self.length === 0) return listValue(['']);
-  const re = regex(pattern, 'split', 'g');
-  const parts: string[] = [];
-  let start = 0;
-  for (const match of self.matchAll(re)) {
-    if (limit > 0 && parts.length === limit - 1) break;
-    const index = match.index ?? 0;
-    if (match[0].length === 0 && (index === 0 || index >= self.length)) continue;
-    parts.push(self.slice(start, index));
-    start = index + match[0].length;
-  }
-  parts.push(self.slice(start));
-  if (limit === 0) while (parts.length > 1 && parts[parts.length - 1] === '') parts.pop();
-  return listValue(parts);
-}
-
 function lastIndex(items: readonly JuelValue[], x: JuelValue): number {
   for (let i = items.length - 1; i >= 0; i--) if (javaEquals(items[i], x)) return i;
   return -1;
@@ -283,12 +258,12 @@ const TABLE: Readonly<Record<Receiver, Readonly<Record<string, Impl>>>> = {
     'strip/0': (s) => asString(s).trim(),
     'concat/1': (s, [x]) => asString(s) + str(x),
     'replace/2': (s, [a, b]) => asString(s).split(chars(a, 'replace')).join(chars(b, 'replace')),
-    'replaceAll/2': (s, [p, r]) => asString(s).replace(regex(str(p), 'replaceAll', 'g'), replacement(str(r))),
-    'replaceFirst/2': (s, [p, r]) => asString(s).replace(regex(str(p), 'replaceFirst'), replacement(str(r))),
-    'matches/1': (s, [p]) => regex(`^(?:${str(p)})$`, 'matches').test(asString(s)),
-    'split/1': (s, [p]) => split(asString(s), str(p), 0),
-    'split/2': (s, [p, l]) => split(asString(s), str(p), int(l)),
-    'repeat/1': (s, [n], maxLength) => {
+    'replaceAll/2': (s, [p, r], ctx) => withRegex('replaceAll', () => javaReplace(str(p), asString(s), str(r), true, ctx.charge, ctx.maxLength)),
+    'replaceFirst/2': (s, [p, r], ctx) => withRegex('replaceFirst', () => javaReplace(str(p), asString(s), str(r), false, ctx.charge, ctx.maxLength)),
+    'matches/1': (s, [p], ctx) => withRegex('matches', () => javaMatches(str(p), asString(s), ctx.charge)),
+    'split/1': (s, [p], ctx) => withRegex('split', () => listValue(javaSplit(str(p), asString(s), 0, ctx.charge))),
+    'split/2': (s, [p, l], ctx) => withRegex('split', () => listValue(javaSplit(str(p), asString(s), int(l), ctx.charge))),
+    'repeat/1': (s, [n], { maxLength }) => {
       const count = int(n);
       if (count < 0) return invocation(`repeat: count is negative: ${count}`);
       if (asString(s).length * count > maxLength) return limit(`repeat: ${asString(s).length * count} characters exceed maxStringLength ${maxLength}`);
@@ -357,7 +332,7 @@ const TABLE: Readonly<Record<Receiver, Readonly<Record<string, Impl>>>> = {
       if (m <= 0n) return invocation('mod: BigInteger modulus not positive');
       return bigIntegerValue(((bigIntegerOf(s) % m) + m) % m);
     },
-    'pow/1': (s, [x], maxLength) => {
+    'pow/1': (s, [x], { maxLength }) => {
       const e = int(x);
       if (e < 0) return invocation('pow: negative exponent');
       const digits = bigIntegerOf(s).toString().replace('-', '').length * e;
@@ -433,11 +408,11 @@ export const METHOD_TABLE: readonly string[] = Object.entries(TABLE)
   .sort();
 
 /** Invokes a fixed-table method on a value that is not null and not a host object. */
-export function invokeMethod(self: Exclude<JuelValue, null>, name: string, args: readonly JuelValue[], maxLength: number): JuelValue {
+export function invokeMethod(self: Exclude<JuelValue, null>, name: string, args: readonly JuelValue[], ctx: MethodContext): JuelValue {
   const type = javaType(self);
   for (const receiver of RECEIVERS[type] ?? ['Object']) {
     const impl = TABLE[receiver][`${name}/${args.length}`];
-    if (impl) return impl(self, args, maxLength);
+    if (impl) return impl(self, args, ctx);
   }
   throw new JuelError('juel.method-not-found', `method ${name} with ${args.length} parameter(s) not found on ${type}`);
 }

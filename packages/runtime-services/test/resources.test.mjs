@@ -1,0 +1,129 @@
+// Forms, generic resources and resource deletion.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fixture, makeHarness } from './support.mjs';
+
+const CONTEXT = (definitionKey, bpmnProcessId = 'approval') => ({
+  at: '2026-01-01T00:00:00.000Z',
+  tenantId: '<default>',
+  processDefinitionKey: definitionKey,
+  processDefinitionId: bpmnProcessId,
+  processDefinitionVersion: 1,
+});
+
+const pick = (result, kind) => result.deployments.map((d) => d[kind]).filter(Boolean);
+
+test('generic resources deploy, version and read back in the Camunda shape', async () => {
+  const h = makeHarness();
+  const first = await h.deployments.deploy({ resources: [fixture('invoice-bot.rpa')] });
+  const [meta] = pick(first, 'resource');
+  assert.deepEqual(Object.keys(meta), ['resourceId', 'resourceName', 'version', 'tenantId', 'resourceKey']);
+  assert.equal(meta.resourceId, 'invoice-bot');
+  assert.equal(meta.version, 1);
+  const item = await h.resources.resource(meta.resourceKey);
+  assert.deepEqual(Object.keys(item), ['resourceName', 'version', 'versionTag', 'resourceId', 'tenantId', 'resourceKey']);
+  assert.equal(await h.resources.content(meta.resourceKey), fixture('invoice-bot.rpa').content);
+  const same = pick(await h.deployments.deploy({ resources: [fixture('invoice-bot.rpa')] }), 'resource')[0];
+  assert.equal(same.resourceKey, meta.resourceKey, 'unchanged content keeps its version and key');
+  const changed = pick(await h.deployments.deploy({ resources: [{ name: 'invoice-bot.rpa', content: '{ "id": "invoice-bot", "script": "v2" }' }] }), 'resource')[0];
+  assert.equal(changed.version, 2);
+  const search = await h.store.projections.search('resource', { filter: { resourceId: 'invoice-bot' }, sort: [{ field: 'version', order: 'DESC' }] });
+  assert.deepEqual(
+    search.items.map((r) => r.version),
+    [2, 1],
+  );
+  assert.ok(!('content' in search.items[0]), 'search rows never carry the content');
+  await assert.rejects(h.deployments.deploy({ resources: [{ name: 'notes.txt', content: 'x' }] }), (e) => e.diagnostics.some((d) => d.code === 'deploy.unsupported-resource'));
+});
+
+test('a process links its start form; a user task resolves its form id to the deployed key', async () => {
+  const h = makeHarness();
+  const result = await h.deployments.deploy({ resources: [fixture('approval.bpmn'), fixture('approve.form')] });
+  const process = pick(result, 'processDefinition')[0];
+  const form = pick(result, 'form')[0];
+  assert.equal((await h.store.projections.get('processDefinition', process.processDefinitionKey)).hasStartForm, true);
+  const startForm = await h.resources.startForm(process.processDefinitionKey);
+  assert.deepEqual(startForm, { tenantId: '<default>', formId: 'approve', schema: fixture('approve.form').content, version: 1, formKey: form.formKey });
+  assert.deepEqual(await h.resources.form(form.formKey), startForm);
+  await assert.rejects(h.resources.form('1'), (e) => e.code === 'not-found');
+
+  const pik = '7000';
+  await h.project({
+    records: [
+      { processInstanceKey: pik, sequence: 1, valueType: 'processInstance', intent: 'activated', key: pik, value: { bpmnProcessId: 'approval' } },
+      {
+        processInstanceKey: pik,
+        sequence: 2,
+        valueType: 'userTask',
+        intent: 'created',
+        key: '7001',
+        elementId: 'decide',
+        elementInstanceKey: '7002',
+        value: { form: { kind: 'formId', value: 'approve', binding: { mode: 'deployment' } }, headers: {} },
+      },
+      { processInstanceKey: pik, sequence: 3, valueType: 'userTask', intent: 'created', key: '7003', elementId: 'decide', elementInstanceKey: '7004', value: { headers: {} } },
+    ],
+    context: CONTEXT(process.processDefinitionKey),
+  });
+  assert.equal((await h.store.projections.get('userTask', '7001')).formKey, form.formKey);
+  assert.deepEqual(await h.resources.userTaskForm('7001'), startForm);
+  assert.equal(await h.resources.userTaskForm('7003'), undefined, 'no form: the API answers 204');
+  await assert.rejects(h.resources.userTaskForm('1'), (e) => e.code === 'not-found');
+});
+
+test('a process without a linked start form answers no form', async () => {
+  const h = makeHarness();
+  const process = pick(await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] }), 'processDefinition')[0];
+  assert.equal(await h.resources.startForm(process.processDefinitionKey), undefined);
+  await assert.rejects(h.resources.startForm('1'), (e) => e.code === 'not-found');
+});
+
+test('deleting forms, resources and decision requirements removes them', async () => {
+  const h = makeHarness();
+  const result = await h.deployments.deploy({ resources: [fixture('approve.form'), fixture('invoice-bot.rpa'), fixture('rules.dmn')] });
+  const form = pick(result, 'form')[0];
+  const resource = pick(result, 'resource')[0];
+  const drg = pick(result, 'decisionRequirements')[0];
+  const decision = pick(result, 'decisionDefinition')[0];
+  assert.deepEqual(await h.resources.deleteResource(form.formKey), { resourceKey: form.formKey, batchOperation: null });
+  await assert.rejects(h.resources.form(form.formKey), (e) => e.code === 'not-found');
+  await h.resources.deleteResource(resource.resourceKey);
+  await assert.rejects(h.resources.resource(resource.resourceKey), (e) => e.code === 'not-found');
+  await h.resources.deleteResource(drg.decisionRequirementsKey);
+  assert.equal(await h.store.projections.get('decisionDefinition', decision.decisionDefinitionKey), undefined);
+  await assert.rejects(h.resources.deleteResource(drg.decisionRequirementsKey), (e) => e.code === 'not-found');
+  await assert.rejects(h.resources.deleteResource(form.formKey, { deleteHistory: true }), (e) => e.code === 'unsupported');
+});
+
+test('a process definition drains while instances run, then goes; the previous version owns the start events again', async () => {
+  const h = makeHarness();
+  const v1 = pick(await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] }), 'processDefinition')[0];
+  const v2 = pick(await h.deployments.deploy({ resources: [fixture('order-v2.bpmn')] }), 'processDefinition')[0];
+  const pik = '8000';
+  await h.project({
+    records: [{ processInstanceKey: pik, sequence: 1, valueType: 'processInstance', intent: 'activated', key: pik, value: { bpmnProcessId: 'order' } }],
+    context: { ...CONTEXT(v2.processDefinitionKey, 'order'), processDefinitionVersion: 2 },
+  });
+  await h.resources.deleteResource(v2.processDefinitionKey);
+  assert.equal((await h.store.projections.get('processDefinition', v2.processDefinitionKey)).state, 'DRAINING');
+  assert.deepEqual(
+    [...h.calls.schedules.values()].map((s) => [s.startEvent, s.definitionKey]),
+    [['nightly', v1.processDefinitionKey]],
+    'the timer start of version 1 is back',
+  );
+  await h.router.publish({ name: 'paid', correlationKey: 'o-1' });
+  assert.equal(h.calls.starts.at(-1).start.definitionKey, v1.processDefinitionKey, 'message starts go to version 1');
+  assert.deepEqual(
+    await h.resources.deleteResource(v2.processDefinitionKey),
+    { resourceKey: v2.processDefinitionKey, batchOperation: null },
+    'a repeated deletion of a draining definition is accepted',
+  );
+  await h.project({
+    records: [{ processInstanceKey: pik, sequence: 2, valueType: 'processInstance', intent: 'completed', key: pik }],
+    context: { ...CONTEXT(v2.processDefinitionKey, 'order'), processDefinitionVersion: 2 },
+  });
+  assert.equal(await h.store.projections.get('processDefinition', v2.processDefinitionKey), undefined, 'the last instance ended: the definition is gone');
+  await h.resources.deleteResource(v1.processDefinitionKey);
+  assert.equal(await h.store.projections.get('processDefinition', v1.processDefinitionKey), undefined, 'no instance runs: removed at once');
+  assert.equal(h.calls.schedules.size, 0);
+});

@@ -37,9 +37,8 @@ for (const file of models) {
     assert.deepEqual(observed.secondReadWarnings, []);
     assert.equal(observed.hashStable, true, 'a separate parse compiles to the same IR hashes');
     assert.deepEqual(observed.processes, pinned.processes);
-    for (const [id, result] of Object.entries(observed.processes)) {
-      for (const codeClass of result.classes) assert.ok(codeClass === 'expression' || codeClass === 'value', `${file} ${id}: ${codeClass} diagnostics fail G2`);
-    }
+    // ADR 0001 ruling 2026-12-01: every process compiles, through FEEL, XPath and JUEL.
+    for (const [id, result] of Object.entries(observed.processes)) assert.equal(result.compile, 'ir', `${file} ${id} does not compile`);
   });
 }
 
@@ -93,4 +92,10 @@ test('carriage returns, tabs and markup characters in body text survive the writ
   assert.ok(xmlDiff(xml, exported.replace('&#9;', ' ')).length > 0);
   const cdata = xml.replace('a&#9;&lt;b&#13;&#10;&amp;c', '<![CDATA[x &amp; <y>]]>');
   assert.deepEqual(xmlDiff(cdata, await writeBpmn((await parseBpmn(cdata)).definitions)), []);
+});
+
+test('G2 compile count: all 39 MIWG processes compile to the IR', () => {
+  const processes = Object.values(manifest).flatMap((entry) => Object.values(entry.processes));
+  assert.equal(processes.length, 39);
+  assert.equal(processes.filter((result) => result.compile === 'ir').length, 39);
 });

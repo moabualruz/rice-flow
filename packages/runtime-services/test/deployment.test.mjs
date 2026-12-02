@@ -68,9 +68,16 @@ test('timer start Schedules and message start subscriptions are replaced on rede
     ['remove', 'order', 'nightly'],
     ['upsert', 'order', 'hourly', v2.processDefinitionKey],
   ]);
-  const ops = h.calls.scheduleOps.length;
+  const before = [...h.calls.schedules.values()];
+  const subsBefore = await h.store.projections.search('messageSubscription', { sort: [{ field: 'messageSubscriptionKey' }] });
   await h.deployments.deploy({ resources: [fixture('order-v2.bpmn')] });
-  assert.equal(h.calls.scheduleOps.length, ops, 'an unchanged redeploy touches no Schedule');
+  assert.deepEqual([...h.calls.schedules.values()], before, 'an unchanged redeploy reconciles to the same Schedule');
+  const subsAfter = await h.store.projections.search('messageSubscription', { sort: [{ field: 'messageSubscriptionKey' }] });
+  assert.deepEqual(
+    subsAfter.items.map((s) => [s.messageSubscriptionKey, s.messageSubscriptionState]),
+    subsBefore.items.map((s) => [s.messageSubscriptionKey, s.messageSubscriptionState]),
+    'stable subscription keys: an identical redeploy changes no start subscription',
+  );
   await h.router.publish({ name: 'paid', correlationKey: 'o-1' });
   assert.equal(h.calls.starts.at(-1).start.definitionKey, v2.processDefinitionKey, 'message starts go to the latest version');
   const subs = await h.store.projections.search('messageSubscription', { filter: { messageSubscriptionType: 'START_EVENT' }, sort: [{ field: 'messageSubscriptionKey' }] });
@@ -135,4 +142,36 @@ test('the decision activity evaluates the latest decision and records decision i
     none.decide({ requestId: 'r', tenantId: '<default>', decisionId: 'discount', variables: {}, now: '2026-01-01T00:00:00.000Z' }),
     (e) => e.code === 'unavailable',
   );
+});
+
+test('a concurrent deployment of the same process gets the next version, never a duplicate', async () => {
+  const h = makeHarness();
+  const latestVersion = h.store.projections.latestVersion.bind(h.store.projections);
+  let stale = true;
+  // The first versioning attempt reads before the other deployment commits.
+  h.store.projections.latestVersion = async (...args) => {
+    if (!stale) return latestVersion(...args);
+    stale = false;
+    return undefined;
+  };
+  await h.store.projections.write([
+    {
+      entity: 'processDefinition',
+      row: {
+        name: 'Order',
+        resourceName: 'other.bpmn',
+        version: 1,
+        versionTag: null,
+        processDefinitionId: 'order',
+        tenantId: '<default>',
+        processDefinitionKey: '77',
+        hasStartForm: false,
+        state: 'ACTIVE',
+        irSha256: '0'.repeat(64),
+      },
+    },
+  ]);
+  const deployed = (await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] })).deployments[0].processDefinition;
+  assert.equal(deployed.processDefinitionVersion, 2);
+  assert.notEqual(deployed.processDefinitionKey, '77');
 });

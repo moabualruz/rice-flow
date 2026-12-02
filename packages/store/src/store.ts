@@ -25,7 +25,9 @@ export interface RankedHit<E extends Entity> {
 export interface ProjectionStore {
   /** One instance's engine records with their batch context; idempotent on (processInstanceKey, sequence), atomic. */
   apply(records: readonly ProjectionRecord[], context: ApplyContext): Promise<ApplyResult>;
-  /** Rows no workflow projects (definitions, forms, deployments, decision instances); idempotent by key, atomic. */
+  /** Rows no workflow projects (definitions, forms, deployments, decision instances); idempotent by key, atomic. A
+   * second key for an existing (definition id, tenant, version) is refused (`conflict`); the `latest` flag of definitions
+   * is maintained here. */
   write(rows: readonly RowWrite[]): Promise<void>;
   /** Camunda `/v2` search: filter, sort, from/limit or after/before paging. */
   search(entity: Entity, query: SearchQuery, options?: CompileOptions): Promise<SearchPage>;
@@ -34,7 +36,14 @@ export interface ProjectionStore {
   /** Relevance ranked text search (rice-flow native; not a Camunda endpoint). */
   rank<E extends Entity>(entity: E, query: RankedTextQuery): Promise<RankedHit<E>[]>;
   get<E extends Entity>(entity: E, key: string): Promise<EntityRow<E> | undefined>;
-  allocateKeys(count: number): Promise<KeyBlock>;
+  /** The highest version of a versioned definition, read from the primary store (never a lagging search index). */
+  latestVersion<E extends 'processDefinition' | 'decisionDefinition' | 'decisionRequirements' | 'form' | 'resource'>(
+    entity: E,
+    id: string,
+    tenantId: string,
+  ): Promise<EntityRow<E> | undefined>;
+  /** A fresh key block; with `operationId`, the same block for every call with that id (a retried activity). */
+  allocateKeys(count: number, operationId?: string): Promise<KeyBlock>;
 }
 
 export interface RiceFlowStore {

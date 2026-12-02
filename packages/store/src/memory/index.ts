@@ -2,7 +2,7 @@
 // process development; it passes the same contract suite as PostgreSQL.
 import { randomUUID } from 'node:crypto';
 import { compileCamundaQuery, formatCamundaPage } from '../camunda.js';
-import { planApply, planRowWrites } from '../core/apply.js';
+import { checkVersionClash, LATEST_FLAGGED, planApply, planRowWrites, VERSIONED, versionGroup } from '../core/apply.js';
 import {
   checkMessage,
   checkStart,
@@ -69,6 +69,8 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
   const tables = createTables();
   const search = createMemorySearch(tables);
   const marks = new Map<string, number>();
+  /** Idempotent operations of retried callers: key blocks and published message keys by operation id. */
+  const operations = new Map<string, unknown>();
   let nextKey = FIRST_KEY;
   let closed = false;
 
@@ -96,10 +98,41 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
     },
     async write(rows: readonly RowWrite[]) {
       live();
-      for (const { write, key } of planRowWrites(rows)) {
-        if ('delete' in write) table(tables, write.entity).delete(key);
-        else put(write.entity, key, write.row);
+      const planned = planRowWrites(rows);
+      for (const { write, key } of planned) {
+        if (!('delete' in write))
+          checkVersionClash(write.entity, key, write.row as Record<string, unknown>, table(tables, write.entity).values() as Iterable<Record<string, unknown>>);
       }
+      const groups = new Set<string>();
+      for (const { write, key } of planned) {
+        const t = table(tables, write.entity);
+        const before = t.get(key) as Record<string, unknown> | undefined;
+        if ('delete' in write) t.delete(key);
+        else put(write.entity, key, write.row);
+        for (const row of [before, 'delete' in write ? undefined : (write.row as Record<string, unknown>)]) {
+          const g = row && LATEST_FLAGGED.includes(write.entity) ? versionGroup(write.entity, row) : undefined;
+          if (g) groups.add(g);
+        }
+      }
+      for (const g of groups) {
+        const [entity, id, tenantId] = JSON.parse(g) as [Entity, string, string];
+        const idField = VERSIONED[entity] as string;
+        const members = [...table(tables, entity).entries()].filter(
+          ([, r]) => (r as Record<string, unknown>)[idField] === id && (r as Record<string, unknown>).tenantId === tenantId,
+        );
+        const top = Math.max(...members.map(([, r]) => Number((r as Record<string, unknown>).version)));
+        for (const [k, r] of members) table(tables, entity).set(k, { ...r, latest: Number((r as Record<string, unknown>).version) === top } as EntityRow<Entity>);
+      }
+    },
+    async latestVersion(entity, id, tenantId) {
+      live();
+      const idField = VERSIONED[entity] as string;
+      let best: Record<string, unknown> | undefined;
+      for (const r of table(tables, entity).values()) {
+        const row = r as Record<string, unknown>;
+        if (row[idField] === id && row.tenantId === tenantId && (!best || Number(row.version) > Number(best.version))) best = row;
+      }
+      return best as never;
     },
     async search(entity, query, compileOptions) {
       live();
@@ -118,9 +151,14 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       live();
       return search.get(entity, key);
     },
-    async allocateKeys(count) {
+    async allocateKeys(count, operationId) {
       live();
-      return allocate(count);
+      if (operationId === undefined) return allocate(count);
+      const claimed = operations.get(`keys:${operationId}`) as KeyBlock | undefined;
+      if (claimed) return claimed;
+      const block = allocate(count);
+      operations.set(`keys:${operationId}`, block);
+      return block;
     },
   };
 
@@ -192,17 +230,30 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
     },
     async pendingOutcomes(limit) {
       live();
-      return [...pending.values()]
-        .sort((a, b) => compareKeys(a.outcomeId, b.outcomeId))
-        .slice(0, limit)
-        .map((p): PendingOutcome => {
-          const job = jobsTable().get(p.jobKey) as JobRow;
-          return { ...p, taskToken: job.taskToken ?? null, job };
-        });
+      const seen = new Set<string>();
+      const out: PendingOutcome[] = [];
+      for (const p of [...pending.values()].sort((a, b) => compareKeys(a.outcomeId, b.outcomeId))) {
+        if (seen.has(p.jobKey)) continue;
+        seen.add(p.jobKey);
+        const job = jobsTable().get(p.jobKey) as JobRow;
+        if (!job.taskToken) continue;
+        out.push({ ...p, taskToken: job.taskToken, job });
+        if (out.length >= limit) break;
+      }
+      return out;
     },
-    async acknowledgeOutcome(outcomeId) {
+    async acknowledgeOutcome(outcomeId, handedToken) {
       live();
+      const p = pending.get(outcomeId);
+      if (!p) return;
       pending.delete(outcomeId);
+      const job = jobsTable().get(p.jobKey);
+      if (job && job.taskToken === handedToken) jobsTable().set(p.jobKey, { ...job, taskToken: null });
+    },
+    async releaseToken(jobKey, token) {
+      live();
+      const job = jobsTable().get(jobKey);
+      if (job && job.taskToken === token) jobsTable().set(jobKey, { ...job, taskToken: null });
     },
   };
 
@@ -287,6 +338,10 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       live();
       checkMessage(input);
       const now = clock();
+      if (input.operationId !== undefined) {
+        const done = operations.get(`publish:${input.operationId}`) as string | undefined;
+        if (done) return { messageKey: done, duplicate: false, deliveries: [], buffered: input.timeToLiveMs > 0 } satisfies PublishResult;
+      }
       if (input.messageId !== undefined) {
         for (const m of messages.values()) {
           const r = m.row;
@@ -297,6 +352,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       }
       const { m, out } = route(input, now);
       if (input.timeToLiveMs > 0 || out.length > 0) messages.set(m.row.messageKey, m);
+      if (input.operationId !== undefined) operations.set(`publish:${input.operationId}`, m.row.messageKey);
       return { messageKey: m.row.messageKey, duplicate: false, deliveries: out, buffered: input.timeToLiveMs > 0 };
     },
     async correlate(input) {

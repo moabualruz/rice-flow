@@ -1,6 +1,7 @@
 // Projection batch planning shared by every primary store: record validation, the per-instance high-water mark, and
 // row write validation.
 import type { ProjectionRecord } from '@moabualruz/rice-flow-bpmn-runtime';
+import { type Entity, entitySpec } from '../entities.js';
 import { StoreError } from '../errors.js';
 import { isKey } from '../keys.js';
 import { type RowWrite, WRITABLE_ENTITIES } from '../records.js';
@@ -61,4 +62,33 @@ export function planRowWrites(writes: readonly RowWrite[]): PlannedRowWrite[] {
     validateRow(w.entity, w.row);
     return { write: w, key: rowKey(w.entity, w.row) };
   });
+}
+
+/** Versioned entities: the id field a version belongs to (per tenant). */
+export const VERSIONED: Readonly<Partial<Record<Entity, string>>> = {
+  processDefinition: 'processDefinitionId',
+  decisionDefinition: 'decisionDefinitionId',
+  decisionRequirements: 'decisionRequirementsId',
+  form: 'formId',
+  resource: 'resourceId',
+};
+
+/** Entities whose rows carry a maintained `latest` flag (the `isLatestVersion` filter). */
+export const LATEST_FLAGGED: readonly Entity[] = ['processDefinition', 'decisionDefinition'];
+
+export function versionGroup(entity: Entity, row: Record<string, unknown>): string | undefined {
+  const idField = VERSIONED[entity];
+  return idField ? JSON.stringify([entity, row[idField], row.tenantId]) : undefined;
+}
+
+/** Refuse a write that gives one (entity, id, tenant, version) two different keys. */
+export function checkVersionClash(entity: Entity, key: string, row: Record<string, unknown>, existing: Iterable<Record<string, unknown>>): void {
+  const idField = VERSIONED[entity];
+  if (!idField) return;
+  const spec = entitySpec(entity);
+  for (const other of existing) {
+    if (other[idField] === row[idField] && other.tenantId === row.tenantId && other.version === row.version && other[spec.key] !== key) {
+      throw new StoreError('conflict', `${entity} ${String(row[idField])} version ${String(row.version)} already exists`);
+    }
+  }
 }

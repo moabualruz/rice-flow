@@ -33,7 +33,7 @@ The evaluator identity (`rice-flow.juel`, the package version and a sha256 over 
 `juelLanguageEvaluator` is the JUEL twin of rice-flow-xpath's `xpathLanguageEvaluator`: it has the structural shape of
 rice-flow-bpmn-runtime's `LanguageEvaluator<IrJuelProgram>` (without depending on it), so the engine wires
 `byLanguage({ feel, xpath: xpathLanguageEvaluator, juel: juelLanguageEvaluator })`. It takes JSON variables and answers
-`{ ok: true, value }` or `{ ok: false, message }` (the engine raises the failure as an incident). It never reads `now`.
+`{ ok: true, value }` or `{ ok: false, message }` (the engine raises the failure as an incident). It reads `now` (workflow time) only for the date functions below.
 
 - Without a resolver, `execution` is a built-in read-only Camunda execution over the variables: `getVariable`,
   `getVariableLocal`, `hasVariable`, `hasVariableLocal`, `hasVariables`, `getVariables`, `getVariablesLocal`,
@@ -48,6 +48,39 @@ rice-flow-bpmn-runtime's `LanguageEvaluator<IrJuelProgram>` (without depending o
   effect from an injected bean) fails closed with a message naming the effect, instead of losing the write.
 - `createJuelLanguageEvaluator({ resolver, functions, limits })` injects engine objects and beans (replacing the built-in
   execution), a function registry and limits (default `DEFAULT_JUEL_LIMITS`).
+
+## Camunda 7 context functions
+
+`camundaFunctions(now, { user? })` is the function registry for Camunda 7's internal context functions, and the default
+of `createJuelLanguageEvaluator` when no `functions` are given (at the context's `now`). Source: Camunda 7.24 user guide,
+"Unified Expression Language", "Internal Context Functions",
+https://docs.camunda.org/manual/7.24/user-guide/process-engine/expression-language/unified-expression-language/
+(accessed 2026-12-01).
+
+- `now()` answers a `java.util.Date` and `dateTime()` a Joda-Time `DateTime`, both at the evaluation's `now` (workflow
+  time), never host time, in UTC. At the JSON boundary both are ISO 8601 text (`2026-01-31T10:15:30.250Z`); as Strings,
+  `DateTime` prints ISO 8601 and `Date` prints as the JVM does (`Sat Jan 31 10:15:30 UTC 2026`). An invalid `now` is
+  `juel.host`.
+- `DateTime`: `plusYears`, `plusMonths` (the day clamps to the month length), `plusWeeks`, `plusDays`, `plusHours`,
+  `plusMinutes`, `plusSeconds`, `plusMillis` and the `minus` forms; `withTime(h, m, s, ms)`, `withTimeAtStartOfDay`,
+  `withDate`, `withYear` to `withMillisOfSecond`; `toDate()`; `toString()` and `toString(pattern)` for the letters
+  `y M d H h m s S a E Z` and quoted text (any other letter is `juel.invocation`); `getMillis`, `getYear` to
+  `getMillisOfSecond`, `getDayOfWeek` and `getDayOfYear` (also as properties); `isBefore`, `isAfter`, `isEqual` (taking a
+  `DateTime`, a `Date` or ISO text) and `isBeforeNow`, `isAfterNow`, `isEqualNow`.
+- `Date`: `getTime`, `before`, `after`, `compareTo`, `equals`, `toString`.
+- `currentUser()` and `currentUserGroups()` answer null unless the registry is given an authenticated `user`.
+
+A host object may define `toJson()` (contract C10): the value it stands for at the JSON boundary. Dates use it.
+
+## Collection parameters
+
+EL 2.2 has no collection literal, so a Camunda 7 `camunda:list` or `camunda:map` parameter whose entries are JUEL becomes
+one program through `compileJuelCollection({ kind: 'list', items } | { kind: 'map', entries })`: each string entry is a
+JUEL template (literal text stays text, `${...}` is evaluated with expected type `object`), null stays null, and nested
+shapes recurse. The AST root is a rice-flow `list` or `map` node, which the EL parser never produces; the value is a JSON
+array or object, and a failing entry fails the whole program with its own code. The source is the canonical JSON of the
+shape (`juelCollectionSource`), and a template that does not parse answers `juel.syntax` naming its path, for example
+`items[1].entries["k"]`.
 
 ## Coverage
 
@@ -73,10 +106,35 @@ report effects (`setVariable`, `removeVariable`), which the result carries only 
 `toFeel` returns a FEEL literal only for constant programs (no identifier, no function): EL coerces strings to numbers
 and booleans and fails on unknown names where FEEL yields null, so no program that reads input has an exact FEEL form.
 
+### Regular expressions
+
+`matches`, `replaceAll`, `replaceFirst` and `split` never use the host's backtracking `RegExp`: they run on the shared engine
+of `@moabualruz/rice-flow-regex` (`packages/regex`), which FEEL uses for its XPath regexes too. A pattern
+is parsed as `java.util.regex` syntax, then:
+
+- When every construct has an exact RE2 form, it is emitted as RE2 syntax and runs on
+  [re2js](https://github.com/le0pard/re2js) 2.10.0 (MIT, pinned, pure JavaScript, no dependencies; its only host lookups
+  are feature-detected UTF-8 `TextEncoder` and `TextDecoder`, checked by `test/portability.test.mjs`) in linear time.
+  Classes, ranges, intersections (`&&`), the POSIX classes, `\d \w \s \h \v`, `.` (excluding every Java line terminator
+  unless `(?s)`), ASCII-only `(?i)`, `^` and `\A`, `\z`, groups, alternation, greedy and lazy quantifiers up to 1000
+  repetitions all translate. A whole-string `matches` drops a trailing `$` or `\Z`, which the full match makes redundant,
+  so `^[0-9]+$` and `(a+)+$` match in linear time.
+- Everything else is valid Java regex RE2 cannot express, and it still runs (the owner's rule that every expression
+  runs): backreferences (`\1`, `\k<name>`), lookahead and lookbehind, atomic groups, possessive quantifiers, `\b` and
+  `\B` (Java's word characters include Unicode letters and digits), `\Z`, `$` in a search, multiline `^` and `$`, `\G`,
+  and Unicode properties (`\p{L}`, `\p{IsGreek}`, `\p{javaLowerCase}`). These run on an owned backtracking matcher that
+  charges every step to `maxSteps`, so a catastrophic pattern fails with `juel.limit` instead of hanging.
+- Java semantics are kept on both paths: `matches` is a whole-string match; replacements expand `$n` (the longest group
+  number that exists), `${name}` and `\x`; `split` follows `Pattern.split` (no leading empty string for a zero-width
+  match at 0, the limit rules, trailing empty strings dropped for limit 0); an empty match advances by one character. A
+  malformed pattern or replacement (an unknown group, a dangling `\`) is `juel.invocation`; a replacement result past
+  `maxStringLength` is `juel.limit`.
+
+The backtracker works on UTF-16 code units, so an astral character is two units there (re2js matches it as one code
+point). Unicode properties come from the host's Unicode tables, which may be a newer Unicode version than a given JDK's.
+
 Known differences from the JVM: `char` results (`String.charAt`) are one-character Strings, `float` is modeled as a
-rounded Double, regular expressions (`matches`, `replaceAll`, `replaceFirst`, `split`) run as ECMAScript patterns, which
-agree with `java.util.regex` on the common syntax but not on every construct, and their backtracking is not bounded by
-`maxSteps`. Bounds the JVM does not have: expressions nest at most `MAX_NESTING` (200) levels (deeper is `juel.syntax`), a
+rounded Double. Bounds the JVM does not have: expressions nest at most `MAX_NESTING` (200) levels (deeper is `juel.syntax`), a
 BigDecimal parsed from a String has a scale of at most 100000 in magnitude, and `BigInteger` and `BigDecimal` results,
 `String.repeat` and `BigInteger.pow` are held to `maxStringLength` characters (`juel.limit`). A method call on a null
 base fails with `juel.property-not-found`, as JUEL's `AstMethod` does; a property read on a null base is null.

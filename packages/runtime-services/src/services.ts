@@ -7,6 +7,7 @@ import { createJobBroker } from './jobs.js';
 import { createMessageRouter } from './messages.js';
 import type { AsyncCompletion, DecisionEvaluator, ProcessInstanceGateway, TimerSchedules } from './ports.js';
 import { createProjectionActivity } from './projection.js';
+import { createResourceService } from './resources.js';
 
 export interface RuntimeServicesOptions {
   readonly store: RiceFlowStore;
@@ -22,9 +23,10 @@ export interface RuntimeServicesOptions {
 export function createRuntimeServices(options: RuntimeServicesOptions) {
   const deployments = createDeploymentService({ store: options.store, bpmn: options.bpmn, ...(options.dmn ? { dmn: options.dmn } : {}), schedules: options.schedules });
   const router = createMessageRouter({ store: options.store, gateway: options.gateway, starts: deployments, ...(options.onError ? { onError: options.onError } : {}) });
-  const jobs = createJobBroker({ store: options.store, completion: options.completion });
-  const project = createProjectionActivity({ store: options.store, router, ...(options.onError ? { onError: options.onError } : {}) });
+  const jobs = createJobBroker({ store: options.store, completion: options.completion, ...(options.onError ? { onError: options.onError } : {}) });
+  const resources = createResourceService({ store: options.store, deployments });
+  const project = createProjectionActivity({ store: options.store, router, resources, ...(options.onError ? { onError: options.onError } : {}) });
   const decide = createDecisionActivity({ store: options.store, ...(options.evaluator ? { evaluator: options.evaluator } : {}) });
   const instances = createInstanceActivities({ store: options.store, router });
-  return { deployments, router, jobs, project, decide, instances };
+  return { deployments, router, jobs, project, decide, instances, resources };
 }
