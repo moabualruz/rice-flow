@@ -1,0 +1,215 @@
+{
+  "scenario": "forms",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-12-02T08:41:12.313Z",
+  "exchanges": [
+    {
+      "name": "deploy process and form",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"deploymentKey\":\"2251799813685407\",\"tenantId\":\"<default>\",\"deployments\":[{\"processDefinition\":{\"processDefinitionId\":\"rf-approval\",\"processDefinitionVersion\":1,\"resourceName\":\"rf-approval.bpmn\",\"tenantId\":\"<default>\",\"processDefinitionKey\":\"2251799813685408\"},\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":null,\"resource\":null},{\"processDefinition\":null,\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":{\"formId\":\"rf-approve\",\"version\":1,\"resourceName\":\"rf-approve.form\",\"tenantId\":\"<default>\",\"formKey\":\"2251799813685409\"},\"resource\":null}]}"
+      }
+    },
+    {
+      "name": "deploy process without form",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"deploymentKey\":\"2251799813685410\",\"tenantId\":\"<default>\",\"deployments\":[{\"processDefinition\":{\"processDefinitionId\":\"rf-noform\",\"processDefinitionVersion\":1,\"resourceName\":\"rf-noform.bpmn\",\"tenantId\":\"<default>\",\"processDefinitionKey\":\"2251799813685411\"},\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":null,\"resource\":null}]}"
+      }
+    },
+    {
+      "name": "form by key",
+      "request": {
+        "method": "GET",
+        "path": "/v2/forms/2251799813685409"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Form with key '2251799813685409' not found\",\"instance\":\"/v2/forms/2251799813685409\"}"
+      }
+    },
+    {
+      "name": "form not found",
+      "request": {
+        "method": "GET",
+        "path": "/v2/forms/1"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Form with key '1' not found\",\"instance\":\"/v2/forms/1\"}"
+      }
+    },
+    {
+      "name": "process definition",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-definitions/2251799813685408"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Process Definition with key '2251799813685408' not found\",\"instance\":\"/v2/process-definitions/2251799813685408\"}"
+      }
+    },
+    {
+      "name": "start form",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-definitions/2251799813685408/form"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Process Definition with key '2251799813685408' not found\",\"instance\":\"/v2/process-definitions/2251799813685408/form\"}"
+      }
+    },
+    {
+      "name": "no start form",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-definitions/2251799813685411/form"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Process Definition with key '2251799813685411' not found\",\"instance\":\"/v2/process-definitions/2251799813685411/form\"}"
+      }
+    },
+    {
+      "name": "start form of a missing process",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-definitions/1/form"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Process Definition with key '1' not found\",\"instance\":\"/v2/process-definitions/1/form\"}"
+      }
+    },
+    {
+      "name": "create instance",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "processDefinitionId": "rf-approval"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-approval\",\"processDefinitionVersion\":1,\"tenantId\":\"<default>\",\"variables\":{},\"processDefinitionKey\":\"2251799813685408\",\"processInstanceKey\":\"2251799813685412\",\"tags\":[],\"businessId\":null}"
+      }
+    },
+    {
+      "name": "search the form task",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "2251799813685412",
+            "elementId": "decide"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"name\":\"decide\",\"state\":\"CREATED\",\"assignee\":null,\"elementId\":\"decide\",\"candidateGroups\":[],\"candidateUsers\":[],\"processDefinitionId\":\"rf-approval\",\"creationDate\":\"2026-12-02T08:41:11.448Z\",\"completionDate\":null,\"followUpDate\":null,\"dueDate\":null,\"tenantId\":\"<default>\",\"externalFormReference\":null,\"processDefinitionVersion\":1,\"customHeaders\":{},\"priority\":50,\"userTaskKey\":\"2251799813685417\",\"elementInstanceKey\":\"2251799813685416\",\"processName\":null,\"processDefinitionKey\":\"2251799813685408\",\"processInstanceKey\":\"2251799813685412\",\"rootProcessInstanceKey\":\"2251799813685412\",\"businessId\":null,\"formKey\":\"2251799813685409\",\"tags\":[]}],\"page\":{\"totalItems\":1,\"hasMoreTotalItems\":false,\"startCursor\":\"WzIyNTE3OTk4MTM2ODU0MTdd\",\"endCursor\":\"WzIyNTE3OTk4MTM2ODU0MTdd\"}}"
+      }
+    },
+    {
+      "name": "form task",
+      "request": {
+        "method": "GET",
+        "path": "/v2/user-tasks/2251799813685417"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"name\":\"decide\",\"state\":\"CREATED\",\"assignee\":null,\"elementId\":\"decide\",\"candidateGroups\":[],\"candidateUsers\":[],\"processDefinitionId\":\"rf-approval\",\"creationDate\":\"2026-12-02T08:41:11.448Z\",\"completionDate\":null,\"followUpDate\":null,\"dueDate\":null,\"tenantId\":\"<default>\",\"externalFormReference\":null,\"processDefinitionVersion\":1,\"customHeaders\":{},\"priority\":50,\"userTaskKey\":\"2251799813685417\",\"elementInstanceKey\":\"2251799813685416\",\"processName\":null,\"processDefinitionKey\":\"2251799813685408\",\"processInstanceKey\":\"2251799813685412\",\"rootProcessInstanceKey\":\"2251799813685412\",\"businessId\":null,\"formKey\":\"2251799813685409\",\"tags\":[]}"
+      }
+    },
+    {
+      "name": "user task form",
+      "request": {
+        "method": "GET",
+        "path": "/v2/user-tasks/2251799813685417/form"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"tenantId\":\"<default>\",\"formId\":\"rf-approve\",\"schema\":\"{\\\"id\\\":\\\"rf-approve\\\",\\\"type\\\":\\\"default\\\",\\\"components\\\":[{\\\"type\\\":\\\"textfield\\\",\\\"key\\\":\\\"reason\\\",\\\"label\\\":\\\"Reason\\\"}]}\",\"version\":1,\"formKey\":\"2251799813685409\"}"
+      }
+    },
+    {
+      "name": "complete the form task",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/2251799813685417/completion",
+        "body": {}
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "search the plain task",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "2251799813685412",
+            "elementId": "plain"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"name\":\"plain\",\"state\":\"CREATED\",\"assignee\":null,\"elementId\":\"plain\",\"candidateGroups\":[],\"candidateUsers\":[],\"processDefinitionId\":\"rf-approval\",\"creationDate\":\"2026-12-02T08:41:11.772Z\",\"completionDate\":null,\"followUpDate\":null,\"dueDate\":null,\"tenantId\":\"<default>\",\"externalFormReference\":null,\"processDefinitionVersion\":1,\"customHeaders\":{},\"priority\":50,\"userTaskKey\":\"2251799813685422\",\"elementInstanceKey\":\"2251799813685421\",\"processName\":null,\"processDefinitionKey\":\"2251799813685408\",\"processInstanceKey\":\"2251799813685412\",\"rootProcessInstanceKey\":\"2251799813685412\",\"businessId\":null,\"formKey\":null,\"tags\":[]}],\"page\":{\"totalItems\":1,\"hasMoreTotalItems\":false,\"startCursor\":\"WzIyNTE3OTk4MTM2ODU0MjJd\",\"endCursor\":\"WzIyNTE3OTk4MTM2ODU0MjJd\"}}"
+      }
+    },
+    {
+      "name": "no user task form",
+      "request": {
+        "method": "GET",
+        "path": "/v2/user-tasks/2251799813685422/form"
+      },
+      "response": {
+        "status": 204,
+        "contentType": null,
+        "body": ""
+      }
+    },
+    {
+      "name": "form of a missing task",
+      "request": {
+        "method": "GET",
+        "path": "/v2/user-tasks/1/form"
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"User Task with key '1' not found\",\"instance\":\"/v2/user-tasks/1/form\"}"
+      }
+    }
+  ]
+}

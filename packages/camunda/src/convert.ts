@@ -164,8 +164,10 @@ function elementFragment(element: IrElement): ElementFragment | undefined {
     }
     case 'gateway':
       if (element.activation) fragment.expressions = { activationCondition: element.activation };
+      if (element.async && (element.async.before || element.async.after)) fragment.async = element.async;
       break;
     default: {
+      if (element.async && (element.async.before || element.async.after)) fragment.async = element.async;
       if (element.binding) fragment.binding = element.binding;
       if (element.io && (element.io.inputs.length || element.io.outputs.length)) fragment.io = element.io;
       const definitions = element.event.type === 'multiple' ? element.event.definitions : [element.event];
@@ -189,5 +191,8 @@ function timerSite(kind: 'date' | 'duration' | 'cycle'): 'timeDate' | 'timeDurat
 }
 
 function flowFragment(flow: IrFlow): ElementFragment | undefined {
-  return flow.condition ? { element: flow.id, bpmnType: 'bpmn:SequenceFlow', expressions: { condition: flow.condition } } : undefined;
+  const fragment: ElementFragment = { element: flow.id, bpmnType: 'bpmn:SequenceFlow' };
+  if (flow.condition) fragment.expressions = { condition: flow.condition };
+  if (flow.extensions && Object.keys(flow.extensions).length) fragment.extensions = { ...flow.extensions };
+  return Object.keys(fragment).length > 2 ? fragment : undefined;
 }

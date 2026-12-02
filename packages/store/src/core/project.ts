@@ -43,10 +43,12 @@ export const HANDLED: Readonly<Record<string, readonly string[]>> = {
   messageSubscription: ['created', 'correlated', 'deleted', 'migrated'],
   signalSubscription: ['created', 'deleted', 'migrated'],
   timer: ['created', 'canceled', 'triggered', 'migrated'],
+  // Taken sequence flows (C4): accepted and counted until the sequence flow entity and its projection land (U10).
+  sequenceFlow: ['taken'],
 };
 
 /** Value types whose rows other tables own. */
-const ROWLESS = new Set(['job', 'messageSubscription', 'signalSubscription', 'timer']);
+const ROWLESS = new Set(['job', 'messageSubscription', 'signalSubscription', 'timer', 'sequenceFlow']);
 
 const ELEMENT_TYPES: Readonly<Record<string, string>> = {
   process: 'PROCESS',

@@ -50,10 +50,7 @@ const EXPECTED = {
 };
 
 // file suffix -> [compile error codes the IR compiler reports for an ingest without errors, reason].
-const COMPILE_EXPECTED = {
-  'order-handling.bpmn': [['bpmn.timer.value'], 'needs IR timer cron support (U05/U06): a Quartz cron timeCycle (0/5 0/1 * 1/1 * ?), which the IR timer does not accept yet'],
-  'loan-granting.bpmn': [['bpmn.timer.value'], 'needs IR timer cron support (U05/U06): a Quartz cron timeCycle (0/5 0/1 * 1/1 * ?), which the IR timer does not accept yet'],
-};
+const COMPILE_EXPECTED = {};
 
 const envelope = (inner) => `<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="d" targetNamespace="urn:t">
@@ -101,13 +98,11 @@ for (const entry of models) {
         assert.deepEqual(validateIr(ir), [], ir.bpmnProcessId);
         assert.deepEqual(juelText(ir), [], ir.bpmnProcessId);
       }
-      // The compiled IR carries every fragment field (a process that does not compile is reported by its compile error
-      // instead), except extension data on a sequence flow: IR flows have no extensions field, so it is reported dropped.
+      // The compiled IR carries every fragment field: nothing is dropped (a process that does not compile is reported by its
+      // compile error instead).
       if (!compileCodes.length)
         assert.deepEqual(
-          converted.diagnostics.filter(
-            (x) => x.code === 'ir.fragment-dropped' && !(ingest.fragments.get(x.element)?.bpmnType === 'bpmn:SequenceFlow' && /^extensions\./.test(x.message)),
-          ),
+          converted.diagnostics.filter((x) => x.code === 'ir.fragment-dropped'),
           [],
         );
     }

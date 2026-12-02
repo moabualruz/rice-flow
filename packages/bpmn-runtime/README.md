@@ -45,13 +45,15 @@ Additions to the plan's C4 sketch, recorded in the plan:
 | Inclusive gateway | Forks every true condition (default when none); joins when no token in the scope can still reach an empty incoming flow without passing through the gateway (upstream reachability) |
 | Complex gateway | Fires when `activation` holds, with `activationCount` (tokens present on incoming flows) in scope; absorbs the rest of the wave; resets when no token can still reach a flow that has not delivered |
 | Event-based gateway | Arms every target catch event or receive task; the first to fire wins and the rest close in the same step |
-| Timers | ISO 8601 date, duration or repeating interval `R[n]/[start/]duration`; a date-time without an offset is UTC; cron cycles raise an incident |
+| Timers | ISO 8601 date, duration or repeating interval `R[n]/[start/]duration`; a date-time without an offset is UTC; a cron cycle (`syntax: 'cron'`, or any value `isCron` accepts: 5 to 7 fields, Unix, Spring or Quartz, with `?`, `L`, `W` and `#`) repeats at its next occurrences in UTC, computed by the shared cron module of `rice-flow-bpmn` |
 | Messages and signals | Subscriptions open as commands; a correlation key evaluates when the subscription opens; one signal reaches every matching subscription |
 | Conditional events | Evaluated on entry; afterwards they fire on a false to true transition after any variable change |
 | Link events | A throw continues at its catch (`target` from the IR, else by name in the same scope) |
 | Variables | Zeebe propagation: input mappings create locals; outputs (or, without outputs, the result variables) set the innermost scope that defines each name, else the root |
+| Expression context | Every evaluation gets the visible variables and, as `local`, the evaluating scope's own variables, so JUEL `getVariableLocal` reads only the local scope (#43) |
 | Jobs | `scheduleJob`; failure with retries left schedules again; at zero an incident; resolution schedules again with at least one retry; a BPMN error is thrown at the task |
 | Incidents | Every expression or binding failure becomes an incident carrying a retry action, never a thrown step |
+| Sequence flows | Each traversal is projected (`valueType: 'sequenceFlow'`, intent `taken`): a fresh key, the flow id as `elementId`, the source element instance, the flow scope instance and `{ sourceElementId, targetElementId, takenAt }`, for Camunda sequence flow and history queries |
 | Unbound tasks | A plain BPMN service, send, script or business rule task without a binding is a job typed by its element id; a send task with a message publishes it |
 | Terminate end | Ends every other token of its scope, then completes. Default (Camunda 8): its scope then completes, so at the process level the instance ends `completed`. With `options.terminateEndEvent: 'terminate'` on `start` (per deployment, fixed for the instance; BPMN 2.0.2 clause 13.5.6): the scope is `terminated`, at the process level with the `terminate` command (ADR 0001 ruling) |
 

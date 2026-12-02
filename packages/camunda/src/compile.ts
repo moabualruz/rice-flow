@@ -127,6 +127,11 @@ function overlay(ir: BpmnIr, fragments: ReadonlyMap<string, ElementFragment>): B
     const fragment = fragments.get(element.id);
     return fragment ? overlayElement(element, fragment) : element;
   });
+  // Sequence flows carry vendor extension data (Camunda 7 `camunda:properties`); conditions are compiled from the base tree.
+  const flows = ir.flows.map((flow) => {
+    const f = fragments.get(flow.id);
+    return f ? { ...flow, ...withExtensions(f) } : flow;
+  });
   const messages = ir.messages.map((message) => {
     const f = fragments.get(message.id);
     if (!f) return message;
@@ -158,6 +163,7 @@ function overlay(ir: BpmnIr, fragments: ReadonlyMap<string, ElementFragment>): B
     ...(process?.listeners?.length ? { listeners: process.listeners } : {}),
     ...(Object.keys(processExtensions).length ? { extensions: processExtensions } : {}),
     elements,
+    flows,
     messages,
     signals,
     errors,
@@ -211,11 +217,11 @@ function overlayElement(element: IrElement, f: ElementFragment): IrElement {
         },
       };
     case 'gateway':
-      return { ...element, ...common };
+      return { ...element, ...common, ...async };
     default: {
       const event = f.conditionalFilter ? withFilter(element.event, f.conditionalFilter) : element.event;
       const binding = f.binding && f.binding.kind === 'job' ? { binding: f.binding } : {};
-      return { ...element, ...common, event, ...binding, ...(f.io ? { io: f.io } : {}) };
+      return { ...element, ...common, ...async, event, ...binding, ...(f.io ? { io: f.io } : {}) };
     }
   }
 }

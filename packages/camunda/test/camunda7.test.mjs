@@ -51,8 +51,7 @@ const checks = {
   AsyncCapable: () => {
     assert.deepEqual(f('charge').async, { before: true, after: true });
     assert.equal(f('charge').extensions.exclusive, false);
-    // The IR has async on activities only: a gateway keeps it as extension data.
-    assert.deepEqual(f('split').extensions.async, { before: true, after: false });
+    assert.deepEqual(f('split').async, { before: true, after: false });
   },
   JobPriorized: () => assert.equal(f('charge').extensions.jobPriority, '10'),
   SignalEventDefinitionExtension: () => assert.equal(f('raise').extensions.eventDefinition.signalAsync, true),

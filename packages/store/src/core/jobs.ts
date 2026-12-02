@@ -165,3 +165,31 @@ export function transitionJob(row: JobRow | undefined, outcome: JobOutcome, now:
       throw new StoreError('invalid-argument', 'unknown job outcome');
   }
 }
+
+export type JobEventKind = 'CREATED' | 'COMPLETED' | 'FAILED' | 'ERROR_THROWN';
+
+/** The statistics event of a job transition (none for updates and cancellations). */
+export function jobEvent(
+  kind: JobEventKind,
+  eventKey: string,
+  job: JobRow,
+  worker: string,
+  now: number,
+  error?: { readonly code?: string | null; readonly message?: string | null },
+) {
+  return {
+    eventKey,
+    jobKey: job.jobKey,
+    jobType: job.type,
+    worker,
+    kind,
+    at: iso(now),
+    errorCode: error?.code ?? null,
+    errorMessage: error?.message ?? null,
+    tenantId: job.tenantId,
+  };
+}
+
+export function eventKindOf(outcome: JobOutcome): JobEventKind | undefined {
+  return outcome.kind === 'complete' ? 'COMPLETED' : outcome.kind === 'fail' ? 'FAILED' : outcome.kind === 'error' ? 'ERROR_THROWN' : undefined;
+}

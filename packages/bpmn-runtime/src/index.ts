@@ -1,6 +1,6 @@
 export { migrationProblems, modificationProblems } from './changes.js';
 export { DEDUPE_WINDOW } from './engine.js';
-export type { ExpressionEvaluator, ExpressionResult, FeelCodec, LanguageEvaluator } from './expressions.js';
+export type { ExpressionContext, ExpressionEvaluator, ExpressionResult, FeelCodec, LanguageEvaluator } from './expressions.js';
 export { byLanguage, DEFAULT_LIMITS, fromFeelEvaluator } from './expressions.js';
 export { adHocProblems } from './scopes.js';
 export type { ElementInstanceView, TokenView } from './state.js';

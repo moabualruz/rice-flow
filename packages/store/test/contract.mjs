@@ -581,6 +581,60 @@ export function runContract(name, factory) {
       assert.deepEqual(await pi({ $gte: '-12.25', $lte: '0' }), ['12']);
     });
 
+    withStore('aggregate groups, counts exactly, counts distinct values and buckets time', async (store) => {
+      await seed(store);
+      await store.seed([
+        up('elementInstance', elementInstance('600', '9', 'pay', 'ACTIVE')),
+        up('elementInstance', elementInstance('601', '10', 'pay', 'ACTIVE', { hasIncident: true })),
+        up('elementInstance', elementInstance('602', '10', 'pay', 'COMPLETED', { startDate: '2026-01-01T01:30:00.000Z' })),
+        up('elementInstance', elementInstance('603', '9', 'ship', 'TERMINATED', { startDate: '2026-01-01T02:10:00.000Z' })),
+      ]);
+      const groups = await store.projections.aggregate('elementInstance', {
+        where: { kind: 'all' },
+        groupBy: ['elementId', 'state'],
+        distinct: 'processInstanceKey',
+        latest: 'startDate',
+        limit: 100,
+      });
+      assert.deepEqual(
+        groups.map((g) => [g.values, g.count, g.distinct, g.latest]),
+        [
+          [['pay', 'ACTIVE'], 2, 2, '2026-01-01T00:00:00.000Z'],
+          [['pay', 'COMPLETED'], 1, 1, '2026-01-01T01:30:00.000Z'],
+          [['ship', 'TERMINATED'], 1, 1, '2026-01-01T02:10:00.000Z'],
+        ],
+      );
+      const incidents = await store.projections.aggregate('elementInstance', { where: { kind: 'field', field: 'hasIncident', cond: { eq: true } }, groupBy: [], limit: 1 });
+      assert.deepEqual(
+        incidents.map((g) => g.count),
+        [1],
+      );
+      const none = await store.projections.aggregate('elementInstance', { where: { kind: 'field', field: 'elementId', cond: { eq: 'nope' } }, groupBy: [], limit: 1 });
+      assert.deepEqual(none, []);
+      const hourly = await store.projections.aggregate('elementInstance', { where: { kind: 'all' }, groupBy: [], bucket: { field: 'startDate', ms: 3_600_000 }, limit: 100 });
+      assert.deepEqual(
+        hourly.map((g) => [g.values[0], g.count]),
+        [
+          ['2026-01-01T00:00:00.000Z', 2],
+          ['2026-01-01T01:00:00.000Z', 1],
+          ['2026-01-01T02:00:00.000Z', 1],
+        ],
+      );
+      const byInstance = await store.projections.aggregate('processInstance', { where: { kind: 'all' }, groupBy: ['businessId'], limit: 100 });
+      assert.deepEqual(
+        byInstance.map((g) => [g.values[0], g.count]),
+        [
+          ['a*1', 1],
+          ['a?1', 1],
+          ['b-1', 1],
+          [null, 3],
+        ],
+        'null groups sort last',
+      );
+      await rejectsCode(store.projections.aggregate('elementInstance', { where: { kind: 'all' }, groupBy: ['elementId'], limit: 1 }), 'invalid-query');
+      await rejectsCode(store.projections.aggregate('processInstance', { where: { kind: 'all' }, groupBy: ['tags'], limit: 10 }), 'invalid-query');
+    });
+
     withStore('totalItems caps with hasMoreTotalItems', async (store) => {
       await seed(store);
       const result = await store.projections.query('processInstance', {
