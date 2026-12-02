@@ -378,9 +378,7 @@ class Camunda7Reader {
     if (ASYNC_CAPABLE.has(element.$type)) {
       const before = (flag('asyncBefore') ?? false) || (flag('async') ?? false);
       const after = flag('asyncAfter') ?? false;
-      // The IR has asynchronous continuations on activities only; on events and gateways they are kept as extension data.
-      if ((before || after) && ACTIVITY_TYPES.has(element.$type)) fragment.async = { before, after };
-      else if (before || after) extensions.async = { before, after };
+      if (before || after) fragment.async = { before, after };
       if (flag('exclusive') === false) extensions.exclusive = false;
       const priority = attr('jobPriority');
       if (priority !== undefined) extensions.jobPriority = priority;
