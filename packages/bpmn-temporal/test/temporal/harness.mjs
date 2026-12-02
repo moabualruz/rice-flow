@@ -32,6 +32,8 @@ export class FakeRuntime {
   children = new Map();
   nextKey = 2_251_799_813_685_249n;
   client;
+  /** Time-skipping TestService when running on the Java test server: async activities hold a lock until answered. */
+  testService;
 
   deploy(ir) {
     const definitionKey = this.allocate(1).start;
@@ -73,12 +75,14 @@ export class FakeRuntime {
   }
 
   async completeDecision(requestId, result) {
+    await this.testService?.lockTimeSkipping({});
     await this.client.activity.complete(this.decisions.get(requestId), { decisionEvaluationKey: requestId, output: result?.value ?? null });
   }
 
   async completeJob(jobKey, outcome) {
     const job = this.jobs.get(jobKey);
     job.open = false;
+    await this.testService?.lockTimeSkipping({});
     await this.client.activity.complete(job.taskToken, outcome);
   }
 
@@ -94,11 +98,15 @@ export class FakeRuntime {
         const prior = this.jobs.get(job.jobKey);
         this.tokens.set(job.jobKey, [...(this.tokens.get(job.jobKey) ?? []), taskToken]);
         this.jobs.set(job.jobKey, { processInstanceKey, job, taskToken, open: true, issued: (prior?.issued ?? 0) + 1 });
+        // Polling the activity incremented the test server's time-skipping lock; CompleteAsync leaves it open without
+        // responding, so release that lock while the external worker holds the job and restore it on completion.
+        await this.testService?.unlockTimeSkipping({});
         throw new CompleteAsyncError();
       },
       'rf.decision': async ({ decisionId, requestId }) => {
         if (!this.manualDecisions) return { decisionEvaluationKey: requestId, output: { decided: decisionId } };
         this.decisions.set(requestId, Context.current().info.taskToken);
+        await this.testService?.unlockTimeSkipping({});
         throw new CompleteAsyncError();
       },
       'rf.project': async (batch) => {
@@ -146,6 +154,7 @@ export async function startHarness({ timeSkipping = false } = {}) {
       });
   const runtime = new FakeRuntime();
   runtime.client = env.client;
+  if (timeSkipping) runtime.testService = env.connection.testService;
   const worker = await Worker.create({
     connection: env.nativeConnection,
     taskQueue: TASK_QUEUE,
