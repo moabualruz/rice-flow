@@ -1,7 +1,7 @@
 // Compile BPMN XML to the IR the way the deployment service will (U06 parser, U05 compiler, the shared language wiring). Test code only.
 import { compileBpmn } from '@moabualruz/rice-flow-bpmn';
 import { parseBpmn } from '@moabualruz/rice-flow-interchange';
-import { compileCamunda, compileIngest, ingestCamunda8 } from '../../../camunda/dist/index.js';
+import { compileCamunda, compileIngest, ingestCamunda7, ingestCamunda8 } from '../../../camunda/dist/index.js';
 import { bpmnCompilerLanguages } from '../../dist/index.js';
 
 const languages = bpmnCompilerLanguages();
@@ -13,9 +13,9 @@ export const definitions = (body) => `<?xml version="1.0" encoding="UTF-8"?>\n<d
 
 /** Every executable process of a BPMN document, compiled; refuses diagnostics. */
 export async function compile(xml, format = 'bpmn') {
-  if (format === 'camunda8') {
+  if (format === 'camunda7' || format === 'camunda8') {
     const source = typeof xml === 'string' ? xml : Buffer.from(xml).toString('utf8');
-    const ingest = await ingestCamunda8(source, { feel: languages.feel });
+    const ingest = format === 'camunda7' ? await ingestCamunda7(source, { feel: languages.feel }) : await ingestCamunda8(source, { feel: languages.feel });
     const converted = await compileIngest(source, ingest, languages.feel, compileCamunda);
     const problems = converted.diagnostics.filter((d) => d.severity === 'error');
     if (problems.length > 0) throw new Error(`BPMN diagnostics: ${JSON.stringify(problems)}`);
