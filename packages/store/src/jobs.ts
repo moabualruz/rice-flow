@@ -88,10 +88,21 @@ export interface ClaimOptions {
   readonly withLease?: boolean;
 }
 
+export interface JobMigration {
+  readonly jobKey: Key;
+  readonly elementId: string;
+  readonly elementInstanceKey?: Key;
+  readonly processDefinitionKey: Key;
+  readonly processDefinitionId: string;
+  readonly processDefinitionVersion: number;
+}
+
 export interface JobTable {
   insert(job: JobInsert): Promise<JobRow>;
   claim(type: string, worker: string, max: number, leaseMs: number, waitMs: number, options?: ClaimOptions): Promise<JobRow[]>;
   resolve(jobKey: Key, outcome: JobOutcome): Promise<JobRow>;
+  /** Apply a process instance migration to an open job row; undefined when missing or terminal. */
+  migrate(update: JobMigration): Promise<JobRow | undefined>;
   get(jobKey: Key): Promise<JobRow | undefined>;
   /** The oldest outcome of each job holding a live task token, oldest first. */
   pendingOutcomes(limit: number): Promise<PendingOutcome[]>;

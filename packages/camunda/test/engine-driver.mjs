@@ -2,7 +2,7 @@
 // external party answered at once: jobs, user tasks, decisions and child processes complete, and when nothing else is
 // pending the oldest open timer fires or the oldest open message subscription receives a message. Test code only.
 import { byLanguage, start, step } from '@moabualruz/rice-flow-bpmn-runtime';
-import { juelLanguageEvaluator } from '@moabualruz/rice-flow-juel';
+import { createJuelLanguageEvaluator, juelLanguageEvaluator } from '@moabualruz/rice-flow-juel';
 import { xpathLanguageEvaluator } from '@moabualruz/rice-flow-xpath';
 import { evaluate } from 'feelin';
 
@@ -30,8 +30,16 @@ const keys = () => {
   return { start: String(startKey), end: String(startKey + 999999n) };
 };
 
-export function run(ir, { variables = {}, job = () => ({}), userTask = () => ({}), decision = () => ({}), child = () => ({}), maxSteps = 500, now = '2026-12-01T00:00:00Z' } = {}) {
-  const env = { now, feel: languages };
+export function run(
+  ir,
+  { variables = {}, job = () => ({}), userTask = () => ({}), decision = () => ({}), child = () => ({}), juelResolver, maxSteps = 500, now = '2026-12-01T00:00:00Z' } = {},
+) {
+  const env = {
+    now,
+    feel: juelResolver
+      ? byLanguage({ feel: expressions, xpath: xpathLanguageEvaluator, juel: createJuelLanguageEvaluator({ resolver: juelResolver, fallbackExecution: true }) })
+      : languages,
+  };
   const trace = [];
   const timers = new Map();
   const subscriptions = new Map();

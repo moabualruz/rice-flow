@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { beanResolver } from '@moabualruz/rice-flow-juel';
 import { compileCamunda, compileIngest, ingestCamunda7 } from '../dist/index.js';
 import { run } from './engine-driver.mjs';
 import { feel } from './feel-compiler.mjs';
@@ -34,9 +35,9 @@ const OUTCOMES = {
   // The parents call their children (U08); the test driver completes each child.
   [`${MIGRATION}CallActivityComplex.bpmn`]: { CallActivityComplexParent: 'completed', CallActivityComplexChild: 'completed', CallActivityComplexGrandChild: 'completed' },
   [`${MIGRATION}MultiInstancesCallActivity.bpmn`]: { MultiInstancesCallActivity: 'completed', MultiInstancesCallActivityChild: 'completed' },
-  // Beans are resolved by the host (a JuelResolver); this test provides none, so JUEL reports the bean unknown.
-  [`${MIGRATION}process.bpmn`]: { 'sample-process-solution-process': 'juel incident: juel.unknown-identifier sampleBean' },
-  [`${C7}camunda-testing-job-announcement.bpmn`]: { 'camunda-testing-job-announcement': 'juel incident: juel.unknown-identifier jobAnnouncementService' },
+  // Beans are resolved by the deployment's JuelResolver; execution stays the default fallback when no bean matches (#87).
+  [`${MIGRATION}process.bpmn`]: { 'sample-process-solution-process': 'completed' },
+  [`${C7}camunda-testing-job-announcement.bpmn`]: { 'camunda-testing-job-announcement': 'completed' },
   // Camunda's dateTime() (rice-flow-juel #68, default in createJuelLanguageEvaluator) computes the due dates.
   [`${PLATFORM}invoice.v2.bpmn`]: { invoice: 'completed' },
   [`${PLATFORM}reviewInvoice.bpmn`]: { ReviewInvoice: 'completed' },
@@ -64,6 +65,31 @@ const VARIABLES = {
   [`${PLATFORM}reviewInvoice.bpmn`]: { reviewer: 'demo' },
   [`${MIGRATION}CallActivityComplex.bpmn`]: { region: 'USA', automaticAccept: true, accountFrom: 'a', accountTo: 'b', amountTransfer: 5, listAccounts: ['a-1'] },
   [`${MIGRATION}MultiInstancesCallActivity.bpmn`]: { callActivityMarker: 'LoopPara', listOfColors: ['red', 'blue'] },
+  [`${MIGRATION}process.bpmn`]: { x: 10, y: 21 },
+  [`${C7}camunda-testing-job-announcement.bpmn`]: { jobAnnouncementId: 1, approved: true },
+};
+const BEAN_RESOLVERS = {
+  [`${MIGRATION}process.bpmn`]: beanResolver({
+    sampleBean: {
+      type: 'bean:sampleBean',
+      get: (p) => ({ ok: false, failure: { code: 'juel.property-not-found', message: p } }),
+      invoke: (method, args) =>
+        method === 'someMethod' && args[0]?.kind === 'long'
+          ? { ok: true, value: { kind: 'long', value: String(Number(args[0].value) * 2) } }
+          : { ok: false, failure: { code: 'juel.method-not-found', message: method } },
+    },
+  }),
+  [`${C7}camunda-testing-job-announcement.bpmn`]: beanResolver({
+    jobAnnouncementService: {
+      type: 'bean:jobAnnouncementService',
+      get: (p) => ({ ok: false, failure: { code: 'juel.property-not-found', message: p } }),
+      invoke: (method) => {
+        if (method === 'findRequester') return { ok: true, value: 'requester' };
+        if (method === 'findEditor') return { ok: true, value: 'editor' };
+        return { ok: false, failure: { code: 'juel.method-not-found', message: method } };
+      },
+    },
+  }),
 };
 
 async function outcomes(file) {
@@ -74,7 +100,11 @@ async function outcomes(file) {
   for (const d of converted.diagnostics.filter((x) => x.severity === 'error')) out[`error ${d.code}`] = d.element ?? '';
   for (const ir of converted.irs) {
     if (!ir.scopes.some((s) => s.kind === 'process' && s.startEvents.length)) continue;
-    const result = run(ir, { variables: VARIABLES[file] ?? {}, job: (job) => ({ [`${job.elementId}Done`]: true }) });
+    const result = run(ir, {
+      variables: VARIABLES[file] ?? {},
+      job: (job) => ({ [`${job.elementId}Done`]: true }),
+      ...(BEAN_RESOLVERS[file] ? { juelResolver: BEAN_RESOLVERS[file] } : {}),
+    });
     if (result.status === 'completed') out[ir.bpmnProcessId] = 'completed';
     else if (
       result.incident?.errorType === 'UNSUPPORTED_ELEMENT' &&

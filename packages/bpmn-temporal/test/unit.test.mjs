@@ -3,17 +3,21 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { createJuelEvaluator, toIrJuelProgram } from '@moabualruz/rice-flow-juel';
 import {
   BPMN_PATCH_IDS,
+  bpmnExpressionEvaluator,
   bpmnWorkerDeploymentOptions,
   fixedDurationMs,
   PATCH_ID_PREFIX,
   processInstanceStartOptions,
   processInstanceWorkflowId,
+  resolveJuelBeans,
   SEARCH_ATTRIBUTES,
   timerStartScheduleId,
   timerStartScheduleOptions,
   timerStartSpec,
+  withJuelResolver,
 } from '../dist/index.js';
 
 const src = resolve(dirname(fileURLToPath(import.meta.url)), '../src');
@@ -101,4 +105,34 @@ test('timer start schedules start the launcher under a stable id', () => {
   assert.equal(options.scheduleId, 'ts:<default>:order:every-hour');
   assert.equal(options.action.workflowType, 'bpmnTimerStart');
   assert.deepEqual(options.action.args, [{ definitionKey: '5', irSha256: 'h', processDefinitionVersion: 1, bpmnProcessId: 'order', startEvent: 'every-hour' }]);
+});
+
+test('deployment JUEL bean registry layers deployment, process and default beans and keeps execution fallback', () => {
+  const mk = (value) => ({ type: `bean:${value}`, get: () => ({ ok: true, value }), invoke: () => ({ ok: true, value }) });
+  const registry = {
+    defaults: { shared: mk('default-shared'), over: mk('default-over') },
+    byProcess: { p1: { procBean: mk('proc'), over: mk('proc-over') } },
+    byDeployment: { d2: { over: mk('deploy-over') } },
+  };
+  const juel = createJuelEvaluator();
+  const ir = (source) => toIrJuelProgram(juel.compileExpression(source));
+  const r1 = resolveJuelBeans(registry, { definitionKey: 'd1', bpmnProcessId: 'p1', tenantId: '<default>' });
+  const eval1 = withJuelResolver(bpmnExpressionEvaluator(), r1);
+  assert.deepEqual(eval1.evaluate(ir('${over.v}-${procBean.v}-${shared.v}'), { variables: { x: 9 }, now: '2026-01-01T00:00:00Z' }), {
+    ok: true,
+    value: 'proc-over-proc-default-shared',
+  });
+  assert.deepEqual(eval1.evaluate(ir("${execution.getVariable('x')}"), { variables: { x: 9 }, now: '2026-01-01T00:00:00Z' }), {
+    ok: true,
+    value: 9,
+  });
+  const r2 = resolveJuelBeans(registry, { definitionKey: 'd2', bpmnProcessId: 'p1', tenantId: '<default>' });
+  const eval2 = withJuelResolver(bpmnExpressionEvaluator(), r2);
+  assert.deepEqual(eval2.evaluate(ir('${over.v}'), { variables: {}, now: '2026-01-01T00:00:00Z' }), {
+    ok: true,
+    value: 'deploy-over',
+  });
+  const missing = eval2.evaluate(ir('${unknownBean.v}'), { variables: {}, now: '2026-01-01T00:00:00Z' });
+  assert.equal(missing.ok, false);
+  assert.match(missing.message, /juel\.unknown-identifier/);
 });
