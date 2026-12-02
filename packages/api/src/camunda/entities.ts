@@ -529,7 +529,62 @@ export const RESOURCES: readonly ResourceSpec[] = [
   },
 ];
 
-export const RESOURCE_BY_SEGMENT: ReadonlyMap<string, ResourceSpec> = new Map(RESOURCES.map((resource) => [resource.segment, resource]));
+export const CORRELATED_MESSAGE_SUBSCRIPTION_SPEC: ResourceSpec = {
+  segment: 'correlated-message-subscriptions',
+  entity: 'correlatedMessageSubscription',
+  keyParam: 'correlationId',
+  keyKind: 'key',
+  get: false,
+  label: 'Correlated Message Subscription',
+  fields: [
+    'businessId',
+    'correlationKey',
+    'correlationTime',
+    'elementId',
+    'elementInstanceKey',
+    'messageKey',
+    'messageName',
+    'partitionId',
+    'processDefinitionId',
+    'processDefinitionKey',
+    'processInstanceKey',
+    'rootProcessInstanceKey',
+    'subscriptionKey',
+    'tenantId',
+  ],
+  sortable: [
+    'businessId',
+    'correlationKey',
+    'correlationTime',
+    'elementId',
+    'elementInstanceKey',
+    'messageKey',
+    'messageName',
+    'partitionId',
+    'processDefinitionId',
+    'processDefinitionKey',
+    'processInstanceKey',
+    'subscriptionKey',
+    'tenantId',
+  ],
+  keyFields: ['elementInstanceKey', 'messageKey', 'processDefinitionKey', 'processInstanceKey', 'rootProcessInstanceKey', 'subscriptionKey'],
+};
+
+export const RESOURCE_SPEC: ResourceSpec = {
+  segment: 'resources',
+  entity: 'resource',
+  keyParam: 'resourceKey',
+  keyKind: 'key',
+  label: 'Resource',
+  fields: ['resourceName', 'version', 'versionTag', 'resourceId', 'tenantId', 'resourceKey'],
+  sortable: ['resourceKey', 'resourceName', 'resourceId', 'version', 'versionTag', 'deploymentKey', 'tenantId'],
+  filterExtras: ['deploymentKey'],
+  keyFields: ['resourceKey', 'deploymentKey'],
+};
+
+export const RESOURCE_BY_SEGMENT: ReadonlyMap<string, ResourceSpec> = new Map(
+  [...RESOURCES, RESOURCE_SPEC, CORRELATED_MESSAGE_SUBSCRIPTION_SPEC].map((resource) => [resource.segment, resource]),
+);
 
 /** Projects a store item onto Camunda's field order; absent fields render as null (or "-1" for the listed keys). */
 export function project(resource: ResourceSpec, item: Readonly<Record<string, unknown>>, shape: 'search' | 'get'): Record<string, unknown> {

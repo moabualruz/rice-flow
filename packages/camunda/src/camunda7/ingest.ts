@@ -872,23 +872,21 @@ class Camunda7Reader {
       }
       const local = b.get('local') === true;
       // A local camunda:in source reads only the call activity's own variables: exactly JUEL getVariableLocal, which the token
-      // engine serves from the evaluating scope (#43). A local sourceExpression or camunda:out has no such form yet.
+      // engine serves from the evaluating scope (#43). A local sourceExpression or camunda:out sets `scope: 'local'` (#88).
       if (local && direction === 'in' && sourceExpression === undefined && source) {
         return { target, source: this.juel(localRead(source), id, `camunda:in ${target}`, 'object') };
       }
-      if (local) {
-        this.diagnostics.warning('camunda7.in-out-local', `camunda:${direction} local reads only local variables; mapped from the visible scope`, id, true);
-      }
+      const scope = local ? { scope: 'local' as const } : {};
       if (sourceExpression !== undefined) {
         const value = this.value(sourceExpression, id, `camunda:${direction} ${target}`, 'object');
-        return value === undefined ? undefined : { target, source: value };
+        return value === undefined ? undefined : { target, source: value, ...scope };
       }
       if (!source) {
         this.diagnostics.error('camunda7.in-out-source-missing', `a camunda:${direction} needs a source or sourceExpression`, id);
         return undefined;
       }
       const name = this.expr.compile(variableFeel(source), id, `camunda:${direction} ${target}`);
-      return name ? { target, source: name } : undefined;
+      return name ? { target, source: name, ...scope } : undefined;
     };
     for (const b of take('In')) {
       const businessKey = str(b, 'businessKey');

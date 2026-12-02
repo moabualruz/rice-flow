@@ -41,6 +41,10 @@ export const reasons = {
     `Expected to find subscription for message with name '${name}' and correlation key '${correlationKey}', but none was found.`,
   messageAlreadyPublished: (messageId: string) => `Expected to publish a new message with id '${messageId}', but a message with that id was already published`,
   decisionIdNotFound: (id: string) => `Expected to evaluate decision '${id}', but no decision found for id '${id}'`,
+  resourceNotFound: (key: string) => `Expected to delete resource but no resource found with key \`${key}\``,
+  deleteDraining: (key: string) => `Expected to delete process definition with key \`${key}\`, but it is already being deleted.`,
+  createOnDraining: (id: string, version: number, key: string) =>
+    `Expected to create instance of process with ID '${id}' and version ${version} (key ${key}), but it is being deleted`,
 } as const;
 
 export interface DeploymentResource {
@@ -280,6 +284,7 @@ export interface CamundaRuntime {
   processDefinitionXml(processDefinitionKey: string): Promise<string | undefined>;
   decisionDefinitionXml(decisionDefinitionKey: string): Promise<string | undefined>;
   decisionRequirementsXml(decisionRequirementsKey: string): Promise<string | undefined>;
+  deleteResource(resourceKey: string, options: { readonly deleteHistory?: boolean }, scope: TenantScope): Promise<{ readonly resourceKey: string; readonly batchOperation: null }>;
   pinClock(timestamp: number): Promise<void>;
   resetClock(): Promise<void>;
 }

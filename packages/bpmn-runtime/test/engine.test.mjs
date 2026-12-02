@@ -16,7 +16,24 @@ import {
 } from '../src/index.ts';
 import { DEFAULT_KEY, DEFAULT_NOW, execute } from './corpus/runner.mjs';
 import { testEvaluator } from './support/feel.mjs';
-import { boundary, catchEvent, chain, end, eventGateway, flow, io, message, process, serviceTask, start, task, timer } from './support/ir.mjs';
+import {
+  boundary,
+  callActivity,
+  catchEvent,
+  chain,
+  end,
+  eventGateway,
+  feel,
+  flow,
+  io,
+  message,
+  multiInstance,
+  process,
+  serviceTask,
+  start,
+  throwEvent,
+  timer,
+} from './support/ir.mjs';
 
 const env = { now: DEFAULT_NOW, feel: testEvaluator };
 const PI = DEFAULT_KEY.start;
@@ -242,4 +259,139 @@ test('every taken sequence flow is projected with its flow id, source instance, 
   );
   assert.equal(new Set(flows.map((r) => r.key)).size, 2);
   assert.ok(flows.every((r) => /^\d+$/.test(r.key) && /^\d+$/.test(r.elementInstanceKey)));
+});
+
+test('IoParameter scope local reads only local on inputs and writes only local on outputs (#88)', () => {
+  const ir = process({
+    elements: [
+      start('s'),
+      callActivity('c', 'child', {
+        loop: multiInstance({ inputCollection: '[2]', inputElement: 'item' }),
+        propagate: {
+          inputs: [{ target: 'inVal', source: feel('item * 10'), scope: 'local' }],
+          outputs: [
+            { target: 'temp', source: feel('outVal'), scope: 'local' },
+            { target: 'final', source: feel('temp + 1') },
+          ],
+          propagateAll: { toChild: false, toParent: false },
+        },
+      }),
+      end('e'),
+    ],
+    flows: chain('s', 'c', 'e'),
+  });
+  const started = step(ir, initialState(), { type: 'start', variables: { outer: 5 }, key: DEFAULT_KEY }, env);
+  const startChild = started.commands.find((c) => c.type === 'startChild');
+  assert.deepEqual(startChild.child.variables, { inVal: 20 });
+  const done = step(ir, started.state, { type: 'childCompleted', childKey: startChild.child.childKey, payload: { variables: { outVal: 100 } } }, env);
+  assert.equal(done.state.status, 'completed');
+  const complete = done.commands.find((c) => c.type === 'complete');
+  assert.deepEqual(complete.variables, { outer: 5, final: 101 });
+
+  // An input with scope: 'local' cannot read an outer variable.
+  const blocked = process({
+    elements: [
+      start('s'),
+      callActivity('c', 'child', {
+        propagate: {
+          inputs: [{ target: 'inVal', source: feel('outer'), scope: 'local' }],
+          outputs: [],
+          propagateAll: { toChild: false, toParent: false },
+        },
+      }),
+      end('e'),
+    ],
+    flows: chain('s', 'c', 'e'),
+  });
+  const failed = step(
+    blocked,
+    initialState(),
+    { type: 'start', variables: { outer: 5 }, key: DEFAULT_KEY },
+    {
+      now: DEFAULT_NOW,
+      feel: {
+        evaluate(program, context) {
+          if (!Object.hasOwn(context.variables, program.source)) return { ok: false, message: `missing ${program.source}` };
+          return testEvaluator.evaluate(program, context);
+        },
+      },
+    },
+  );
+  assert.equal(failed.commands.find((c) => c.type === 'raiseIncident')?.incident.errorType, 'IO_MAPPING_ERROR');
+});
+
+test('message and signal catch events with no reference arm no subscription and never trigger (#48, #61)', () => {
+  const emptyCatch = process({
+    elements: [
+      start('s'),
+      eventGateway('g'),
+      catchEvent('mc', { type: 'message' }),
+      catchEvent('sc', { type: 'signal' }),
+      catchEvent('t', timer('duration', 'PT1S')),
+      end('e1'),
+      end('e2'),
+      end('e3'),
+    ],
+    flows: [flow('s', 'g'), flow('g', 'mc'), flow('g', 'sc'), flow('g', 't'), flow('mc', 'e1'), flow('sc', 'e2'), flow('t', 'e3')],
+  });
+  const started = step(emptyCatch, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  assert.equal(
+    started.commands.some((c) => c.type === 'raiseIncident'),
+    false,
+  );
+  assert.equal(
+    started.commands.some((c) => c.type === 'openSubscription'),
+    false,
+  );
+  const timerId = Object.values(started.state.triggers).find((t) => t.kind === 'timer').id;
+  const done = step(emptyCatch, started.state, { type: 'timerFired', timerId }, env);
+  assert.equal(done.state.status, 'completed');
+
+  const standaloneSignal = process({ elements: [start('s'), catchEvent('sc', { type: 'signal' }), end('e')], flows: chain('s', 'sc', 'e') });
+  const waiting = step(standaloneSignal, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  assert.equal(
+    waiting.commands.some((c) => c.type === 'raiseIncident'),
+    false,
+  );
+  assert.deepEqual(Object.keys(waiting.state.triggers), []);
+  assert.equal(waiting.state.status, 'active');
+});
+
+test('message and signal throw events with no reference complete without publishing or throwing (#48, #61)', () => {
+  const ir = process({
+    elements: [start('s'), throwEvent('mt', { type: 'message' }), throwEvent('st', { type: 'signal' }), end('e', { type: 'message' })],
+    flows: chain('s', 'mt', 'st', 'e'),
+  });
+  const res = step(ir, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  assert.equal(res.state.status, 'completed');
+  assert.equal(
+    res.commands.some((c) => c.type === 'raiseIncident' || c.type === 'publishMessage' || c.type === 'throwSignal'),
+    false,
+  );
+
+  const signalEnd = process({ elements: [start('s'), end('e', { type: 'signal' })], flows: chain('s', 'e') });
+  const res2 = step(signalEnd, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  assert.equal(res2.state.status, 'completed');
+  assert.equal(
+    res2.commands.some((c) => c.type === 'raiseIncident' || c.type === 'throwSignal'),
+    false,
+  );
+
+  const badMsgBase = process({
+    elements: [start('s'), throwEvent('mt', { type: 'message', message: 'missing' }), end('e')],
+    flows: chain('s', 'mt', 'e'),
+    messages: ['missing'],
+  });
+  const badMsg = { ...badMsgBase, messages: [] };
+  const incMsg = step(badMsg, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env).commands.find((c) => c.type === 'raiseIncident');
+  assert.equal(incMsg?.incident.errorType, 'EXTRACT_VALUE_ERROR');
+
+  const badSigBase = process({
+    elements: [start('s'), catchEvent('sc', { type: 'signal', signal: 'missing' }), end('e')],
+    flows: chain('s', 'sc', 'e'),
+    signals: ['missing'],
+  });
+  const badSig = { ...badSigBase, signals: [] };
+  const incSig = step(badSig, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env).commands.find((c) => c.type === 'raiseIncident');
+  assert.equal(incSig?.incident.errorType, 'EXTRACT_VALUE_ERROR');
 });

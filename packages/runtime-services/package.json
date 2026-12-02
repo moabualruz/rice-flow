@@ -41,5 +41,10 @@
   },
   "publishConfig": {
     "access": "restricted"
+  },
+  "devDependencies": {
+    "@temporalio/common": "1.24.0",
+    "@temporalio/testing": "1.24.0",
+    "@temporalio/worker": "1.24.0"
   }
 }

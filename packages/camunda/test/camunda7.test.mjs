@@ -422,3 +422,62 @@ test('a local camunda:in source compiles to JUEL getVariableLocal and round trip
   const again = await ingestCamunda7(exported.xml, { feel });
   assert.deepEqual(strip(again.fragments), strip(r.fragments));
 });
+
+test('local camunda:in sourceExpression and local camunda:out compile, run in local scope and round trip (#88)', async () => {
+  const xml = wrap(
+    '<bpmn:startEvent id="s" /><bpmn:sequenceFlow id="f0" sourceRef="s" targetRef="c" />' +
+      '<bpmn:callActivity id="c" calledElement="child">' +
+      '<bpmn:extensionElements>' +
+      '<camunda:in sourceExpression="${item * 10}" target="scaled" local="true" />' +
+      '<camunda:out source="res" target="localTemp" local="true" />' +
+      '<camunda:out sourceExpression="${res + 1}" target="localExpr" local="true" />' +
+      '<camunda:inputOutput><camunda:outputParameter name="final">${localTemp + localExpr}</camunda:outputParameter></camunda:inputOutput>' +
+      '</bpmn:extensionElements>' +
+      '<bpmn:multiInstanceLoopCharacteristics isSequential="true" camunda:collection="items" camunda:elementVariable="item" />' +
+      '</bpmn:callActivity>' +
+      '<bpmn:sequenceFlow id="f1" sourceRef="c" targetRef="e" /><bpmn:endEvent id="e" />',
+  );
+  const r = await ingestCamunda7(xml, { feel });
+  assert.ok(!r.diagnostics.some((d) => d.code === 'camunda7.in-out-local'));
+  const frag = strip(r.fragments.get('c'));
+  assert.deepEqual(frag.io.inputs, [{ target: 'scaled', source: { juel: '${item * 10}' }, scope: 'local' }]);
+  assert.deepEqual(frag.io.outputs, [
+    { target: 'localTemp', source: { feel: 'res' }, scope: 'local' },
+    { target: 'localExpr', source: { juel: '${res + 1}' }, scope: 'local' },
+    { target: 'final', source: { juel: '${localTemp + localExpr}' } },
+  ]);
+  const exported = await exportCamunda7(r.definitions, 'camunda7', r.fragments);
+  assert.match(exported.xml, /<camunda:in sourceExpression="\$\{item \* 10\}" target="scaled" local="true" \/>/);
+  assert.match(exported.xml, /<camunda:out source="res" target="localTemp" local="true" \/>/);
+  assert.match(exported.xml, /<camunda:out sourceExpression="\$\{res \+ 1\}" target="localExpr" local="true" \/>/);
+  const again = await ingestCamunda7(exported.xml, { feel });
+  assert.deepEqual(strip(again.fragments), strip(r.fragments));
+
+  const [ir] = (await compileIngest(xml, r, feel, compileCamunda)).irs;
+  const childInputs = [];
+  const res = run(ir, {
+    variables: { items: [3], outerOnly: 99 },
+    child: (c) => {
+      childInputs.push(c.variables);
+      return { res: c.variables.scaled + 5 };
+    },
+  });
+  assert.equal(res.status, 'completed');
+  assert.equal(childInputs[0].scaled, 30);
+  // localTemp and localExpr stay in the call activity's local scope and do not leak to the parent process.
+  assert.deepEqual(res.variables, { items: [3], outerOnly: 99, final: 71 });
+
+  // A local sourceExpression cannot see outer-only variables.
+  const hiddenXml = wrap(
+    '<bpmn:startEvent id="s" /><bpmn:sequenceFlow id="f0" sourceRef="s" targetRef="c" />' +
+      '<bpmn:callActivity id="c" calledElement="child"><bpmn:extensionElements>' +
+      '<camunda:in sourceExpression="${outerOnly + 1}" target="y" local="true" />' +
+      '</bpmn:extensionElements></bpmn:callActivity>' +
+      '<bpmn:sequenceFlow id="f1" sourceRef="c" targetRef="e" /><bpmn:endEvent id="e" />',
+  );
+  const hiddenIngest = await ingestCamunda7(hiddenXml, { feel });
+  const [hiddenIr] = (await compileIngest(hiddenXml, hiddenIngest, feel, compileCamunda)).irs;
+  const hiddenRun = run(hiddenIr, { variables: { outerOnly: 99 } });
+  assert.equal(hiddenRun.status, 'incident');
+  assert.equal(hiddenRun.incident.errorType, 'IO_MAPPING_ERROR');
+});

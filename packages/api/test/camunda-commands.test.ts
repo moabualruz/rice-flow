@@ -30,10 +30,11 @@ function fakeRuntime(ops: OpsState = { suspended: false, businessId: false }): C
   };
   return {
     deploy: async (resources) => deployments[resources[0]?.name ?? ''] as never,
-    createProcessInstance: async (request) =>
-      request.processDefinitionId === 'rf-job'
-        ? bodyOf('job-lifecycle', 'create instance')
-        : fail('CREATE', reasons.processDefinitionIdNotFound(request.processDefinitionId ?? '')),
+    createProcessInstance: async (request) => {
+      if (request.processDefinitionId === 'rf-job') return bodyOf('job-lifecycle', 'create instance');
+      if (request.processDefinitionKey === DRAINING_DEF_KEY) throw new CamundaRejection('CREATE', 'INVALID_STATE', reasons.createOnDraining('rf-approval', 1, DRAINING_DEF_KEY));
+      return fail('CREATE', reasons.processDefinitionIdNotFound(request.processDefinitionId ?? ''));
+    },
     cancelProcessInstance: async (key) => fail('CANCEL', reasons.processInstanceNotFound(key)),
     activateJobs: async (request) => (request.type === 'rf-job-work' ? bodyOf('job-lifecycle', 'activate').jobs : []),
     completeJob: async (key) => fail('COMPLETE', reasons.jobNotFound('complete', key)),
@@ -57,6 +58,13 @@ function fakeRuntime(ops: OpsState = { suspended: false, businessId: false }): C
     processDefinitionXml: async () => exchange('job-lifecycle', 'definition xml').response.body,
     decisionDefinitionXml: async () => undefined,
     decisionRequirementsXml: async () => undefined,
+    deleteResource: async (key, options) => {
+      if (key === RESOURCE_KEY && ops.step === 'delete') return bodyOf('resources', 'delete');
+      if (key === RESOURCE_KEY && ops.step === 'delete again') return fail('DELETE', reasons.resourceNotFound(key));
+      if (key === DRAINING_DEF_KEY && options.deleteHistory) throw new CamundaRejection('DELETE', 'INVALID_STATE', reasons.deleteDraining(key));
+      if (key === DRAINING_DEF_KEY) return bodyOf('process-definition-deletion', 'delete');
+      return fail('DELETE', reasons.resourceNotFound(key));
+    },
     pinClock: async () => undefined,
     resetClock: async () => undefined,
     // Only the recorded instance of instance-operations exists; its state is set per case.
@@ -83,6 +91,8 @@ function fakeRuntime(ops: OpsState = { suspended: false, businessId: false }): C
 }
 
 const OPS_KEY = bodyOf('instance-operations', 'create instance').processInstanceKey as string;
+const RESOURCE_KEY = bodyOf('resources', 'delete').resourceKey as string;
+const DRAINING_DEF_KEY = bodyOf('process-definition-deletion', 'delete').resourceKey as string;
 const OPS_STATE: Readonly<Record<string, { suspended: boolean; businessId: boolean }>> = {
   'suspend again': { suspended: true, businessId: false },
   resume: { suspended: true, businessId: false },
@@ -142,6 +152,12 @@ const CASES: readonly [string, string, ((request: Record<string, unknown>) => Re
     'assign same business id',
     'resolve incidents',
   ].map((name): [string, string] => ['instance-operations', name]),
+  ['resources', 'delete'],
+  ['resources', 'delete again'],
+  ['process-definition-deletion', 'delete'],
+  ['process-definition-deletion', 'delete again'],
+  ['process-definition-deletion', 'delete history while draining'],
+  ['process-definition-deletion', 'create on draining'],
 ];
 
 describe('Camunda 8.10 command serialization, byte for byte', () => {

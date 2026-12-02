@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { BpmnModdle } from 'bpmn-moddle';
 import { evaluate as feelinEvaluate } from 'feelin';
-import { compileBpmn } from '../../bpmn/src/index.ts';
+import { compileBpmn, FEEL_LANGUAGE } from '../../bpmn/src/index.ts';
 import { standInFeel } from '../../bpmn/test/support/feelin-compiler.mjs';
 import { adHocProblems, initialState, step } from '../../bpmn-runtime/src/index.ts';
 import { compileCamunda, compileIngest, ingestCamunda8 } from '../../camunda/src/index.ts';
@@ -21,7 +21,7 @@ const toJson = (value) => (value === undefined ? null : JSON.parse(JSON.stringif
 export const feelinEvaluator = {
   evaluate(program, { variables }) {
     try {
-      const result = feelinEvaluate(program.source, variables);
+      const result = feelinEvaluate(program.source, { ...variables });
       const value = result && typeof result === 'object' && 'value' in result && 'warnings' in result ? result.value : result;
       return { ok: true, value: toJson(value) };
     } catch (error) {
@@ -116,7 +116,7 @@ export function toEvent(state, input, index, options = undefined, ir = undefined
     case 'childFailed':
       return { type: 'childFailed', childKey: pick(state, 'child', input), payload: input.errorCode ? { errorCode: input.errorCode } : {} };
     case 'setVariables':
-      return { type: 'setVariables', scopeKey: input.element ? pick(state, 'instance', input) : KEY_BLOCK.start, variables: input.variables };
+      return { type: 'setVariables', scopeKey: input.element ? pick(state, 'instance', input) : (state.processInstanceKey ?? KEY_BLOCK.start), variables: input.variables };
     case 'resolveIncident':
       return { type: 'resolveIncident', incidentKey: pick(state, 'incident', input) };
     case 'cancel':
@@ -136,7 +136,7 @@ export function toEvent(state, input, index, options = undefined, ir = undefined
         return undefined;
       }
       if (problems.length > 0) throw new Unresolvable(`activateElements refused: ${problems.join('; ')}`);
-      return { type: 'activateElements', elementInstanceKey: key, elements: input.elements };
+      return { type: 'activateElements', elementInstanceKey: key, elements: input.elements, ...(input.variables ? { variables: input.variables } : {}) };
     }
   }
   throw new Error(`unknown input ${input.type}`);
@@ -196,7 +196,7 @@ async function compile(path, format = 'bpmn') {
   }
   const { rootElement } = await moddle.fromXML(xml);
   const resourceSha256 = createHash('sha256').update(xml).digest('hex');
-  return compileBpmn(rootElement, { feel: standInFeel, resourceSha256 });
+  return compileBpmn(rootElement, { feel: standInFeel, resourceSha256, defaultExpressionLanguage: FEEL_LANGUAGE });
 }
 
 // The corpus convention (plan C5) runs plain service and business rule tasks as jobs and plain user tasks as user tasks.
@@ -223,6 +223,14 @@ export const reducerSubject = {
       const codes = [...new Set((compiled?.diagnostics ?? []).map((d) => d.code))].join(', ');
       return { status: 'unsupported', reason: `compile: ${codes || 'no process'}` };
     }
+    for (const calledPath of testCase.calledBpmnPaths) {
+      const calledResults = await compile(calledPath, testCase.format);
+      const calledCompiled = calledResults.find((result) => result.ir) ?? calledResults[0];
+      if (!calledCompiled?.ir) {
+        const codes = [...new Set((calledCompiled?.diagnostics ?? []).map((d) => d.code))].join(', ');
+        return { status: 'unsupported', reason: `compile ${calledPath}: ${codes || 'no process'}` };
+      }
+    }
     const ir = this.defaultBindings ? withDefaultBindings(compiled.ir) : compiled.ir;
     let state = initialState();
     let now = testCase.clock;
@@ -234,7 +242,7 @@ export const reducerSubject = {
         if (input.now) now = input.now;
         const event = toEvent(state, input, index, testCase.options, ir);
         if (!event) continue;
-        const result = step(ir, state, event, { now, feel: feelinEvaluator });
+        const result = step(ir, state, event, { now: new Date(Date.parse(now)).toISOString(), feel: feelinEvaluator });
         for (const trigger of Object.values(result.state.triggers)) if (trigger.kind === 'timer') known.timers.set(trigger.id, trigger.elementId);
         state = result.state;
         for (const command of result.commands) {

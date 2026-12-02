@@ -30,21 +30,15 @@ export const IN_SCOPE_GROUPS: readonly string[] = [
 /** Deferred in-scope endpoints, matched by `<METHOD> <path>`, each with the reason. */
 export const DEFERRED: readonly (readonly [RegExp, string])[] = [
   [/^[A-Z]+ \/cluster\/v2\//, 'cluster-wide endpoints describe Zeebe brokers and partitions; mapping them to the Temporal cluster is a follow-up'],
-  [/\/statistics\//, 'statistics need aggregation queries on the pluggable search store'],
   [
     /^POST \/v2\/(process-instances\/(cancellation|deletion|migration|modification|incident-resolution|resumption|suspension)|decision-instances\/deletion|jobs\/batch-update)$/,
     'batch operations need the batch operation service',
   ],
-  [/^GET \/v2\/process-instances\/\{processInstanceKey\}\/(call-hierarchy|sequence-flows)$/, 'needs element instance history queries on the store'],
+  [/^GET \/v2\/process-instances\/\{processInstanceKey\}\/sequence-flows$/, 'needs sequence flow projection entity in the store (U10)'],
   [/^POST \/v2\/decision-instances\/\{decisionEvaluationKey\}\/deletion$/, 'needs history deletion in the store'],
   [/^POST \/v2\/element-instances\/ad-hoc-activities\//, 'ad-hoc sub-process activation needs the token engine scope support (U08)'],
   [/^POST \/v2\/conditionals\/evaluation$/, 'root level conditional start events need conditional start support in the runtime services'],
-  [/^(GET|POST) \/v2\/resources\//, 'generic resources need the deployment service resource store'],
-  [/^GET \/v2\/(forms\/\{formKey\}|process-definitions\/\{processDefinitionKey\}\/form|user-tasks\/\{userTaskKey\}\/form)$/, 'forms need the deployment service form store'],
-  [
-    /^POST \/v2\/(correlated-message-subscriptions\/search|element-instances\/wait-states\/search|process-definitions\/\{processDefinitionKey\}\/variable-names\/search|user-tasks\/\{userTaskKey\}\/(audit-logs|effective-variables|variables)\/search)$/,
-    'derived searches need queries the store does not offer yet (correlated subscriptions, wait states, variable names, user task audit and effective variables)',
-  ],
+  [/^POST \/v2\/user-tasks\/\{userTaskKey\}\/audit-logs\/search$/, 'user task audit log search needs an audit log projection in the store'],
 ];
 
 export function deferralOf(method: string, path: string): string | undefined {

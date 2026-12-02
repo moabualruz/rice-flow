@@ -1167,6 +1167,9 @@
         },
         "source": {
           "$ref": "#/definitions/Expression"
+        },
+        "scope": {
+          "const": "local"
         }
       }
     },

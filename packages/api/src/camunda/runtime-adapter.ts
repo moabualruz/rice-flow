@@ -6,7 +6,7 @@
 // Not backed yet, and refused with 501 until the workflow contract gains them: suspension and resumption, business id
 // assignment, user task assignment and update, history deletion and the clock. Every refusal names the missing piece.
 import { randomUUID } from 'node:crypto';
-import { type EngineState, type MigrationPlan, migrationProblems, modificationProblems } from '@moabualruz/rice-flow-bpmn-runtime';
+import { type MigrationPlan, migrationProblems, modificationProblems } from '@moabualruz/rice-flow-bpmn-runtime';
 import {
   type BpmnIr,
   cancel as cancelDef,
@@ -18,7 +18,7 @@ import {
   setVariables as setVariablesDef,
   stateQuery,
 } from '@moabualruz/rice-flow-bpmn-temporal';
-import { DeploymentError, DuplicateMessageError, NotCorrelatedError, type ProcessInstanceGateway } from '@moabualruz/rice-flow-runtime-services';
+import { DeploymentError, DuplicateMessageError, type EngineOptions, NotCorrelatedError, type ProcessInstanceGateway } from '@moabualruz/rice-flow-runtime-services';
 import { isStoreError, type RiceFlowStore } from '@moabualruz/rice-flow-store';
 import type { Client } from '@temporalio/client';
 import { GatewayError, GrpcCode } from '../errors.js';
@@ -30,7 +30,11 @@ type Row = Readonly<Record<string, unknown>>;
 /** The services the adapter drives: the `createRuntimeServices` result (U12). */
 export interface RuntimeServicesHandle {
   readonly deployments: {
-    deploy(request: { readonly resources: readonly { readonly name: string; readonly content: string }[]; readonly tenantId?: string }): Promise<unknown>;
+    deploy(request: {
+      readonly resources: readonly { readonly name: string; readonly content: string }[];
+      readonly tenantId?: string;
+      readonly options?: EngineOptions;
+    }): Promise<unknown>;
   };
   readonly router: {
     publish(request: JsonObject): Promise<{ readonly tenantId: string; readonly messageKey: string }>;
@@ -45,6 +49,9 @@ export interface RuntimeServicesHandle {
     pumpOutcomes(limit?: number): Promise<number>;
   };
   readonly decide: (input: JsonObject) => Promise<{ readonly decisionEvaluationKey: string; readonly output: unknown; readonly failure?: string }>;
+  readonly resources?: {
+    deleteResource(resourceKey: string, options?: { readonly deleteHistory?: boolean }): Promise<{ readonly resourceKey: string; readonly batchOperation: null }>;
+  };
 }
 
 export interface CamundaRuntimeAdapterOptions {
@@ -99,7 +106,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
 
   const latestDefinition = async (processDefinitionId: string, tenantId: string, version?: number) => {
     const page = await projections.search('processDefinition', {
-      filter: { processDefinitionId, tenantId, ...(version !== undefined ? { version } : {}) },
+      filter: { processDefinitionId, tenantId, state: 'ACTIVE', ...(version !== undefined ? { version } : {}) },
       sort: [{ field: 'version', order: 'DESC' }],
       page: { limit: 1 },
     });
@@ -136,9 +143,17 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
             : reasons.processDefinitionIdNotFound(request.processDefinitionId ?? ''),
         );
       }
+      if (definition.state === 'DRAINING' || definition.state === 'DELETED') {
+        throw new CamundaRejection(
+          'CREATE',
+          'INVALID_STATE',
+          reasons.createOnDraining(String(definition.processDefinitionId), Number(definition.version), String(definition.processDefinitionKey)),
+        );
+      }
       if (request.startInstructions?.length) throw notSupported('Start instructions', 'the workflow starts at the none start event only');
       const keyBlock = await projections.allocateKeys(blockSize);
       const processInstanceKey = keyBlock.start;
+      const options = (definition.options as EngineOptions | null | undefined) ?? undefined;
       await gateway.startInstance({
         definitionKey: String(definition.processDefinitionKey),
         processDefinitionVersion: Number(definition.version),
@@ -148,6 +163,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
         keyBlock,
         variables: (request.variables ?? {}) as never,
         ...(request.businessId !== undefined ? { businessId: request.businessId } : {}),
+        ...(options ? { options } : {}),
       });
       let variables: Readonly<Record<string, unknown>> = {};
       if (request.awaitCompletion) {
@@ -204,10 +220,10 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
       const definition = await get('processDefinition', String(instance.processDefinitionKey));
       if (definition?.ir && 'query' in wf && typeof wf.query === 'function') {
         const { engine } = await wf.query(stateQuery);
-        const problems = modificationProblems(definition.ir as BpmnIr, engine as unknown as EngineState, plan);
+        const problems = modificationProblems(definition.ir as BpmnIr, engine, plan);
         if (problems.length > 0) throw new CamundaRejection('MODIFY', 'INVALID_ARGUMENT', problems.join('; '));
       }
-      await wf.executeUpdate(modifyDef, { args: [{ inputId: inputId(), plan: plan as never }] });
+      await wf.executeUpdate(modifyDef, { args: [{ inputId: inputId(), plan }] });
     },
 
     async migrateProcessInstance(processInstanceKey, request, scope) {
@@ -223,11 +239,19 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
       const source = await get('processDefinition', String(instance.processDefinitionKey));
       if (source?.ir && target.ir && 'query' in wf && typeof wf.query === 'function') {
         const { engine } = await wf.query(stateQuery);
-        const problems = migrationProblems(source.ir as BpmnIr, engine as unknown as EngineState, plan, target.ir as BpmnIr);
+        const problems = migrationProblems(source.ir as BpmnIr, engine, plan, target.ir as BpmnIr);
         if (problems.length > 0) throw new CamundaRejection('MIGRATE', 'INVALID_ARGUMENT', problems.join('; '));
       }
       await wf.executeUpdate(migrateDef, {
-        args: [{ inputId: inputId(), plan: plan as never, targetDefinitionKey: request.targetProcessDefinitionKey, targetIrSha256 }],
+        args: [
+          {
+            inputId: inputId(),
+            plan,
+            targetDefinitionKey: request.targetProcessDefinitionKey,
+            targetIrSha256,
+            targetProcessDefinitionVersion: Number(target.version),
+          },
+        ],
       });
     },
 
@@ -382,6 +406,28 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
     async decisionRequirementsXml(key) {
       const row = await get('decisionRequirements', key);
       return typeof row?.xml === 'string' ? row.xml : undefined;
+    },
+    async deleteResource(resourceKey, deleteOptions, scope) {
+      let found: { entity: string; row: Row } | undefined;
+      for (const entity of ['processDefinition', 'decisionRequirements', 'form', 'resource'] as const) {
+        const row = await get(entity, resourceKey);
+        if (row) {
+          found = { entity, row };
+          break;
+        }
+      }
+      if (!found || !inScope(found.row, scope)) throw new CamundaRejection('DELETE', 'NOT_FOUND', reasons.resourceNotFound(resourceKey));
+      if (found.entity === 'processDefinition' && found.row.state === 'DRAINING' && deleteOptions.deleteHistory) {
+        throw new CamundaRejection('DELETE', 'INVALID_STATE', reasons.deleteDraining(resourceKey));
+      }
+      if (!services.resources) throw notSupported('Resource deletion', 'the resource service is not configured');
+      try {
+        return await services.resources.deleteResource(resourceKey, deleteOptions);
+      } catch (error) {
+        if (isStoreError(error, 'not-found')) throw new CamundaRejection('DELETE', 'NOT_FOUND', reasons.resourceNotFound(resourceKey));
+        if (isStoreError(error, 'unsupported')) throw notSupported('History deletion', 'the store has no batch history deletion yet');
+        throw error;
+      }
     },
 
     async pinClock() {

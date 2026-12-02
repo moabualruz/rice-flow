@@ -8,6 +8,7 @@
 // removed for start events the new version dropped). A deployment is all or nothing: every resource compiles before any
 // row is written.
 import type { BpmnIr, IrEventDefinition, IrExpression } from '@moabualruz/rice-flow-bpmn';
+import type { EngineOptions } from '@moabualruz/rice-flow-bpmn-runtime';
 import { type EntityRow, isStoreError, type RiceFlowStore, type RowWrite, type StartSubscription, StoreError } from '@moabualruz/rice-flow-store';
 import { DEFAULT_TENANT, type StartResolver } from './messages.js';
 import type { TimerSchedules, TimerStartDefinition } from './ports.js';
@@ -54,6 +55,7 @@ export interface DmnResourceReader {
 export interface DeployRequest {
   readonly resources: readonly DeploymentResource[];
   readonly tenantId?: string;
+  readonly options?: EngineOptions;
 }
 
 /** The Camunda deployment response (`POST /v2/deployments`), fields in documented order. */
@@ -212,6 +214,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
     readonly irSha256: string;
     readonly version: number;
     readonly starts: StartEvents;
+    readonly options?: EngineOptions;
   }
 
   /** Make the store's start subscriptions and Temporal's timer Schedules of a process those of `target` (none: clear). */
@@ -249,6 +252,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
         irSha256: target.irSha256,
         processDefinitionVersion: target.version,
         timer: t.timer,
+        ...(target.options ? { options: target.options } : {}),
       });
     }
   }
@@ -265,11 +269,13 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
     const ir = row?.ir as BpmnIr | undefined;
     if (!row || !ir) return applyStarts(tenantId, bpmnProcessId, undefined);
     const ignored: Diagnostic[] = [];
+    const options = (row.options as EngineOptions | null | undefined) ?? undefined;
     await applyStarts(tenantId, bpmnProcessId, {
       definitionKey: String(row.processDefinitionKey),
       irSha256: ir.sha256,
       version: Number(row.version),
       starts: startEvents(ir, '', ignored),
+      ...(options ? { options } : {}),
     });
   }
 
@@ -278,6 +284,18 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
       const tenantId = request.tenantId ?? DEFAULT_TENANT;
       if (!Array.isArray(request.resources) || request.resources.length === 0) throw new DeploymentError([{ resource: '', code: 'deploy.empty', message: 'no resources' }]);
       const diagnostics: Diagnostic[] = [];
+      let deployedOptions: EngineOptions | undefined;
+      if (request.options !== undefined) {
+        for (const key of Object.keys(request.options)) {
+          if (key !== 'terminateEndEvent') diagnostics.push({ resource: '', code: 'deploy.invalid-option', message: `unknown deployment option '${key}'` });
+        }
+        const mode = request.options.terminateEndEvent;
+        if (mode !== undefined && mode !== 'complete' && mode !== 'terminate') {
+          diagnostics.push({ resource: '', code: 'deploy.invalid-option', message: `terminateEndEvent must be 'complete' or 'terminate'` });
+        } else if (mode !== undefined) {
+          deployedOptions = { terminateEndEvent: mode };
+        }
+      }
       const names = new Set<string>();
       for (const r of request.resources) {
         if (names.has(r.name)) diagnostics.push({ resource: r.name, code: 'deploy.duplicate-resource', message: 'the resource name appears twice' });
@@ -331,14 +349,16 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
         const writes: RowWrite[] = [];
         const metadata: DeploymentMetadata[] = [];
         const empty = { processDefinition: null, decisionDefinition: null, decisionRequirements: null, form: null, resource: null } as const;
-        const startChanges: { bpmnProcessId: string; definitionKey: string; irSha256: string; version: number; starts: StartEvents }[] = [];
+        const startChanges: { bpmnProcessId: string; definitionKey: string; irSha256: string; version: number; starts: StartEvents; options?: EngineOptions }[] = [];
 
         for (const { resource, process, starts } of processes) {
           const current = await latest('processDefinition', process.bpmnProcessId, tenantId);
           const currentFull = current;
+          const currentMode = (currentFull?.options as EngineOptions | null | undefined)?.terminateEndEvent ?? 'complete';
+          const requestedMode = deployedOptions?.terminateEndEvent ?? 'complete';
           let key: string;
           let version: number;
-          if (currentFull && currentFull.irSha256 === process.ir.sha256) {
+          if (currentFull && currentFull.irSha256 === process.ir.sha256 && currentMode === requestedMode) {
             key = String(currentFull.processDefinitionKey);
             version = Number(currentFull.version);
           } else {
@@ -360,11 +380,19 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
                 irSha256: process.ir.sha256,
                 elementNames: process.elementNames,
                 ir: process.ir as unknown as EntityRow<'processDefinition'>['ir'],
+                options: (deployedOptions ?? null) as unknown as EntityRow<'processDefinition'>['options'],
                 xml: request.resources.find((r) => r.name === resource)?.content ?? null,
               },
             });
           }
-          startChanges.push({ bpmnProcessId: process.bpmnProcessId, definitionKey: key, irSha256: process.ir.sha256, version, starts });
+          startChanges.push({
+            bpmnProcessId: process.bpmnProcessId,
+            definitionKey: key,
+            irSha256: process.ir.sha256,
+            version,
+            starts,
+            ...(deployedOptions ? { options: deployedOptions } : {}),
+          });
           metadata.push({
             ...empty,
             processDefinition: { processDefinitionId: process.bpmnProcessId, processDefinitionVersion: version, resourceName: resource, tenantId, processDefinitionKey: key },
@@ -505,7 +533,13 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
     async definition(processDefinitionKey) {
       const row = (await store.projections.get('processDefinition', processDefinitionKey)) as Record<string, unknown> | undefined;
       if (!row || typeof row.irSha256 !== 'string') return undefined;
-      return { irSha256: row.irSha256, bpmnProcessId: String(row.processDefinitionId), processDefinitionVersion: Number(row.version) };
+      const opts = (row.options as EngineOptions | null | undefined) ?? undefined;
+      return {
+        irSha256: row.irSha256,
+        bpmnProcessId: String(row.processDefinitionId),
+        processDefinitionVersion: Number(row.version),
+        ...(opts ? { options: opts } : {}),
+      };
     },
   };
 }

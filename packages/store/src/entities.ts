@@ -75,6 +75,7 @@ export const ENTITIES = {
       latest: internal(b(true)),
       elementNames: internal(j(true)),
       ir: internal(j(true)),
+      options: internal(j(true)),
       xml: internal(s(true)),
     },
     sortable: ['processDefinitionKey', 'name', 'resourceName', 'version', 'versionTag', 'processDefinitionId', 'tenantId'],
@@ -463,6 +464,26 @@ export const ENTITIES = {
       'tenantId',
     ],
     text: ['decisionDefinitionName', 'decisionDefinitionId', 'evaluationFailure'],
+  },
+  // One traversal of a sequence flow, projected from the engine's sequenceFlow records.
+  sequenceFlow: {
+    key: 'flowKey',
+    keyType: 'key',
+    instanceField: 'processInstanceKey',
+    fields: {
+      sequenceFlowId: s(),
+      processInstanceKey: k(),
+      rootProcessInstanceKey: k(true),
+      processDefinitionKey: k(true),
+      processDefinitionId: s(true),
+      elementId: s(),
+      tenantId: s(),
+      flowKey: internal(k()),
+      takenAt: internal(d(true)),
+      sourceElementInstanceKey: internal(k(true)),
+    },
+    sortable: ['flowKey', 'sequenceFlowId'],
+    text: [],
   },
   // A message correlated to a subscription or a message start event, written by the correlation table on acknowledge
   // (or when an opened subscription drains a buffered message).

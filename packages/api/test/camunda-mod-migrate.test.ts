@@ -316,6 +316,7 @@ describe('Camunda 8.10 instance modification and migration', () => {
       assert.equal(ok.text, '');
       assert.equal(app.updates.length, 1);
       assert.equal(app.updates[0]?.name, 'migrate');
+      assert.equal((app.updates[0]?.args as Record<string, unknown> | undefined)?.targetProcessDefinitionVersion, 2);
       assert.deepEqual((app.updates[0]?.args as Record<string, unknown> | undefined)?.plan, {
         targetIrSha256: targetIr.sha256,
         mappings: [{ sourceElementId: 'a', targetElementId: 'a2' }],

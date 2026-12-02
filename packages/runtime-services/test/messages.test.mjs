@@ -173,3 +173,22 @@ test('correlate reports the target that accepted, and not found when every targe
   await open(none, sub('2090', '5090'));
   await assert.rejects(none.router.correlate({ name: 'paid', correlationKey: 'o-1' }), (e) => e instanceof NotCorrelatedError);
 });
+
+test('a subscription opened and closed in the same projection batch cancels out without draining buffered messages', async () => {
+  const h = makeHarness();
+  await h.router.publish({ name: 'paid', correlationKey: 'o-1', timeToLive: 60_000, variables: { early: 1 } });
+  const s = sub('2095', '5095');
+  const result = await h.project({
+    records: [
+      { processInstanceKey: '5095', sequence: 1, valueType: 'messageSubscription', intent: 'created', key: s.id },
+      { processInstanceKey: '5095', sequence: 2, valueType: 'messageSubscription', intent: 'deleted', key: s.id },
+    ],
+    context: CONTEXT,
+    opened: [s],
+    closed: [s.id],
+  });
+  assert.deepEqual(result.drained, []);
+  // The buffered message remains available for a real subsequent subscriber.
+  const later = await open(h, sub('2097', '5097'), 1);
+  assert.equal(later.drained.length, 1);
+});
