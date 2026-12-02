@@ -7,8 +7,16 @@ import type { Json, JsonObject } from './types.js';
 
 export type ExpressionResult = { readonly ok: true; readonly value: Json } | { readonly ok: false; readonly message: string };
 
+// `variables` is the visible set (the scope chain, inner scopes shadowing outer ones); `local`, when given, holds only the
+// evaluating scope's own variables, so a language with local reads (JUEL `getVariableLocal`) can tell them apart.
+export interface ExpressionContext {
+  readonly variables: JsonObject;
+  readonly now: string;
+  readonly local?: JsonObject;
+}
+
 export interface ExpressionEvaluator {
-  evaluate(program: IrProgram, context: { readonly variables: JsonObject; readonly now: string }): ExpressionResult;
+  evaluate(program: IrProgram, context: ExpressionContext): ExpressionResult;
 }
 
 // JSON to FEEL and back (contract C1 `toJson` and `fromJson`), plus the two shapes the environment needs.
@@ -33,7 +41,7 @@ export function fromFeelEvaluator(feel: Pick<FeelEvaluator, 'evaluate'>, codec: 
 
 /** Evaluates one language's programs; rice-flow-xpath and rice-flow-juel provide them. */
 export interface LanguageEvaluator<P> {
-  evaluate(program: P, context: { readonly variables: JsonObject; readonly now: string }): ExpressionResult;
+  evaluate(program: P, context: ExpressionContext): ExpressionResult;
 }
 
 /**

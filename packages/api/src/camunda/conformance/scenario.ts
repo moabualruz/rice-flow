@@ -15,7 +15,11 @@ export type Capability =
   /** Deploying and running BPMN (the token engine on Temporal and the deployment service). */
   | 'engine'
   /** DMN evaluation. */
-  | 'decisions';
+  | 'decisions'
+  /** FEEL expression evaluation. */
+  | 'feel'
+  /** The cluster description (topology, status). */
+  | 'cluster';
 
 export interface MultipartPart {
   readonly name: string;
@@ -69,10 +73,18 @@ export function substitute(template: string, variables: ReadonlyMap<string, stri
   });
 }
 
-export function substituteJson(value: unknown, variables: ReadonlyMap<string, string>): unknown {
-  if (typeof value === 'string') return substitute(value, variables);
-  if (Array.isArray(value)) return value.map((item) => substituteJson(item, variables));
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, substituteJson(item, variables)]));
+/**
+ * Substitutes `{{name}}` in JSON string values. A string that is exactly one reference takes the captured value with its
+ * JSON type (a captured number stays a number); a reference inside a longer string is spliced in as text.
+ */
+export function substituteJson(value: unknown, variables: ReadonlyMap<string, string>, typed?: ReadonlyMap<string, unknown>): unknown {
+  if (typeof value === 'string') {
+    const whole = /^\{\{(\w+)\}\}$/.exec(value);
+    if (whole && typed?.has(whole[1] as string)) return typed.get(whole[1] as string);
+    return substitute(value, variables);
+  }
+  if (Array.isArray(value)) return value.map((item) => substituteJson(item, variables, typed));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, substituteJson(item, variables, typed)]));
   return value;
 }
 
@@ -136,11 +148,12 @@ export interface Transport {
   send(step: ScenarioStep, path: string, body: unknown): Promise<{ status: number; contentType: string | null; body: string }>;
 }
 
-function captureFrom(step: ScenarioStep, json: unknown, variables: Map<string, string>): void {
+function captureFrom(step: ScenarioStep, json: unknown, variables: Map<string, string>, typed?: Map<string, unknown>): void {
   for (const [name, path] of Object.entries(step.capture ?? {})) {
     const value = pointer(json, path);
     if (value === undefined || value === null) throw new Error(`step ${step.name}: nothing at ${path} to capture as ${name}`);
     variables.set(name, String(value));
+    typed?.set(name, value);
   }
 }
 
@@ -154,10 +167,11 @@ function satisfied(step: ScenarioStep, json: unknown): boolean {
 /** Runs a scenario over a transport; returns the exchanges and the captured variables. */
 export async function runScenario(scenario: Scenario, transport: Transport): Promise<{ exchanges: RecordedExchange[]; variables: Map<string, string> }> {
   const variables = new Map<string, string>();
+  const typed = new Map<string, unknown>();
   const exchanges: RecordedExchange[] = [];
   for (const step of scenario.steps) {
     const path = substitute(step.path, variables);
-    const body = step.body === undefined ? undefined : substituteJson(step.body, variables);
+    const body = step.body === undefined ? undefined : substituteJson(step.body, variables, typed);
     const deadline = Date.now() + (step.until?.timeoutMs ?? 15_000);
     let response = await transport.send(step, path, body);
     let json = parse(response.body);
@@ -166,7 +180,11 @@ export async function runScenario(scenario: Scenario, transport: Transport): Pro
       response = await transport.send(step, path, body);
       json = parse(response.body);
     }
-    captureFrom(step, json, variables);
+    try {
+      captureFrom(step, json, variables, typed);
+    } catch (error) {
+      throw new Error(`${(error as Error).message}; the response was ${response.status} ${response.body.slice(0, 600)}`);
+    }
     exchanges.push({
       name: step.name,
       request: { method: step.method, path, ...(body !== undefined ? { body } : {}), ...(step.rawBody !== undefined ? { rawBody: step.rawBody } : {}) },

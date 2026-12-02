@@ -189,6 +189,28 @@ test('engine options are fixed at start: a later start cannot change them', () =
   assert.deepEqual(initialState().options, {});
 });
 
+test('expression evaluators see the evaluating scope local variables apart from the visible ones', () => {
+  const seen = [];
+  const spy = {
+    evaluate(program, context) {
+      if (program.source === 'probe') seen.push({ variables: context.variables, local: context.local });
+      return testEvaluator.evaluate(program, context);
+    },
+  };
+  const ir = process({
+    elements: [start('s'), serviceTask('w', 'w', { io: io({ inputs: { mine: '1', probed: 'probe' }, outputs: { after: 'probe' } }) }), end('e')],
+    flows: chain('s', 'w', 'e'),
+  });
+  const started = step(ir, initialState(), { type: 'start', variables: { outer: 2, probe: 'x' }, key: DEFAULT_KEY }, { now: DEFAULT_NOW, feel: spy }).state;
+  step(ir, started, { type: 'jobCompleted', jobKey: Object.keys(started.jobs)[0], payload: {} }, { now: DEFAULT_NOW, feel: spy });
+  assert.equal(seen.length, 2);
+  assert.deepEqual(seen[0].local, {});
+  assert.deepEqual(seen[0].variables, { outer: 2, probe: 'x', mine: 1 });
+  // At completion the task's own scope holds its input mappings; the process variables stay outside `local`.
+  assert.deepEqual(seen[1].local, { mine: 1, probed: 'x' });
+  assert.equal(seen[1].variables.outer, 2);
+});
+
 test('a send task with a message and no binding publishes the message and completes (plan C5)', () => {
   const sendTask = { kind: 'task', id: 'send', scope: 'p', taskType: 'send', io: { inputs: [], outputs: [] }, message: 'm' };
   const ir = process({ elements: [start('s'), sendTask, end('e')], flows: chain('s', 'send', 'e'), messages: [{ id: 'm', name: 'orderShipped' }] });
@@ -203,4 +225,22 @@ test('byLanguage resolves a variable reference by name, null when unset, without
   const program = { kind: 'variable', source: 'DataOutput_ID-ee74' };
   assert.deepEqual(evaluator.evaluate(program, { variables: { 'DataOutput_ID-ee74': { x: 1 } }, now: DEFAULT_NOW }), { ok: true, value: { x: 1 } });
   assert.deepEqual(evaluator.evaluate(program, { variables: {}, now: DEFAULT_NOW }), { ok: true, value: null });
+});
+
+test('every taken sequence flow is projected with its flow id, source instance, scope and time', () => {
+  const first = step(oneJob, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  const second = step(oneJob, first.state, { type: 'jobCompleted', jobKey: Object.keys(first.state.jobs)[0], payload: {} }, env);
+  const flows = [...first.commands, ...second.commands]
+    .filter((c) => c.type === 'project')
+    .flatMap((c) => c.records)
+    .filter((r) => r.valueType === 'sequenceFlow');
+  assert.deepEqual(
+    flows.map((r) => [r.intent, r.elementId, r.scopeKey, r.value]),
+    [
+      ['taken', 's->w', PI, { sourceElementId: 's', targetElementId: 'w', takenAt: DEFAULT_NOW }],
+      ['taken', 'w->e', PI, { sourceElementId: 'w', targetElementId: 'e', takenAt: DEFAULT_NOW }],
+    ],
+  );
+  assert.equal(new Set(flows.map((r) => r.key)).size, 2);
+  assert.ok(flows.every((r) => /^\d+$/.test(r.key) && /^\d+$/.test(r.elementInstanceKey)));
 });
