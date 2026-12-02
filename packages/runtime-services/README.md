@@ -31,6 +31,10 @@ API servers and activity workers, never in the workflow sandbox.
   message subscription, incident and job statistics) over the store's exact grouped counts. Job statistics read a
   `jobEvent` entity the job table writes on every created, completed, failed and error transition. Choices the
   documentation leaves open are marked PROVISIONAL in the source until the golden recordings settle them.
+- `createDerivedSearchService`: correlated message subscriptions (a store entity the correlation table writes on every
+  correlation), variable names per process definition, a user task's local and effective variables (the innermost scope
+  wins), and element instance wait states (jobs, messages and user tasks; timer, signal and condition waits need rows
+  the store does not keep yet).
 - `createDecisionActivity` (`rf.decision`): evaluates through the injected DMN evaluator (C2) and writes decision
   instance rows.
 - `createRuntimeServices` wires all of them; `./temporal` holds the Temporal ports (`createTemporalGateway`,

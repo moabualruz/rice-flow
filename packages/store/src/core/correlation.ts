@@ -1,6 +1,6 @@
 // Correlation rules shared by every primary store: input validation, target selection and the message subscription
 // search rows. Selection is pure over the candidate sets the caller loaded under the partition lock.
-import type { Delivery, MessageInput, MessageRow, StartSubscription, Subscription } from '../correlation.js';
+import type { Delivery, DeliveryTarget, MessageInput, MessageRow, StartSubscription, Subscription } from '../correlation.js';
 import type { EntityRow } from '../entities.js';
 import { StoreError } from '../errors.js';
 import { assertKey, compareKeys } from '../keys.js';
@@ -149,4 +149,30 @@ export function isInterrupting(sub: Subscription): boolean {
 /** The correlate response target: a new instance first, else the oldest subscription. */
 export function primaryDelivery(deliveries: readonly Delivery[]): Delivery {
   return deliveries.find((d) => d.target.kind === 'start') ?? deliveries[0];
+}
+
+/** Camunda reports one partition; rice-flow has no partitions. PROVISIONAL until a recording shows the value. */
+export const CORRELATION_PARTITION = 1;
+
+/** The search row of a message correlated to a delivery target (a subscription, or a start event's new instance). */
+export function correlatedRow(correlationId: string, message: MessageRow, target: DeliveryTarget, now: number): EntityRow<'correlatedMessageSubscription'> {
+  const sub = target.kind === 'instance' ? target.subscription : undefined;
+  const start = target.kind === 'start' ? target.start : undefined;
+  return {
+    businessId: sub?.businessId ?? null,
+    correlationKey: message.correlationKey === '' ? null : message.correlationKey,
+    correlationTime: iso(now),
+    elementId: sub?.elementId ?? start?.elementId ?? '',
+    elementInstanceKey: sub?.elementInstanceKey ?? null,
+    messageKey: message.messageKey,
+    messageName: message.name,
+    partitionId: CORRELATION_PARTITION,
+    processDefinitionId: sub?.bpmnProcessId ?? start?.bpmnProcessId ?? '',
+    processDefinitionKey: sub?.processDefinitionKey ?? start?.processDefinitionKey ?? null,
+    processInstanceKey: sub?.processInstanceKey ?? (target.kind === 'start' ? target.keys.start : ''),
+    rootProcessInstanceKey: sub?.rootProcessInstanceKey ?? null,
+    subscriptionKey: sub?.id ?? start?.subscriptionKey ?? '',
+    tenantId: message.tenantId,
+    correlationId,
+  };
 }

@@ -1120,6 +1120,26 @@ export function runContract(name, factory) {
       await rejectsCode(store.correlation.acknowledge('999999'), 'not-found');
     });
 
+    withStore('every correlation is recorded: acknowledged deliveries and drained buffered messages', async (store) => {
+      await store.correlation.subscribe(sub('2200'));
+      const { deliveries } = await store.correlation.publish(msg());
+      await store.correlation.acknowledge(deliveries[0].deliveryId);
+      const buffered = await store.correlation.publish(msg({ correlationKey: 'order-2' }));
+      await store.correlation.subscribe(sub('2202', { correlationKey: 'order-2', processInstanceKey: '5002' }));
+      const rows = await store.projections.search('correlatedMessageSubscription', { sort: [{ field: 'subscriptionKey' }] });
+      assert.deepEqual(
+        rows.items.map((r) => [r.subscriptionKey, r.messageKey, r.processInstanceKey, r.messageName, r.correlationKey, r.partitionId]),
+        [
+          ['2200', deliveries[0].message.messageKey, '5000', 'paid', 'order-1', 1],
+          ['2202', buffered.messageKey, '5002', 'paid', 'order-2', 1],
+        ],
+      );
+      assert.ok(!('correlationId' in rows.items[0]), 'the internal id is not part of the item');
+      const rejectedOnly = await store.correlation.publish(msg({ correlationKey: 'order-3' }));
+      assert.equal(rejectedOnly.deliveries.length, 0);
+      assert.equal((await store.projections.search('correlatedMessageSubscription', {})).page.totalItems, 2, 'only correlated messages are recorded');
+    });
+
     withStore('signal targets list open signal subscriptions and signal starts', async (store) => {
       await store.correlation.subscribe(sub('2060', { kind: 'signal', name: 'alarm', correlationKey: undefined }));
       await store.correlation.subscribe(sub('2062', { kind: 'signal', name: 'alarm', correlationKey: undefined, tenantId: 'x' }));
