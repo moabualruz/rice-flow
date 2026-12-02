@@ -13,7 +13,7 @@ import {
   resolveIncident as resolveIncidentDef,
   setVariables as setVariablesDef,
 } from '@moabualruz/rice-flow-bpmn-temporal';
-import { DeploymentError, DuplicateMessageError, NotCorrelatedError, type ProcessInstanceGateway } from '@moabualruz/rice-flow-runtime-services';
+import { DeploymentError, DuplicateMessageError, type EngineOptions, NotCorrelatedError, type ProcessInstanceGateway } from '@moabualruz/rice-flow-runtime-services';
 import { isStoreError, type RiceFlowStore } from '@moabualruz/rice-flow-store';
 import type { Client } from '@temporalio/client';
 import { GatewayError, GrpcCode } from '../errors.js';
@@ -25,7 +25,11 @@ type Row = Readonly<Record<string, unknown>>;
 /** The services the adapter drives: the `createRuntimeServices` result (U12). */
 export interface RuntimeServicesHandle {
   readonly deployments: {
-    deploy(request: { readonly resources: readonly { readonly name: string; readonly content: string }[]; readonly tenantId?: string }): Promise<unknown>;
+    deploy(request: {
+      readonly resources: readonly { readonly name: string; readonly content: string }[];
+      readonly tenantId?: string;
+      readonly options?: EngineOptions;
+    }): Promise<unknown>;
   };
   readonly router: {
     publish(request: JsonObject): Promise<{ readonly tenantId: string; readonly messageKey: string }>;
@@ -144,6 +148,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
       if (request.startInstructions?.length) throw notSupported('Start instructions', 'the workflow starts at the none start event only');
       const keyBlock = await projections.allocateKeys(blockSize);
       const processInstanceKey = keyBlock.start;
+      const options = (definition.options as EngineOptions | null | undefined) ?? undefined;
       await gateway.startInstance({
         definitionKey: String(definition.processDefinitionKey),
         processDefinitionVersion: Number(definition.version),
@@ -153,6 +158,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
         keyBlock,
         variables: (request.variables ?? {}) as never,
         ...(request.businessId !== undefined ? { businessId: request.businessId } : {}),
+        ...(options ? { options } : {}),
       });
       let variables: Readonly<Record<string, unknown>> = {};
       if (request.awaitCompletion) {
