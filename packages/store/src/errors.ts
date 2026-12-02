@@ -21,6 +21,9 @@ export class StoreError extends Error {
   }
 }
 
+/** By shape, not `instanceof`: a store error may come from another copy of this package (a bundled or linked build). */
 export function isStoreError(error: unknown, code?: StoreErrorCode): error is StoreError {
-  return error instanceof StoreError && (code === undefined || error.code === code);
+  if (!(error instanceof Error) || error.name !== 'StoreError') return false;
+  const actual = (error as { code?: unknown }).code;
+  return typeof actual === 'string' && (code === undefined || actual === code);
 }

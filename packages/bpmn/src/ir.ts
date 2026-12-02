@@ -15,16 +15,47 @@
 // 4. `sha256` is the SHA-256 of the canonical JSON (sorted keys, no whitespace) of the IR without its `sha256` field.
 // `validateIr` checks all four rules plus the schema and every cross reference; `sealIr` computes the hash.
 
+import type { IrJuelProgram } from '@moabualruz/rice-flow-juel';
 import type { EvaluatorIdentity, FeelProgram, Json } from './feel-contract.js';
 
 export const BPMN_IR_SCHEMA = 'rice-flow.bpmn-ir/1' as const;
 export type BpmnIrSchema = typeof BPMN_IR_SCHEMA;
 
 /**
- * A precompiled FEEL program or a static literal string. Camunda 8 writes FEEL with a leading `=`; anything else is a
- * static value.
+ * A compiled XPath expression (the BPMN 2.0.2 default expression language), evaluated by rice-flow-xpath. JSON plain:
+ * `ast` is the XQueryX parse tree as JSON; `namespaces` keeps the in-scope prefix bindings, because the XML is gone at
+ * runtime.
  */
-export type IrExpression = FeelProgram | string;
+export interface IrXPathProgram {
+  readonly kind: 'xpath';
+  readonly source: string;
+  readonly namespaces: Readonly<Record<string, string>>;
+  /** `boolean`: the effective boolean value (conditions); `value`: the value as JSON. */
+  readonly result: 'boolean' | 'value';
+  readonly ast: Json;
+  readonly evaluator: EvaluatorIdentity;
+}
+
+/** A compiled JUEL expression (Camunda 7 `${...}`): the IR form of the C10 contract, owned by rice-flow-juel (U14). */
+export type { IrJuelProgram, JuelExpectedType } from '@moabualruz/rice-flow-juel';
+
+/**
+ * An expression that is valid in none of the supported languages (ADR 0001 ruling 2026-12-01: it compiles and runs).
+ * Evaluating it raises an incident at runtime; deployment reports `bpmn.expression.unevaluable` as a warning.
+ */
+export interface IrUnevaluableProgram {
+  readonly kind: 'unevaluable';
+  readonly source: string;
+  /** The declared or default expression language URI. */
+  readonly language: string;
+  readonly reason: string;
+}
+
+/** Any compiled expression, discriminated by `kind`. FEEL programs keep the C1 kinds `expression` and `unaryTests`. */
+export type IrProgram = FeelProgram | IrXPathProgram | IrJuelProgram | IrUnevaluableProgram;
+
+/** A compiled expression or a static literal string. Camunda 8 writes FEEL with a leading `=`; anything else is static. */
+export type IrExpression = IrProgram | string;
 
 export interface BpmnIr {
   readonly schema: BpmnIrSchema;
@@ -34,6 +65,8 @@ export interface BpmnIr {
   readonly name?: string;
   readonly versionTag?: string;
   readonly feel: EvaluatorIdentity;
+  /** Evaluators of the other languages the IR uses, by program kind; omitted when every program is FEEL. */
+  readonly evaluators?: { readonly xpath?: EvaluatorIdentity; readonly juel?: EvaluatorIdentity };
   /** Flat, sorted by id. */
   readonly elements: readonly IrElement[];
   readonly flows: readonly IrFlow[];
@@ -47,6 +80,10 @@ export interface BpmnIr {
   readonly dataStores: readonly IrDataStore[];
   readonly collaboration?: IrCollaboration;
   readonly source: IrSource;
+  /** Process execution listeners (for example Camunda 8 process start and end listeners), run as jobs. */
+  readonly listeners?: readonly IrListener[];
+  /** Process level vendor data the engine does not execute (for example `zeebe:properties`), kept so export is lossless. */
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export interface IrSource {
@@ -86,6 +123,8 @@ interface IrElementBase {
 export interface IrEvent extends IrElementBase {
   readonly kind: IrEventKind;
   readonly event: IrEventDefinition;
+  /** Camunda 7 asynchronous continuations before or after the event (a persistence boundary; every Temporal step is one). */
+  readonly async?: IrAsync;
   /** Start events of event subprocesses and boundary events; omitted elsewhere. */
   readonly interrupting?: boolean;
   /** Boundary events: the activity id they are attached to. */
@@ -119,8 +158,10 @@ export interface IrTask extends IrElementBase {
 export interface IrGateway extends IrElementBase {
   readonly kind: 'gateway';
   readonly gatewayType: IrGatewayType;
+  /** Camunda 7 asynchronous continuations before or after the gateway. */
+  readonly async?: IrAsync;
   /** Complex gateway activation condition. */
-  readonly activation?: FeelProgram;
+  readonly activation?: IrProgram;
   /** Event-based gateways that instantiate the process. */
   readonly instantiate?: boolean;
   /** Event-based instantiating gateways: exclusive (one event) or parallel (all events) instantiation. */
@@ -136,6 +177,8 @@ export interface IrSubProcess extends IrElementBase {
   readonly triggeredByEvent: boolean;
   readonly transaction: boolean;
   readonly adHoc?: IrAdHoc;
+  /** An ad hoc subprocess that runs as a job (the Camunda 8 agent implementation of a task definition). */
+  readonly binding?: JobBinding;
   readonly io?: IoMapping;
   readonly loop?: LoopSpec;
   readonly compensation?: string;
@@ -172,10 +215,10 @@ export interface IrAsync {
 
 export interface IrAdHoc {
   readonly ordering: 'parallel' | 'sequential';
-  readonly completionCondition?: FeelProgram;
+  readonly completionCondition?: IrProgram;
   readonly cancelRemainingInstances: boolean;
   /** Activities to activate when the subprocess starts (Camunda 8 active elements collection). */
-  readonly activeElements?: FeelProgram;
+  readonly activeElements?: IrProgram;
 }
 
 // ---- Bindings ----------------------------------------------------------------------------------
@@ -187,7 +230,7 @@ export interface JobBinding {
   /** The job type, or the activity type for native bindings. */
   readonly type: IrExpression;
   /** A count, or a FEEL program producing one (Camunda 8 allows a retries expression). */
-  readonly retries: number | FeelProgram;
+  readonly retries: number | IrProgram;
   readonly headers: Readonly<Record<string, string>>;
   readonly taskQueue?: string;
 }
@@ -221,7 +264,7 @@ export interface DecisionBinding {
 /** A FEEL script task: evaluates `expression` and stores the result. */
 export interface FeelScript {
   readonly kind: 'feelScript';
-  readonly expression: FeelProgram;
+  readonly expression: IrProgram;
   readonly resultVariable: string;
 }
 
@@ -248,7 +291,7 @@ export type LoopSpec = IrStandardLoop | IrMultiInstance;
 
 export interface IrStandardLoop {
   readonly kind: 'standard';
-  readonly condition?: FeelProgram;
+  readonly condition?: IrProgram;
   readonly testBefore: boolean;
   readonly maximum?: number;
 }
@@ -258,12 +301,12 @@ export interface IrMultiInstance {
   readonly sequential: boolean;
   /** Id of the multi-instance body scope. */
   readonly body: string;
-  readonly cardinality?: FeelProgram;
-  readonly inputCollection?: FeelProgram;
+  readonly cardinality?: IrProgram;
+  readonly inputCollection?: IrProgram;
   readonly inputElement?: string;
   readonly outputCollection?: string;
-  readonly outputElement?: FeelProgram;
-  readonly completionCondition?: FeelProgram;
+  readonly outputElement?: IrProgram;
+  readonly completionCondition?: IrProgram;
   readonly behavior: 'all' | 'one' | 'complex' | 'none';
 }
 
@@ -271,8 +314,10 @@ export interface IrMultiInstance {
 
 /** A timer: a literal ISO 8601 value or a FEEL program producing one. */
 export interface IrTimer {
-  readonly kind: 'date' | 'duration' | 'cycle';
-  readonly value: IrExpression;
+  /** Absent when the timer event definition has no timeDate, timeDuration or timeCycle. */
+  readonly kind?: 'date' | 'duration' | 'cycle';
+  /** Absent when the value is empty: the timer never fires (ADR 0001 coordinator default 2026-12-01). */
+  readonly value?: IrExpression;
 }
 
 export type IrSingleEventDefinition =
@@ -286,7 +331,8 @@ export type IrSingleEventDefinition =
   | { readonly type: 'escalation'; readonly escalation?: string }
   /** `activity` absent means compensate the whole scope. */
   | { readonly type: 'compensation'; readonly activity?: string; readonly waitForCompletion: boolean }
-  | { readonly type: 'conditional'; readonly condition: FeelProgram; readonly variableNames?: readonly string[]; readonly variableEvents?: readonly string[] }
+  /** `condition` absent: the condition was empty, so the event never triggers. */
+  | { readonly type: 'conditional'; readonly condition?: IrProgram; readonly variableNames?: readonly string[]; readonly variableEvents?: readonly string[] }
   /** Link throw events carry the resolved catch element id in `target`. */
   | { readonly type: 'link'; readonly name: string; readonly target?: string }
   | { readonly type: 'cancel' }
@@ -304,9 +350,11 @@ export interface IrFlow {
   readonly scope: string;
   readonly source: string;
   readonly target: string;
-  readonly condition?: FeelProgram;
+  readonly condition?: IrProgram;
   readonly isDefault: boolean;
   readonly name?: string;
+  /** Vendor data the engine does not execute (for example Camunda 7 `camunda:properties` on a flow), kept for export. */
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export type IrScopeKind = 'process' | 'subProcess' | 'eventSubProcess' | 'transaction' | 'adHocSubProcess' | 'multiInstanceBody';
@@ -327,26 +375,30 @@ export interface IrScope {
 export interface IrMessage {
   readonly id: string;
   readonly name: IrExpression;
-  readonly correlationKey?: FeelProgram;
+  readonly correlationKey?: IrProgram;
   /** Camunda 8 message time to live for buffered start messages, as ISO 8601 duration. */
   readonly timeToLive?: string;
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export interface IrSignal {
   readonly id: string;
   readonly name: IrExpression;
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export interface IrError {
   readonly id: string;
   readonly code?: IrExpression;
   readonly name?: string;
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export interface IrEscalation {
   readonly id: string;
   readonly code?: IrExpression;
   readonly name?: string;
+  readonly extensions?: Readonly<Record<string, Json>>;
 }
 
 export interface IrDataObject {

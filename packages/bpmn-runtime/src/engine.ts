@@ -6,7 +6,7 @@
 // Temporal workflow sandbox.
 import type { ExpressionEvaluator } from './expressions.js';
 import { type Graph, graphOf } from './graph.js';
-import type { BpmnIr, FeelProgram, IoParameter, IrElement, IrEventDefinition, IrExpression, IrFlow, JobBinding, UserTaskBinding } from './ir.js';
+import type { BpmnIr, IoParameter, IrElement, IrEventDefinition, IrExpression, IrFlow, IrProgram, JobBinding, UserTaskBinding } from './ir.js';
 import { compareKeys, EngineFault, KEY_LOW_WATERMARK, KEY_REQUEST_COUNT, remainingKeys, sortedKeys, visibleVariables } from './state.js';
 import { nextCycle, scheduleTimer } from './time.js';
 import type {
@@ -216,7 +216,7 @@ export class Run {
     }
   }
 
-  evaluate(program: FeelProgram, variables: JsonObject): Outcome<Json> {
+  evaluate(program: IrProgram, variables: JsonObject): Outcome<Json> {
     const result = this.feel.evaluate(program, { variables, now: this.env.now });
     return result.ok ? ok(result.value) : fail('EXTRACT_VALUE_ERROR', `failed to evaluate '${program.source}': ${result.message}`);
   }
@@ -668,6 +668,8 @@ export class Run {
   armEvent(owner: ElementInstanceState, elementId: string, def: IrEventDefinition, interrupting: boolean, conditionScope: string, fireNow = true): Outcome<'armed' | 'fired'> {
     switch (def.type) {
       case 'timer': {
+        // An empty timer never fires (ADR 0001 coordinator default 2026-12-01): the event waits with no trigger.
+        if (def.timer.kind === undefined || def.timer.value === undefined) return ok('armed');
         const v = this.value(def.timer.value, this.visible(conditionScope));
         if (!v.ok) return v;
         const scheduled = scheduleTimer(def.timer.kind, v.value, this.env.now);
@@ -688,7 +690,9 @@ export class Run {
         return ok('armed');
       }
       case 'message': {
-        const resolved = this.messageOf(def.message ?? '', conditionScope);
+        // A catch that names no message (an interchange model) subscribes to nothing and never fires, like an empty timer.
+        if (def.message === undefined) return ok('armed');
+        const resolved = this.messageOf(def.message, conditionScope);
         if (!resolved.ok) return resolved;
         this.openSubscription(owner, elementId, 'message', resolved.value.name, resolved.value.correlationKey, interrupting);
         return ok('armed');
@@ -702,6 +706,8 @@ export class Run {
         return ok('armed');
       }
       case 'conditional': {
+        // An empty condition never becomes true, so the event never triggers.
+        if (def.condition === undefined) return ok('armed');
         const v = this.evaluate(def.condition, this.visible(conditionScope));
         if (!v.ok) return fail('CONDITION_ERROR', v.message);
         if (v.value === true && fireNow) {
@@ -1366,7 +1372,7 @@ export class Run {
       const owner = this.instance(trigger.ownerKey);
       if (!owner) continue;
       const def = this.conditionalDefinition(trigger.elementId);
-      if (!def) continue;
+      if (!def?.condition) continue;
       const scopeKey = this.conditionScope(owner, trigger);
       const v = this.evaluate(def.condition, this.visible(scopeKey));
       const now = v.ok && v.value === true;

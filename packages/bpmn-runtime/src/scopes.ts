@@ -487,7 +487,10 @@ export class Engine extends Run {
       items = [...(v.value as Json[])];
       total = items.length;
     } else if (loop.cardinality) {
-      const v = this.evaluate(loop.cardinality, vars);
+      const evaluated = this.evaluate(loop.cardinality, vars);
+      // A cardinality written as text (Camunda 7 `loopCardinality` bodies such as "5") counts as its integer.
+      const v =
+        evaluated.ok && typeof evaluated.value === 'string' && /^\d+$/.test(evaluated.value.trim()) ? { ok: true as const, value: Number(evaluated.value.trim()) } : evaluated;
       if (!v.ok || typeof v.value !== 'number' || !Number.isInteger(v.value) || v.value < 0) {
         this.raise(body, 'EXTRACT_VALUE_ERROR', v.ok ? `loop cardinality of '${element.id}' is not a non-negative integer: ${JSON.stringify(v.value)}` : v.message, {
           kind: 'activate',
@@ -497,8 +500,8 @@ export class Engine extends Run {
       }
       total = v.value;
     } else {
-      this.raise(body, 'EXTRACT_VALUE_ERROR', `multi-instance '${element.id}' has neither an input collection nor a cardinality`, { kind: 'activate', key: body.key });
-      return;
+      // Neither a collection nor a cardinality (a marker modelled without data, as in interchange models): one instance.
+      total = 1;
     }
     const state: LoopState = { counter: 0, total, completed: 0, active: 0 };
     if (items) state.items = items;

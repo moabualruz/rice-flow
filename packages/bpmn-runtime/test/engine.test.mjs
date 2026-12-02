@@ -188,3 +188,11 @@ test('engine options are fixed at start: a later start cannot change them', () =
   assert.deepEqual(again.options, { terminateEndEvent: 'terminate' });
   assert.deepEqual(initialState().options, {});
 });
+
+test('a send task with a message and no binding publishes the message and completes (plan C5)', () => {
+  const sendTask = { kind: 'task', id: 'send', scope: 'p', taskType: 'send', io: { inputs: [], outputs: [] }, message: 'm' };
+  const ir = process({ elements: [start('s'), sendTask, end('e')], flows: chain('s', 'send', 'e'), messages: [{ id: 'm', name: 'orderShipped' }] });
+  const { commands } = step(ir, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  assert.equal(commands.find((c) => c.type === 'publishMessage')?.payload.name, 'orderShipped');
+  assert.ok(commands.some((c) => c.type === 'complete'));
+});

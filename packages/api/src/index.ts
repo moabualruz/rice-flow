@@ -5,6 +5,7 @@ export * from './camunda/entities.js';
 export * from './camunda/module.js';
 export * from './camunda/problem.js';
 export * from './camunda/runtime.js';
+export * from './camunda/runtime-adapter.js';
 export * from './errors.js';
 export * from './gateway.js';
 export * from './generated/temporal-rpcs.js';

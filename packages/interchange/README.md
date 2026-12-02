@@ -88,9 +88,15 @@ see its `ATTRIBUTION.md`; `test/miwg/vendor-corpus.mjs --verify` checks the dige
    five, all in C.8.1: three dangling references to an undefined `triso:unspecified`, which the reader warns about, and two
    duplicate vendor attributes.
 3. A second read and write must reproduce the export exactly, with no warnings.
-4. Every process compiles to the IR or to the pinned expression-class and value-class diagnostics. A structure-class code
-   fails, per the G2 decision in ADR 0001. Today 25 of 39 processes compile; the 14 refusals are XPath, JUEL or DMN MODEL
-   language expressions and empty timers or conditions.
+4. Every one of the 39 processes compiles to the IR, with its pinned warnings, through FEEL, XPath (`rice-flow-xpath`)
+   and JUEL (`rice-flow-juel`), per the ADR 0001 ruling of 2026-12-01. The warnings pin the coordinator defaults:
+   - empty conditions become no condition;
+   - empty timers never fire;
+   - Camunda 8 `=`, Trisotech FEEL and DMN literal expressions are read as FEEL;
+   - the C.3.0 condition `Service Level == 'Premium'` is valid in no language, so it compiles to an unevaluable program
+     that raises an incident when evaluated.
+
+   "Runs" is proven by the reducer and by U11 on a Temporal dev server.
 
 Every IR must also hash the same from a separate parse of the same bytes.
 
