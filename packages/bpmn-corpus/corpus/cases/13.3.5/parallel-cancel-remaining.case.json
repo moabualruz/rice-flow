@@ -1,0 +1,33 @@
+{
+  "id": "13.3.5/parallel-cancel-remaining",
+  "clause": "13.3.5",
+  "title": "Parallel ad-hoc sub-process: selected activities run at once; when the completion condition turns true the remaining instances are cancelled (cancelRemainingInstances defaults to true)",
+  "bpmn": "parallel-cancel-remaining.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [
+    { "type": "start", "variables": { "done": false } },
+    { "type": "activateElements", "element": "adhoc", "elements": ["a", "b"] },
+    { "type": "userTaskCompleted", "element": "a", "variables": { "done": true } }
+  ],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "adhoc", "transition": "activated", "instance": 1 },
+    {
+      "unordered": [
+        [{ "element": "a", "transition": "activated", "instance": 1 }, { "command": "createUserTask", "match": { "element": "a" } }],
+        [{ "element": "b", "transition": "activated", "instance": 1 }, { "command": "createUserTask", "match": { "element": "b" } }]
+      ]
+    },
+    { "element": "a", "transition": "completed", "instance": 1 },
+    { "command": "cancelUserTask", "match": { "element": "b" } },
+    { "element": "b", "transition": "terminated", "instance": 1 },
+    { "element": "adhoc", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "done": true } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

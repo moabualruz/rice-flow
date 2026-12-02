@@ -1,0 +1,18 @@
+{
+  "id": "13.5.1/conditional-start-event",
+  "clause": "13.5.1",
+  "title": "A conditional start event creates an instance when its condition becomes true",
+  "bpmn": "conditional-start-event.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start", "startEvent": "condStart", "variables": { "stock": 12 } }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "condStart", "transition": "activated", "instance": 1 },
+    { "element": "condStart", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": { "variables": { "stock": 12 } } }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

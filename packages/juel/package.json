@@ -18,10 +18,13 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "node tools/identity.mjs && tsc -p tsconfig.json",
+    "typecheck": "node tools/identity.mjs --check && tsc -p tsconfig.json --noEmit",
     "test": "node --test test/*.test.mjs",
     "prepublishOnly": "node ../../scripts/publish.mjs guard"
+  },
+  "dependencies": {
+    "re2js": "2.10.0"
   },
   "publishConfig": {
     "access": "restricted"
@@ -31,7 +34,9 @@
       "entries": [
         "src/index.ts"
       ],
-      "allowedModules": []
+      "allowedModules": [
+        "re2js"
+      ]
     }
   }
 }

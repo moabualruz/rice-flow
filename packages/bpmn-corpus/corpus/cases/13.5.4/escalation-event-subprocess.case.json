@@ -1,0 +1,44 @@
+{
+  "id": "13.5.4/escalation-event-subprocess",
+  "clause": "13.5.4",
+  "title": "A non-interrupting escalation event sub-process runs beside its parent's main flow when an escalation is thrown inside it",
+  "bpmn": "escalation-event-subprocess.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "jobCompleted", "element": "work" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "sub", "transition": "activated", "instance": 1 },
+    { "element": "subStart", "transition": "activated", "instance": 1 },
+    { "element": "subStart", "transition": "completed", "instance": 1 },
+    { "element": "raise", "transition": "activated", "instance": 1 },
+    { "element": "raise", "transition": "escalated", "instance": 1 },
+    {
+      "unordered": [
+        [
+          { "element": "onLate", "transition": "activated", "instance": 1 },
+          { "element": "lateStart", "transition": "activated", "instance": 1 },
+          { "element": "lateStart", "transition": "completed", "instance": 1 },
+          { "element": "lateEnd", "transition": "activated", "instance": 1 },
+          { "element": "lateEnd", "transition": "completed", "instance": 1 },
+          { "element": "onLate", "transition": "completed", "instance": 1 }
+        ],
+        [
+          { "element": "raise", "transition": "completed", "instance": 1 },
+          { "element": "work", "transition": "activated", "instance": 1 },
+          { "command": "scheduleJob", "match": { "element": "work" } }
+        ]
+      ]
+    },
+    { "element": "work", "transition": "completed", "instance": 1 },
+    { "element": "subEnd", "transition": "activated", "instance": 1 },
+    { "element": "subEnd", "transition": "completed", "instance": 1 },
+    { "element": "sub", "transition": "completed", "instance": 1 },
+    { "element": "end", "transition": "activated", "instance": 1 },
+    { "element": "end", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

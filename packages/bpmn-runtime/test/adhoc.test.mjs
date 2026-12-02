@@ -34,7 +34,7 @@ test('selections are refused when they break the ordering, name the wrong elemen
   const job = Object.keys(state.jobs)[0];
   state = step(sequential, state, { type: 'jobCompleted', jobKey: job, payload: { variables: { done: true } } }, env).state;
   assert.equal(state.status, 'completed');
-  assert.deepEqual(adHocProblems(sequential, state, ah, ['b']), ["'ah' is not a running ad hoc subprocess instance"]);
+  assert.deepEqual(adHocProblems(sequential, state, ah, ['b']), [`'${ah}' is not a running ad hoc subprocess instance`]);
 });
 
 test('invalid active elements on entry raise an incident', () => {

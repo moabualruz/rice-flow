@@ -1,0 +1,57 @@
+{
+  "scenario": "routing-errors",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:18:02.192Z",
+  "exchanges": [
+    {
+      "name": "unknown path",
+      "request": {
+        "method": "POST",
+        "path": "/v2/nowhere",
+        "body": {}
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Not Found\",\"status\":404,\"detail\":\"No static resource v2/nowhere.\",\"instance\":\"/v2/nowhere\"}"
+      }
+    },
+    {
+      "name": "unsupported method",
+      "request": {
+        "method": "DELETE",
+        "path": "/v2/process-instances/1"
+      },
+      "response": {
+        "status": 405,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Method Not Allowed\",\"status\":405,\"detail\":\"Method 'DELETE' is not supported.\",\"instance\":\"/v2/process-instances/1\"}"
+      }
+    },
+    {
+      "name": "malformed json",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/search",
+        "rawBody": "not json"
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Failed to read request\",\"instance\":\"/v2/process-instances/search\"}"
+      }
+    },
+    {
+      "name": "path key not numeric",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-instances/abc"
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Failed to convert 'processInstanceKey' with value: 'abc'\",\"instance\":\"/v2/process-instances/abc\"}"
+      }
+    }
+  ]
+}

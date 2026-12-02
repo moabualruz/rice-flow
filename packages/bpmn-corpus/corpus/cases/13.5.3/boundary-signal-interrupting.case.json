@@ -1,0 +1,31 @@
+{
+  "id": "13.5.3/boundary-signal-interrupting",
+  "clause": "13.5.3",
+  "title": "An interrupting boundary signal event cancels its activity when the signal is broadcast",
+  "bpmn": "boundary-signal-interrupting.bpmn",
+  "clock": "2026-01-01T00:00:00Z",
+  "inputs": [{ "type": "start" }, { "type": "signal", "name": "stop" }],
+  "expected": [
+    { "element": "p", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "activated", "instance": 1 },
+    { "element": "start", "transition": "completed", "instance": 1 },
+    { "element": "t", "transition": "activated", "instance": 1 },
+    {
+      "unordered": [
+        [{ "command": "scheduleJob", "match": { "element": "t" } }],
+        [{ "command": "openSubscription", "match": { "element": "stopped", "kind": "signal", "name": "stop" } }]
+      ]
+    },
+    {
+      "unordered": [[{ "command": "closeSubscription", "match": { "element": "stopped" } }], [{ "command": "cancelJob", "match": { "element": "t" } }]]
+    },
+    { "element": "t", "transition": "terminated", "instance": 1 },
+    { "element": "stopped", "transition": "activated", "instance": 1 },
+    { "element": "stopped", "transition": "completed", "instance": 1 },
+    { "element": "endStopped", "transition": "activated", "instance": 1 },
+    { "element": "endStopped", "transition": "completed", "instance": 1 },
+    { "element": "p", "transition": "completed", "instance": 1 },
+    { "command": "complete", "match": {} }
+  ],
+  "source": { "origin": "owned", "license": "Apache-2.0" }
+}

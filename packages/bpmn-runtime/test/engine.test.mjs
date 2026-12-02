@@ -210,3 +210,11 @@ test('expression evaluators see the evaluating scope local variables apart from 
   assert.deepEqual(seen[1].local, { mine: 1, probed: 'x' });
   assert.equal(seen[1].variables.outer, 2);
 });
+
+test('a send task with a message and no binding publishes the message and completes (plan C5)', () => {
+  const sendTask = { kind: 'task', id: 'send', scope: 'p', taskType: 'send', io: { inputs: [], outputs: [] }, message: 'm' };
+  const ir = process({ elements: [start('s'), sendTask, end('e')], flows: chain('s', 'send', 'e'), messages: [{ id: 'm', name: 'orderShipped' }] });
+  const { commands } = step(ir, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  assert.equal(commands.find((c) => c.type === 'publishMessage')?.payload.name, 'orderShipped');
+  assert.ok(commands.some((c) => c.type === 'complete'));
+});

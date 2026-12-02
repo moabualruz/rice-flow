@@ -1,4 +1,29 @@
 export {
+  type Camunda7ArchiveResult,
+  type ProcessArchive,
+  type ProcessArchiveDeclaration,
+  parseProcessesXml,
+  readCamunda7Archive,
+  readCamunda7Deployment,
+  readZip,
+  type ZipEntry,
+} from './camunda7/archive.js';
+export { CAMUNDA7_COVERAGE, type Camunda7Disposition } from './camunda7/coverage.js';
+export { CAMUNDA7_PLATFORM_VERSION, convertCamunda7ToCamunda8, exportCamunda7 } from './camunda7/export.js';
+export {
+  CAMUNDA7_ATTRIBUTES,
+  CAMUNDA7_DEFAULT_RETRIES,
+  type Camunda7IngestOptions,
+  expressionName,
+  ingestCamunda7,
+  JUEL_LANGUAGE,
+  type JuelCompiler,
+  type JuelExpectedType,
+  retriesFromCycle,
+  SCRIPT_PARAMETER_REASON,
+} from './camunda7/ingest.js';
+export { ENGINE_CONTEXT, isJuelExpression, JUEL_CODES, type JuelCode, type JuelTranslation, juelConstant, juelForFeel, translateJuel } from './camunda7/juel.js';
+export {
   type BundleDecisions,
   type BundleForm,
   type BundleProcess,
@@ -6,6 +31,7 @@ export {
   type DeploymentResource,
   dmnDecisionIds,
   type ResourceKind,
+  readBundle,
   readCamunda8Bundle,
   resourceKind,
 } from './camunda8/bundle.js';

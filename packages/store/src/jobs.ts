@@ -14,9 +14,14 @@
 //   retries 0 leaves the job FAILED with no retries: the incident state the workflow raises; updateRetries reopens it.
 //   fail variables are merged into the job variables before it becomes activatable again.
 // - Every outcome the workflow must learn (complete, error, fail to zero retries, fail with variables) is kept as a
-//   pending outcome with its own `outcomeId` until the broker has handed it to Temporal (`pendingOutcomes`, then
-//   `acknowledgeOutcome(outcomeId)`), so a crash between the table write and the async completion call never loses
-//   one. A pending outcome always carries the job's current task token.
+//   pending outcome with its own `outcomeId` until the broker has handed it to Temporal, so a crash between the table
+//   write and the async completion call never loses one.
+// - A task token is consumed by the one activity completion it carries. `pendingOutcomes` returns the oldest outcome of
+//   each job whose row holds a live token, with that token; `acknowledgeOutcome(outcomeId, handedToken)` removes the
+//   outcome and clears the row's token. A later outcome of the same job (a completion after a reported failure, or
+//   after an incident's retries were raised) waits until the workflow schedules the job again and `insert` binds the
+//   new activity's token. When Temporal no longer knows an activity, `releaseToken` clears the token and the outcome
+//   keeps waiting for the next one, so no completion is ever dropped.
 // - Priority is a signed 32-bit integer, default 0, higher first.
 import type { EntityRow } from './entities.js';
 import type { Key } from './keys.js';
@@ -72,8 +77,8 @@ export type JobOutcome =
 export interface PendingOutcome {
   readonly outcomeId: Key;
   readonly jobKey: Key;
-  /** The job's current task token. */
-  readonly taskToken: string | null;
+  /** The live task token of the activity this outcome completes. */
+  readonly taskToken: string;
   readonly outcome: JobOutcome;
   readonly job: JobRow;
 }
@@ -88,9 +93,12 @@ export interface JobTable {
   claim(type: string, worker: string, max: number, leaseMs: number, waitMs: number, options?: ClaimOptions): Promise<JobRow[]>;
   resolve(jobKey: Key, outcome: JobOutcome): Promise<JobRow>;
   get(jobKey: Key): Promise<JobRow | undefined>;
-  /** Oldest first. */
+  /** The oldest outcome of each job holding a live task token, oldest first. */
   pendingOutcomes(limit: number): Promise<PendingOutcome[]>;
-  acknowledgeOutcome(outcomeId: Key): Promise<void>;
+  /** The outcome reached Temporal with `handedToken`: remove it and consume that token. */
+  acknowledgeOutcome(outcomeId: Key, handedToken: string): Promise<void>;
+  /** Temporal no longer knows the activity of `token`: clear it so the job's outcomes wait for its next activity. */
+  releaseToken(jobKey: Key, token: string): Promise<void>;
 }
 
 /** Outcomes the workflow must learn about (the rest only change the row). */

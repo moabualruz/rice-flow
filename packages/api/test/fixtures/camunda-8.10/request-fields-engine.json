@@ -1,0 +1,152 @@
+{
+  "scenario": "request-fields-engine",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-11-30T21:37:02.462Z",
+  "exchanges": [
+    {
+      "name": "complete job variables",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/1/completion",
+        "body": {
+          "variables": {}
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'COMPLETE' rejected with code 'NOT_FOUND': Expected to complete job with key '1', but no such job was found\",\"instance\":\"/v2/jobs/1/completion\"}"
+      }
+    },
+    {
+      "name": "complete job result",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/1/completion",
+        "body": {
+          "result": {}
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Cannot map value 'null' for type 'result'. Use any of the following values: [userTask, adHocSubProcess]\",\"instance\":\"/v2/jobs/1/completion\"}"
+      }
+    },
+    {
+      "name": "fail job fields",
+      "request": {
+        "method": "POST",
+        "path": "/v2/jobs/1/failure",
+        "body": {
+          "retries": 0,
+          "errorMessage": "e",
+          "retryBackOff": 0,
+          "variables": {}
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'FAIL' rejected with code 'NOT_FOUND': Expected to fail job with key '1', but no such job was found\",\"instance\":\"/v2/jobs/1/failure\"}"
+      }
+    },
+    {
+      "name": "update job changeset",
+      "request": {
+        "method": "PATCH",
+        "path": "/v2/jobs/1",
+        "body": {
+          "changeset": {
+            "retries": 1,
+            "timeout": 1000,
+            "priority": 1
+          }
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'UPDATE' rejected with code 'NOT_FOUND': Expected to update job with key '1', but no such job was found\",\"instance\":\"/v2/jobs/1\"}"
+      }
+    },
+    {
+      "name": "update job operation reference",
+      "request": {
+        "method": "PATCH",
+        "path": "/v2/jobs/1",
+        "body": {
+          "changeset": {},
+          "operationReference": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"At least one of [retries, timeout, priority] is required.\",\"instance\":\"/v2/jobs/1\"}"
+      }
+    },
+    {
+      "name": "complete user task fields",
+      "request": {
+        "method": "POST",
+        "path": "/v2/user-tasks/1/completion",
+        "body": {
+          "variables": {},
+          "action": "complete"
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'COMPLETE' rejected with code 'NOT_FOUND': Expected to complete user task with key '1', but no such user task was found\",\"instance\":\"/v2/user-tasks/1/completion\"}"
+      }
+    },
+    {
+      "name": "update user task fields",
+      "request": {
+        "method": "PATCH",
+        "path": "/v2/user-tasks/1",
+        "body": {
+          "changeset": {},
+          "action": "update"
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'UPDATE' rejected with code 'NOT_FOUND': Expected to update user task with key '1', but no such user task was found\",\"instance\":\"/v2/user-tasks/1\"}"
+      }
+    },
+    {
+      "name": "cancel operation reference",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/1/cancellation",
+        "body": {
+          "operationReference": 1
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'CANCEL' rejected with code 'NOT_FOUND': Expected to cancel a process instance with key '1', but no such process was found\",\"instance\":\"/v2/process-instances/1/cancellation\"}"
+      }
+    },
+    {
+      "name": "resolve operation reference",
+      "request": {
+        "method": "POST",
+        "path": "/v2/incidents/1/resolution",
+        "body": {
+          "operationReference": 1
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'RESOLVE' rejected with code 'NOT_FOUND': Expected to resolve incident with key '1', but no such incident was found\",\"instance\":\"/v2/incidents/1/resolution\"}"
+      }
+    }
+  ]
+}

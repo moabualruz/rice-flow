@@ -16,6 +16,9 @@ import {
   validateIr,
   XPATH_LANGUAGE,
 } from '@moabualruz/rice-flow-bpmn';
+import type { Json } from '@moabualruz/rice-flow-feel';
+import { juelCompiler } from '@moabualruz/rice-flow-juel';
+import { JUEL_LANGUAGE } from './camunda7/ingest.js';
 import type { BpmnCompile, CompileInput, CompileOutput } from './convert.js';
 import type { ConversionDiagnostic } from './diagnostics.js';
 import { isFeelProgram } from './feel.js';
@@ -34,6 +37,9 @@ export const compileCamunda: BpmnCompile = async (input: CompileInput): Promise<
     resourceSha256: input.resourceSha256,
     format: input.format,
     defaultExpressionLanguage: FEEL_LANGUAGE,
+    languages: { juel: juelCompiler },
+    // The fragments carry the Camunda bindings; the plan C5 defaults would bind tasks the converters chose to leave unbound.
+    defaultTaskBindings: false,
   });
   const diagnostics: ConversionDiagnostic[] = [];
   const irs: BpmnIr[] = [];
@@ -54,11 +60,19 @@ export const compileCamunda: BpmnCompile = async (input: CompileInput): Promise<
 
 // ---- 1. Base expression sites -------------------------------------------------------------------
 
+// A program is written in its own language, so `compileBpmn` compiles it the same way (JUEL with `languages.juel`, which
+// applies the site's expected type); a literal is marked non-FEEL.
 function setText(expression: ModdleElement | undefined, value: IrExpression | undefined): void {
   if (!expression || value === undefined) return;
-  if (isFeelProgram(value)) {
+  if (typeof value !== 'string' && value.kind === 'juel') {
+    expression.set('body', value.source);
+    expression.set('language', JUEL_LANGUAGE);
+  } else if (isFeelProgram(value)) {
     expression.set('body', value.source);
     expression.set('language', FEEL_LANGUAGE);
+  } else if (typeof value !== 'string') {
+    expression.set('body', value.source);
+    expression.set('language', 'language' in value ? value.language : XPATH_LANGUAGE);
   } else {
     expression.set('body', value);
     expression.set('language', XPATH_LANGUAGE);
@@ -69,7 +83,7 @@ function normalize(elementsById: Readonly<Record<string, ModdleElement>>, fragme
   for (const [id, fragment] of fragments) {
     const element = elementsById[id];
     if (!element) continue;
-    const ex = fragment.expressions ?? {};
+    const ex: Partial<Record<ExpressionSite, IrExpression>> = { ...fragment.expressions };
     for (const [site, value] of Object.entries(ex) as [ExpressionSite, NonNullable<(typeof ex)[ExpressionSite]>][]) {
       switch (site) {
         case 'condition':
@@ -91,8 +105,8 @@ function normalize(elementsById: Readonly<Record<string, ModdleElement>>, fragme
     // Loops and ad hoc completion conditions: the fragment holds the compiled programs; the base text must compile too.
     const loop = child(element, 'loopCharacteristics');
     if (loop && fragment.loop?.kind === 'multiInstance') {
-      if (fragment.loop.cardinality) setText(child(loop, 'loopCardinality'), fragment.loop.cardinality);
-      if (fragment.loop.completionCondition) setText(child(loop, 'completionCondition'), fragment.loop.completionCondition);
+      setText(child(loop, 'loopCardinality'), fragment.loop.cardinality ?? ex.loopCardinality);
+      setText(child(loop, 'completionCondition'), fragment.loop.completionCondition ?? ex.completionCondition);
     }
     if (fragment.adHoc?.completionCondition) setText(child(element, 'completionCondition'), fragment.adHoc.completionCondition);
     // A Camunda call activity names its process in an extension; the base attribute only has to be present.
@@ -120,23 +134,49 @@ function overlay(ir: BpmnIr, fragments: ReadonlyMap<string, ElementFragment>): B
       ...message,
       ...(f.expressions?.name !== undefined ? { name: f.expressions.name } : {}),
       ...(f.correlationKey !== undefined && isFeelProgram(f.correlationKey) ? { correlationKey: f.correlationKey } : {}),
+      ...withExtensions(f),
     };
   });
   const signals = ir.signals.map((signal) => {
-    const name = fragments.get(signal.id)?.expressions?.name;
-    return name === undefined ? signal : { ...signal, name };
+    const f = fragments.get(signal.id);
+    return f ? { ...signal, ...(f.expressions?.name !== undefined ? { name: f.expressions.name } : {}), ...withExtensions(f) } : signal;
   });
   const errors = ir.errors.map((error) => {
-    const code = fragments.get(error.id)?.expressions?.errorCode;
-    return code === undefined ? error : { ...error, code };
+    const f = fragments.get(error.id);
+    return f ? { ...error, ...(f.expressions?.errorCode !== undefined ? { code: f.expressions.errorCode } : {}), ...withExtensions(f) } : error;
   });
   const escalations = ir.escalations.map((escalation) => {
-    const code = fragments.get(escalation.id)?.expressions?.escalationCode;
-    return code === undefined ? escalation : { ...escalation, code };
+    const f = fragments.get(escalation.id);
+    return f ? { ...escalation, ...(f.expressions?.escalationCode !== undefined ? { code: f.expressions.escalationCode } : {}), ...withExtensions(f) } : escalation;
   });
-  const versionTag = fragments.get(ir.bpmnProcessId)?.extensions?.versionTag;
+  const process = fragments.get(ir.bpmnProcessId);
+  const { versionTag, ...processExtensions } = process?.extensions ?? {};
   const { sha256: _old, ...rest } = ir;
-  return sealIr({ ...rest, ...(typeof versionTag === 'string' ? { versionTag } : {}), elements, messages, signals, errors, escalations });
+  const body = {
+    ...rest,
+    ...(typeof versionTag === 'string' ? { versionTag } : {}),
+    ...(process?.listeners?.length ? { listeners: process.listeners } : {}),
+    ...(Object.keys(processExtensions).length ? { extensions: processExtensions } : {}),
+    elements,
+    messages,
+    signals,
+    errors,
+    escalations,
+  };
+  // JUEL programs the overlay placed (mappings, user task fields, scripts) pin the JUEL evaluator like compiled ones do.
+  const juel = !body.evaluators?.juel && hasJuel({ elements, messages, signals, errors, escalations });
+  return sealIr({ ...body, ...(juel ? { evaluators: { ...body.evaluators, juel: juelCompiler.identity } } : {}) });
+}
+
+function hasJuel(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(hasJuel);
+  if (!value || typeof value !== 'object') return false;
+  if ((value as { kind?: unknown }).kind === 'juel' && 'evaluator' in value) return true;
+  return Object.values(value).some(hasJuel);
+}
+
+function withExtensions(f: ElementFragment): { extensions?: Readonly<Record<string, Json>> } {
+  return f.extensions && Object.keys(f.extensions).length ? { extensions: f.extensions } : {};
 }
 
 function overlayElement(element: IrElement, f: ElementFragment): IrElement {
@@ -149,7 +189,15 @@ function overlayElement(element: IrElement, f: ElementFragment): IrElement {
     case 'task':
       return { ...element, ...common, ...async, ...(f.binding ? { binding: f.binding } : {}), ...(f.io ? { io: f.io } : {}), ...(f.loop ? { loop: f.loop } : {}) };
     case 'subProcess':
-      return { ...element, ...common, ...async, ...(f.io ? { io: f.io } : {}), ...(f.loop ? { loop: f.loop } : {}), ...(f.adHoc ? { adHoc: f.adHoc } : {}) };
+      return {
+        ...element,
+        ...common,
+        ...async,
+        ...(f.binding && f.binding.kind === 'job' ? { binding: f.binding } : {}),
+        ...(f.io ? { io: f.io } : {}),
+        ...(f.loop ? { loop: f.loop } : {}),
+        ...(f.adHoc ? { adHoc: f.adHoc } : {}),
+      };
     case 'callActivity':
       return {
         ...element,

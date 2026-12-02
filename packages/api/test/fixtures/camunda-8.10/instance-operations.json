@@ -1,0 +1,315 @@
+{
+  "scenario": "instance-operations",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-12-01T07:08:29.903Z",
+  "exchanges": [
+    {
+      "name": "deploy",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"deploymentKey\":\"2251799813685322\",\"tenantId\":\"<default>\",\"deployments\":[{\"processDefinition\":{\"processDefinitionId\":\"rf-ops\",\"processDefinitionVersion\":1,\"resourceName\":\"rf-ops.bpmn\",\"tenantId\":\"<default>\",\"processDefinitionKey\":\"2251799813685323\"},\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":null,\"resource\":null}]}"
+      }
+    },
+    {
+      "name": "create instance",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "processDefinitionId": "rf-ops",
+          "variables": {
+            "n": 1
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-ops\",\"processDefinitionVersion\":1,\"tenantId\":\"<default>\",\"variables\":{},\"processDefinitionKey\":\"2251799813685323\",\"processInstanceKey\":\"2251799813685324\",\"tags\":[],\"businessId\":null}"
+      }
+    },
+    {
+      "name": "resume while active",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/2251799813685324/resumption"
+      },
+      "response": {
+        "status": 409,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_STATE\",\"status\":409,\"detail\":\"Command 'RESUME' rejected with code 'INVALID_STATE': Expected to resume a process instance with key '2251799813685324', but it is not currently suspended\",\"instance\":\"/v2/process-instances/2251799813685324/resumption\"}"
+      }
+    },
+    {
+      "name": "suspend",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/2251799813685324/suspension"
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "suspend again",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/2251799813685324/suspension"
+      },
+      "response": {
+        "status": 409,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_STATE\",\"status\":409,\"detail\":\"Command 'SUSPEND' rejected with code 'INVALID_STATE': Expected to suspend a process instance with key '2251799813685324', but it is already suspended\",\"instance\":\"/v2/process-instances/2251799813685324/suspension\"}"
+      }
+    },
+    {
+      "name": "suspended state",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-instances/2251799813685324"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-ops\",\"processDefinitionName\":\"rf-ops process\",\"processDefinitionVersion\":1,\"processDefinitionVersionTag\":null,\"startDate\":\"2026-12-01T07:08:12.603Z\",\"endDate\":null,\"state\":\"SUSPENDED\",\"suspendedDate\":\"2026-12-01T07:08:12.676Z\",\"hasIncident\":false,\"tenantId\":\"<default>\",\"processInstanceKey\":\"2251799813685324\",\"processDefinitionKey\":\"2251799813685323\",\"parentProcessInstanceKey\":null,\"parentElementInstanceKey\":null,\"rootProcessInstanceKey\":\"2251799813685324\",\"tags\":[],\"businessId\":null}"
+      }
+    },
+    {
+      "name": "resume",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/2251799813685324/resumption"
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "active state",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-instances/2251799813685324"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-ops\",\"processDefinitionName\":\"rf-ops process\",\"processDefinitionVersion\":1,\"processDefinitionVersionTag\":null,\"startDate\":\"2026-12-01T07:08:12.603Z\",\"endDate\":null,\"state\":\"ACTIVE\",\"suspendedDate\":null,\"hasIncident\":false,\"tenantId\":\"<default>\",\"processInstanceKey\":\"2251799813685324\",\"processDefinitionKey\":\"2251799813685323\",\"parentProcessInstanceKey\":null,\"parentElementInstanceKey\":null,\"rootProcessInstanceKey\":\"2251799813685324\",\"tags\":[],\"businessId\":null}"
+      }
+    },
+    {
+      "name": "delete while active",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/2251799813685324/deletion"
+      },
+      "response": {
+        "status": 409,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_STATE\",\"status\":409,\"detail\":\"Command 'DELETE' rejected with code 'INVALID_STATE': Expected to delete history for process instance with key '2251799813685324', but it is still active.\",\"instance\":\"/v2/process-instances/2251799813685324/deletion\"}"
+      }
+    },
+    {
+      "name": "set variables",
+      "request": {
+        "method": "PUT",
+        "path": "/v2/element-instances/2251799813685324/variables",
+        "body": {
+          "variables": {
+            "n": 2,
+            "m": "x"
+          }
+        }
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "set variables local",
+      "request": {
+        "method": "PUT",
+        "path": "/v2/element-instances/2251799813685324/variables",
+        "body": {
+          "variables": {
+            "l": 1
+          },
+          "local": true
+        }
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "set variables reference",
+      "request": {
+        "method": "PUT",
+        "path": "/v2/element-instances/2251799813685324/variables",
+        "body": {
+          "variables": {
+            "r": 1
+          },
+          "operationReference": 1
+        }
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "resolve incidents malformed body",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/2251799813685324/incident-resolution",
+        "rawBody": "not json"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"batchOperationKey\":\"2251799813685338\",\"batchOperationType\":\"RESOLVE_INCIDENT\"}"
+      }
+    },
+    {
+      "name": "variables after set",
+      "request": {
+        "method": "POST",
+        "path": "/v2/variables/search",
+        "body": {
+          "filter": {
+            "processInstanceKey": "2251799813685324"
+          },
+          "sort": [
+            {
+              "field": "name"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"items\":[{\"value\":\"1\",\"isTruncated\":false,\"name\":\"l\",\"tenantId\":\"<default>\",\"variableKey\":\"2251799813685334\",\"scopeKey\":\"2251799813685324\",\"processInstanceKey\":\"2251799813685324\",\"rootProcessInstanceKey\":\"2251799813685324\"},{\"value\":\"\\\"x\\\"\",\"isTruncated\":false,\"name\":\"m\",\"tenantId\":\"<default>\",\"variableKey\":\"2251799813685332\",\"scopeKey\":\"2251799813685324\",\"processInstanceKey\":\"2251799813685324\",\"rootProcessInstanceKey\":\"2251799813685324\"},{\"value\":\"2\",\"isTruncated\":false,\"name\":\"n\",\"tenantId\":\"<default>\",\"variableKey\":\"2251799813685325\",\"scopeKey\":\"2251799813685324\",\"processInstanceKey\":\"2251799813685324\",\"rootProcessInstanceKey\":\"2251799813685324\"},{\"value\":\"1\",\"isTruncated\":false,\"name\":\"r\",\"tenantId\":\"<default>\",\"variableKey\":\"2251799813685336\",\"scopeKey\":\"2251799813685324\",\"processInstanceKey\":\"2251799813685324\",\"rootProcessInstanceKey\":\"2251799813685324\"}],\"page\":{\"totalItems\":4,\"hasMoreTotalItems\":false,\"startCursor\":\"WyJsIiwyMjUxNzk5ODEzNjg1MzM0XQ==\",\"endCursor\":\"WyJyIiwyMjUxNzk5ODEzNjg1MzM2XQ==\"}}"
+      }
+    },
+    {
+      "name": "assign business id",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/2251799813685324/business-id-assignment",
+        "body": {
+          "businessId": "rf-b-1"
+        }
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "assign same business id",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/2251799813685324/business-id-assignment",
+        "body": {
+          "businessId": "rf-b-1"
+        }
+      },
+      "response": {
+        "status": 409,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_STATE\",\"status\":409,\"detail\":\"Command 'ASSIGN' rejected with code 'INVALID_STATE': Expected to assign a business id to process instance with key '2251799813685324', but it already has a business id assigned\",\"instance\":\"/v2/process-instances/2251799813685324/business-id-assignment\"}"
+      }
+    },
+    {
+      "name": "assign other business id",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/2251799813685324/business-id-assignment",
+        "body": {
+          "businessId": "rf-b-2"
+        }
+      },
+      "response": {
+        "status": 409,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_STATE\",\"status\":409,\"detail\":\"Command 'ASSIGN' rejected with code 'INVALID_STATE': Expected to assign a business id to process instance with key '2251799813685324', but it already has a business id assigned\",\"instance\":\"/v2/process-instances/2251799813685324/business-id-assignment\"}"
+      }
+    },
+    {
+      "name": "resolve incidents",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/2251799813685324/incident-resolution"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"batchOperationKey\":\"2251799813685339\",\"batchOperationType\":\"RESOLVE_INCIDENT\"}"
+      }
+    },
+    {
+      "name": "cancel",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/2251799813685324/cancellation"
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "terminated state",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-instances/2251799813685324"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-ops\",\"processDefinitionName\":\"rf-ops process\",\"processDefinitionVersion\":1,\"processDefinitionVersionTag\":null,\"startDate\":\"2026-12-01T07:08:12.603Z\",\"endDate\":\"2026-12-01T07:08:29.127Z\",\"state\":\"TERMINATED\",\"suspendedDate\":null,\"hasIncident\":false,\"tenantId\":\"<default>\",\"processInstanceKey\":\"2251799813685324\",\"processDefinitionKey\":\"2251799813685323\",\"parentProcessInstanceKey\":null,\"parentElementInstanceKey\":null,\"rootProcessInstanceKey\":\"2251799813685324\",\"tags\":[],\"businessId\":\"rf-b-1\"}"
+      }
+    },
+    {
+      "name": "delete",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/2251799813685324/deletion"
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    },
+    {
+      "name": "delete again",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/2251799813685324/deletion"
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    }
+  ]
+}

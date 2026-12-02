@@ -2,7 +2,8 @@
 // the IR from the base BPMN tree and merges each fragment into the element with the same id. Until the bpmn package lands
 // the compiler is injected, and `fragmentsFromIr` is the inverse that export uses to write an IR back out.
 import { createHash } from 'node:crypto';
-import type { BpmnIr, IrElement, IrFlow, IrSource } from '@moabualruz/rice-flow-bpmn';
+import type { BpmnIr, IrElement, IrExpression, IrFlow, IrSource } from '@moabualruz/rice-flow-bpmn';
+import type { Json } from '@moabualruz/rice-flow-feel';
 import type { ConversionDiagnostic } from './diagnostics.js';
 import type { FeelCompiler } from './feel.js';
 import type { ElementFragment, IngestResult } from './fragment.js';
@@ -106,20 +107,29 @@ export function fragmentsFromIr(ir: BpmnIr): Map<string, ElementFragment> {
     const fragment = flowFragment(flow);
     if (fragment) out.set(flow.id, fragment);
   }
-  // The IR keeps the process version tag; process listeners and other process extension data have no IR field yet.
-  if (ir.versionTag !== undefined) out.set(ir.bpmnProcessId, { element: ir.bpmnProcessId, bpmnType: 'bpmn:Process', extensions: { versionTag: ir.versionTag } });
+  const processExtensions = { ...ir.extensions, ...(ir.versionTag !== undefined ? { versionTag: ir.versionTag } : {}) };
+  if (ir.listeners?.length || Object.keys(processExtensions).length) {
+    out.set(ir.bpmnProcessId, {
+      element: ir.bpmnProcessId,
+      bpmnType: 'bpmn:Process',
+      ...(ir.listeners?.length ? { listeners: [...ir.listeners] } : {}),
+      ...(Object.keys(processExtensions).length ? { extensions: processExtensions } : {}),
+    });
+  }
   for (const message of ir.messages) {
     const fragment: ElementFragment = { element: message.id, bpmnType: 'bpmn:Message' };
     if (message.correlationKey) fragment.correlationKey = message.correlationKey;
     if (typeof message.name !== 'string') fragment.expressions = { name: message.name };
+    if (message.extensions) fragment.extensions = { ...message.extensions };
     if (Object.keys(fragment).length > 2) out.set(message.id, fragment);
   }
-  for (const signal of ir.signals) if (typeof signal.name !== 'string') out.set(signal.id, { element: signal.id, bpmnType: 'bpmn:Signal', expressions: { name: signal.name } });
-  for (const error of ir.errors)
-    if (error.code !== undefined && typeof error.code !== 'string') out.set(error.id, { element: error.id, bpmnType: 'bpmn:Error', expressions: { errorCode: error.code } });
-  for (const escalation of ir.escalations)
-    if (escalation.code !== undefined && typeof escalation.code !== 'string')
-      out.set(escalation.id, { element: escalation.id, bpmnType: 'bpmn:Escalation', expressions: { escalationCode: escalation.code } });
+  const root = (id: string, bpmnType: string, expressions: ElementFragment['expressions'] | undefined, extensions: Readonly<Record<string, Json>> | undefined) => {
+    if (expressions || extensions) out.set(id, { element: id, bpmnType, ...(expressions ? { expressions } : {}), ...(extensions ? { extensions: { ...extensions } } : {}) });
+  };
+  const feelOnly = (value: IrExpression | undefined) => (value !== undefined && typeof value !== 'string' ? value : undefined);
+  for (const s of ir.signals) root(s.id, 'bpmn:Signal', feelOnly(s.name) && { name: s.name }, s.extensions);
+  for (const r of ir.errors) root(r.id, 'bpmn:Error', feelOnly(r.code) && { errorCode: r.code as IrExpression }, r.extensions);
+  for (const r of ir.escalations) root(r.id, 'bpmn:Escalation', feelOnly(r.code) && { escalationCode: r.code as IrExpression }, r.extensions);
   return out;
 }
 
@@ -135,6 +145,7 @@ function elementFragment(element: IrElement): ElementFragment | undefined {
       if (element.async && (element.async.before || element.async.after)) fragment.async = element.async;
       break;
     case 'subProcess':
+      if (element.binding) fragment.binding = element.binding;
       if (element.loop) fragment.loop = element.loop;
       if (element.adHoc) fragment.adHoc = element.adHoc;
       if (element.io && (element.io.inputs.length || element.io.outputs.length)) fragment.io = element.io;
@@ -159,9 +170,10 @@ function elementFragment(element: IrElement): ElementFragment | undefined {
       if (element.io && (element.io.inputs.length || element.io.outputs.length)) fragment.io = element.io;
       const definitions = element.event.type === 'multiple' ? element.event.definitions : [element.event];
       for (const event of definitions) {
-        if (event.type === 'timer') fragment.expressions = { ...fragment.expressions, [timerSite(event.timer.kind)]: event.timer.value };
+        if (event.type === 'timer' && event.timer.kind !== undefined && event.timer.value !== undefined)
+          fragment.expressions = { ...fragment.expressions, [timerSite(event.timer.kind)]: event.timer.value };
         if (event.type === 'conditional') {
-          fragment.expressions = { ...fragment.expressions, condition: event.condition };
+          if (event.condition !== undefined) fragment.expressions = { ...fragment.expressions, condition: event.condition };
           if (event.variableNames || event.variableEvents)
             fragment.conditionalFilter = { ...(event.variableNames ? { variables: event.variableNames } : {}), ...(event.variableEvents ? { events: event.variableEvents } : {}) };
         }

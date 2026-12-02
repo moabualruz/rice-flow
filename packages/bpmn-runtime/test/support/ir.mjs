@@ -104,7 +104,12 @@ export function process({ id = 'p', elements: input, flows = [], messages = [], 
   const scopes = [{ id, kind: 'process' }];
   for (const e of elements) {
     if (e.kind === 'subProcess')
-      scopes.push({ id: e.inner, kind: e.triggeredByEvent ? 'eventSubProcess' : e.transaction ? 'transaction' : e.adHoc ? 'adHocSubProcess' : 'subProcess', parent: e.scope, owner: e.id });
+      scopes.push({
+        id: e.inner,
+        kind: e.triggeredByEvent ? 'eventSubProcess' : e.transaction ? 'transaction' : e.adHoc ? 'adHocSubProcess' : 'subProcess',
+        parent: e.scope,
+        owner: e.id,
+      });
     if (e.loop?.kind === 'multiInstance') scopes.push({ id: e.loop.body, kind: 'multiInstanceBody', parent: e.scope, owner: e.id });
   }
   const members = (scopeId) => elements.filter((e) => e.scope === scopeId);

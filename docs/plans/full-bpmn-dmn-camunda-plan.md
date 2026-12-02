@@ -89,7 +89,9 @@ table; `execution.setVariable` and similar host calls return effects the engine 
 or method is a runtime failure with a stable code, which the engine raises as an incident. How an IR expression records
 its language (FEEL, JUEL or XPath) belongs to U05 and U06. The IR stores `IrJuelProgram` (`kind`, `source`, `ast`, an
 optional `expectedType`, `evaluator`): `toIrJuelProgram` drops the fields derivable from the AST, and `evaluate` accepts
-either form.
+either form. `compileJuelCollection` compiles a Camunda 7 `camunda:list` or `camunda:map` parameter with JUEL entries to
+one program whose root is a rice-flow `list` or `map` node (EL 2.2 has no collection literal); it evaluates to a JSON
+array or object.
 
 ### C2 DMN (`rice-flow-dmn`)
 
@@ -169,6 +171,10 @@ Every `IrElement` may also carry `listeners?: readonly IrListener[]` (execution 
 `extensions?: Readonly<Record<string, Json>>` (vendor data the engine does not execute, such as `zeebe:properties` or a
 version tag, kept so export is lossless). `JobBinding.retries` accepts `number | FeelProgram` (Camunda 8 allows a FEEL
 retries expression). A `callActivity` binding also accepts `{ mode: 'versionTag'; versionTag }` as in `ResourceBinding`.
+The IR itself also carries optional process `listeners` and `extensions`; messages, signals, errors and escalations carry
+optional `extensions`; and a subprocess (an ad hoc subprocess run as a Camunda 8 agent job) carries an optional `binding:
+JobBinding`. The Camunda units overlay these from their fragments, so no vendor data is lost on the way to the IR. Sequence flows carry optional `extensions`, and events and gateways carry the optional `async` that activities
+already have (Camunda 7 `asyncBefore` and `asyncAfter`).
 
 `IrEventDefinition` covers none, message (name, correlation key program), signal, timer (date, duration or cycle program),
 error (code), escalation (code), compensation (activity ref, waitForCompletion), conditional (condition program, variable
@@ -188,20 +194,20 @@ table and id list sorted by id, optional fields omitted, scope ids are the proce
 `defaultExpressionLanguage` (BPMN default XPath); the execution corpus declares FEEL, so its runner needs no default, and
 Camunda 8 producers pass FEEL.
 
-Expression languages (ADR 0001 ruling 2026-12-01; proposed, lands with the U05 follow-up). Additive, so existing IR hashes
+Expression languages (ADR 0001 ruling 2026-12-01; landed with `rice-flow-xpath` and the `rice-flow-juel` compiler seam). Additive, so existing IR hashes
 stay: `FeelProgram` is unchanged (U01 owns it); every expression slot widens from `FeelProgram` to
-`IrProgram = FeelProgram | XPathProgram | JuelProgram`, discriminated by `kind`. `XPathProgram { kind: 'xpath'; source;
-version: '1.0' | '2.0'; namespaces: Record<prefix, uri>; ast: Json; evaluator }` carries the in-scope namespace bindings
-because the XML is gone at runtime; `JuelProgram` is the C-contract type of `rice-flow-juel` (U14). The IR pins one
+`IrProgram = FeelProgram | IrXPathProgram | IrJuelProgram | IrUnevaluableProgram`, discriminated by `kind`. `IrXPathProgram { kind: 'xpath'; source;
+namespaces: Record<prefix, uri>; result: 'boolean' | 'value'; ast: Json; evaluator }` (plus `IrUnevaluableProgram { kind:
+'unevaluable'; source; language; reason }` for a body valid in no language) carries the in-scope namespace bindings
+because the XML is gone at runtime; `IrJuelProgram` is re-exported from the C10 contract of `rice-flow-juel` (U14). The IR pins one
 evaluator identity per language used (`BpmnIr.evaluators`, omitted when only FEEL). `compileBpmn` takes per-language
 compilers by injection (`languages: { xpath?, juel? }`, like `feel`), so `bpmn` imports no evaluator. Compile-time
-rewrites with no IR change: a DMN MODEL `literalExpression` body unwraps to its declared language (other boxed kinds report
-a stable code); a body that fails in its declared language and has the Camunda 8 `=` form is FEEL, and the `${...}` form is
-JUEL. Runtime: one `evaluate(program, env)` dispatcher in `bpmn-runtime` (C4 `env` gains the per-language evaluators), so
-U07 and U11 do not switch on `kind`. The BPMN XPath extension functions (`bpmn:getDataObject` and the rest of the spec's
+rewrites with no IR change: a DMN MODEL `literalExpression` body unwraps to its declared language (other boxed kinds are unevaluable); a body that fails in its declared language and has the Camunda 8 `=` form is FEEL, and the `${...}` form is
+JUEL. Runtime: `byLanguage({ feel, xpath?, juel? })` in `bpmn-runtime` is the one dispatcher behind `env.feel` (an unevaluable
+program or a missing evaluator fails, which the engine raises as an incident), so U07 and U11 do not switch on `kind`. The BPMN XPath extension functions (`bpmn:getDataObject` and the rest of the spec's
 table) resolve against the variable scope; the JSON to XPath value mapping is documented with the evaluator. Empty timers
 and empty conditions follow the ADR 0001 coordinator defaults: an empty timer compiles to a timer event that never fires
-(`IrTimer.value` becomes optional; absent means never) with a warning, and an empty condition compiles to no condition with
+(`IrTimer.kind` and `value` become optional; no value means never; an empty conditional event condition likewise) with a warning, and an empty condition compiles to no condition with
 a warning. G2 runs are proven by the reducer corpus and by U11 running the 39 MIWG processes on a Temporal dev server.
 
 ### C4 Token engine (`rice-flow-bpmn-runtime`)
@@ -251,8 +257,10 @@ export type TraceEntry = { element: string; transition: 'activated' | 'completed
 export interface CorpusSubject { name: string; run(testCase: LoadedCase): SubjectResult | Promise<SubjectResult> }
 ```
 
-The corpus lives in its own package, `packages/bpmn-corpus` (`rice-flow-bpmn-corpus`), a test-only dependency of
-`bpmn-runtime`, `bpmn-temporal` and the end-to-end harness, so it gates the engine without depending on it. Inputs are
+The corpus lives in its own package, `packages/bpmn-corpus` (`rice-flow-bpmn-corpus`), a test-only package whose
+format, loader, matcher and runner depend on no engine. Its reducer subject compiles each case with `bpmn` and runs it on
+`bpmn-runtime`; a ratchet in the gate (`corpus/reducer-passing.json`, a list of passing case ids that only grows) makes
+engine changes keep or extend conformance. `bpmn-temporal` and the end-to-end harness plug in their own subjects. Inputs are
 `CorpusInput`, not raw `EngineEvent`: they name BPMN elements (and messages by name and correlation key) and each subject
 resolves the engine-generated job, timer and subscription ids from the commands it has seen. Subjects report element
 transitions and commands normalized to `{ command, element, ...fields }`. `instance` is a per-element label bound one to
@@ -262,14 +270,17 @@ matching rules, trace conventions and normalized command fields.
 
 Corpus models are plain BPMN 2.0 that the IR compiler (U05) and the reducer (U07, U08) must accept as follows:
 `definitions/@expressionLanguage` is FEEL and conditions are bare FEEL (no leading `=`); timer definitions are ISO 8601
-literals (`PT1H`, a date, `R/PT24H`); service, business rule and non-FEEL script tasks without a binding are jobs, a script
-task's job type being `script:<scriptFormat>`, and a send task with a message publishes it; loop and multi-instance
+literals (`PT1H`, a date, `R/PT24H`); service and business rule tasks without a binding are jobs whose type is the element id (3
+retries, no headers), a non-FEEL script task's job type is `script:<scriptFormat>`, a user task without a binding is a
+plain user task, and a send task with a message publishes it; loop and multi-instance
 expressions read `loopCounter` (1 based) and `numberOfInstances`, `numberOfActiveInstances`, `numberOfCompletedInstances`,
 `numberOfTerminatedInstances`; a complex gateway's activation condition reads `activationCount` (tokens on its incoming
 flows) and each incoming flow id as that gate's count, its outgoing conditions `waitingForStart`; process variables are the data context for data objects and data associations. In traces,
 the process is an element, a loop or multi-instance activity reports its outer instance under the same id (activated
 first, completed last), converging gateways report only when they fire, boundary and event sub-process start events only
-when triggered, and link throw and catch events report like other flow nodes. A case may set `options`; the first is
+when triggered, and link throw and catch events report like other flow nodes. A case may set
+`format: camunda8` (ingested by `rice-flow-camunda` first). The `activateElements` input selects ad-hoc sub-process
+activities (owner ruling 2026-12-01: ad-hoc sub-processes are supported); C4 needs a matching engine event. A case may set `options`; the first is
 `terminateEndEvent` (owner ruling 2026-12-01): `complete` by default (Camunda 8: the process, or the sub-process, completes
 after its other work is terminated) or `terminate` per deployment (BPMN 2.0.2 clause 13.5.6: the process is abnormally
 terminated). The engine and the Temporal adapter carry the option per deployment; the corpus covers both modes.
@@ -286,10 +297,12 @@ export interface ProjectionStore {
   query<E extends Entity>(entity: E, query: NormalizedQuery): Promise<BackendPage<E>>; // rice-flow native surfaces
   rank<E extends Entity>(entity: E, query: RankedTextQuery): Promise<RankedHit<E>[]>;  // relevance ranked text search
   get<E extends Entity>(entity: E, key: string): Promise<EntityRow<E> | undefined>;
-  allocateKeys(count: number): Promise<KeyBlock>;                    // bpmn-runtime KeyBlock: half-open [start, end)
+  latestVersion(entity, id, tenantId): Promise<EntityRow | undefined>; // primary read, never a lagging index
+  allocateKeys(count: number, operationId?: string): Promise<KeyBlock>; // bpmn-runtime KeyBlock [start, end); idempotent per id
 }
 export interface JobTable { insert(job: JobInsert): Promise<JobRow>; claim(type, worker, max, leaseMs, waitMs, options?): Promise<JobRow[]>;
-  resolve(jobKey, outcome: JobOutcome): Promise<JobRow>; get(jobKey); pendingOutcomes(limit); acknowledgeOutcome(outcomeId) }
+  resolve(jobKey, outcome: JobOutcome): Promise<JobRow>; get(jobKey); pendingOutcomes(limit);
+  acknowledgeOutcome(outcomeId, handedToken); releaseToken(jobKey, token) }
 export interface CorrelationTable { publish(message): Promise<PublishResult>; correlate(message): Promise<CorrelateResult | undefined>;
   subscribe(sub: Subscription): Promise<MessageRow | undefined>; unsubscribe(id); acknowledge(deliveryId): Promise<Delivery | undefined>;
   reject(deliveryId): Promise<Delivery | undefined>; replaceStartSubscriptions(bpmnProcessId, tenantId, starts);
@@ -313,7 +326,8 @@ export interface SearchBackend { search(entity, query: NormalizedQuery): Promise
   `KeyBlock` and the base `Subscription` are bpmn-runtime's types.
 - Jobs keep Camunda pull semantics: claims with `SKIP LOCKED`, Camunda 8.10 job leasing (lease tokens fence stale
   commands), retries with back-off and fail variables, the zero-retry incident state, signed 32-bit priorities, and pending
-  outcomes (own ids, current task token) the broker acknowledges after the Temporal async completion call.
+  outcomes (own ids) the broker acknowledges after the Temporal async completion call. A task token carries exactly one
+  outcome: later outcomes of a job wait until the workflow schedules it again, so none is ever lost to a spent token.
 - Projection rows change only under their own process instance; global entities take a null instance.
 - Correlation follows Zeebe publish semantics: buffer while the time to live lasts, deliver at most once per process,
   one delivery per subscription at a time (interrupting subscriptions are consumed, non-interrupting ones reopen),
@@ -432,8 +446,8 @@ U11, U12, U15, U16 -> U19 end to end                 U18 coexistence: independen
 | U04 | G1 green: every compliance level 2 and 3 test; differential run against `dmn-elements` and Floken with every divergence explained |
 | U05 | Every MIWG and corpus model compiles (the MIWG through every expression language, ADR 0001 ruling 2026-12-01); IR hash stable across runs; schema validation of every emitted IR |
 | U06 | G2 green |
-| U07 | Corpus cases tagged core produce their expected traces on the pure reducer; property tests (token conservation at parallel joins, inclusive join never deadlocks on reachable tokens) |
-| U08 | Corpus cases tagged scopes, compensation, transaction, multi-instance green |
+| U07 | Every corpus case tagged core is listed in the ratchet `packages/bpmn-corpus/corpus/reducer-passing.json` (the only corpus gate, ruling 2026-12-02), so it produces its expected trace on the pure reducer; property tests (token conservation at parallel joins, inclusive join never deadlocks on reachable tokens) |
+| U08 | Every corpus case tagged scopes, compensation, transaction, multi-instance or adhoc is listed in the ratchet `packages/bpmn-corpus/corpus/reducer-passing.json` |
 | U09 | Every case carries clause, provenance and license; runner reports per clause; no unlicensed fixture (provenance check) |
 | U10 | Shared contract suite green on both implementations; concurrent claim and correlation races (no double claim, no lost or duplicate delivery) |
 | U11 | G3 on a Temporal test server; continue-as-new under load preserves traces; replay of recorded histories; history stays below limits for a 100,000-step instance |

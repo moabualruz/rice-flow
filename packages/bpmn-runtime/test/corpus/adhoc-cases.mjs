@@ -103,7 +103,12 @@ export const adHocCases = [
     id: 'adhoc-wait-for-remaining',
     clause: '13.3.5 without cancelRemainingInstances the subprocess completes after the condition holds and the running activities end',
     ir: process({
-      elements: [start('s'), adHocSubProcess('ah', { activeElements: '["a", "b"]', completionCondition: 'done = true' }), ...inside('ah', serviceTask('a'), serviceTask('b')), end('e')],
+      elements: [
+        start('s'),
+        adHocSubProcess('ah', { activeElements: '["a", "b"]', completionCondition: 'done = true' }),
+        ...inside('ah', serviceTask('a'), serviceTask('b')),
+        end('e'),
+      ],
       flows: chain('s', 'ah', 'e'),
     }),
     inputs: [

@@ -323,7 +323,10 @@ export class Engine extends Run {
     if (!isActivity(element) || ('isForCompensation' in element && element.isForCompensation)) return;
     if (element.kind === 'subProcess' && element.triggeredByEvent) return;
     const scopeKey = instance.parentKey ?? this.state.processInstanceKey;
-    const handler = instance.role !== 'body' && 'compensation' in element ? element.compensation : undefined;
+    const handler =
+      instance.role === 'body'
+        ? undefined
+        : ((element.kind === 'task' || element.kind === 'subProcess' || element.kind === 'callActivity' ? element.compensation : undefined) ?? this.compensationEventSub(element));
     const inner = this.state.compensation.some((e) => e.scopeKey === instance.key);
     if (handler !== undefined) {
       if (inner) this.dropEntries(instance.key);
@@ -390,6 +393,15 @@ export class Engine extends Run {
     else this.completeSoon(owner);
   }
 
+  // A subprocess whose scope holds an event subprocess with a compensation start event is compensated by running that event
+  // subprocess (BPMN 2.0.2 13.5.5), in place of compensating its inner activities one by one.
+  compensationEventSub(element: IrElement): string | undefined {
+    if (element.kind !== 'subProcess' || element.triggeredByEvent) return undefined;
+    return this.graph
+      .elementsIn(element.inner)
+      .find((e) => e.kind === 'subProcess' && e.triggeredByEvent && this.graph.elementsIn(e.inner).some((s) => s.kind === 'startEvent' && s.event.type === 'compensation'))?.id;
+  }
+
   runHandler(s: CompensationStep, hostKey: string, ownerKey: string): void {
     const boundary = this.graph.boundaries(s.elementId).find((b) => b.kind === 'boundaryEvent' && b.event.type === 'compensation');
     if (boundary) {
@@ -399,6 +411,14 @@ export class Engine extends Run {
     }
     const handler = this.createInstance(s.handler, hostKey, 'element');
     handler.attrs = { compensating: s.instanceKey, compensatedElement: s.elementId, compensationOwner: ownerKey };
+    const element = this.graph.element(s.handler);
+    if (element.kind === 'subProcess' && element.triggeredByEvent) {
+      // A compensation event subprocess runs from its compensation start event.
+      const startEvent = this.graph.elementsIn(element.inner).find((e) => e.kind === 'startEvent' && e.event.type === 'compensation');
+      if (!startEvent || !this.initScope(handler, element.inner)) return;
+      this.completeSoon(this.createInstance(startEvent.id, handler.key), {});
+      return;
+    }
     this.activate(handler);
   }
 
@@ -469,7 +489,10 @@ export class Engine extends Run {
       items = [...(v.value as Json[])];
       total = items.length;
     } else if (loop.cardinality) {
-      const v = this.evaluate(loop.cardinality, vars, local);
+      const evaluated = this.evaluate(loop.cardinality, vars, local);
+      // A cardinality written as text (Camunda 7 `loopCardinality` bodies such as "5") counts as its integer.
+      const v =
+        evaluated.ok && typeof evaluated.value === 'string' && /^\d+$/.test(evaluated.value.trim()) ? { ok: true as const, value: Number(evaluated.value.trim()) } : evaluated;
       if (!v.ok || typeof v.value !== 'number' || !Number.isInteger(v.value) || v.value < 0) {
         this.raise(body, 'EXTRACT_VALUE_ERROR', v.ok ? `loop cardinality of '${element.id}' is not a non-negative integer: ${JSON.stringify(v.value)}` : v.message, {
           kind: 'activate',
@@ -479,8 +502,8 @@ export class Engine extends Run {
       }
       total = v.value;
     } else {
-      this.raise(body, 'EXTRACT_VALUE_ERROR', `multi-instance '${element.id}' has neither an input collection nor a cardinality`, { kind: 'activate', key: body.key });
-      return;
+      // Neither a collection nor a cardinality (a marker modelled without data, as in interchange models): one instance.
+      total = 1;
     }
     const state: LoopState = { counter: 0, total, completed: 0, active: 0 };
     if (items) state.items = items;
@@ -638,7 +661,10 @@ export class Engine extends Run {
       }
       const list = v.value === null ? [] : Array.isArray(v.value) ? v.value : [v.value];
       if (!list.every((x): x is string => typeof x === 'string')) {
-        this.raise(instance, 'EXTRACT_VALUE_ERROR', `active elements of '${element.id}' must be element ids, got ${JSON.stringify(v.value)}`, { kind: 'activate', key: instance.key });
+        this.raise(instance, 'EXTRACT_VALUE_ERROR', `active elements of '${element.id}' must be element ids, got ${JSON.stringify(v.value)}`, {
+          kind: 'activate',
+          key: instance.key,
+        });
         return;
       }
       initial = list;

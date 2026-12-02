@@ -1,0 +1,245 @@
+{
+  "scenario": "instance-operations-binding",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-12-01T07:08:12.381Z",
+  "exchanges": [
+    {
+      "name": "suspension 0 {}",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/1/suspension",
+        "body": {}
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'SUSPEND' rejected with code 'NOT_FOUND': Expected to suspend a process instance with key '1', but no such process was found\",\"instance\":\"/v2/process-instances/1/suspension\"}"
+      }
+    },
+    {
+      "name": "suspension 1 {\"operationReference\":1}",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/1/suspension",
+        "body": {
+          "operationReference": 1
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'SUSPEND' rejected with code 'NOT_FOUND': Expected to suspend a process instance with key '1', but no such process was found\",\"instance\":\"/v2/process-instances/1/suspension\"}"
+      }
+    },
+    {
+      "name": "suspension 2 {\"rfNope\":1}",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/1/suspension",
+        "body": {
+          "rfNope": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [rfNope] cannot be parsed\",\"instance\":\"/v2/process-instances/1/suspension\"}"
+      }
+    },
+    {
+      "name": "resumption 3 {\"operationReference\":1}",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/1/resumption",
+        "body": {
+          "operationReference": 1
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'RESUME' rejected with code 'NOT_FOUND': Expected to resume a process instance with key '1', but no such process was found\",\"instance\":\"/v2/process-instances/1/resumption\"}"
+      }
+    },
+    {
+      "name": "resumption 4 {\"rfNope\":1}",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/1/resumption",
+        "body": {
+          "rfNope": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [rfNope] cannot be parsed\",\"instance\":\"/v2/process-instances/1/resumption\"}"
+      }
+    },
+    {
+      "name": "deletion 5 {\"operationReference\":1}",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/1/deletion",
+        "body": {
+          "operationReference": 1
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Process Instance with key '1' not found\",\"instance\":\"/v2/process-instances/1/deletion\"}"
+      }
+    },
+    {
+      "name": "deletion 6 {\"rfNope\":1}",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/1/deletion",
+        "body": {
+          "rfNope": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [rfNope] cannot be parsed\",\"instance\":\"/v2/process-instances/1/deletion\"}"
+      }
+    },
+    {
+      "name": "business-id-assignment 7 {}",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/1/business-id-assignment",
+        "body": {}
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No businessId provided.\",\"instance\":\"/v2/process-instances/1/business-id-assignment\"}"
+      }
+    },
+    {
+      "name": "business-id-assignment 8 {\"businessId\":\"b-1\"}",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/1/business-id-assignment",
+        "body": {
+          "businessId": "b-1"
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Command 'ASSIGN' rejected with code 'NOT_FOUND': Expected to assign a business id to process instance with key '1', but no such process instance was found\",\"instance\":\"/v2/process-instances/1/business-id-assignment\"}"
+      }
+    },
+    {
+      "name": "business-id-assignment 9 {\"businessId\":\"b-1\",\"operationReference\":1}",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/1/business-id-assignment",
+        "body": {
+          "businessId": "b-1",
+          "operationReference": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [operationReference] cannot be parsed\",\"instance\":\"/v2/process-instances/1/business-id-assignment\"}"
+      }
+    },
+    {
+      "name": "business-id-assignment 10 {\"rfNope\":1}",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/1/business-id-assignment",
+        "body": {
+          "rfNope": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [rfNope] cannot be parsed\",\"instance\":\"/v2/process-instances/1/business-id-assignment\"}"
+      }
+    },
+    {
+      "name": "incident-resolution 11 {\"operationReference\":1}",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/1/incident-resolution",
+        "body": {
+          "operationReference": 1
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Process Instance with key '1' not found\",\"instance\":\"/v2/process-instances/1/incident-resolution\"}"
+      }
+    },
+    {
+      "name": "incident-resolution 12 {\"rfNope\":1}",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/1/incident-resolution",
+        "body": {
+          "rfNope": 1
+        }
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"NOT_FOUND\",\"status\":404,\"detail\":\"Process Instance with key '1' not found\",\"instance\":\"/v2/process-instances/1/incident-resolution\"}"
+      }
+    },
+    {
+      "name": "set variables empty",
+      "request": {
+        "method": "PUT",
+        "path": "/v2/element-instances/1/variables",
+        "body": {}
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"INVALID_ARGUMENT\",\"status\":400,\"detail\":\"No variables provided.\",\"instance\":\"/v2/element-instances/1/variables\"}"
+      }
+    },
+    {
+      "name": "set variables unknown",
+      "request": {
+        "method": "PUT",
+        "path": "/v2/element-instances/1/variables",
+        "body": {
+          "variables": {
+            "a": 1
+          },
+          "rfNope": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [rfNope] cannot be parsed\",\"instance\":\"/v2/element-instances/1/variables\"}"
+      }
+    },
+    {
+      "name": "set variables not a map",
+      "request": {
+        "method": "PUT",
+        "path": "/v2/element-instances/1/variables",
+        "body": {
+          "variables": [1]
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/problem+json",
+        "body": "{\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Request property [variables] cannot be parsed\",\"instance\":\"/v2/element-instances/1/variables\"}"
+      }
+    }
+  ]
+}
