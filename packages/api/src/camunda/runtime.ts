@@ -46,6 +46,7 @@ export const reasons = {
   deleteDraining: (key: string) => `Expected to delete process definition with key \`${key}\`, but it is already being deleted.`,
   createOnDraining: (id: string, version: number, key: string) =>
     `Expected to create instance of process with ID '${id}' and version ${version} (key ${key}), but it is being deleted`,
+  conditionalProcessNotFound: (key: string) => `Expected to evaluate conditional for process definition key '${key}', but no such process was found.`,
 } as const;
 
 export interface DeploymentResource {
@@ -284,6 +285,11 @@ export interface CamundaRuntime {
     readonly variables?: Readonly<Record<string, unknown>>;
     readonly tenantId: string;
   }): Promise<{ readonly tenantId: string; readonly signalKey: string }>;
+  evaluateConditionals(request: { readonly variables: Readonly<Record<string, unknown>>; readonly tenantId: string; readonly processDefinitionKey?: string }): Promise<{
+    readonly conditionalEvaluationKey: string;
+    readonly tenantId: string;
+    readonly processInstances: readonly { readonly processDefinitionKey: string; readonly processInstanceKey: string }[];
+  }>;
   assignUserTask(userTaskKey: string, request: { readonly assignee: string; readonly allowOverride?: boolean; readonly action?: string }, scope: TenantScope): Promise<void>;
   unassignUserTask(userTaskKey: string, scope: TenantScope): Promise<void>;
   completeUserTask(userTaskKey: string, request: { readonly variables?: Readonly<Record<string, unknown>>; readonly action?: string }, scope: TenantScope): Promise<void>;

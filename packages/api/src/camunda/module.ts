@@ -1003,6 +1003,33 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
       },
       'writer',
     );
+    add(
+      'POST',
+      '/conditionals/evaluation',
+      'evaluateConditionals',
+      async (c) => {
+        const body = bind<{ variables?: Record<string, unknown>; tenantId?: string; processDefinitionKey?: string }>(
+          obj({ variables: map, tenantId: str, processDefinitionKey: str }),
+          await bodyOf(c.req),
+        );
+        if (body.variables === undefined) throw invalidArgument('No variables provided.');
+        if (body.processDefinitionKey !== undefined && !KEY_VALUE.test(body.processDefinitionKey)) throw invalidKey('processDefinitionKey', body.processDefinitionKey);
+        const result = await runtime().evaluateConditionals({
+          variables: body.variables,
+          tenantId: tenantOf(c, body.tenantId),
+          ...(body.processDefinitionKey !== undefined ? { processDefinitionKey: body.processDefinitionKey } : {}),
+        });
+        return json(200, {
+          conditionalEvaluationKey: result.conditionalEvaluationKey,
+          tenantId: result.tenantId,
+          processInstances: result.processInstances.map((p) => ({
+            processDefinitionKey: p.processDefinitionKey,
+            processInstanceKey: p.processInstanceKey,
+          })),
+        });
+      },
+      'writer',
+    );
 
     const userTaskKey = (c: RouteContext) => parseLongParam('userTaskKey', c.params.userTaskKey as string);
     add(
