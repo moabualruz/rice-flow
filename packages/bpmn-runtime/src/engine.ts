@@ -868,6 +868,17 @@ export class Run {
   // Boundary events and event subprocess starts (scopes unit).
   fireScoped(_owner: ElementInstanceState, _trigger: TriggerState, _element: IrElement, _payload: JsonObject): void {}
 
+  // A sequence flow was taken: one record per traversal (Camunda sequence flows and history). Key: a fresh 64-bit key;
+  // elementId: the flow id; elementInstanceKey: the source element instance; scopeKey: the flow scope instance.
+  recordFlow(flow: IrFlow, source: ElementInstanceState, scopeKey: string): void {
+    this.record('sequenceFlow', 'taken', this.nextKey(), {
+      elementId: flow.id,
+      elementInstanceKey: source.key,
+      scopeKey,
+      value: { sourceElementId: flow.source, targetElementId: flow.target, takenAt: this.env.now },
+    });
+  }
+
   fireEventGateway(gateway: ElementInstanceState, trigger: TriggerState, payload: JsonObject): void {
     const scopeKey = gateway.parentKey;
     if (scopeKey === null) return;
@@ -876,6 +887,8 @@ export class Run {
     gateway.status = 'completing';
     this.recordElement('completed', gateway);
     this.removeInstance(gateway);
+    const taken = this.graph.outgoing(gateway.elementId).find((f) => f.target === trigger.elementId);
+    if (taken) this.recordFlow(taken, gateway, scopeKey);
     const target = this.createInstance(trigger.elementId, scopeKey);
     this.completeSoon(target, payload);
   }
@@ -1478,7 +1491,10 @@ export class Run {
       const target = element.event.target ?? this.graph.linkTarget(element.scope, element.event.name);
       if (target) this.enter(target, scopeKey);
     }
-    for (const flow of flows) this.enter(flow.target, scopeKey, flow.id);
+    for (const flow of flows) {
+      this.recordFlow(flow, instance, scopeKey);
+      this.enter(flow.target, scopeKey, flow.id);
+    }
     this.queue.push({ op: 'scopeCheck', key: scopeKey });
   }
 

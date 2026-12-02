@@ -218,3 +218,21 @@ test('a send task with a message and no binding publishes the message and comple
   assert.equal(commands.find((c) => c.type === 'publishMessage')?.payload.name, 'orderShipped');
   assert.ok(commands.some((c) => c.type === 'complete'));
 });
+
+test('every taken sequence flow is projected with its flow id, source instance, scope and time', () => {
+  const first = step(oneJob, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  const second = step(oneJob, first.state, { type: 'jobCompleted', jobKey: Object.keys(first.state.jobs)[0], payload: {} }, env);
+  const flows = [...first.commands, ...second.commands]
+    .filter((c) => c.type === 'project')
+    .flatMap((c) => c.records)
+    .filter((r) => r.valueType === 'sequenceFlow');
+  assert.deepEqual(
+    flows.map((r) => [r.intent, r.elementId, r.scopeKey, r.value]),
+    [
+      ['taken', 's->w', PI, { sourceElementId: 's', targetElementId: 'w', takenAt: DEFAULT_NOW }],
+      ['taken', 'w->e', PI, { sourceElementId: 'w', targetElementId: 'e', takenAt: DEFAULT_NOW }],
+    ],
+  );
+  assert.equal(new Set(flows.map((r) => r.key)).size, 2);
+  assert.ok(flows.every((r) => /^\d+$/.test(r.key) && /^\d+$/.test(r.elementInstanceKey)));
+});

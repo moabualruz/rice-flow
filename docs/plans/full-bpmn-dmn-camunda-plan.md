@@ -243,7 +243,9 @@ As built (U07): `env.feel` is an `ExpressionEvaluator` (JSON variables in, JSON 
 (U08): `start` takes an optional `processInstanceKey`, so a call activity child keeps the key its parent allocated. `start` also takes per-deployment `options`
 (`terminateEndEvent`, ADR 0001 ruling), kept in state for the life of the instance. The `activateElements` event
 (`{ elementInstanceKey, elements, variables? }`) selects activities of a running ad hoc subprocess; `adHocProblems` gives
-the refusal reasons for the update validator. Payload
+the refusal reasons for the update validator. Each taken sequence flow is a projection
+record (`valueType: sequenceFlow`, intent `taken`, a fresh key, the flow id as `elementId`, the source element instance, the
+scope, `{ sourceElementId, targetElementId, takenAt }`) for the store's sequence flow and history projections (C6). Payload
 shapes and the full type definitions are in `packages/bpmn-runtime/src/types.ts` and its README.
 
 ### C5 Execution trace (conformance corpus)
