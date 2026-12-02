@@ -107,6 +107,19 @@ describe('CamundaRuntime adapter', () => {
     assert.deepEqual(start.variables, { x: 1 });
   });
 
+  test('create forwards per-deployment options onto gateway.startInstance', async () => {
+    const { store, runtime, calls } = await setup();
+    await store.projections.write([
+      {
+        entity: 'processDefinition',
+        row: { ...definition, processDefinitionKey: '2251799813685251', version: 3, options: { terminateEndEvent: 'terminate' } } as never,
+      },
+    ]);
+    await runtime.createProcessInstance({ processDefinitionKey: '2251799813685251', tenantId: '<default>', variables: {} });
+    const start = calls.find((call) => call.kind === 'start')?.args as { options?: { terminateEndEvent?: string } };
+    assert.deepEqual(start.options, { terminateEndEvent: 'terminate' });
+  });
+
   test('create with awaitCompletion returns the fetched result variables', async () => {
     const { runtime } = await setup();
     const created = await runtime.createProcessInstance({ processDefinitionId: 'p', tenantId: '<default>', awaitCompletion: true, fetchVariables: ['b'] });

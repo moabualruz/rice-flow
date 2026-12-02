@@ -1,6 +1,7 @@
 // The instance activities that are not job, decision or projection work: key allocation, child process preparation,
 // and the message and signal throws of a running instance. Inputs are the process instance workflow's activity shapes
 // (rice-flow-bpmn-temporal); results use the store's half-open key blocks.
+import type { EngineOptions } from '@moabualruz/rice-flow-bpmn-runtime';
 import type { AllocateInstanceInput, BroadcastInput, PrepareChildInput } from '@moabualruz/rice-flow-bpmn-temporal';
 import { type KeyBlock, type RiceFlowStore, StoreError } from '@moabualruz/rice-flow-store';
 import { DEFAULT_TENANT, DuplicateMessageError, type MessageRouter } from './messages.js';
@@ -21,6 +22,7 @@ export interface PreparedChildResult {
   readonly bpmnProcessId: string;
   readonly processDefinitionVersion: number;
   readonly keyBlock: KeyBlock;
+  readonly options?: EngineOptions;
 }
 
 type Binding = { readonly mode: 'latest' | 'deployment' } | { readonly mode: 'versionTag'; readonly versionTag: string } | { readonly mode: 'version'; readonly version: number };
@@ -75,12 +77,14 @@ export function createInstanceActivities(options: { readonly store: RiceFlowStor
       if (!parent) throw new StoreError('not-found', `parent definition ${input.parentDefinitionKey} not found`);
       const row = await resolveCalled(bpmnProcessId, input.tenantId ?? DEFAULT_TENANT, bindingOf(child), parent.deploymentKey);
       const keyBlock = await store.projections.allocateKeys(INSTANCE_KEY_BLOCK);
+      const options = (row.options as EngineOptions | null | undefined) ?? undefined;
       return {
         definitionKey: String(row.processDefinitionKey),
         irSha256: String(row.irSha256),
         bpmnProcessId,
         processDefinitionVersion: Number(row.version),
         keyBlock,
+        ...(options ? { options } : {}),
       };
     },
     /** A signal throw event or signal end event: broadcast like `POST /v2/signals/broadcast`. */

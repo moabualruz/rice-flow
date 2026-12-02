@@ -1,7 +1,7 @@
 // The action of a timer start event Schedule. A Schedule names the workflows it starts after itself, so it starts this
 // short launcher, which allocates the process instance key and starts `pi-<processInstanceKey>` (ADR 0001 section 4).
 
-import type { JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
+import type { EngineOptions, JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
 import { ParentClosePolicy, proxyActivities, startChild } from '@temporalio/workflow';
 import { type BpmnInstanceActivities, DEFAULT_TENANT } from '../activities.js';
 import { PROCESS_INSTANCE_WORKFLOW, type ProcessInstanceInput, processInstanceWorkflowId } from '../definitions.js';
@@ -14,6 +14,7 @@ export interface TimerStartInput {
   readonly startEvent: string;
   readonly tenantId?: string;
   readonly variables?: JsonObject;
+  readonly options?: EngineOptions;
   /** Set the `Rf*` search attributes on the started instance (default true). */
   readonly searchAttributes?: boolean;
 }
@@ -30,6 +31,7 @@ export async function bpmnTimerStart(input: TimerStartInput): Promise<string> {
     ...(input.startEvent ? { startEvent: input.startEvent } : {}),
     keyBlock,
     tenantId: input.tenantId,
+    ...(input.options ? { options: input.options } : {}),
     ...(input.searchAttributes === false ? { searchAttributes: false } : {}),
   };
   await startChild(PROCESS_INSTANCE_WORKFLOW, {

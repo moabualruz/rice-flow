@@ -40,6 +40,7 @@ export function processInstanceInput(start: StartInstance) {
     irSha256: start.irSha256,
     variables: start.variables,
     ...(start.startEvent !== undefined ? { startEvent: start.startEvent } : {}),
+    ...(start.options !== undefined ? { options: start.options } : {}),
     keyBlock: start.keyBlock,
     tenantId: start.tenantId,
   };
@@ -110,6 +111,7 @@ export function createTemporalSchedules(options: TemporalOptions): TimerSchedule
         definitionKey: schedule.definitionKey,
         irSha256: schedule.irSha256,
         processDefinitionVersion: schedule.processDefinitionVersion,
+        ...(schedule.options ? { options: schedule.options } : {}),
       });
     },
     async remove(ref) {
