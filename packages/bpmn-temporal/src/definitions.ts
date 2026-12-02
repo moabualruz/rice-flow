@@ -1,7 +1,11 @@
 // Plan contract C8: the workflow surface of one BPMN process instance. Portable: official workflow APIs and types only,
 // so both the workflow bundle and clients import the same definitions.
+
+import type { BpmnIr } from '@moabualruz/rice-flow-bpmn';
+import type { ChildRequest, EngineCommand, EngineState, JobRequest, Json, JsonObject, KeyBlock, MigrationPlan, ModificationPlan } from '@moabualruz/rice-flow-bpmn-runtime';
 import { defineQuery, defineSignal, defineUpdate } from '@temporalio/workflow';
-import type { BpmnIr, ChildRequest, EngineState, JobRequest, Json, KeyBlock, MigrationPlan, ModificationPlan, Subscription } from './contracts.js';
+
+export type { BpmnIr, EngineState, Json, JsonObject, KeyBlock };
 
 export const PROCESS_INSTANCE_WORKFLOW = 'bpmnProcessInstance';
 export const TIMER_START_WORKFLOW = 'bpmnTimerStart';
@@ -26,34 +30,52 @@ export const BPMN_PATCH_IDS: Readonly<Record<string, string>> = Object.freeze({}
 export interface ParentRef {
   readonly workflowId: string;
   readonly processInstanceKey: string;
+  /** The parent's key for the call (the engine's `childKey`); the child instance has its own process instance key. */
   readonly childKey: string;
+  /** The call activity element instance in the parent. */
+  readonly elementInstanceKey: string;
+  /** The root of the call hierarchy. */
+  readonly rootProcessInstanceKey: string;
 }
 
+/**
+ * Plan contract C8 input. The process instance key is `keyBlock.start` (the engine derives every other key from the
+ * block), so the API allocates one block per instance and the workflow id is `pi-<keyBlock.start>`.
+ */
 export interface ProcessInstanceInput {
-  readonly processInstanceKey: string;
   readonly definitionKey: string;
   readonly irSha256: string;
-  readonly variables: Json;
+  /** The definition version, for projection rows; the deployment service knows it when it starts the instance. */
+  readonly processDefinitionVersion: number;
+  readonly variables: JsonObject;
   readonly startEvent?: string;
   readonly keyBlock: KeyBlock;
+  /** Camunda tenant; `<default>` when omitted. */
   readonly tenantId?: string;
+  readonly businessId?: string | null;
   readonly parent?: ParentRef;
+  /** Set the `Rf*` search attributes on this instance and its children (default: worker's `searchAttributes` option). */
+  readonly searchAttributes?: boolean;
   /** Set only by continue-as-new. */
   readonly resumed?: CarriedState;
 }
 
-/** Everything a run hands to its successor: reducer state plus what the adapter must re-arm or remember. */
+/** A child instance the parent started: the engine's request and the workflow it runs as. */
+export interface OpenChild {
+  readonly request: ChildRequest;
+  /** Unset until the child workflow started. */
+  readonly workflowId?: string;
+}
+
+/**
+ * Everything a run hands to its successor. Engine state holds timers (with their due time), subscriptions, user
+ * tasks, incidents and the input dedupe window; the adapter adds only what it must issue again: open jobs and children.
+ */
 export interface CarriedState {
   readonly engine: EngineState;
-  readonly sequence: number;
   readonly runs: number;
-  readonly seenInputs: readonly string[];
-  readonly timers: readonly { readonly timerId: string; readonly at: string }[];
   readonly jobs: readonly JobRequest[];
-  readonly children: readonly ChildRequest[];
-  readonly subscriptions: readonly Subscription[];
-  readonly userTasks: readonly string[];
-  readonly incidents: readonly string[];
+  readonly children: readonly OpenChild[];
 }
 
 export interface ProcessInstanceResult {
@@ -66,10 +88,15 @@ export interface InputId {
   /** Caller chosen id; a repeated id is answered from the first delivery and never applied twice. */
   readonly inputId: string;
 }
+/**
+ * A message for an open subscription. Sent with update-with-start for a message start event: while the new instance has
+ * not started, the message is its start (its variables join the start variables) and the update is acknowledged once
+ * the start event ran; `subscriptionId` is then the start subscription and not checked.
+ */
 export interface DeliverMessageInput extends InputId {
   readonly subscriptionId: string;
   readonly messageKey: string;
-  readonly variables: Json;
+  readonly variables: JsonObject;
 }
 export interface CompleteUserTaskInput extends InputId {
   readonly userTaskKey: string;
@@ -77,7 +104,9 @@ export interface CompleteUserTaskInput extends InputId {
 }
 export interface SetVariablesInput extends InputId {
   readonly scopeKey: string;
-  readonly variables: Json;
+  readonly variables: JsonObject;
+  /** Set the variables in this scope only, never propagating to the scope that already holds them. */
+  readonly local?: boolean;
 }
 export interface ModifyInput extends InputId {
   readonly plan: ModificationPlan;
@@ -86,9 +115,15 @@ export interface MigrateInput extends InputId {
   readonly plan: MigrationPlan;
   readonly targetDefinitionKey: string;
   readonly targetIrSha256: string;
+  readonly targetProcessDefinitionVersion: number;
 }
 export interface ResolveIncidentInput extends InputId {
   readonly incidentKey: string;
+}
+export interface ActivateElementsInput extends InputId {
+  readonly elementInstanceKey: string;
+  readonly elements: readonly string[];
+  readonly variables?: JsonObject;
 }
 export interface BroadcastSignalInput extends InputId {
   readonly name: string;
@@ -102,7 +137,7 @@ export interface ChildFinishedInput extends InputId {
 
 export interface UpdateAck {
   readonly accepted: true;
-  /** The projection sequence after the input was applied. */
+  /** The engine's projection sequence after the input was applied and its records were written. */
   readonly sequence: number;
 }
 
@@ -112,6 +147,7 @@ export const setVariables = defineUpdate<UpdateAck, [SetVariablesInput]>('setVar
 export const modify = defineUpdate<UpdateAck, [ModifyInput]>('modify');
 export const migrate = defineUpdate<UpdateAck, [MigrateInput]>('migrate');
 export const resolveIncident = defineUpdate<UpdateAck, [ResolveIncidentInput]>('resolveIncident');
+export const activateElements = defineUpdate<UpdateAck, [ActivateElementsInput]>('activateElements');
 
 export const broadcastSignal = defineSignal<[BroadcastSignalInput]>('broadcastSignal');
 export const cancel = defineSignal<[InputId]>('cancel');
@@ -121,6 +157,6 @@ export const childFinished = defineSignal<[ChildFinishedInput]>('childFinished')
 export const elementInstancesQuery = defineQuery<Json>('elementInstances');
 export const variablesQuery = defineQuery<Json>('variables');
 export const tokensQuery = defineQuery<Json>('tokens');
-export const stateQuery = defineQuery<{ readonly engine: EngineState; readonly sequence: number; readonly runs: number }>('state');
-
-export type { BpmnIr };
+/** The commands the engine returned in this run, in order; registered only with the `commandLog` option (tests). */
+export const commandLogQuery = defineQuery<readonly EngineCommand[]>('commandLog');
+export const stateQuery = defineQuery<{ readonly engine: EngineState; readonly runs: number }>('state');

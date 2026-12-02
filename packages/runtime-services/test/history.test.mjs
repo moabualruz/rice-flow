@@ -24,6 +24,41 @@ test('the call hierarchy runs from the root instance to the instance', async () 
     { processInstanceKey: '200', processDefinitionKey: '20', processDefinitionName: 'middle' },
     { processInstanceKey: '300', processDefinitionKey: '30', processDefinitionName: 'leaf' },
   ]);
-  assert.deepEqual(await h.history.callHierarchy('100'), [{ processInstanceKey: '100', processDefinitionKey: '10', processDefinitionName: 'Root process' }]);
+  assert.deepEqual(await h.history.callHierarchy('100'), []);
   await assert.rejects(h.history.callHierarchy('1'), (e) => e.code === 'not-found');
+});
+
+test('sequence flows list every taken flow in the order taken, from real engine output', async () => {
+  const h = makeHarness();
+  const { initialState, step } = await import('../../bpmn-runtime/src/index.ts');
+  const { testEvaluator } = await import('../../bpmn-runtime/test/support/feel.mjs');
+  const { chain, end, process, serviceTask, start } = await import('../../bpmn-runtime/test/support/ir.mjs');
+  const model = process({ id: 'flows', elements: [start('s'), serviceTask('w', 'pay'), end('e')], flows: chain('s', 'w', 'e') });
+  const keys = { start: '2251799813690000', end: '2251799813691000' };
+  const env = { now: '2026-01-01T00:00:00.000Z', feel: testEvaluator };
+  const first = step(model, initialState(), { type: 'start', variables: {}, key: keys }, env);
+  const jobKey = Object.keys(first.state.jobs)[0];
+  const second = step(model, first.state, { type: 'jobCompleted', jobKey, payload: {} }, env);
+  const records = [...first.commands, ...second.commands].filter((c) => c.type === 'project').flatMap((c) => c.records);
+  const context = { at: env.now, tenantId: '<default>', processDefinitionKey: '40', processDefinitionId: 'flows', processDefinitionVersion: 1 };
+  await h.project({ records, context });
+  const flows = await h.history.sequenceFlows(keys.start);
+  assert.deepEqual(Object.keys(flows.items[0]), [
+    'sequenceFlowId',
+    'processInstanceKey',
+    'rootProcessInstanceKey',
+    'processDefinitionKey',
+    'processDefinitionId',
+    'elementId',
+    'tenantId',
+  ]);
+  const expected = model.flows.map((f) => f.id);
+  assert.deepEqual(
+    flows.items.map((f) => f.sequenceFlowId),
+    expected,
+    'the flows in the order taken (s to w, then w to e)',
+  );
+  assert.ok(flows.items.every((f) => f.elementId === f.sequenceFlowId));
+  assert.ok(flows.items.every((f) => f.processInstanceKey === keys.start && f.processDefinitionKey === '40'));
+  await assert.rejects(h.history.sequenceFlows('1'), (e) => e.code === 'not-found');
 });

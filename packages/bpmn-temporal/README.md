@@ -1,13 +1,13 @@
 # @moabualruz/rice-flow-bpmn-temporal
 
-Temporal adapter for the rice-flow BPMN token engine (plan unit U11, contract C8 in
+Temporal adapter for the rice-flow BPMN token engine (`rice-flow-bpmn-runtime`; plan unit U11, contract C8 in
 [the plan](../../docs/plans/full-bpmn-dmn-camunda-plan.md), decisions in
 [ADR 0001](../../docs/adr/0001-full-bpmn-dmn-and-camunda-compatible-api-on-temporal.md) sections 4 to 9).
 
 ## Entries
 
-- `./workflows` (deterministic bundle entry, official workflow APIs only): `createBpmnProcessInstance({ step, feel })`
-  binds the pure reducer once and returns the `bpmnProcessInstance` workflow; `bpmnTimerStart` is the timer start
+- `./workflows` (deterministic bundle entry: official workflow APIs and portable packages only): `createBpmnProcessInstance({ feel })`
+  binds the FEEL evaluator of the build once and returns the `bpmnProcessInstance` workflow; `bpmnTimerStart` is the timer start
   launcher; the update, signal and query definitions and the `rice-flow.bpmn.*` patch id registry.
 - `.` (Node): activity contracts (`BpmnInstanceActivities`), `processInstanceStartOptions`, `bpmnWorkerDeploymentOptions`
   and the timer start Schedule helpers (`timerStartSpec`, `timerStartScheduleOptions`, `upsertTimerStartSchedule`).
@@ -17,24 +17,30 @@ A worker's workflows module:
 ```ts
 import { createBpmnProcessInstance } from '@moabualruz/rice-flow-bpmn-temporal/workflows';
 export { bpmnTimerStart } from '@moabualruz/rice-flow-bpmn-temporal/workflows';
-export const bpmnProcessInstance = createBpmnProcessInstance({ step, feel });
+export const bpmnProcessInstance = createBpmnProcessInstance({ feel });
 ```
 
 ## How one process instance runs
 
-- One workflow per instance, id `pi-<processInstanceKey>`. A single loop owns the reducer state: handlers validate and
-  enqueue engine events; the loop calls `step`, executes the commands and feeds results back as events.
+- One workflow per instance. The process instance key is `keyBlock.start` (the engine derives every other key from
+  the block) and the workflow id `pi-<key>`. A single loop owns the engine state: handlers validate against it and
+  enqueue engine events; the loop calls `step`, executes the commands and feeds results back as events. When the key
+  block runs low the engine asks for more (`requestKeys`, answered by `rf.allocateKeys`); an event that needs more keys
+  than are left waits for the refill. A step that throws on an update rejects that update; on any other event it fails
+  the workflow task, which Temporal retries until a fixed build resumes it.
 - Inputs that need an answer are Updates with validators (`deliverMessage`, `completeUserTask`, `setVariables`,
   `modify`, `migrate`, `resolveIncident`). An Update is acknowledged after its step ran and its projection batch was
   written. `deliverMessage` is refused when its subscription is not open, also when it closed while the message was
   queued, so the router buffers the message again. Broadcast and cancel are Signals; a Temporal cancellation request is
-  the same BPMN cancel. Every input carries an `inputId`, remembered in a window carried across runs.
+  the same BPMN cancel. Every input carries an `inputId`; the engine deduplicates (its window travels in engine state).
+  A message start event arrives as update-with-start: the message is the start, its variables join the start event.
 - Jobs (`mode: 'job'`) are the `rf.job` activity on the broker's task queue, completed asynchronously with the task
   token (`CompleteAsyncError`, then `client.activity.complete`). Native jobs (`mode: 'native'`) call the named activity
   type on its own task queue, for workers written with any Temporal SDK.
 - Timers are Temporal timers armed from the absolute time the reducer gives. Decisions run in the `rf.decision`
   activity, so the recorded result keeps replay independent of evaluator fixes. Projection records, opened and closed
-  subscriptions go to the `rf.project` local activity once per loop turn with a strictly increasing sequence.
+  subscriptions go to the `rf.project` local activity once per loop turn with the store's apply context; buffered
+  messages an opened subscription drained come back from it and are applied as message events.
 - Call activities and large multi-instance bodies are child workflows started with `ParentClosePolicy.ABANDON`: the
   child reports its end with the `childFinished` signal to the parent's current run, which survives the parent's
   continue-as-new; BPMN cancellation of a child is an explicit cancel, and a parent that ends cancels the children still
@@ -47,9 +53,9 @@ export const bpmnProcessInstance = createBpmnProcessInstance({ step, feel });
   under the default activity policy; a non-retryable failure fails the workflow instead of being dropped. Before an
   instance closes, those in-flight effects finish.
 - Continue-as-new happens when Temporal suggests it or a per-run bound is reached (steps, updates, history events), at
-  a quiescent point: no queued event, no short activity in flight, every handler finished. The run carries the reducer
-  state, the projection sequence, the dedupe window and the open timers, jobs, children, subscriptions, user tasks and
-  incidents. The next run re-arms timers and schedules open jobs again; `rf.job` is idempotent on `jobKey` and only
+  a quiescent point: no queued event, no short activity in flight, every handler finished. The run carries the engine
+  state (timers with their due time, subscriptions, user tasks, incidents, the dedupe window) and the open jobs and
+  children. The next run re-arms timers and schedules open jobs again; `rf.job` is idempotent on `jobKey` and only
   replaces the task token. The server refuses to close a run while new events are buffered, so a producer that never
   pauses (for example thousands of signals per second to one instance) delays continue-as-new until it pauses; the
   profile bounds sit below Temporal's hard limits to leave that headroom.
@@ -58,8 +64,10 @@ export const bpmnProcessInstance = createBpmnProcessInstance({ step, feel });
 - Workers use Worker Deployment Versioning with pinned workflows. A patch id under `rice-flow.bpmn.` is only for an
   emergency fix to a live build and is registered in `BPMN_PATCH_IDS`.
 
-Until the token engine (`rice-flow-bpmn-runtime`) and the IR (`rice-flow-bpmn`) land, `src/contracts.ts` mirrors the
-shapes of contracts C3 and C4 the adapter reads; it is replaced by imports from those packages.
+Expression languages: `bpmnExpressionEvaluator()` (the engine's `env.feel`) and `bpmnCompilerLanguages()` (the compiler's
+options) are the one wiring the tests, the runtime services worker (U12) and the end-to-end harness (U19) share: FEEL
+(rice-flow-feel), XPath 1.0 (rice-flow-xpath) and JUEL (rice-flow-juel) through the engine's `byLanguage` dispatcher. A
+deployment never compiles for an evaluator the worker does not run, and every language a model uses runs.
 
 ## Tests
 
@@ -67,8 +75,13 @@ shapes of contracts C3 and C4 the adapter reads; it is replaced by imports from 
 - `npm test` also replays the recorded histories in `test/histories` (the replay gate); re-record them with
   `RF_RECORD_HISTORIES=1 npm run test:temporal` after a deliberate workflow change.
 - `npm run test:temporal`: the adapter on a real Temporal dev server (the Temporal CLI dev server that
-  `@temporalio/testing` starts), with a test-only linear reducer and in-memory fakes of the runtime services
-  activities. It fails closed when the server cannot start. The root gate runs both.
+  `@temporalio/testing` starts), with BPMN models compiled by the U06 parser and the U05 compiler, the real token engine and in-memory
+  fakes of the runtime services activities.
+- `npm run test:corpus`: the execution corpus (U09) through the adapter on the time-skipping test server, so case
+  clocks hold, in chunks (`tools/corpus-chunks.mjs`; `--wrap` prefixes each chunk, for example a host heavy-work queue).
+  Outcomes are pinned in `test/corpus-expected.json` (`npm run test:corpus:pin` writes it); a known failure carries its
+  reason (`test/corpus-known.mjs`). `npm test` checks the pin against the reducer ratchet: the adapter must not lose a
+  case the pure reducer passes. It fails closed when the server cannot start. The root gate runs both.
 - `npm run test:temporal:long`: the plan acceptance run, a 100,000-step instance that must stay under the history limits
   (last run: 219 runs, longest run 1,348 events, about 8 minutes). The gate runs the same test at 10,000 steps.
 

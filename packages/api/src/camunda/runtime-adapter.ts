@@ -40,6 +40,9 @@ export interface RuntimeServicesHandle {
     pumpOutcomes(limit?: number): Promise<number>;
   };
   readonly decide: (input: JsonObject) => Promise<{ readonly decisionEvaluationKey: string; readonly output: unknown; readonly failure?: string }>;
+  readonly resources?: {
+    deleteResource(resourceKey: string, options?: { readonly deleteHistory?: boolean }): Promise<{ readonly resourceKey: string; readonly batchOperation: null }>;
+  };
 }
 
 export interface CamundaRuntimeAdapterOptions {
@@ -94,7 +97,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
 
   const latestDefinition = async (processDefinitionId: string, tenantId: string, version?: number) => {
     const page = await projections.search('processDefinition', {
-      filter: { processDefinitionId, tenantId, ...(version !== undefined ? { version } : {}) },
+      filter: { processDefinitionId, tenantId, state: 'ACTIVE', ...(version !== undefined ? { version } : {}) },
       sort: [{ field: 'version', order: 'DESC' }],
       page: { limit: 1 },
     });
@@ -129,6 +132,13 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
           request.processDefinitionKey
             ? reasons.processDefinitionKeyNotFound(request.processDefinitionKey)
             : reasons.processDefinitionIdNotFound(request.processDefinitionId ?? ''),
+        );
+      }
+      if (definition.state === 'DRAINING' || definition.state === 'DELETED') {
+        throw new CamundaRejection(
+          'CREATE',
+          'INVALID_STATE',
+          reasons.createOnDraining(String(definition.processDefinitionId), Number(definition.version), String(definition.processDefinitionKey)),
         );
       }
       if (request.startInstructions?.length) throw notSupported('Start instructions', 'the workflow starts at the none start event only');
@@ -343,6 +353,28 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
     async decisionRequirementsXml(key) {
       const row = await get('decisionRequirements', key);
       return typeof row?.xml === 'string' ? row.xml : undefined;
+    },
+    async deleteResource(resourceKey, deleteOptions, scope) {
+      let found: { entity: string; row: Row } | undefined;
+      for (const entity of ['processDefinition', 'decisionRequirements', 'form', 'resource'] as const) {
+        const row = await get(entity, resourceKey);
+        if (row) {
+          found = { entity, row };
+          break;
+        }
+      }
+      if (!found || !inScope(found.row, scope)) throw new CamundaRejection('DELETE', 'NOT_FOUND', reasons.resourceNotFound(resourceKey));
+      if (found.entity === 'processDefinition' && found.row.state === 'DRAINING' && deleteOptions.deleteHistory) {
+        throw new CamundaRejection('DELETE', 'INVALID_STATE', reasons.deleteDraining(resourceKey));
+      }
+      if (!services.resources) throw notSupported('Resource deletion', 'the resource service is not configured');
+      try {
+        return await services.resources.deleteResource(resourceKey, deleteOptions);
+      } catch (error) {
+        if (isStoreError(error, 'not-found')) throw new CamundaRejection('DELETE', 'NOT_FOUND', reasons.resourceNotFound(resourceKey));
+        if (isStoreError(error, 'unsupported')) throw notSupported('History deletion', 'the store has no batch history deletion yet');
+        throw error;
+      }
     },
 
     async pinClock() {
