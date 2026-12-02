@@ -89,7 +89,9 @@ table; `execution.setVariable` and similar host calls return effects the engine 
 or method is a runtime failure with a stable code, which the engine raises as an incident. How an IR expression records
 its language (FEEL, JUEL or XPath) belongs to U05 and U06. The IR stores `IrJuelProgram` (`kind`, `source`, `ast`, an
 optional `expectedType`, `evaluator`): `toIrJuelProgram` drops the fields derivable from the AST, and `evaluate` accepts
-either form.
+either form. `compileJuelCollection` compiles a Camunda 7 `camunda:list` or `camunda:map` parameter with JUEL entries to
+one program whose root is a rice-flow `list` or `map` node (EL 2.2 has no collection literal); it evaluates to a JSON
+array or object.
 
 ### C2 DMN (`rice-flow-dmn`)
 
@@ -171,7 +173,8 @@ version tag, kept so export is lossless). `JobBinding.retries` accepts `number |
 retries expression). A `callActivity` binding also accepts `{ mode: 'versionTag'; versionTag }` as in `ResourceBinding`.
 The IR itself also carries optional process `listeners` and `extensions`; messages, signals, errors and escalations carry
 optional `extensions`; and a subprocess (an ad hoc subprocess run as a Camunda 8 agent job) carries an optional `binding:
-JobBinding`. The Camunda units overlay these from their fragments, so no vendor data is lost on the way to the IR.
+JobBinding`. The Camunda units overlay these from their fragments, so no vendor data is lost on the way to the IR. Sequence flows carry optional `extensions`, and events and gateways carry the optional `async` that activities
+already have (Camunda 7 `asyncBefore` and `asyncAfter`).
 
 `IrEventDefinition` covers none, message (name, correlation key program), signal, timer (date, duration or cycle program),
 error (code), escalation (code), compensation (activity ref, waitForCompletion), conditional (condition program, variable

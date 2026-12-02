@@ -50,6 +50,12 @@ export function analyzeJuelAst(ast: JuelNode): JuelAstFacts {
       case 'choice':
         pending.push(node.test, node.then, node.else);
         break;
+      case 'list':
+        pending.push(...node.items);
+        break;
+      case 'map':
+        for (const [, item] of node.entries) pending.push(item);
+        break;
       default:
         break;
     }

@@ -23,12 +23,12 @@ function compile(parse, kind) {
 
 export const feel = { identity, compileExpression: compile(parseExpression, 'expression'), compileUnaryTests: compile(parseUnaryTests, 'unaryTests') };
 
-// Programs compare by source: drop the opaque ast and identity for deep equality across a round trip.
+// Programs compare by language and source: drop the opaque ast and identity for deep equality across a round trip.
 export function strip(value) {
   if (Array.isArray(value)) return value.map(strip);
   if (value instanceof Map) return Object.fromEntries([...value].map(([k, v]) => [k, strip(v)]));
   if (value && typeof value === 'object') {
-    if ('evaluator' in value && 'source' in value) return { feel: value.source };
+    if ('evaluator' in value && 'source' in value) return value.kind === 'juel' ? { juel: value.source } : { feel: value.source };
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, strip(v)]));
   }
   return value;
