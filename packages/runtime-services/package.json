@@ -34,6 +34,8 @@
     "@moabualruz/rice-flow-bpmn-runtime": "0.1.0",
     "@moabualruz/rice-flow-bpmn-temporal": "0.1.0",
     "@moabualruz/rice-flow-camunda": "0.1.0",
+    "@moabualruz/rice-flow-dmn": "0.1.0",
+    "@moabualruz/rice-flow-feel": "0.1.0",
     "@moabualruz/rice-flow-interchange": "0.1.0",
     "@moabualruz/rice-flow-juel": "0.1.0",
     "@moabualruz/rice-flow-store": "0.1.0",
