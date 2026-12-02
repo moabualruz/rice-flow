@@ -213,6 +213,20 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
     if (external) await c.query(`INSERT INTO ${S}.rf_search_outbox (entity, key) VALUES ($1, $2)`, [entity, key]);
   }
 
+  /** Set the `latest` flag on every version of one definition group (a `versionGroup` id). */
+  async function refreshLatest(c: Client, g: string): Promise<void> {
+    const [entity, id, tenantId] = JSON.parse(g) as [Entity, string, string];
+    if (!LATEST_FLAGGED.includes(entity)) return;
+    const idField = VERSIONED[entity] as string;
+    const members = await c.query(`SELECT data FROM ${S}.rf_entity WHERE entity = $1 AND data->>$2 = $3 AND data->>'tenantId' = $4 FOR UPDATE`, [entity, idField, id, tenantId]);
+    if (members.rows.length === 0) return;
+    const top = Math.max(...members.rows.map((m) => Number(m.data.version)));
+    for (const { data } of members.rows) {
+      const latest = Number(data.version) === top;
+      if (data.latest !== latest) await putRow(c, entity, { ...data, latest });
+    }
+  }
+
   async function getRow<E extends Entity>(c: Client | pg.Pool, entity: E, key: string, lock = false): Promise<EntityRow<E> | undefined> {
     const r = await c.query(`SELECT data FROM ${S}.rf_entity WHERE entity = $1 AND key = $2${lock ? ' FOR UPDATE' : ''}`, [entity, key]);
     return r.rows[0]?.data as EntityRow<E> | undefined;
@@ -298,7 +312,7 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
         const present = refs.filter((r) => found.has(`${r.entity}\u0000${r.key}`));
         await backend.upsert(present.map((r) => ({ entity: r.entity, key: r.key, row: found.get(`${r.entity}\u0000${r.key}`) as EntityRow<Entity>, version: r.version })));
         await backend.remove(refs.filter((r) => !found.has(`${r.entity}\u0000${r.key}`)).map((r) => [r.entity, r.key, r.version] as const));
-        return taken.rows.length;
+        return refs.length;
       });
       total += n;
       if (n === 0) break;
@@ -412,22 +426,7 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
             if (external) await c.query(`INSERT INTO ${S}.rf_search_outbox (entity, key) VALUES ($1, $2)`, [write.entity, key]);
           } else await putRow(c, write.entity, write.row as Record<string, unknown>);
         }
-        for (const g of groups) {
-          const [entity, id, tenantId] = JSON.parse(g) as [Entity, string, string];
-          if (!LATEST_FLAGGED.includes(entity)) continue;
-          const idField = VERSIONED[entity] as string;
-          const members = await c.query(`SELECT data FROM ${S}.rf_entity WHERE entity = $1 AND data->>$2 = $3 AND data->>'tenantId' = $4 FOR UPDATE`, [
-            entity,
-            idField,
-            id,
-            tenantId,
-          ]);
-          const top = Math.max(...members.rows.map((m) => Number(m.data.version)));
-          for (const { data } of members.rows) {
-            const latest = Number(data.version) === top;
-            if (data.latest !== latest) await putRow(c, entity, { ...data, latest });
-          }
-        }
+        for (const g of groups) await refreshLatest(c, g);
       });
     },
     async latestVersion(entity, id, tenantId) {
@@ -909,11 +908,16 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
     pool,
     async seedRows(rows) {
       await tx(async (c) => {
+        const groups = new Set<string>();
         for (const { entity, row } of rows) {
           const valid = validateRow(entity, row);
           rowKey(entity, valid);
           await putRow(c, entity, valid as Record<string, unknown>);
+          const g = versionGroup(entity, valid as Record<string, unknown>);
+          if (g) groups.add(g);
         }
+        // Seeded definitions get their latest flag like written ones (OpenSearch filters on it).
+        for (const g of groups) await refreshLatest(c, g);
       });
     },
     async close() {

@@ -158,36 +158,39 @@ export function textPredicate(S: string, params: Params, alias: string, entity: 
   const src = textSource(alias, entity, p.fields);
   // A query with no words matches nothing; without this guard a null tsquery would turn NOT(...) into null.
   if ((p.mode === 'match' || p.mode === 'prefix') && words(p.query).length === 0) return 'FALSE';
-  const q = params.add(p.query);
+  // Allocated on first use only: a parameter the SQL never references has no type and PostgreSQL refuses it.
+  let qParam: string | undefined;
+  const q = () => (qParam ??= params.add(p.query));
   switch (p.mode) {
     case 'match':
     case 'prefix': {
       if (language) {
         const tsv = src.stored ? `${alias}.search_tsv_lang` : `to_tsvector('${language}'::regconfig, ${S}.rf_fold(${src.text}))`;
-        const split = `regexp_split_to_table(${S}.rf_words(${q}), ' ')`;
-        const suffix = p.mode === 'prefix' ? ` || ':*'` : '';
-        return `${tsv} @@ (SELECT to_tsquery('${language}'::regconfig, string_agg(w${suffix}, ' & ')) FROM ${split} AS lw(w) WHERE w <> '')`;
+        // The query text is built here from the same word split as the reference, so PostgreSQL sees a constant tsquery and
+        // can use the language GIN index (a subquery would hide it from the planner).
+        const terms = words(p.query).map((w) => (p.mode === 'prefix' ? `${w}:*` : w));
+        return `${tsv} @@ to_tsquery('${language}'::regconfig, ${params.add(terms.join(' & '))})`;
       }
       const tsv = src.stored ? `${alias}.search_tsv` : `to_tsvector('simple'::regconfig, ${S}.rf_words(${src.text}))`;
-      return `${tsv} @@ ${S}.rf_tsquery(${q}, ${p.mode === 'prefix'})`;
+      return `${tsv} @@ ${S}.rf_tsquery(${q()}, ${p.mode === 'prefix'})`;
     }
     case 'substring': {
       // The needle must occur inside one field, never across the boundary of two. The stored folded column (trigram
       // indexed) prefilters; the per-field test decides.
-      const needle = `'%' || ${S}.rf_like_escape(${S}.rf_fold(${q})) || '%'`;
+      const needle = `'%' || ${S}.rf_like_escape(${S}.rf_fold(${q()})) || '%'`;
       const perField = p.fields.map((f) => `${S}.rf_fold(${rawExpr(alias, f)}) LIKE ${needle} ESCAPE '\\'`).join(' OR ');
       return src.stored ? `(${alias}.search_fold LIKE ${needle} ESCAPE '\\' AND (${perField}))` : `(${perField})`;
     }
     case 'fuzzy':
-      return `(EXISTS (SELECT 1 FROM ${QUERY_WORDS(S, q)} WHERE qw.w <> '') AND NOT EXISTS (SELECT 1 FROM ${QUERY_WORDS(S, q)} WHERE qw.w <> '' AND NOT EXISTS (
+      return `(EXISTS (SELECT 1 FROM ${QUERY_WORDS(S, q())} WHERE qw.w <> '') AND NOT EXISTS (SELECT 1 FROM ${QUERY_WORDS(S, q())} WHERE qw.w <> '' AND NOT EXISTS (
         SELECT 1 FROM regexp_split_to_table(${S}.rf_words(${src.text}), ' ') AS vw(w)
         WHERE vw.w <> '' AND char_length(vw.w) < 256 AND char_length(qw.w) < 256
           AND public.levenshtein(vw.w, qw.w) <= CASE WHEN char_length(qw.w) <= 2 THEN 0 WHEN char_length(qw.w) <= 5 THEN 1 ELSE 2 END)))`;
     case 'phonetic': {
       const codes = src.stored ? `${alias}.search_soundex` : `${S}.rf_soundex_codes(${src.text})`;
-      return `(EXISTS (SELECT 1 FROM ${QUERY_WORDS(S, q)} WHERE qw.w <> '')
-        AND NOT EXISTS (SELECT 1 FROM ${QUERY_WORDS(S, q)} WHERE qw.w <> '' AND public.soundex(qw.w) = '')
-        AND ${codes} @> ARRAY(SELECT public.soundex(qw.w) FROM ${QUERY_WORDS(S, q)} WHERE qw.w <> ''))`;
+      return `(EXISTS (SELECT 1 FROM ${QUERY_WORDS(S, q())} WHERE qw.w <> '')
+        AND NOT EXISTS (SELECT 1 FROM ${QUERY_WORDS(S, q())} WHERE qw.w <> '' AND public.soundex(qw.w) = '')
+        AND ${codes} @> ARRAY(SELECT public.soundex(qw.w) FROM ${QUERY_WORDS(S, q())} WHERE qw.w <> ''))`;
     }
   }
 }

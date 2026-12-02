@@ -204,7 +204,11 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
     } catch {
       json = { raw: text };
     }
-    if (response.status >= 500) throw new StoreError('unavailable', `OpenSearch ${method} ${path} answered ${response.status}`);
+    if (response.status >= 500) {
+      const error = json.error as { root_cause?: { reason?: string }[]; reason?: string } | undefined;
+      const reason = error?.root_cause?.[0]?.reason ?? error?.reason ?? '';
+      throw new StoreError('unavailable', `OpenSearch ${method} ${path} answered ${response.status}${reason ? `: ${reason.slice(0, 300)}` : ''}`);
+    }
     return { status: response.status, json };
   }
 
@@ -414,7 +418,9 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
           if (g.latest === null || iso > g.latest) g.latest = iso;
         }
       }
-      if (!agg.after_key || agg.buckets.length === 0) break;
+      // A short page is the last one. Asking past the last date_histogram bucket fails inside OpenSearch 2.19 (an
+      // "Index 0 out of bounds" server error), so never ask for a page that cannot exist.
+      if (!agg.after_key || agg.buckets.length < 1000) break;
       after = agg.after_key;
     }
     return sortGroups(
