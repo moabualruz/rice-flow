@@ -52,6 +52,7 @@ Additions to the plan's C4 sketch, recorded in the plan:
 | Variables | Zeebe propagation: input mappings create locals; outputs (or, without outputs, the result variables) set the innermost scope that defines each name, else the root |
 | Jobs | `scheduleJob`; failure with retries left schedules again; at zero an incident; resolution schedules again with at least one retry; a BPMN error is thrown at the task |
 | Incidents | Every expression or binding failure becomes an incident carrying a retry action, never a thrown step |
+| Sequence flows | Each traversal is projected (`valueType: 'sequenceFlow'`, intent `taken`): a fresh key, the flow id as `elementId`, the source element instance, the flow scope instance and `{ sourceElementId, targetElementId, takenAt }`, for Camunda sequence flow and history queries |
 | Unbound tasks | A plain BPMN service, send, script or business rule task without a binding is a job typed by its element id; a send task with a message publishes it |
 | Terminate end | Ends every other token of its scope, then completes. Default (Camunda 8): its scope then completes, so at the process level the instance ends `completed`. With `options.terminateEndEvent: 'terminate'` on `start` (per deployment, fixed for the instance; BPMN 2.0.2 clause 13.5.6): the scope is `terminated`, at the process level with the `terminate` command (ADR 0001 ruling) |
 
