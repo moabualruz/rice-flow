@@ -5,7 +5,19 @@
 
 import type { BpmnIr } from '@moabualruz/rice-flow-bpmn';
 import type { ChildRequest, EngineCommand, EngineEvent, EngineState, ExpressionEvaluator, JobRequest, JsonObject, ProjectionRecord } from '@moabualruz/rice-flow-bpmn-runtime';
-import { adHocProblems, canDeliver, EngineFault, elementInstances, initialState, migrationProblems, step, tokens, visibleVariables } from '@moabualruz/rice-flow-bpmn-runtime';
+import {
+  adHocProblems,
+  canDeliver,
+  DEDUPE_WINDOW,
+  EngineFault,
+  elementInstances,
+  initialState,
+  migrationProblems,
+  modificationProblems,
+  step,
+  tokens,
+  visibleVariables,
+} from '@moabualruz/rice-flow-bpmn-runtime';
 import {
   type ActivityOptions,
   ApplicationFailure,
@@ -150,11 +162,12 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     let rebase = false;
     // Handlers register before the first await, so a query or update never meets a run without them.
     let ir: BpmnIr | undefined;
-    const waitingStart: Deferred[] = [];
+    const waitingStart: { readonly inputId: string; readonly deferred: Deferred }[] = [];
 
     const seen = (inputId: string) => engine.dedupe.includes(inputId);
     const enqueue = (event: EngineEvent) => queue.push({ event });
-    const replay = (inputId: string): Promise<UpdateAck> | undefined => (seen(inputId) ? Promise.resolve({ accepted: true, sequence: engine.sequence }) : inFlight.get(inputId));
+    const replay = (inputId: string): Promise<UpdateAck> | undefined =>
+      inFlight.get(inputId) ?? (seen(inputId) ? Promise.resolve({ accepted: true, sequence: engine.sequence }) : undefined);
     const submit = (event: EngineEvent & { readonly inputId: string }, extra: Pick<QueueItem, 'definition'> = {}): Promise<UpdateAck> => {
       updates++;
       const prior = replay(event.inputId);
@@ -181,16 +194,22 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
 
     // Update-with-start of a message start event: the message is the start. Its variables join the start event, and the
     // update is acknowledged with the start event's step.
-    const startMessages: { readonly inputId: string; readonly variables: JsonObject; readonly deferred: Deferred }[] = [];
+    const startMessages: { readonly inputId: string; readonly variables: JsonObject; readonly deferred: Deferred; readonly promise: Promise<UpdateAck> }[] = [];
     const awaitingStart = () => !carried && engine.status === 'new' && input.startEvent !== undefined;
     setHandler(
       deliverMessage,
       (u) => {
         if (!awaitingStart()) return submit({ type: 'message', inputId: u.inputId, subscriptionId: u.subscriptionId, messageKey: u.messageKey, variables: u.variables });
         updates++;
-        // A repeated delivery of the same start message waits for the same start and adds no variables.
-        const variables = startMessages.some((m) => m.inputId === u.inputId) ? {} : u.variables;
-        return new Promise<UpdateAck>((resolve, reject) => startMessages.push({ inputId: u.inputId, variables, deferred: { resolve, reject } }));
+        const existing = startMessages.find((m) => m.inputId === u.inputId);
+        if (existing) return existing.promise;
+        let deferred!: Deferred;
+        const promise = new Promise<UpdateAck>((resolve, reject) => {
+          deferred = { resolve, reject };
+        });
+        inFlight.set(u.inputId, promise);
+        startMessages.push({ inputId: u.inputId, variables: u.variables, deferred, promise });
+        return promise;
       },
       {
         validator: (u) => {
@@ -213,7 +232,15 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
           throw ApplicationFailure.nonRetryable(`scope ${u.scopeKey} is not an active element instance`, 'ScopeNotActive');
       },
     });
-    setHandler(modify, (u) => submit({ type: 'modify', inputId: u.inputId, plan: u.plan }), { validator: (_u) => refuseWhenFinished() });
+    setHandler(modify, (u) => submit({ type: 'modify', inputId: u.inputId, plan: u.plan }), {
+      validator: (u) => {
+        refuseWhenFinished();
+        if (!awaitingStart() && !known(u.inputId) && ir) {
+          const problems = modificationProblems(ir, engine, u.plan);
+          if (problems.length > 0) throw ApplicationFailure.nonRetryable(`modification refused: ${problems.join('; ')}`, 'ModificationRefused', problems);
+        }
+      },
+    });
     setHandler(
       migrate,
       async (u) => {
@@ -451,9 +478,12 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
             businessId,
           });
           return;
-        case 'closeSubscription':
-          closed.push(command.subscription.id);
+        case 'closeSubscription': {
+          const pending = opened.findIndex((s) => s.id === command.subscription.id);
+          if (pending >= 0) opened.splice(pending, 1);
+          else closed.push(command.subscription.id);
           return;
+        }
         case 'startChild':
           children.set(command.child.childKey, { request: command.child });
           runChild(command.child);
@@ -467,19 +497,26 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         }
         case 'evaluateDecision':
           track(
-            short['rf.decision']({
-              requestId: command.request.requestId,
-              tenantId,
-              decisionId: command.request.decisionId,
-              variables: command.request.variables,
-              now: new Date(Date.now()).toISOString(),
-              processInstanceKey,
-              processDefinitionKey: definition.definitionKey,
-              elementInstanceKey: command.request.elementInstanceKey,
-              rootProcessInstanceKey,
-              businessId,
-            }),
-          ).then((result) => enqueue({ type: 'decisionEvaluated', requestId: command.request.requestId, result: decisionResult(result) }), fail);
+            inScope(`decision:${command.request.requestId}`, () =>
+              short['rf.decision']({
+                requestId: command.request.requestId,
+                tenantId,
+                decisionId: command.request.decisionId,
+                variables: command.request.variables,
+                now: new Date(Date.now()).toISOString(),
+                processInstanceKey,
+                processDefinitionKey: definition.definitionKey,
+                elementInstanceKey: command.request.elementInstanceKey,
+                rootProcessInstanceKey,
+                businessId,
+              }),
+            ),
+          ).then(
+            (result) => enqueue({ type: 'decisionEvaluated', requestId: command.request.requestId, result: decisionResult(result) }),
+            (error: unknown) => {
+              if (!isCancellation(error)) fail(error);
+            },
+          );
           return;
         case 'requestKeys':
           track(short['rf.allocateKeys']({ processInstanceKey, count: command.count })).then((key) => enqueue({ type: 'keys', key }), fail);
@@ -516,15 +553,21 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     const apply = (item: QueueItem): 'applied' | 'rejected' | 'deferred' => {
       let { event } = item;
       if (event.type === 'start') {
-        // Start messages that arrived before the start ran: their variables are the start variables; acknowledged with it.
+        // Start messages that arrived before the start ran: merge their variables without draining until step() succeeds.
         const variables = Object.assign({}, isObjectJson(event.variables) ? event.variables : {}, ...startMessages.map((m) => m.variables));
         event = { ...event, variables };
-        waitingStart.push(...startMessages.splice(0).map((m) => m.deferred));
       }
       if (event.inputId && seen(event.inputId)) return 'applied';
       if (event.type === 'message' && !canDeliver(engine, event.subscriptionId)) {
         reject(item, ApplicationFailure.nonRetryable(`subscription ${event.subscriptionId} closed before delivery`, 'SubscriptionClosed'));
         return 'rejected';
+      }
+      if (event.type === 'modify') {
+        const problems = modificationProblems(ir!, engine, event.plan);
+        if (problems.length > 0) {
+          reject(item, ApplicationFailure.nonRetryable(`modification refused: ${problems.join('; ')}`, 'ModificationRefused', problems));
+          return 'rejected';
+        }
       }
       if (event.type === 'migrate') {
         const problems = migrationProblems(ir!, engine, event.plan, event.target);
@@ -562,14 +605,22 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         throw error;
       }
       engine = result.state;
-      steps++;
-      if (options.commandLog) commandLog.push(...result.commands);
-      for (const command of result.commands) execute(command);
+      if (event.type === 'start' && startMessages.length > 0) {
+        const consumed = startMessages.splice(0);
+        for (const m of consumed) {
+          waitingStart.push({ inputId: m.inputId, deferred: m.deferred });
+          if (!engine.dedupe.includes(m.inputId)) engine.dedupe.push(m.inputId);
+        }
+        if (engine.dedupe.length > DEDUPE_WINDOW) engine.dedupe.splice(0, engine.dedupe.length - DEDUPE_WINDOW);
+      }
       if (event.type === 'migrate' && item.definition) {
         ir = event.target;
         definition = item.definition;
         rebase = true;
       }
+      steps++;
+      if (options.commandLog) commandLog.push(...result.commands);
+      for (const command of result.commands) execute(command);
       return 'applied';
     };
 
@@ -606,7 +657,10 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         item.deferred?.resolve({ accepted: true, sequence: engine.sequence });
       }
       waiting = [];
-      for (const deferred of waitingStart.splice(0)) deferred.resolve({ accepted: true, sequence: engine.sequence });
+      for (const entry of waitingStart.splice(0)) {
+        inFlight.delete(entry.inputId);
+        entry.deferred.resolve({ accepted: true, sequence: engine.sequence });
+      }
     };
 
     const carry = (): CarriedState => ({ engine, runs, jobs: [...openJobs.values()], children: [...children.values()] });
@@ -672,6 +726,10 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         // Finished: refuse queued inputs, stop open work, let outbound effects (messages, signals) land, cancel children
         // still open (they are ABANDON children, so nothing else would), tell a parent instance, then drain handlers.
         for (const item of queue.splice(0)) reject(item, finishedFailure());
+        for (const m of startMessages.splice(0)) {
+          inFlight.delete(m.inputId);
+          m.deferred.reject(finishedFailure());
+        }
         for (const key of [...scopes.keys()]) cancelScope(key);
         await condition(() => shortOps === 0);
         if (fatal) throw fatal;

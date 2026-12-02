@@ -30,6 +30,7 @@ export async function bpmnTimerStart(input: TimerStartInput): Promise<string> {
     ...(input.startEvent ? { startEvent: input.startEvent } : {}),
     keyBlock,
     tenantId: input.tenantId,
+    ...(input.searchAttributes === false ? { searchAttributes: false } : {}),
   };
   await startChild(PROCESS_INSTANCE_WORKFLOW, {
     workflowId: processInstanceWorkflowId(processInstanceKey),

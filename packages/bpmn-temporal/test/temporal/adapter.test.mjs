@@ -4,12 +4,15 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import {
+  activateElements,
   broadcastSignal,
   cancel,
   completeUserTask,
   deleteTimerStartSchedule,
   deliverMessage,
   migrate,
+  modify,
+  processInstanceWorkflowId,
   resolveIncident,
   setVariables,
   stateQuery,
@@ -366,4 +369,49 @@ test('migration applies the target definition and continues as new on it', async
   assert.equal(last.processDefinitionVersion, 2);
 });
 
-test('call activities run as child workflows across the parent continuing as new', { todo: 'the engine runs call activities with U08 (scopes)' }, () => {});
+test('call activities run as child workflows across the parent continuing as new', async () => {
+  const child = await compileProcess(
+    `<process id="child-work" isExecutable="true"><startEvent id="cs" /><userTask id="child-task" /><endEvent id="ce" />${flow(['cs', 'child-task', 'ce'])}</process>`,
+  );
+  h.runtime.deploy(child);
+  const parent = await compileProcess(
+    `<process id="parent-call" isExecutable="true"><startEvent id="ps" /><callActivity id="call" calledElement="child-work" /><endEvent id="pe" />${flow(['ps', 'call', 'pe'])}</process>`,
+  );
+  const { handle, processInstanceKey, definitionKey } = await h.start(parent, { order: 'o-9' });
+  const childKey = await until(() => h.runtime.childrenOf(definitionKey).at(-1));
+  const childTask = await until(() => h.runtime.keyOf(childKey, 'userTask', 'child-task'));
+  await pump(handle, 260, 'noise-parent');
+  await until(async () => (await handle.query(stateQuery)).runs >= 2);
+  await h.client.workflow
+    .getHandle(processInstanceWorkflowId(childKey))
+    .executeUpdate(completeUserTask, { args: [{ inputId: 'ct-1', userTaskKey: childTask, variables: { childDone: true } }] });
+  const result = await handle.result();
+  assert.equal(result.outcome, 'completed');
+  assert.equal(result.variables.childDone, true);
+  assert.ok(h.runtime.trace(processInstanceKey).includes('call:completed'));
+});
+
+test('modify and activateElements validate against engine state and reject invalid plans', async () => {
+  const ir = await compileProcess(
+    `<process id="mod-adhoc" isExecutable="true">
+      <startEvent id="start" />
+      <adHocSubProcess id="adhoc">
+        <completionCondition xsi:type="tFormalExpression">done = true</completionCondition>
+        <userTask id="a" />
+        <userTask id="b" />
+      </adHocSubProcess>
+      <endEvent id="end" />
+      ${flow(['start', 'adhoc', 'end'])}
+    </process>`,
+  );
+  const { handle, processInstanceKey } = await h.start(ir, { done: false });
+  const adhocKey = await until(
+    () => h.runtime.records(processInstanceKey).find((r) => r.valueType === 'elementInstance' && r.elementId === 'adhoc' && r.intent === 'activated')?.key,
+  );
+  await rejectsWith(handle.executeUpdate(modify, { args: [{ inputId: 'm-bad', plan: { terminate: [{ elementInstanceKey: '1' }] } }] }), /modification refused/);
+  await rejectsWith(handle.executeUpdate(activateElements, { args: [{ inputId: 'a-bad', elementInstanceKey: adhocKey, elements: ['missing'] }] }), /activateElements refused/);
+  await handle.executeUpdate(activateElements, { args: [{ inputId: 'a-ok', elementInstanceKey: adhocKey, elements: ['a'] }] });
+  const taskA = await until(() => h.runtime.keyOf(processInstanceKey, 'userTask', 'a'));
+  await handle.executeUpdate(completeUserTask, { args: [{ inputId: 'u-a', userTaskKey: taskA, variables: { done: true } }] });
+  assert.equal((await handle.result()).outcome, 'completed');
+});
