@@ -2,6 +2,12 @@
 // validator. No Node built-ins, DOM or host globals; the same module runs at deploy time and in the Temporal workflow
 // sandbox.
 
+export {
+  BOUNDED_EXPORT_CODES,
+  type BoundedExportResult,
+  type ExportBoundedOptions,
+  exportBoundedModelToIr,
+} from './bounded.js';
 export { BPMN_COMPILE_CODES, type BpmnCompileCode, type BpmnCompileCodeClass, compileCodeClass } from './compiler/codes.js';
 export {
   type CompileOptions,
