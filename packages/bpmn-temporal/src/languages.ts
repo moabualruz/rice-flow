@@ -6,7 +6,7 @@
 // deployment never compiles a program for an evaluator the worker does not run.
 import { byLanguage, DEFAULT_LIMITS, type ExpressionEvaluator, type FeelCodec, fromFeelEvaluator, type Json, type JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
 import { createFeelEvaluator, type FeelContext, type FeelDateTime, type FeelEvaluator, fromJson, parseDateTime, toJson } from '@moabualruz/rice-flow-feel';
-import { juelCompiler, juelLanguageEvaluator } from '@moabualruz/rice-flow-juel';
+import { type JuelLanguageEvaluator, juelCompiler, juelLanguageEvaluator } from '@moabualruz/rice-flow-juel';
 import { xpathCompiler, xpathLanguageEvaluator } from '@moabualruz/rice-flow-xpath';
 
 /** JSON variables and ISO 8601 workflow time to FEEL values, and FEEL results back to JSON. */
@@ -23,6 +23,8 @@ export const feelCodec: FeelCodec = {
 export interface BpmnLanguages {
   /** The FEEL evaluator; it compiles at deploy time and evaluates in the workflow. */
   readonly feel: FeelEvaluator;
+  /** Optional JUEL evaluator (for example with bean bindings); defaults to `juelLanguageEvaluator`. */
+  readonly juel?: JuelLanguageEvaluator;
 }
 
 /** The languages of this build. One call per worker or deployment service; evaluators are stateless. */
@@ -37,5 +39,5 @@ export function bpmnCompilerLanguages(languages: BpmnLanguages = bpmnLanguages()
 
 /** The engine's `env.feel`: every program kind of the IR, evaluated by the languages of this build. */
 export function bpmnExpressionEvaluator(languages: BpmnLanguages = bpmnLanguages()): ExpressionEvaluator {
-  return byLanguage({ feel: fromFeelEvaluator(languages.feel, feelCodec, DEFAULT_LIMITS), xpath: xpathLanguageEvaluator, juel: juelLanguageEvaluator });
+  return byLanguage({ feel: fromFeelEvaluator(languages.feel, feelCodec, DEFAULT_LIMITS), xpath: xpathLanguageEvaluator, juel: languages.juel ?? juelLanguageEvaluator });
 }

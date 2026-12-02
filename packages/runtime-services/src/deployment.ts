@@ -10,6 +10,7 @@
 import type { BpmnIr, IrEventDefinition, IrExpression } from '@moabualruz/rice-flow-bpmn';
 import type { EngineOptions } from '@moabualruz/rice-flow-bpmn-runtime';
 import { type EntityRow, isStoreError, type RiceFlowStore, type RowWrite, type StartSubscription, StoreError } from '@moabualruz/rice-flow-store';
+import type { JuelBeanRegistry, JuelBeanService } from './juel.js';
 import { DEFAULT_TENANT, type StartResolver } from './messages.js';
 import type { TimerSchedules, TimerStartDefinition } from './ports.js';
 
@@ -56,6 +57,8 @@ export interface DeployRequest {
   readonly resources: readonly DeploymentResource[];
   readonly tenantId?: string;
   readonly options?: EngineOptions;
+  /** JUEL beans scoped to this deployment's definitions. */
+  readonly beans?: JuelBeanRegistry;
 }
 
 /** The Camunda deployment response (`POST /v2/deployments`), fields in documented order. */
@@ -108,6 +111,7 @@ export interface DeploymentServiceOptions {
   readonly bpmn: BpmnResourceCompiler;
   readonly dmn?: DmnResourceReader;
   readonly schedules: TimerSchedules;
+  readonly beans?: Pick<JuelBeanService, 'register'>;
 }
 
 export interface DeploymentService extends StartResolver {
@@ -520,6 +524,14 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
       // Start events of every deployed process, also an unchanged one (a retried deployment repairs registrations a failed
       // attempt left behind). Every step is idempotent.
       for (const change of startChanges) await applyStarts(tenantId, change.bpmnProcessId, change);
+      if (request.beans && options.beans) {
+        options.beans.register(request.beans, { tenantId, deploymentKey: result.deploymentKey });
+        for (const item of result.deployments) {
+          if (item.processDefinition) {
+            options.beans.register(request.beans, { tenantId, processDefinitionKey: item.processDefinition.processDefinitionKey });
+          }
+        }
+      }
       return result;
     },
     async loadDefinition(definitionKey, irSha256) {
@@ -538,6 +550,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
         irSha256: row.irSha256,
         bpmnProcessId: String(row.processDefinitionId),
         processDefinitionVersion: Number(row.version),
+        ...(typeof row.deploymentKey === 'string' ? { deploymentKey: row.deploymentKey } : {}),
         ...(opts ? { options: opts } : {}),
       };
     },

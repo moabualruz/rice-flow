@@ -6,6 +6,7 @@ import { type BpmnResourceCompiler, createDeploymentService, type DmnResourceRea
 import { createDerivedSearchService } from './derived.js';
 import { createHistoryService } from './history.js';
 import { createJobBroker } from './jobs.js';
+import { createJuelBeanService, type JuelBeanRegistry, type JuelBeanService } from './juel.js';
 import { createMessageRouter } from './messages.js';
 import type { AsyncCompletion, DecisionEvaluator, ProcessInstanceGateway, TimerSchedules } from './ports.js';
 import { createProjectionActivity } from './projection.js';
@@ -20,11 +21,22 @@ export interface RuntimeServicesOptions {
   readonly bpmn: BpmnResourceCompiler;
   readonly dmn?: DmnResourceReader;
   readonly evaluator?: DecisionEvaluator;
+  readonly juelBeans?: JuelBeanRegistry | JuelBeanService;
   readonly onError?: (error: unknown) => void;
 }
 
+const isJuelService = (value: JuelBeanRegistry | JuelBeanService | undefined): value is JuelBeanService =>
+  value !== undefined && typeof (value as JuelBeanService).evaluateBeanCall === 'function' && typeof (value as JuelBeanService).evaluator === 'function';
+
 export function createRuntimeServices(options: RuntimeServicesOptions) {
-  const deployments = createDeploymentService({ store: options.store, bpmn: options.bpmn, ...(options.dmn ? { dmn: options.dmn } : {}), schedules: options.schedules });
+  const juel = isJuelService(options.juelBeans) ? options.juelBeans : createJuelBeanService({ store: options.store, ...(options.juelBeans ? { beans: options.juelBeans } : {}) });
+  const deployments = createDeploymentService({
+    store: options.store,
+    bpmn: options.bpmn,
+    ...(options.dmn ? { dmn: options.dmn } : {}),
+    schedules: options.schedules,
+    beans: juel,
+  });
   const router = createMessageRouter({ store: options.store, gateway: options.gateway, starts: deployments, ...(options.onError ? { onError: options.onError } : {}) });
   const jobs = createJobBroker({ store: options.store, completion: options.completion, ...(options.onError ? { onError: options.onError } : {}) });
   const resources = createResourceService({ store: options.store, deployments });
@@ -34,5 +46,5 @@ export function createRuntimeServices(options: RuntimeServicesOptions) {
   const statistics = createStatisticsService({ store: options.store });
   const history = createHistoryService({ store: options.store });
   const derived = createDerivedSearchService({ store: options.store });
-  return { deployments, router, jobs, project, decide, instances, resources, statistics, history, derived };
+  return { deployments, router, jobs, project, decide, instances, resources, statistics, history, derived, juel };
 }
