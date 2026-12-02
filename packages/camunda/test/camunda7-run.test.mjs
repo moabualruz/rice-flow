@@ -49,10 +49,10 @@ const OUTCOMES = {
   // A Quartz cron timeCycle compiles to a cron cycle timer (U05). These processes start only by their timer start event,
   // which runs as a Temporal Schedule (U11); this reducer run starts them with no start event, so it stops there.
   [`${C7}loan-granting.bpmn`]: {
-    loan_process: `incident: {"incidentKey":"2251799837685249","processInstanceKey":"2251799837685248","elementInstanceKey":"2251799837685248","elementId":"loan_process","errorType":"UNSUPPORTED_ELEMENT","errorMessage":"process 'loan_process' has no none start event"}`,
+    loan_process: `incident: {"incidentKey":"2251799837685249","processInstanceKey":"2251799837685248","elementInstanceKey":"2251799837685248","elementId":"loan_process","errorType":"UNSUPPORTED_ELEMENT","errorMessage":"scope 'loan_process' has neither a none start event nor a flow node without incoming flows"}`,
   },
   [`${C7}order-handling.bpmn`]: {
-    Order_Process: `incident: {"incidentKey":"2251799838685249","processInstanceKey":"2251799838685248","elementInstanceKey":"2251799838685248","elementId":"Order_Process","errorType":"UNSUPPORTED_ELEMENT","errorMessage":"process 'Order_Process' has no none start event"}`,
+    Order_Process: `incident: {"incidentKey":"2251799838685249","processInstanceKey":"2251799838685248","elementInstanceKey":"2251799838685248","elementId":"Order_Process","errorType":"UNSUPPORTED_ELEMENT","errorMessage":"scope 'Order_Process' has neither a none start event nor a flow node without incoming flows"}`,
   },
 };
 const VARIABLES = {
