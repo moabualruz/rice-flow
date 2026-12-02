@@ -27,6 +27,10 @@ API servers and activity workers, never in the workflow sandbox.
   deletion: forms, resources and decision requirements go at once; a process definition drains while instances run,
   then goes, and the highest remaining version owns the start events again. `deleteHistory` waits for the batch
   operation service. The projection activity resolves a user task's form id to the deployed form key.
+- `createStatisticsService`: the Camunda statistics endpoints (element, wait state, per definition, per version,
+  message subscription, incident and job statistics) over the store's exact grouped counts. Job statistics read a
+  `jobEvent` entity the job table writes on every created, completed, failed and error transition. Choices the
+  documentation leaves open are marked PROVISIONAL in the source until the golden recordings settle them.
 - `createDecisionActivity` (`rf.decision`): evaluates through the injected DMN evaluator (C2) and writes decision
   instance rows.
 - `createRuntimeServices` wires all of them; `./temporal` holds the Temporal ports (`createTemporalGateway`,

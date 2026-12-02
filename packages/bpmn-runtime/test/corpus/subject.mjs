@@ -8,7 +8,8 @@ import { compileBpmn, FEEL_LANGUAGE } from '@moabualruz/rice-flow-bpmn';
 import { BpmnModdle } from 'bpmn-moddle';
 import { evaluate as feelEvaluate } from 'feelin';
 import { standInFeel } from '../../../bpmn/test/support/feelin-compiler.mjs';
-import { initialState, step } from '../../src/index.ts';
+import { compileCamunda, compileIngest, ingestCamunda8 } from '../../../camunda/src/index.ts';
+import { adHocProblems, initialState, step } from '../../src/index.ts';
 
 const KEY = { start: '2251799813685248', end: '2251799814685248' };
 
@@ -35,8 +36,17 @@ export const feelinEvaluator = {
 
 const moddle = new BpmnModdle();
 
-export async function compileFile(path) {
+// Plain BPMN compiles directly; a Camunda 8 case goes through the Camunda ingest and the compiler with its fragment overlay
+// (rice-flow-camunda, U13). Relative imports: rice-flow-camunda depends on this package, so it is no dev dependency here.
+export async function compileFile(path, format = 'bpmn') {
   const xml = readFileSync(path, 'utf8');
+  if (format === 'camunda8') {
+    const ingest = await ingestCamunda8(xml, { feel: standInFeel });
+    const { irs, diagnostics } = await compileIngest(xml, ingest, standInFeel, compileCamunda);
+    const errors = diagnostics.filter((d) => d.severity === 'error');
+    if (irs.length === 0 || errors.length > 0) throw new Error(`${path}: ${errors.map((d) => `${d.code} ${d.message}`).join('; ')}`);
+    return [...irs];
+  }
   const { rootElement, warnings } = await moddle.fromXML(xml);
   if (warnings.length > 0) throw new Error(`${path}: ${warnings.map((w) => w.message).join('; ')}`);
   const resourceSha256 = createHash('sha256').update(xml).digest('hex');
@@ -133,7 +143,7 @@ function openItems(state, kind, element) {
   return [];
 }
 
-export function toEngineEvent(state, input, options = {}) {
+export function toEngineEvent(state, input, options = {}, ir = undefined) {
   const pick = (kind) => {
     const items = openItems(state, kind, input.element);
     const key = items[(input.instance ?? 1) - 1];
@@ -188,6 +198,22 @@ export function toEngineEvent(state, input, options = {}) {
     }
     case 'resolveIncident':
       return { type: 'resolveIncident', incidentKey: pick('incident') };
+    case 'activateElements': {
+      // Selects activities of the named ad hoc subprocess; with expectRejected the case asserts the engine refuses it.
+      const keys = Object.values(state.instances)
+        .filter((i) => i.elementId === input.element)
+        .map((i) => i.key)
+        .sort(byKey);
+      const key = keys[(input.instance ?? 1) - 1];
+      if (key === undefined) throw new Error(`activateElements names ${input.element}, which has no live instance`);
+      const refused = adHocProblems(ir, state, key, input.elements ?? []).length > 0;
+      if (input.expectRejected === true) {
+        if (!refused) throw new Error(`activateElements ${JSON.stringify(input.elements)} was expected to be refused`);
+        return undefined;
+      }
+      if (refused) throw new Error(`activateElements ${JSON.stringify(input.elements)} was refused: ${adHocProblems(ir, state, key, input.elements ?? []).join('; ')}`);
+      return { type: 'activateElements', elementInstanceKey: key, elements: input.elements, ...(input.variables ? { variables: input.variables } : {}) };
+    }
     case 'cancel':
       return { type: 'cancel' };
   }
@@ -195,8 +221,8 @@ export function toEngineEvent(state, input, options = {}) {
 }
 
 export async function runOnReducer(testCase) {
-  const irs = await compileFile(testCase.bpmnPath);
-  for (const called of testCase.calledBpmnPaths) irs.push(...(await compileFile(called)));
+  const irs = await compileFile(testCase.bpmnPath, testCase.format);
+  for (const called of testCase.calledBpmnPaths) irs.push(...(await compileFile(called, testCase.format)));
   const ir = irs[0];
   let state = initialState();
   let now = testCase.clock;
@@ -205,7 +231,7 @@ export async function runOnReducer(testCase) {
   const elementOf = new Map();
   for (const input of testCase.inputs) {
     if (input.now) now = input.now;
-    const event = toEngineEvent(state, input, testCase.options ?? {});
+    const event = toEngineEvent(state, input, testCase.options ?? {}, ir);
     if (!event) continue;
     const before = state;
     const { state: next, commands } = step(ir, state, event, { now: new Date(Date.parse(now)).toISOString(), feel: feelinEvaluator });
