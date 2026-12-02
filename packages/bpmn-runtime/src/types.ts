@@ -121,13 +121,45 @@ export interface ProjectionRecord {
   readonly value?: Json;
 }
 
-// Instance modification (Camunda: activate elements, terminate element instances, set variables). U17 extends it.
-export interface ModificationPlan {
-  readonly activate?: readonly { readonly elementId: string; readonly ancestorElementInstanceKey?: string; readonly variables?: JsonObject }[];
-  readonly terminate?: readonly { readonly elementInstanceKey: string }[];
+// Instance modification (Camunda 8 `POST /v2/process-instances/{key}/modification`): activate elements, move element
+// instances, terminate element instances. Validation and semantics: `modificationProblems` and the package README.
+
+// Variables to create or update before the activated element runs. `scopeId` names the element whose instance holds
+// them: the activated element itself or one of its flow scopes; absent or empty means the process instance (global).
+export interface VariableInstruction {
+  readonly variables: JsonObject;
+  readonly scopeId?: string;
 }
 
-// Instance migration: every active element is mapped to an element of the target definition.
+export interface ActivateInstruction {
+  readonly elementId: string;
+  // An instance of one of the element's flow scopes (or the process instance) to activate in; flow scopes between it and
+  // the element are created anew. Absent or "-1": the single live instance of the nearest flow scope that has one.
+  readonly ancestorElementInstanceKey?: string;
+  readonly variables?: readonly VariableInstruction[];
+}
+
+// Where a moved element instance is activated: a direct ancestor key (as in an activation), the nearest ancestor of the
+// source that is an instance of one of the target's flow scopes (`inferred`), or the source's parent (`sourceParent`).
+export type AncestorScope = { readonly kind: 'direct'; readonly ancestorElementInstanceKey: string } | { readonly kind: 'inferred' } | { readonly kind: 'sourceParent' };
+
+export interface MoveInstruction {
+  readonly source: { readonly elementId: string } | { readonly elementInstanceKey: string };
+  readonly targetElementId: string;
+  readonly ancestor?: AncestorScope;
+  readonly variables?: readonly VariableInstruction[];
+}
+
+export type TerminateInstruction = { readonly elementInstanceKey: string } | { readonly elementId: string };
+
+export interface ModificationPlan {
+  readonly activate?: readonly ActivateInstruction[];
+  readonly move?: readonly MoveInstruction[];
+  readonly terminate?: readonly TerminateInstruction[];
+}
+
+// Instance migration (Camunda 8 `POST /v2/process-instances/{key}/migration`): every active element is mapped to an
+// element of the target definition. Validation and semantics: `migrationProblems` and the package README.
 export interface MigrationPlan {
   readonly targetIrSha256: string;
   readonly mappings: readonly { readonly sourceElementId: string; readonly targetElementId: string }[];

@@ -42,7 +42,8 @@ type EventElement = Extract<IrElement, { readonly event: IrEventDefinition }>;
 const isObject = (value: Json | undefined): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export class Run {
-  readonly graph: Graph;
+  // The definition the run interprets; a migration rebases both onto the target definition (`changes.ts`).
+  graph: Graph;
   readonly commands: EngineCommand[] = [];
   readonly records: ProjectionRecord[] = [];
   protected readonly queue: Work[] = [];
@@ -50,7 +51,7 @@ export class Run {
   private iterations = 0;
 
   constructor(
-    readonly ir: BpmnIr,
+    public ir: BpmnIr,
     readonly state: EngineState,
     readonly env: StepEnv,
   ) {
@@ -1260,63 +1261,11 @@ export class Run {
     }
   }
 
-  // ---- modification and migration ----
+  // ---- modification and migration (plan unit U17, `changes.ts`) ----
 
-  onModify(plan: import('./types.js').ModificationPlan): void {
-    for (const t of plan.terminate ?? []) {
-      const instance = this.instance(t.elementInstanceKey);
-      if (!instance || instance.role === 'process') continue;
-      const parent = instance.parentKey;
-      this.terminate(instance);
-      if (parent !== null) this.queue.push({ op: 'scopeCheck', key: parent });
-    }
-    for (const a of plan.activate ?? []) {
-      if (!this.graph.has(a.elementId)) continue;
-      const scopeKey = this.scopeInstanceFor(a.elementId, a.ancestorElementInstanceKey);
-      if (scopeKey === undefined) continue;
-      if (a.variables) for (const [name, value] of Object.entries(a.variables)) this.setLocal(scopeKey, name, value);
-      this.activate(this.createInstance(a.elementId, scopeKey));
-    }
-  }
+  onModify(_plan: import('./types.js').ModificationPlan): void {}
 
-  // The instance of the scope an element runs in: the given ancestor, else the single live instance of that scope,
-  // else a newly activated chain of scope instances.
-  scopeInstanceFor(elementId: string, ancestor?: string): string | undefined {
-    const scopeId = this.graph.element(elementId).scope;
-    if (scopeId === this.graph.rootScope) return this.state.processInstanceKey;
-    const owner = this.graph.scope(scopeId).owner;
-    if (owner === undefined) return undefined;
-    if (ancestor !== undefined && this.instance(ancestor)?.elementId === owner) return ancestor;
-    const live = sortedKeys(this.state.instances)
-      .map((k) => this.state.instances[k] as ElementInstanceState)
-      .filter((i) => i.elementId === owner && i.role === 'element');
-    if (live.length === 1) return live[0]?.key;
-    if (live.length > 1) return undefined;
-    const parentKey = this.scopeInstanceFor(owner, ancestor);
-    if (parentKey === undefined) return undefined;
-    const scope = this.createInstance(owner, parentKey);
-    scope.status = 'active';
-    if (!this.initScope(scope, scopeId)) return undefined;
-    return scope.key;
-  }
-
-  onMigrate(plan: import('./types.js').MigrationPlan, target: BpmnIr): void {
-    if (target.sha256 !== plan.targetIrSha256) return;
-    const problems = migrationProblems(this.state, plan, target);
-    if (problems.length > 0) return;
-    const mapping = new Map(plan.mappings.map((m) => [m.sourceElementId, m.targetElementId]));
-    for (const instance of Object.values(this.state.instances)) {
-      const mapped = instance.role === 'process' ? target.bpmnProcessId : mapping.get(instance.elementId);
-      if (mapped !== undefined) (instance as { elementId: string }).elementId = mapped;
-    }
-    for (const trigger of Object.values(this.state.triggers)) {
-      const mapped = mapping.get(trigger.elementId);
-      if (mapped !== undefined) (trigger as { elementId: string }).elementId = mapped;
-    }
-    this.state.irSha256 = target.sha256;
-    this.state.bpmnProcessId = target.bpmnProcessId;
-    this.record('processInstance', 'migrated', this.state.processInstanceKey, { value: { irSha256: target.sha256 } });
-  }
+  onMigrate(_plan: import('./types.js').MigrationPlan, _target: BpmnIr): void {}
 
   // ---- completion ----
 
@@ -1556,23 +1505,6 @@ function setPath(base: JsonObject, path: readonly string[], value: Json): Json {
   if (head === undefined) return value;
   const current = base[head];
   return { ...base, [head]: rest.length === 0 ? value : setPath(isObject(current) ? current : {}, rest, value) };
-}
-
-// Why a migration plan cannot apply to this state (empty when it can).
-export function migrationProblems(state: EngineState, plan: import('./types.js').MigrationPlan, target: BpmnIr): string[] {
-  const problems: string[] = [];
-  const mapping = new Map(plan.mappings.map((m) => [m.sourceElementId, m.targetElementId]));
-  const targetIds = new Set(target.elements.map((e) => e.id));
-  for (const key of sortedKeys(state.instances)) {
-    const instance = state.instances[key];
-    if (!instance || instance.role === 'process') continue;
-    const mapped = mapping.get(instance.elementId);
-    if (mapped === undefined) problems.push(`active element '${instance.elementId}' has no mapping`);
-    else if (!targetIds.has(mapped)) problems.push(`mapping target '${mapped}' is not in the target definition`);
-    if (instance.joins) problems.push(`scope '${instance.elementId}' has tokens waiting at a joining gateway`);
-  }
-  if (state.instances[state.processInstanceKey]?.joins) problems.push('the process has tokens waiting at a joining gateway');
-  return problems;
 }
 
 export { compareKeys };

@@ -35,14 +35,14 @@ export const VARIABLE_VALUE_LIMIT = 8191;
 
 export const HANDLED: Readonly<Record<string, readonly string[]>> = {
   processInstance: ['activated', 'completed', 'terminated', 'migrated'],
-  elementInstance: ['activated', 'completed', 'terminated'],
+  elementInstance: ['activated', 'completed', 'terminated', 'migrated'],
   variable: ['created', 'updated'],
-  incident: ['created', 'resolved'],
-  userTask: ['created', 'completed', 'canceled'],
-  job: ['created', 'retried', 'completed', 'failed', 'errorThrown', 'canceled'],
-  messageSubscription: ['created', 'correlated', 'deleted'],
-  signalSubscription: ['created', 'deleted'],
-  timer: ['created', 'canceled', 'triggered'],
+  incident: ['created', 'resolved', 'migrated'],
+  userTask: ['created', 'completed', 'canceled', 'migrated'],
+  job: ['created', 'retried', 'completed', 'failed', 'errorThrown', 'canceled', 'migrated'],
+  messageSubscription: ['created', 'correlated', 'deleted', 'migrated'],
+  signalSubscription: ['created', 'deleted', 'migrated'],
+  timer: ['created', 'canceled', 'triggered', 'migrated'],
 };
 
 /** Value types whose rows other tables own. */
@@ -223,6 +223,16 @@ export function project(records: readonly ProjectionRecord[], context: ApplyCont
             incidentKey: existing?.incidentKey ?? null,
             flowScopeKey: r.scopeKey ?? null,
           });
+        } else if (existing && r.intent === 'migrated') {
+          // Instance migration: the same element instance now runs the mapped element of the target definition.
+          const elementId = r.elementId ?? str(existing.elementId) ?? '';
+          write('elementInstance', r.key, {
+            ...existing,
+            ...common(pik),
+            elementId,
+            elementName: value.role === 'process' ? (processName ?? elementId) : elementName(elementId),
+            type: camundaElementType(value.bpmnElementType),
+          });
         } else if (existing) write('elementInstance', r.key, { ...existing, state: r.intent === 'completed' ? 'COMPLETED' : 'TERMINATED', endDate: at });
         break;
       }
@@ -263,6 +273,8 @@ export function project(records: readonly ProjectionRecord[], context: ApplyCont
           const element = read('elementInstance', elementInstanceKey);
           if (element) write('elementInstance', elementInstanceKey, { ...element, hasIncident: true, incidentKey: r.key });
           setInstanceIncidents(pik, (keys) => (keys.includes(r.key) ? keys : [...keys, r.key]));
+        } else if (existing && r.intent === 'migrated') {
+          write('incident', r.key, { ...existing, ...common(pik), elementId: r.elementId ?? str(existing.elementId) ?? '' });
         } else if (existing) {
           write('incident', r.key, { ...existing, state: 'RESOLVED' });
           const element = read('elementInstance', elementInstanceKey);
@@ -299,6 +311,9 @@ export function project(records: readonly ProjectionRecord[], context: ApplyCont
             formKey: form.kind === 'formKey' && isKey(form.value) ? form.value : null,
             tags: [...(context.tags ?? [])],
           });
+        } else if (existing && r.intent === 'migrated') {
+          const elementId = r.elementId ?? str(existing.elementId) ?? '';
+          write('userTask', r.key, { ...existing, ...common(pik), elementId, name: str(names[elementId]), processDefinitionVersion: context.processDefinitionVersion, processName });
         } else if (existing) write('userTask', r.key, { ...existing, state: r.intent === 'completed' ? 'COMPLETED' : 'CANCELED', completionDate: at });
         break;
       }
