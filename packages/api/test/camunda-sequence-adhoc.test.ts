@@ -350,12 +350,15 @@ describe('Camunda 8.10 sequence flows and ad-hoc activity activation', () => {
       assert.equal(notAdHoc.status, 404);
       assert.equal(notAdHoc.body?.title, 'NOT_FOUND');
 
-      const cancelUnsupported = await app.req('POST', `/v2/element-instances/ad-hoc-activities/${adHocElementKey}/activation`, {
+      const cancelRemaining = await app.req('POST', `/v2/element-instances/ad-hoc-activities/${adHocElementKey}/activation`, {
         elements: [{ elementId: 't1' }],
         cancelRemainingInstances: true,
       });
-      assert.equal(cancelUnsupported.status, 501);
-      assert.equal(app.updates.length, 1);
+      assert.equal(cancelRemaining.status, 204);
+      assert.equal(app.updates.length, 2);
+      const cancelArgs = app.updates[1]?.args as { elements?: string[]; cancelRemainingInstances?: boolean } | undefined;
+      assert.deepEqual(cancelArgs?.elements, ['t1']);
+      assert.equal(cancelArgs?.cancelRemainingInstances, true);
     } finally {
       await app.close();
     }

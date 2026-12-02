@@ -27,7 +27,15 @@ import {
   unassignUserTask as unassignUserTaskDef,
   updateUserTask as updateUserTaskDef,
 } from '@moabualruz/rice-flow-bpmn-temporal';
-import { DeploymentError, DuplicateMessageError, type EngineOptions, NotCorrelatedError, type ProcessInstanceGateway } from '@moabualruz/rice-flow-runtime-services';
+import {
+  createConditionalEvaluationService,
+  DeploymentError,
+  DuplicateMessageError,
+  type EngineOptions,
+  type EvaluateConditionalsResponse,
+  NotCorrelatedError,
+  type ProcessInstanceGateway,
+} from '@moabualruz/rice-flow-runtime-services';
 import { isStoreError, type RiceFlowStore } from '@moabualruz/rice-flow-store';
 import type { Client } from '@temporalio/client';
 import { GatewayError, GrpcCode } from '../errors.js';
@@ -61,6 +69,15 @@ export interface RuntimeServicesHandle {
   readonly resources?: {
     deleteResource(resourceKey: string, options?: { readonly deleteHistory?: boolean }): Promise<{ readonly resourceKey: string; readonly batchOperation: null }>;
   };
+  readonly conditionals?: {
+    evaluate(request: {
+      readonly variables: Record<string, unknown>;
+      readonly tenantId?: string;
+      readonly processDefinitionKey?: string;
+      readonly now?: string;
+      readonly clock?: { readonly offsetMs?: number; readonly pinnedAtMs?: number | null };
+    }): Promise<EvaluateConditionalsResponse>;
+  };
 }
 
 export interface CamundaRuntimeAdapterOptions {
@@ -91,6 +108,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
   const get = async (entity: Parameters<typeof projections.get>[0], key: string) => (await projections.get(entity, key)) as Row | undefined;
   const handle = (processInstanceKey: string) => client.workflow.getHandle(processInstanceWorkflowId(processInstanceKey));
   const inputId = () => randomUUID();
+  const conditionals = services.conditionals ?? createConditionalEvaluationService({ store, gateway, ...(options.keyBlockSize ? { keyBlockSize: options.keyBlockSize } : {}) });
   let pinnedClockMs: number | null = null;
   const clockNow = () => (pinnedClockMs !== null ? new Date(pinnedClockMs) : (options.now?.() ?? new Date()));
   const broadcastClock = async (pinnedAtMs: number | null) => {
@@ -295,9 +313,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
       if (!inScope(element, scope) || element.state !== 'ACTIVE' || (element.type !== 'SUB_PROCESS' && element.type !== 'AD_HOC_SUB_PROCESS')) {
         throw new CamundaRejection('ACTIVATE', 'NOT_FOUND', reasons.adHocNotFound(adHocSubProcessInstanceKey));
       }
-      if (request.cancelRemainingInstances) {
-        throw notSupported('Ad-hoc cancelRemainingInstances', 'activateElements uses the model completion condition setting');
-      }
+      const cancelRemainingInstances = request.cancelRemainingInstances === true;
       const elementIds = request.elements.map((e) => e.elementId);
       let variables: TemporalJsonObject | undefined;
       for (const item of request.elements) {
@@ -321,11 +337,19 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
       const wf = handle(String(element.processInstanceKey));
       if (ir && 'query' in wf && typeof wf.query === 'function') {
         const { engine } = await wf.query(stateQuery);
-        const problems = adHocProblems(ir, engine, adHocSubProcessInstanceKey, elementIds);
+        const problems = adHocProblems(ir, engine, adHocSubProcessInstanceKey, elementIds, false, cancelRemainingInstances);
         if (problems.length > 0) throw new CamundaRejection('ACTIVATE', 'INVALID_ARGUMENT', problems.join('; '));
       }
       await wf.executeUpdate(activateElementsDef, {
-        args: [{ inputId: inputId(), elementInstanceKey: adHocSubProcessInstanceKey, elements: elementIds, ...(variables ? { variables } : {}) }],
+        args: [
+          {
+            inputId: inputId(),
+            elementInstanceKey: adHocSubProcessInstanceKey,
+            elements: elementIds,
+            ...(variables ? { variables } : {}),
+            ...(request.cancelRemainingInstances !== undefined ? { cancelRemainingInstances: request.cancelRemainingInstances } : {}),
+          },
+        ],
       });
     },
 
@@ -384,6 +408,24 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
     },
     async broadcastSignal(request) {
       return services.router.broadcastSignal({ ...request });
+    },
+
+    async evaluateConditionals(request) {
+      try {
+        return await conditionals.evaluate({
+          variables: request.variables as never,
+          tenantId: request.tenantId,
+          ...(request.processDefinitionKey !== undefined ? { processDefinitionKey: request.processDefinitionKey } : {}),
+          now: clockNow().toISOString(),
+          ...(pinnedClockMs !== null ? { clock: { pinnedAtMs: pinnedClockMs } } : {}),
+        });
+      } catch (error) {
+        if (isStoreError(error, 'not-found')) {
+          throw new CamundaRejection('EVALUATE', 'NOT_FOUND', reasons.conditionalProcessNotFound(request.processDefinitionKey ?? ''));
+        }
+        if (isStoreError(error, 'invalid-state')) throw new CamundaRejection('EVALUATE', 'INVALID_STATE', error.message);
+        throw error;
+      }
     },
 
     async assignUserTask(userTaskKey, request, scope) {

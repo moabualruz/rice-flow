@@ -136,7 +136,7 @@ export class Run {
           this.onMigrate(event.plan, event.target);
           break;
         case 'activateElements':
-          this.onActivateElements(event.elementInstanceKey, event.elements, isObject(event.variables) ? event.variables : {});
+          this.onActivateElements(event.elementInstanceKey, event.elements, isObject(event.variables) ? event.variables : {}, event.cancelRemainingInstances === true);
           break;
       }
     }
@@ -1534,7 +1534,7 @@ export class Run {
   afterComplete(_instance: ElementInstanceState): void {}
 
   // Ad hoc subprocess activation (scopes unit).
-  onActivateElements(_elementInstanceKey: string, _elements: readonly string[], _variables: JsonObject): void {}
+  onActivateElements(_elementInstanceKey: string, _elements: readonly string[], _variables: JsonObject, _cancelRemainingInstances = false): void {}
 
   scopeCheck(key: string): void {
     const scope = this.instance(key);

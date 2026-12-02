@@ -1,6 +1,6 @@
 // Fakes of the Temporal ports, recording every call, over the memory store with a controllable clock.
 import { readFileSync } from 'node:fs';
-import { feel } from '../../camunda/test/feel-compiler.mjs';
+import { feel as stubFeel } from '../../camunda/test/feel-compiler.mjs';
 import { createMemoryStore } from '../../store/src/memory/index.ts';
 import { createBpmnCompiler, createDmnReader } from '../src/compiler.ts';
 import { createRuntimeServices } from '../src/services.ts';
@@ -11,7 +11,7 @@ export function fixture(name) {
   return { name, content: readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8') };
 }
 
-export function makeHarness({ reject = () => false, transport = () => {}, evaluator } = {}) {
+export function makeHarness({ reject = () => false, transport = () => {}, evaluator, feel = stubFeel } = {}) {
   let now = T0;
   const clock = { now: () => now, advance: (ms) => (now += ms) };
   const store = createMemoryStore({ clock: clock.now, claimPollMs: 10 });
