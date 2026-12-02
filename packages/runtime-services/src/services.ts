@@ -2,8 +2,8 @@
 import type { RiceFlowStore } from '@moabualruz/rice-flow-store';
 import { createInstanceActivities } from './activities.js';
 import { createDecisionActivity } from './decision.js';
-import { createHistoryService } from './history.js';
 import { type BpmnResourceCompiler, createDeploymentService, type DmnResourceReader } from './deployment.js';
+import { createHistoryService } from './history.js';
 import { createJobBroker } from './jobs.js';
 import { createMessageRouter } from './messages.js';
 import type { AsyncCompletion, DecisionEvaluator, ProcessInstanceGateway, TimerSchedules } from './ports.js';
