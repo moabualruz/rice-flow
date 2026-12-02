@@ -1,11 +1,12 @@
 // Node side of the Temporal adapter: activity contracts, start options, worker versioning and timer start Schedules.
 // The workflow bundle entry is `./workflows`.
 import type { WorkflowStartOptions } from '@temporalio/client';
+import { DEFAULT_TENANT } from './activities.js';
 import { PROCESS_INSTANCE_WORKFLOW, type ProcessInstanceInput, processInstanceWorkflowId } from './definitions.js';
 
-export type * from './activities.js';
-export type * from './contracts.js';
+export * from './activities.js';
 export * from './definitions.js';
+export * from './languages.js';
 export * from './schedules.js';
 export type { BpmnWorkflowLimits, BpmnWorkflowOptions } from './workflow/process-instance.js';
 export type { TimerStartInput } from './workflow/timer-start.js';
@@ -17,16 +18,16 @@ export function processInstanceStartOptions(
 ): WorkflowStartOptions<(input: ProcessInstanceInput) => Promise<unknown>> & { workflowType: string } {
   return {
     workflowType: PROCESS_INSTANCE_WORKFLOW,
-    workflowId: processInstanceWorkflowId(input.processInstanceKey),
+    workflowId: processInstanceWorkflowId(input.keyBlock.start),
     taskQueue: options.taskQueue,
     args: [input],
-    ...(options.searchAttributes === false
+    ...(options.searchAttributes === false || input.searchAttributes === false
       ? {}
       : {
           searchAttributes: {
             RfProcessDefinitionKey: [input.definitionKey],
             RfBpmnProcessId: [options.bpmnProcessId],
-            ...(input.tenantId ? { RfTenantId: [input.tenantId] } : {}),
+            RfTenantId: [input.tenantId ?? DEFAULT_TENANT],
             ...(input.parent ? { RfParentProcessInstanceKey: [input.parent.processInstanceKey] } : {}),
           },
         }),

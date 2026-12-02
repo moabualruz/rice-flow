@@ -3,7 +3,8 @@
 // from U06's vendored copy (packages/interchange/test/miwg/corpus, CC-BY 3.0 with its own attribution); nothing is copied
 // into the corpus. "Driven" means the driver answers whatever the instance waits for, oldest first: jobs and user tasks
 // complete with no variables, timers fire, open message and signal subscriptions receive their trigger, children
-// complete. It stops when the process ends, when nothing is left to answer (idle), at an incident, or at a step bound.
+// complete. Processes whose conditions read process variables receive start variables from corpus/miwg-variables.json.
+// It stops when the process ends, when nothing is left to answer (idle), at an incident, or at a step bound.
 //
 //   node --import tsx tools/miwg-smoke.mjs [--json] [--pin]
 //
@@ -11,7 +12,7 @@
 // XPath gets `juel` or `xpath`; a failure matching a known gap in ENGINE_ISSUES gets `engine:#<issue>` (the issue must be
 // open, checked with gh). Anything else is refused: it is a defect to fix, not a blocker.
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -26,6 +27,7 @@ import { feelinEvaluator } from './reducer-subject.mjs';
 
 export const MIWG_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../interchange/test/miwg/corpus/Reference');
 export const BLOCKED_FILE = join(CORPUS_DIR, 'miwg-blocked.json');
+export const VARIABLES_FILE = join(CORPUS_DIR, 'miwg-variables.json');
 const KEY_BLOCK = { start: '2251799813685248', end: '2251799813785248' };
 const STEP_BOUND = 500;
 const CLOCK = '2026-01-01T00:00:00Z';
@@ -57,10 +59,7 @@ const byKey = (a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -
  */
 export const ENGINE_ISSUES = [
   { match: /subprocess '[^']*' is not supported yet/, issue: 37 },
-  { match: /unknown message ''/, issue: 48 },
-  { match: /juel\.unknown-identifier/, issue: 58 },
   { match: /call activity '[^']*' is not supported yet/, issue: 60 },
-  { match: /unknown signal 'undefined'/, issue: 61 },
 ];
 
 export function engineBlockerOf(detail = '') {
@@ -94,7 +93,7 @@ function nextEvent(state, index) {
 }
 
 /** Drives one IR; returns { outcome: 'ended' | 'idle' | 'incident' | 'bound' | 'fault', detail?, steps }. */
-export function drive(ir) {
+export function drive(ir, variables = {}) {
   let now = CLOCK;
   let state = initialState();
   // A process with no none start event (a collaboration participant started by a message, a signal or a timer) starts at
@@ -102,7 +101,7 @@ export function drive(ir) {
   const starts = ir.elements.filter((element) => element.kind === 'startEvent' && ir.scopes.find((scope) => scope.id === element.scope)?.kind === 'process');
   const none = starts.find((element) => element.event?.type === 'none');
   const chosen = none ?? starts[0];
-  let event = { type: 'start', variables: {}, key: KEY_BLOCK, ...(chosen && !none ? { startEvent: chosen.id } : {}) };
+  let event = { type: 'start', variables: { ...variables }, key: KEY_BLOCK, ...(chosen && !none ? { startEvent: chosen.id } : {}) };
   for (let steps = 0; steps < STEP_BOUND; steps += 1) {
     if (event.now) now = event.now;
     const { now: _ignored, ...input } = event;
@@ -125,7 +124,7 @@ export function drive(ir) {
 }
 
 /** Runs every MIWG process; returns one row per process (file, process id, ok, outcome, blocker, detail). */
-export async function runMiwg(dir = MIWG_DIR) {
+export async function runMiwg(dir = MIWG_DIR, variablesByProcess = existsSync(VARIABLES_FILE) ? JSON.parse(readFileSync(VARIABLES_FILE, 'utf8')) : {}) {
   const files = readdirSync(dir)
     .filter((name) => name.endsWith('.bpmn'))
     .sort();
@@ -147,7 +146,7 @@ export async function runMiwg(dir = MIWG_DIR) {
         rows.push({ file, process, ok: false, outcome: 'compile', blocker: blockerOf(errors), detail: [...new Set(errors.map((d) => `${d.code}: ${d.message}`))].join('; ') });
         continue;
       }
-      const run = drive(result.ir);
+      const run = drive(result.ir, variablesByProcess[`${file}#${process}`]);
       const ok = run.outcome === 'ended' || run.outcome === 'idle';
       rows.push({ file, process, ok, outcome: run.outcome, ...(run.detail ? { detail: run.detail } : {}) });
     }
