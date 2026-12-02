@@ -159,14 +159,12 @@ translation tests each case. JUEL `+` is numeric only, while FEEL `+` also joins
   adapter would and evaluates FEEL with `feelin` until rice-flow-feel has an evaluator. Four models with subprocesses or
   call activities wait for U08 and are pinned to the engine refusal; the editor test models without a none start event
   are not runnable by design. The driver evaluates every IR program kind through `byLanguage` (FEEL, XPath, JUEL).
-- Run, Camunda 7: `test/camunda7-run.test.mjs` pins every vendored Camunda 7 process. Twelve run to completion, with
-  JUEL guards, mappings, collections and assignees evaluated by rice-flow-juel. The rest are pinned to their blocker:
-  call activities (U08); a host-provided bean or Camunda's `dateTime()` JUEL function, which the test resolver and
-  rice-flow-juel's registry do not provide (`juel.unknown-identifier`, `juel.unknown-function`); script parameters
-  (an incident by design); a receive task without a message (engine core); a Quartz cron `timeCycle`, which needs IR
-  timer cron support (U05/U06). Camunda 7 `camunda:properties` on a sequence flow is reported dropped: IR flows have no
-  extensions field. Asynchronous continuations on events and gateways are kept as `extensions.async` (the IR has them
-  on activities only).
+- Run, Camunda 7: `test/camunda7-run.test.mjs` pins every vendored Camunda 7 process. Fourteen run to completion, with
+  JUEL guards, mappings, collections, assignees and Camunda's `dateTime()` evaluated by rice-flow-juel. The rest are
+  pinned to their blocker: call activities (U08); a bean the host supplies through a JUEL resolver, which the test does
+  not (`juel.unknown-identifier`); script parameters (an incident by design); a receive task without a message (engine
+  core); a Quartz cron `timeCycle`, which needs IR timer cron support (U05/U06). Sequence flow extension data and
+  asynchronous continuations on events and gateways are IR fields: nothing a Camunda 7 model carries is dropped.
 - Camunda accepts ISO 8601 designators in lower case (`PT30s`); ingest reads them upper case (info `camunda8.timer-case`).
 - Export: round trip (ingest, export, re-ingest gives the same fragments) on the owned fixture and the vendored corpus.
 

@@ -98,13 +98,11 @@ for (const entry of models) {
         assert.deepEqual(validateIr(ir), [], ir.bpmnProcessId);
         assert.deepEqual(juelText(ir), [], ir.bpmnProcessId);
       }
-      // The compiled IR carries every fragment field (a process that does not compile is reported by its compile error
-      // instead), except extension data on a sequence flow: IR flows have no extensions field, so it is reported dropped.
+      // The compiled IR carries every fragment field: nothing is dropped (a process that does not compile is reported by its
+      // compile error instead).
       if (!compileCodes.length)
         assert.deepEqual(
-          converted.diagnostics.filter(
-            (x) => x.code === 'ir.fragment-dropped' && !(ingest.fragments.get(x.element)?.bpmnType === 'bpmn:SequenceFlow' && /^extensions\./.test(x.message)),
-          ),
+          converted.diagnostics.filter((x) => x.code === 'ir.fragment-dropped'),
           [],
         );
     }
