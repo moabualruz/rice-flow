@@ -85,6 +85,10 @@ export class Engine extends Run {
       return;
     }
     if (!this.initScope(instance, element.inner)) return;
+    if (this.graph.elementsIn(element.inner).length === 0) {
+      this.completeSoon(instance);
+      return;
+    }
     this.startScope(instance, element.inner);
   }
 
@@ -97,7 +101,7 @@ export class Engine extends Run {
       this.raise(instance, 'CALLED_ELEMENT_ERROR', called.message, { kind: 'activate', key: instance.key });
       return;
     }
-    const mapped = this.mapEntries(element.propagate.inputs, vars, vars, local);
+    const mapped = this.mapEntries(element.propagate.inputs, vars, vars, local, 'inputs');
     if (!mapped.ok) {
       this.raise(instance, mapped.type, mapped.message, { kind: 'activate', key: instance.key });
       return;
@@ -116,7 +120,7 @@ export class Engine extends Run {
         elementId: element.id,
         bpmnProcessId: called.value,
         binding: element.binding,
-        variables: { ...(toChild ? vars : {}), ...mapped.value },
+        variables: { ...(toChild ? vars : {}), ...mapped.value.target },
       },
     });
   }
