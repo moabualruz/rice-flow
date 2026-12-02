@@ -74,6 +74,7 @@ export interface StartResolver {
         readonly irSha256: string;
         readonly bpmnProcessId: string;
         readonly processDefinitionVersion: number;
+        readonly deploymentKey?: string;
         readonly options?: EngineOptions;
       }
     | undefined
