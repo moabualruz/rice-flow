@@ -10,7 +10,7 @@
 import type { BpmnIr, IrEventDefinition, IrExpression } from '@moabualruz/rice-flow-bpmn';
 import type { EngineOptions } from '@moabualruz/rice-flow-bpmn-runtime';
 import { type EntityRow, isStoreError, type RiceFlowStore, type RowWrite, type StartSubscription, StoreError } from '@moabualruz/rice-flow-store';
-import type { JuelBeanRegistry, JuelBeanService } from './juel.js';
+import type { JuelBeanMap, JuelBeanService } from './juel.js';
 import { DEFAULT_TENANT, type StartResolver } from './messages.js';
 import type { TimerSchedules, TimerStartDefinition } from './ports.js';
 
@@ -58,7 +58,7 @@ export interface DeployRequest {
   readonly tenantId?: string;
   readonly options?: EngineOptions;
   /** JUEL beans scoped to this deployment's definitions. */
-  readonly beans?: JuelBeanRegistry;
+  readonly beans?: JuelBeanMap;
 }
 
 /** The Camunda deployment response (`POST /v2/deployments`), fields in documented order. */

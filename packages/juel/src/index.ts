@@ -16,6 +16,7 @@ export {
 export { analyzeJuelAst, expectedTypeOf, type JuelAstFacts, toIrJuelProgram, toJuelProgram } from './ir.js';
 export { METHOD_TABLE } from './methods.js';
 export {
+  beanResolver,
   createJuelLanguageEvaluator,
   executionResolver,
   type JuelLanguageContext,
@@ -24,6 +25,7 @@ export {
   type JuelLanguageResult,
   juelLanguageEvaluator,
   readOnlyExecution,
+  withFallbackResolver,
 } from './runtime.js';
 export type * from './types.js';
 export { fromJson, hostValue, toJson } from './values.js';

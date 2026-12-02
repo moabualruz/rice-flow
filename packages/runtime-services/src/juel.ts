@@ -1,11 +1,11 @@
-// Deployment-scoped JUEL bean registry and resolver wiring (issue #87): pure/local beans resolve through a
+// Deployment-scoped JUEL bean registry and activity wiring (issue #87): pure/local beans resolve through a
 // `JuelResolver` with the built-in read-only `execution` context as the default when no bean matches; beans that do
 // I/O or async work run deterministically through the `rf.juelBean` activity (`evaluateBeanCall`), never inside a
 // workflow task.
-import type { JuelBeanActivityInput, JuelBeanActivityResult } from '@moabualruz/rice-flow-bpmn-temporal';
+import type { DeploymentJuelScope, JuelBeanActivityInput, JuelBeanActivityResult } from '@moabualruz/rice-flow-bpmn-temporal';
 import {
+  beanResolver,
   createJuelLanguageEvaluator,
-  executionResolver,
   fromJson,
   type Json,
   type JuelHostObject,
@@ -15,6 +15,7 @@ import {
   type JuelResolver,
   type JuelValue,
   toJson,
+  withFallbackResolver,
 } from '@moabualruz/rice-flow-juel';
 import type { RiceFlowStore } from '@moabualruz/rice-flow-store';
 
@@ -30,7 +31,7 @@ export interface AsyncJuelBean {
   toJson?(): Json;
 }
 
-export type JuelBeanRegistry = Readonly<Record<string, AsyncJuelBean>>;
+export type JuelBeanMap = Readonly<Record<string, AsyncJuelBean>>;
 
 export interface JuelBeanScope {
   readonly tenantId?: string;
@@ -41,16 +42,18 @@ export interface JuelBeanScope {
 
 export interface JuelBeanServiceOptions {
   readonly store?: RiceFlowStore;
-  readonly beans?: JuelBeanRegistry;
+  readonly beans?: JuelBeanMap;
 }
 
 export interface JuelBeanService {
-  register(beans: JuelBeanRegistry, scope?: JuelBeanScope): void;
-  beans(scope?: JuelBeanScope): JuelBeanRegistry;
-  /** Resolve a `JuelResolver` for `scope` with `fallback` (or the default read-only `execution`) when no bean matches. */
-  resolver(scope?: JuelBeanScope, context?: { readonly variables: { readonly [name: string]: Json }; readonly local?: { readonly [name: string]: Json } }): JuelResolver;
+  register(beans: JuelBeanMap, scope?: JuelBeanScope): void;
+  beans(scope?: JuelBeanScope): JuelBeanMap;
+  /** Resolve a `JuelResolver` for `scope` (with an optional fallback resolver). */
+  resolver(scope?: JuelBeanScope, fallback?: JuelResolver): JuelResolver;
+  /** Adapter for `bpmn-temporal`'s `JuelBeanRegistry` worker option. */
+  asTemporalRegistry(): (scope: DeploymentJuelScope) => JuelResolver;
   /** Language evaluator for `scope` (for `byLanguage({ ..., juel })`); keeps `execution` as the default fallback. */
-  evaluator(scope?: JuelBeanScope, options?: Omit<JuelLanguageEvaluatorOptions, 'resolver'>): JuelLanguageEvaluator;
+  evaluator(scope?: JuelBeanScope, options?: Omit<JuelLanguageEvaluatorOptions, 'resolver' | 'fallbackExecution'>): JuelLanguageEvaluator;
   /** Execute a bean call deterministically inside an activity (`rf.juelBean`). */
   evaluateBeanCall(input: JuelBeanActivityInput): Promise<JuelBeanActivityResult>;
 }
@@ -78,15 +81,12 @@ function syncGuard(name: string, bean: AsyncJuelBean): JuelHostObject {
   };
 }
 
-/** Compose a bean map with a fallback resolver (for example `executionResolver(variables, local)`). */
-export function createJuelResolver(beans: JuelBeanRegistry, fallback?: JuelResolver): JuelResolver {
-  return {
-    ...(fallback?.contextNames ? { contextNames: fallback.contextNames } : {}),
-    resolve(name) {
-      if (Object.hasOwn(beans, name)) return { kind: 'object', object: syncGuard(name, beans[name]) };
-      return fallback?.resolve(name);
-    },
-  };
+/** Compose a bean map with an optional fallback resolver. */
+export function createJuelResolver(beans: JuelBeanMap, fallback?: JuelResolver): JuelResolver {
+  const guarded: Record<string, JuelHostObject> = {};
+  for (const [name, bean] of Object.entries(beans)) guarded[name] = syncGuard(name, bean);
+  const primary = beanResolver(guarded);
+  return fallback ? withFallbackResolver(primary, fallback) : primary;
 }
 
 function scopeKeys(scope: JuelBeanScope | undefined): string[] {
@@ -112,7 +112,7 @@ function registrationKey(scope: JuelBeanScope | undefined): string {
 export function createJuelBeanService(options: JuelBeanServiceOptions = {}): JuelBeanService {
   const layers = new Map<string, Record<string, AsyncJuelBean>>();
 
-  const register = (beans: JuelBeanRegistry, scope?: JuelBeanScope) => {
+  const register = (beans: JuelBeanMap, scope?: JuelBeanScope) => {
     const key = registrationKey(scope);
     const current = layers.get(key) ?? {};
     layers.set(key, { ...current, ...beans });
@@ -120,7 +120,7 @@ export function createJuelBeanService(options: JuelBeanServiceOptions = {}): Jue
 
   if (options.beans) register(options.beans);
 
-  const beans = (scope?: JuelBeanScope): JuelBeanRegistry => {
+  const beans = (scope?: JuelBeanScope): JuelBeanMap => {
     const merged: Record<string, AsyncJuelBean> = {};
     for (const key of scopeKeys(scope)) {
       const layer = layers.get(key);
@@ -129,17 +129,18 @@ export function createJuelBeanService(options: JuelBeanServiceOptions = {}): Jue
     return merged;
   };
 
-  const resolver = (
-    scope?: JuelBeanScope,
-    context?: { readonly variables: { readonly [name: string]: Json }; readonly local?: { readonly [name: string]: Json } },
-  ): JuelResolver => {
-    const fallback = context ? executionResolver(context.variables, context.local) : undefined;
-    return createJuelResolver(beans(scope), fallback);
-  };
+  const resolver = (scope?: JuelBeanScope, fallback?: JuelResolver): JuelResolver => createJuelResolver(beans(scope), fallback);
 
-  const evaluator = (scope?: JuelBeanScope, evalOptions: Omit<JuelLanguageEvaluatorOptions, 'resolver'> = {}): JuelLanguageEvaluator => ({
+  const asTemporalRegistry = () => (scope: DeploymentJuelScope) =>
+    resolver({
+      tenantId: scope.tenantId,
+      processDefinitionKey: scope.definitionKey,
+      ...(scope.bpmnProcessId ? { processDefinitionId: scope.bpmnProcessId } : {}),
+    });
+
+  const evaluator = (scope?: JuelBeanScope, evalOptions: Omit<JuelLanguageEvaluatorOptions, 'resolver' | 'fallbackExecution'> = {}): JuelLanguageEvaluator => ({
     evaluate(program, context) {
-      return createJuelLanguageEvaluator({ ...evalOptions, resolver: resolver(scope, context) }).evaluate(program, context);
+      return createJuelLanguageEvaluator({ ...evalOptions, resolver: resolver(scope), fallbackExecution: true }).evaluate(program, context);
     },
   });
 
@@ -176,5 +177,5 @@ export function createJuelBeanService(options: JuelBeanServiceOptions = {}): Jue
     }
   }
 
-  return { register, beans, resolver, evaluator, evaluateBeanCall };
+  return { register, beans, resolver, asTemporalRegistry, evaluator, evaluateBeanCall };
 }

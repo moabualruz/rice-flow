@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { start, step } from '@moabualruz/rice-flow-bpmn-runtime';
-import { bpmnExpressionEvaluator, bpmnLanguages } from '@moabualruz/rice-flow-bpmn-temporal';
+import { bpmnExpressionEvaluator, bpmnLanguages, resolveJuelBeans } from '@moabualruz/rice-flow-bpmn-temporal';
 import { compileCamunda, compileIngest, ingestCamunda7 } from '@moabualruz/rice-flow-camunda';
 import { createJuelEvaluator, toIrJuelProgram } from '@moabualruz/rice-flow-juel';
 import { createMemoryStore } from '../../store/src/memory/index.ts';
@@ -113,6 +113,9 @@ test('deployment-scoped JUEL beans isolate across deployments and keep read-only
   const missing = evalOther.evaluate(compileJuelExpr('${sampleBean.value}'), { variables: {}, now: '2026-01-01T00:00:00Z' });
   assert.equal(missing.ok, false);
   assert.match(missing.message, /juel\.unknown-identifier/);
+
+  const temporalResolver = resolveJuelBeans(services.juel.asTemporalRegistry(), { definitionKey: deployedKey, tenantId: '<default>' });
+  assert.ok(temporalResolver?.resolve('sampleBean'));
   assert.ok(defKey);
 });
 
@@ -277,7 +280,7 @@ test('Camunda 7 bean models (sampleBean and jobAnnouncementService) complete whe
   const runToEnd = (ir, defKey, variables) => {
     const env = {
       now: '2026-01-01T00:00:00Z',
-      feel: bpmnExpressionEvaluator({ feel: langs.feel, juel: services.juel.evaluator({ tenantId: '<default>', processDefinitionKey: defKey }) }),
+      feel: bpmnExpressionEvaluator({ feel: langs.feel }, { resolver: services.juel.resolver({ tenantId: '<default>', processDefinitionKey: defKey }) }),
     };
     let block = 0n;
     const keys = () => {

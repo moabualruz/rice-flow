@@ -6,7 +6,7 @@ import { type BpmnResourceCompiler, createDeploymentService, type DmnResourceRea
 import { createDerivedSearchService } from './derived.js';
 import { createHistoryService } from './history.js';
 import { createJobBroker } from './jobs.js';
-import { createJuelBeanService, type JuelBeanRegistry, type JuelBeanService } from './juel.js';
+import { createJuelBeanService, type JuelBeanMap, type JuelBeanService } from './juel.js';
 import { createMessageRouter } from './messages.js';
 import type { AsyncCompletion, DecisionEvaluator, ProcessInstanceGateway, TimerSchedules } from './ports.js';
 import { createProjectionActivity } from './projection.js';
@@ -21,11 +21,11 @@ export interface RuntimeServicesOptions {
   readonly bpmn: BpmnResourceCompiler;
   readonly dmn?: DmnResourceReader;
   readonly evaluator?: DecisionEvaluator;
-  readonly juelBeans?: JuelBeanRegistry | JuelBeanService;
+  readonly juelBeans?: JuelBeanMap | JuelBeanService;
   readonly onError?: (error: unknown) => void;
 }
 
-const isJuelService = (value: JuelBeanRegistry | JuelBeanService | undefined): value is JuelBeanService =>
+const isJuelService = (value: JuelBeanMap | JuelBeanService | undefined): value is JuelBeanService =>
   value !== undefined && typeof (value as JuelBeanService).evaluateBeanCall === 'function' && typeof (value as JuelBeanService).evaluator === 'function';
 
 export function createRuntimeServices(options: RuntimeServicesOptions) {
