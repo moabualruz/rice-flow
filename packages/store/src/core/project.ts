@@ -313,7 +313,14 @@ export function project(records: readonly ProjectionRecord[], context: ApplyCont
           });
         } else if (existing && r.intent === 'migrated') {
           const elementId = r.elementId ?? str(existing.elementId) ?? '';
-          write('userTask', r.key, { ...existing, ...common(pik), elementId, name: str(names[elementId]), processDefinitionVersion: context.processDefinitionVersion, processName });
+          write('userTask', r.key, {
+            ...existing,
+            ...common(pik),
+            elementId,
+            name: str(names[elementId]),
+            processDefinitionVersion: context.processDefinitionVersion,
+            processName,
+          });
         } else if (existing) write('userTask', r.key, { ...existing, state: r.intent === 'completed' ? 'COMPLETED' : 'CANCELED', completionDate: at });
         break;
       }
