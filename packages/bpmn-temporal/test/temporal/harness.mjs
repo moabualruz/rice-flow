@@ -17,6 +17,7 @@ const TRANSITIONS = new Set(['activated', 'completed', 'terminated', 'compensate
 
 export class FakeRuntime {
   definitions = new Map();
+  definitionOptions = new Map();
   latest = new Map();
   /** processInstanceKey -> every projection batch, in arrival order. */
   projections = new Map();
@@ -36,9 +37,10 @@ export class FakeRuntime {
   /** Time-skipping TestService when running on the Java test server: async activities hold a lock until answered. */
   testService;
 
-  deploy(ir) {
+  deploy(ir, { options } = {}) {
     const definitionKey = this.allocate(1).start;
     this.definitions.set(definitionKey, ir);
+    if (options) this.definitionOptions.set(definitionKey, options);
     this.latest.set(ir.bpmnProcessId, definitionKey);
     return { definitionKey, irSha256: ir.sha256 };
   }
@@ -146,7 +148,8 @@ export class FakeRuntime {
         const keyBlock = prior?.keyBlock ?? this.allocate(10_000);
         this.children.set(child.childKey, { parentDefinitionKey, processInstanceKey: keyBlock.start, keyBlock });
         const ir = this.definitions.get(definitionKey);
-        return { definitionKey, irSha256: ir.sha256, bpmnProcessId: ir.bpmnProcessId, processDefinitionVersion: 1, keyBlock };
+        const opts = this.definitionOptions.get(definitionKey);
+        return { definitionKey, irSha256: ir.sha256, bpmnProcessId: ir.bpmnProcessId, processDefinitionVersion: 1, keyBlock, ...(opts ? { options: opts } : {}) };
       },
       'rf.allocateInstance': async () => {
         const keyBlock = this.allocate(10_000);
@@ -190,8 +193,8 @@ export async function startHarness({ timeSkipping = false } = {}) {
     runtime,
     worker,
     /** Deploy `ir` (or reuse `deployed`), allocate a key block and start the instance. */
-    async start(ir, variables = {}, { deployed, startEvent, searchAttributes = !timeSkipping } = {}) {
-      const { definitionKey, irSha256 } = deployed ?? runtime.deploy(ir);
+    async start(ir, variables = {}, { deployed, startEvent, options: engineOptions, searchAttributes = !timeSkipping } = {}) {
+      const { definitionKey, irSha256 } = deployed ?? runtime.deploy(ir, { options: engineOptions });
       const keyBlock = runtime.allocate(10_000);
       const input = {
         definitionKey,
@@ -200,6 +203,7 @@ export async function startHarness({ timeSkipping = false } = {}) {
         variables,
         keyBlock,
         ...(startEvent ? { startEvent } : {}),
+        ...(engineOptions ? { options: engineOptions } : {}),
         ...(searchAttributes ? {} : { searchAttributes: false }),
       };
       const { workflowType, ...options } = processInstanceStartOptions(input, { taskQueue: TASK_QUEUE, bpmnProcessId: ir.bpmnProcessId, searchAttributes });

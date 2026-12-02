@@ -1,10 +1,11 @@
 // The ports runtime services drive. `./temporal` implements the Temporal ones with the official client; tests use fakes.
 // Wire names (workflow types, workflow ids, update and signal names, Schedule ids) come from the process instance
 // workflow package (rice-flow-bpmn-temporal, plan contract C8); nothing here repeats them.
-import type { Json, JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
+import type { EngineOptions, Json, JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
 import type { KeyBlock } from '@moabualruz/rice-flow-store';
 
 export { PROCESS_INSTANCE_WORKFLOW, processInstanceWorkflowId, TIMER_START_WORKFLOW, timerStartScheduleId } from '@moabualruz/rice-flow-bpmn-temporal';
+export type { EngineOptions };
 
 /** A new instance. Its process instance key is the first key of `keyBlock` (the workflow input carries no separate key). */
 export interface StartInstance {
@@ -18,6 +19,7 @@ export interface StartInstance {
   /** The start event to start at (message, signal or timer start); omitted for the none start event. */
   readonly startEvent?: string;
   readonly businessId?: string | null;
+  readonly options?: EngineOptions;
 }
 
 export interface MessageDelivery {
@@ -55,6 +57,7 @@ export interface TimerStartSchedule {
   readonly irSha256: string;
   readonly processDefinitionVersion: number;
   readonly timer: TimerStartDefinition;
+  readonly options?: EngineOptions;
 }
 
 /** Temporal Schedules of timer start events, one per (tenant, process, start event), replaced on redeploy. */

@@ -10,7 +10,7 @@
 // the delivery id it receives as input id. Acknowledging a non-interrupting subscription can hand back the next buffered
 // message, which the router delivers in turn.
 
-import type { JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
+import type { EngineOptions, JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
 import { DEFAULT_TENANT } from '@moabualruz/rice-flow-bpmn-temporal';
 import type { Delivery, RiceFlowStore } from '@moabualruz/rice-flow-store';
 import type { ProcessInstanceGateway } from './ports.js';
@@ -69,7 +69,15 @@ export class NotCorrelatedError extends Error {
 
 /** Definition metadata a message or signal start needs (the deployment service provides it). */
 export interface StartResolver {
-  definition(processDefinitionKey: string): Promise<{ readonly irSha256: string; readonly bpmnProcessId: string; readonly processDefinitionVersion: number } | undefined>;
+  definition(processDefinitionKey: string): Promise<
+    | {
+        readonly irSha256: string;
+        readonly bpmnProcessId: string;
+        readonly processDefinitionVersion: number;
+        readonly options?: EngineOptions;
+      }
+    | undefined
+  >;
 }
 
 export interface MessageRouterOptions {
@@ -117,6 +125,7 @@ export function createMessageRouter(options: MessageRouterOptions): MessageRoute
       keyBlock: delivery.target.keys,
       variables,
       startEvent: start.elementId,
+      ...(definition.options ? { options: definition.options } : {}),
     });
     return 'accepted';
   }
@@ -200,6 +209,7 @@ export function createMessageRouter(options: MessageRouterOptions): MessageRoute
           keyBlock,
           variables,
           startEvent: start.elementId,
+          ...(definition.options ? { options: definition.options } : {}),
         });
       });
       await Promise.all([...signals, ...starts]);
