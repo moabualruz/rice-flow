@@ -187,3 +187,35 @@ test('a failed hand-over never blocks the pump: the next pass retries it', async
   await h.jobs.pumpOutcomes();
   assert.deepEqual(h.calls.completions.map((c) => c.taskToken).sort(), ['token-84', 'token-86']);
 });
+
+test('projecting a migrated job record updates its elementId and definition metadata in the job table', async () => {
+  const h = makeHarness();
+  const { initialState, step } = await import('../../bpmn-runtime/src/index.ts');
+  const { testEvaluator } = await import('../../bpmn-runtime/test/support/feel.mjs');
+  const { chain, end, process, serviceTask, start } = await import('../../bpmn-runtime/test/support/ir.mjs');
+  const v1 = process({ id: 'order', elements: [start('s'), serviceTask('oldPay', 'pay'), end('e')], flows: chain('s', 'oldPay', 'e') });
+  const v2 = { ...process({ id: 'order', elements: [start('s'), serviceTask('newPay', 'pay'), end('e')], flows: chain('s', 'newPay', 'e') }), sha256: 'v2' };
+  const keys = { start: '2251799813690000', end: '2251799813691000' };
+  const env = { now: '2026-01-01T00:00:00.000Z', feel: testEvaluator };
+  const first = step(v1, initialState(), { type: 'start', variables: {}, key: keys }, env);
+  const jobCmd = first.commands.find((c) => c.type === 'scheduleJob').job;
+  await h.jobs.register({ processInstanceKey: keys.start, tenantId: '<default>', definitionKey: '100', processDefinitionVersion: 1, job: jobCmd }, 'token-mig-1');
+  await h.project({
+    records: first.commands.filter((c) => c.type === 'project').flatMap((c) => c.records),
+    context: { at: env.now, tenantId: '<default>', processDefinitionKey: '100', processDefinitionId: 'order', processDefinitionVersion: 1 },
+  });
+  const migrated = step(
+    v1,
+    first.state,
+    { type: 'migrate', plan: { targetIrSha256: 'v2', mappings: [{ sourceElementId: 'oldPay', targetElementId: 'newPay' }] }, target: v2 },
+    env,
+  );
+  await h.project({
+    records: migrated.commands.filter((c) => c.type === 'project').flatMap((c) => c.records),
+    context: { at: env.now, tenantId: '<default>', processDefinitionKey: '101', processDefinitionId: 'order', processDefinitionVersion: 2 },
+  });
+  const row = await h.store.jobs.get(jobCmd.jobKey);
+  assert.equal(row.elementId, 'newPay');
+  assert.equal(row.processDefinitionKey, '101');
+  assert.equal(row.processDefinitionVersion, 2);
+});

@@ -23,6 +23,9 @@ XML never reaches a workflow. Deployment parses BPMN (`rice-flow-interchange`), 
   re-exports from `rice-flow-feel`.
 - `compileBpmn` (`src/compiler/`): the compiler from a parsed bpmn-moddle `bpmn:Definitions` tree to one result per
   process (see below).
+- `exportBoundedModelToIr` (`src/bounded.ts`): optional exporter from a validated bounded canonical `WorkflowModel`
+  (`@moabualruz/rice-flow-model`) to a sealed, validated `BpmnIr` (`rice-flow.bpmn-ir/1`), keeping the bounded packages
+  byte-identical.
 
 The package is portable (no Node built-ins or host globals; `riceFlow.portable` in `package.json`, checked by the root
 `scripts/portability.mjs` guard), so the workflow sandbox can validate an IR it loads.
