@@ -4,8 +4,9 @@ import { compileTextPredicate } from '../camunda.js';
 import { type Entity, type EntityRow, entitySpec } from '../entities.js';
 import { StoreError } from '../errors.js';
 import { compareKeys } from '../keys.js';
-import type { BackendPage, NormalizedQuery, Predicate, SearchBackend, SortSpec, SortValues, TextMode } from '../query.js';
-import { compareForSort, conditionMatches, textMatcher, words } from '../semantics.js';
+import type { AggregateGroup, AggregateSpec, BackendPage, NormalizedQuery, Predicate, Scalar, SearchBackend, SortSpec, SortValues, TextMode } from '../query.js';
+import { parseInstant } from '../rows.js';
+import { bucketStart, checkAggregate, compareForSort, conditionMatches, sortGroups, textMatcher, words } from '../semantics.js';
 import type { RankedHit, RankedTextQuery } from '../store.js';
 
 export type Tables = Map<Entity, Map<string, EntityRow<Entity>>>;
@@ -99,6 +100,42 @@ export function createMemorySearch(tables: Tables): SearchBackend & { rank<E ext
         rows = (page.limit === 0 ? [] : before.slice(-page.limit)).map((x) => x.row);
       }
       return { rows: rows as unknown as EntityRow<E>[], total: Math.min(matching.length, query.totalCap), capped: matching.length > query.totalCap };
+    },
+    async aggregate(entity: Entity, spec: AggregateSpec): Promise<AggregateGroup[]> {
+      const fields = entitySpec(entity).fields;
+      checkAggregate(entity, fields, spec);
+      const groups = new Map<string, { values: (Scalar | null)[]; count: number; seen: Set<string>; latest: string | null }>();
+      for (const r of table(tables, entity).values()) {
+        const row = r as Row;
+        if (!evaluate(tables, entity, row, spec.where)) continue;
+        const values = spec.groupBy.map((f) => (row[f] ?? null) as Scalar | null);
+        if (spec.bucket) {
+          const at = row[spec.bucket.field];
+          if (typeof at !== 'string') continue;
+          values.push(bucketStart(at, spec.bucket.ms));
+        }
+        const id = JSON.stringify(values);
+        let g = groups.get(id);
+        if (!g) {
+          if (groups.size >= spec.limit) throw new StoreError('invalid-query', `more than ${spec.limit} groups`);
+          g = { values, count: 0, seen: new Set(), latest: null };
+          groups.set(id, g);
+        }
+        g.count++;
+        if (spec.distinct && row[spec.distinct] !== null && row[spec.distinct] !== undefined) g.seen.add(String(row[spec.distinct]));
+        const at = spec.latest ? row[spec.latest] : undefined;
+        if (typeof at === 'string' && (g.latest === null || parseInstant(at) > parseInstant(g.latest))) g.latest = at;
+      }
+      const types = [...spec.groupBy.map((f) => fields[f].type), ...(spec.bucket ? (['date'] as const) : [])];
+      return sortGroups(
+        [...groups.values()].map((g) => ({
+          values: g.values,
+          count: g.count,
+          ...(spec.distinct ? { distinct: g.seen.size } : {}),
+          ...(spec.latest ? { latest: g.latest } : {}),
+        })),
+        types,
+      );
     },
     async get<E extends Entity>(entity: E, key: string): Promise<EntityRow<E> | undefined> {
       return table(tables, entity).get(key) as EntityRow<E> | undefined;
