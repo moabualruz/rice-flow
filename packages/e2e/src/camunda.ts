@@ -19,7 +19,12 @@ export function camundaClient(ctx: ScenarioContext, key: string = ctx.keys.admin
       CAMUNDA_SDK_LOG_LEVEL: 'error',
     },
     fetch: (input, init) => {
-      const headers = new Headers(init?.headers);
+      const headers = new Headers(input instanceof Request ? input.headers : undefined);
+      if (init?.headers) {
+        new Headers(init.headers).forEach((value, name) => {
+          headers.set(name, value);
+        });
+      }
       headers.set('authorization', `Bearer ${key}`);
       return fetch(input, { ...init, headers });
     },
@@ -98,10 +103,10 @@ export const camundaScenarios: readonly Scenario[] = [
   }),
   G5('deploy', 'Multipart deployment of BPMN and DMN returns process and decision definitions', ['U12', 'U13', 'U15'], async (client) => {
     const result = await deploy(client, 'service-task.bpmn', 'discount.dmn');
-    const processes = field(result, 'processes') as { processDefinitionId: string; version: number }[];
+    const processes = field(result, 'processes') as { processDefinitionId: string; processDefinitionVersion?: number; version?: number }[];
     const decisions = field(result, 'decisions') as { decisionDefinitionId: string }[];
     check(
-      processes?.some((p) => p.processDefinitionId === 'e2e-service-task' && p.version >= 1),
+      processes?.some((p) => p.processDefinitionId === 'e2e-service-task' && (p.processDefinitionVersion ?? p.version ?? 0) >= 1),
       'process definition missing from the deployment',
     );
     check(

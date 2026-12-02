@@ -2,7 +2,7 @@
 // Camunda 8 models are ingested and compiled with the fragment overlay (rice-flow-camunda). DMN: the decision
 // requirements graph's ids and names come from the rice-flow-interchange reader. Only error diagnostics fail a deploy.
 import { type BpmnIr, type CompileOptions, compileBpmn, type FeelCompiler, type ModdleNode } from '@moabualruz/rice-flow-bpmn';
-import { compileCamunda, compileIngest, detectDialect, ingestCamunda8, parseBpmn, resourceSha256 } from '@moabualruz/rice-flow-camunda';
+import { compileCamunda, compileIngest, detectDialect, ingestCamunda7, ingestCamunda8, parseBpmn, resourceSha256 } from '@moabualruz/rice-flow-camunda';
 import { parseDmn } from '@moabualruz/rice-flow-interchange';
 import type { BpmnResourceCompiler, CompiledProcess, Diagnostic, DmnResourceReader } from './deployment.js';
 import { startFormOf } from './forms.js';
@@ -21,11 +21,13 @@ export function createBpmnCompiler(options: { readonly feel: FeelCompiler; reado
       const err = (code: string, message: string, element?: string) =>
         diagnostics.push(element === undefined ? { resource: resource.name, code, message } : { resource: resource.name, code, message, element });
       const dialect = detectDialect(resource.content);
-      if (dialect === 'camunda7') {
-        err('deploy.camunda7-unsupported', 'Camunda 7 models are not ingested yet');
-        return { processes: [], diagnostics };
-      }
       try {
+        if (dialect === 'camunda7') {
+          const ingest = await ingestCamunda7(resource.content, { feel: options.feel });
+          const converted = await compileIngest(resource.content, ingest, options.feel, compileCamunda);
+          for (const d of converted.diagnostics) if (d.severity === 'error') err(d.code, d.message, d.element);
+          return { processes: diagnostics.length > 0 ? [] : converted.irs.map(compiledProcess), diagnostics };
+        }
         if (dialect === 'camunda8') {
           const ingest = await ingestCamunda8(resource.content, { feel: options.feel });
           const converted = await compileIngest(resource.content, ingest, options.feel, compileCamunda);

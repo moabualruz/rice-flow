@@ -101,6 +101,8 @@ describe('CamundaRuntime adapter', () => {
     assert.equal(created.processDefinitionKey, '2251799813685250');
     assert.equal(created.processDefinitionVersion, 2);
     assert.deepEqual(created.variables, {});
+    const latestSentinel = await runtime.createProcessInstance({ processDefinitionId: 'p', processDefinitionVersion: -1, tenantId: '<default>' });
+    assert.equal(latestSentinel.processDefinitionVersion, 2);
     const start = calls.find((call) => call.kind === 'start')?.args as { keyBlock: { start: string }; irSha256: string; variables: unknown };
     assert.equal(start.keyBlock.start, created.processInstanceKey);
     assert.equal(start.irSha256, 'a'.repeat(64));
@@ -227,6 +229,12 @@ describe('CamundaRuntime adapter', () => {
       const body = (await unsupported.json()) as { title: string; detail: string };
       assert.equal(body.title, 'NOT_IMPLEMENTED');
       assert.match(body.detail, /is not supported by this engine yet/);
+      const utSearch = await fetch(`http://127.0.0.1:${port}/v2/user-tasks/search`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ filter: { candidateGroup: 'g1', candidateUser: 'u1' } }),
+      });
+      assert.equal(utSearch.status, 200);
 
       const deleted = await fetch(`http://127.0.0.1:${port}/v2/process-instances/2251799813685301/deletion`, { method: 'POST' });
       assert.equal(deleted.status, 204);

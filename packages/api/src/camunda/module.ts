@@ -90,6 +90,10 @@ function searchSchema(resource: ResourceSpec): Schema {
     const spec = entitySpec(resource.entity).fields[field];
     filterFields[field] = spec?.type === 'list' ? filterOf(str) : spec?.type === 'json' ? any : filterOf(scalarSchema(resource.entity, resource, field));
   }
+  if (resource.entity === 'userTask') {
+    filterFields.candidateGroup = filterOf(str);
+    filterFields.candidateUser = filterOf(str);
+  }
   return obj({
     filter: obj(filterFields),
     sort: arr(obj({ field: enumOf(resource.sortable), order: enumOf(['ASC', 'DESC']) })),
@@ -1119,7 +1123,7 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
             matchedRules: decision.matchedRules.map((rule) => ({
               ruleId: rule.ruleId,
               ruleIndex: rule.ruleIndex,
-              evaluatedOutputs: rule.evaluatedOutputs.map((o) => ({
+              evaluatedOutputs: (rule.evaluatedOutputs ?? []).map((o) => ({
                 outputId: o.outputId,
                 outputName: o.outputName,
                 outputValue: o.outputValue,

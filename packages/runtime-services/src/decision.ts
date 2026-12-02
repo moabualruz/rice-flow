@@ -2,8 +2,11 @@
 // evaluator (plan contract C2) in an activity, so the result is recorded in history and replay never re-evaluates, then
 // write the Camunda decision instance rows. The evaluator is injected (rice-flow-dmn, U04).
 import type { Json, JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
+import { createDmnEvaluator } from '@moabualruz/rice-flow-dmn';
+import { createFeelEvaluator, DEFAULT_LIMITS, type FeelContext, type FeelEvaluator, fromJson, parseDateTime, toJson } from '@moabualruz/rice-flow-feel';
+import { parseDmn } from '@moabualruz/rice-flow-interchange';
 import { type RiceFlowStore, type RowWrite, StoreError } from '@moabualruz/rice-flow-store';
-import type { DecisionEvaluator } from './ports.js';
+import type { DecisionEvaluation, DecisionEvaluator } from './ports.js';
 
 export interface DecisionActivityInput {
   readonly requestId: string;
@@ -83,5 +86,56 @@ export function createDecisionActivity(options: { readonly store: RiceFlowStore;
     return evaluation.failure
       ? { decisionEvaluationKey: evaluationKey, output: null, failure: evaluation.failure.message }
       : { decisionEvaluationKey: evaluationKey, output: evaluation.output };
+  };
+}
+
+/** Evaluates deployed DMN 1.5 requirements XML with `@moabualruz/rice-flow-dmn`. */
+export function createDmnDecisionEvaluator(feel: FeelEvaluator = createFeelEvaluator()): DecisionEvaluator {
+  const dmn = createDmnEvaluator(feel);
+  return {
+    async evaluate({ decisionRequirementsXml, decisionId, input, now }): Promise<DecisionEvaluation> {
+      const { definitions } = await parseDmn(decisionRequirementsXml);
+      const compiled = dmn.compile(definitions, []);
+      if (compiled.kind === 'diagnostics') {
+        return {
+          output: null,
+          decisions: [],
+          failure: { decisionId, message: compiled.diagnostics.map((d) => d.message).join('; ') },
+        };
+      }
+      const instant = parseDateTime(now);
+      if (!instant) throw new StoreError('invalid-argument', `invalid DMN evaluation timestamp: ${now}`);
+      const evaluated = dmn.evaluateDecision(compiled, decisionId, fromJson(input) as FeelContext, { now: instant, limits: DEFAULT_LIMITS });
+      const model = compiled.models[compiled.namespace];
+      const traceIdMap = new Map<string, string>();
+      for (const [id, element] of Object.entries(model.elements)) {
+        if (element.kind === 'decision') traceIdMap.set(element.name, id);
+      }
+      let firstFailure: { decisionId: string; message: string } | undefined;
+      const decisions = evaluated.decisions.map((trace) => {
+        const xmlId = traceIdMap.get(trace.id) ?? model.byName[trace.id] ?? trace.id;
+        const element = model.elements[xmlId];
+        const logic = element?.kind === 'decision' ? element.logic : undefined;
+        const type = logic?.kind === 'decisionTable' ? 'DECISION_TABLE' : logic?.kind === 'literal' ? 'LITERAL_EXPRESSION' : 'UNSPECIFIED';
+        const rules = logic?.kind === 'decisionTable' ? logic.rules : [];
+        const matchedRules = trace.matchedRules.map((ruleId) => {
+          const index = rules.findIndex((r) => r.id === ruleId);
+          return { ruleId, ruleIndex: index >= 0 ? index + 1 : 0, evaluatedOutputs: [] };
+        });
+        if (!firstFailure && trace.errors.length > 0) {
+          firstFailure = { decisionId: xmlId, message: trace.errors.join('; ') };
+        }
+        return {
+          id: xmlId,
+          name: element?.name ?? trace.id,
+          type,
+          result: toJson(trace.result) as Json,
+          matchedRules,
+          inputs: [],
+        };
+      });
+      const output = toJson(evaluated.outputs[decisionId] ?? null) as Json;
+      return firstFailure ? { output: null, decisions, failure: firstFailure } : { output, decisions };
+    },
   };
 }
