@@ -6,6 +6,7 @@
 // Nothing is dropped silently: every element type is either compiled, knowingly ignored (diagram-only artifacts) or
 // reported. Camunda extension elements are not read here; the camunda package converts them.
 
+import { isCron } from '../cron.js';
 import type { EvaluatorIdentity, FeelCompiler, FeelDiagnostics, FeelProgram } from '../feel-contract.js';
 import { sealIr } from '../hash.js';
 import type {
@@ -684,6 +685,8 @@ class ProcessCompiler {
     const literal = kind === 'date' ? ISO_DATE_TIME : kind === 'duration' ? ISO_DURATION : ISO_CYCLE;
     // An ISO 8601 literal is a static value in every expression language, as Camunda 7 and 8 read timer definitions.
     if (literal.test(body)) return { kind, value: body };
+    // A cron cycle is a static value too; the engine and Temporal Schedules read it as cron.
+    if (kind === 'cycle' && isCron(body)) return { kind, value: body, syntax: 'cron' };
     // A timer value valid in no language stays the error bpmn.timer.value: an unevaluable timer would never fire, and
     // the Camunda converters pin that code for cron cycles until the IR timer accepts cron.
     const value = this.expression(expression, at, 'string', C.timerValue);

@@ -207,7 +207,8 @@ JUEL. Runtime: `byLanguage({ feel, xpath?, juel? })` in `bpmn-runtime` is the on
 program or a missing evaluator fails, which the engine raises as an incident), so U07 and U11 do not switch on `kind`. The BPMN XPath extension functions (`bpmn:getDataObject` and the rest of the spec's
 table) resolve against the variable scope; the JSON to XPath value mapping is documented with the evaluator. Empty timers
 and empty conditions follow the ADR 0001 coordinator defaults: an empty timer compiles to a timer event that never fires
-(`IrTimer.kind` and `value` become optional; no value means never; an empty conditional event condition likewise) with a warning, and an empty condition compiles to no condition with
+(`IrTimer.kind` and `value` become optional; no value means never; an empty conditional event condition likewise). A cron timeCycle compiles to `{ kind: 'cycle', value, syntax: 'cron' }`; the cron grammar (and, from U07, parse and
+next occurrence) lives in `packages/bpmn/src/cron.ts`, the one module the compiler, the engine and the Temporal adapter share with a warning, and an empty condition compiles to no condition with
 a warning. G2 runs are proven by the reducer corpus and by U11 running the 39 MIWG processes on a Temporal dev server.
 
 ### C4 Token engine (`rice-flow-bpmn-runtime`)

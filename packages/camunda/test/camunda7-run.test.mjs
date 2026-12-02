@@ -46,9 +46,14 @@ const OUTCOMES = {
   'camunda7/camunda__camunda-bpmn-moddle__inputOutput-nestedList.bpmn': { testProcess: 'script incident' },
   // A receive task without a message reference is valid BPMN; the U07 engine core does not run it yet.
   [`${PLATFORM}InputOutputTest.testInputNested.bpmn`]: { testProcess: 'engine: receive task without a message' },
-  // A Quartz cron timeCycle needs IR timer cron support (U05/U06), so these do not compile yet.
-  [`${C7}loan-granting.bpmn`]: { 'error bpmn.timer.value': 'StartEvent_1' },
-  [`${C7}order-handling.bpmn`]: { 'error bpmn.timer.value': 'StartEvent_1' },
+  // A Quartz cron timeCycle compiles to a cron cycle timer (U05). These processes start only by their timer start event,
+  // which runs as a Temporal Schedule (U11); this reducer run starts them with no start event, so it stops there.
+  [`${C7}loan-granting.bpmn`]: {
+    loan_process: `incident: {"incidentKey":"2251799837685249","processInstanceKey":"2251799837685248","elementInstanceKey":"2251799837685248","elementId":"loan_process","errorType":"UNSUPPORTED_ELEMENT","errorMessage":"process 'loan_process' has no none start event"}`,
+  },
+  [`${C7}order-handling.bpmn`]: {
+    Order_Process: `incident: {"incidentKey":"2251799838685249","processInstanceKey":"2251799838685248","elementInstanceKey":"2251799838685248","elementId":"Order_Process","errorType":"UNSUPPORTED_ELEMENT","errorMessage":"process 'Order_Process' has no none start event"}`,
+  },
 };
 const VARIABLES = {
   [`${MIGRATION}payment_process.bpmn`]: { orderTotal: 10, customerCredit: 50, errorResolved: true },
