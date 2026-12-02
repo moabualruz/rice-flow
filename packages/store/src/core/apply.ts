@@ -70,6 +70,7 @@ export const VERSIONED: Readonly<Partial<Record<Entity, string>>> = {
   decisionDefinition: 'decisionDefinitionId',
   decisionRequirements: 'decisionRequirementsId',
   form: 'formId',
+  resource: 'resourceId',
 };
 
 /** Entities whose rows carry a maintained `latest` flag (the `isLatestVersion` filter). */
