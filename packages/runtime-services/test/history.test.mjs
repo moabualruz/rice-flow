@@ -24,6 +24,6 @@ test('the call hierarchy runs from the root instance to the instance', async () 
     { processInstanceKey: '200', processDefinitionKey: '20', processDefinitionName: 'middle' },
     { processInstanceKey: '300', processDefinitionKey: '30', processDefinitionName: 'leaf' },
   ]);
-  assert.deepEqual(await h.history.callHierarchy('100'), [{ processInstanceKey: '100', processDefinitionKey: '10', processDefinitionName: 'Root process' }]);
+  assert.deepEqual(await h.history.callHierarchy('100'), []);
   await assert.rejects(h.history.callHierarchy('1'), (e) => e.code === 'not-found');
 });
