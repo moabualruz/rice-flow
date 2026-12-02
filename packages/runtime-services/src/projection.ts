@@ -53,9 +53,12 @@ export function createProjectionActivity(options: {
 
   return async function project(batch: ProjectionBatch): Promise<ProjectionResult> {
     const applied = await store.projections.apply(await withFormKeys(batch.records, batch.context), batch.context);
-    for (const id of batch.closed ?? []) await store.correlation.unsubscribe(id);
+    const openedIds = new Set((batch.opened ?? []).map((s) => s.id));
+    const closedIds = new Set(batch.closed ?? []);
+    for (const id of closedIds) if (!openedIds.has(id)) await store.correlation.unsubscribe(id);
     const drained: { subscriptionId: string; message: MessageRow }[] = [];
     for (const sub of batch.opened ?? []) {
+      if (closedIds.has(sub.id)) continue;
       const message = await store.correlation.subscribe(sub);
       if (message) drained.push({ subscriptionId: sub.id, message });
     }

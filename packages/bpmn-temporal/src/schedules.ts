@@ -3,6 +3,7 @@
 // action in place, so the schedule id stays stable per process and start event.
 import type { Client, ScheduleOptions, ScheduleOptionsStartWorkflowAction, ScheduleSpec } from '@temporalio/client';
 import { ScheduleAlreadyRunning, ScheduleOverlapPolicy } from '@temporalio/client';
+import { DEFAULT_TENANT } from './activities.js';
 import { TIMER_START_WORKFLOW } from './definitions.js';
 import type { TimerStartInput } from './workflow/timer-start.js';
 
@@ -15,7 +16,7 @@ export interface TimerStartScheduleInput extends TimerStartInput {
 }
 
 export function timerStartScheduleId(input: { readonly tenantId?: string; readonly bpmnProcessId: string; readonly startEvent: string }): string {
-  return ['ts', input.tenantId ?? '', input.bpmnProcessId, input.startEvent].join(':');
+  return ['ts', input.tenantId ?? DEFAULT_TENANT, input.bpmnProcessId, input.startEvent].join(':');
 }
 
 const MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'] as const;

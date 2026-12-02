@@ -109,11 +109,11 @@ adapter, which knows the parent, enforces that.
 ## Tests
 
 - `test/corpus.test.mjs`: the corpus gate is the U09 ratchet (`rice-flow-bpmn-corpus` `corpus/reducer-passing.json`); this test
-  checks that every case tagged `core`, `scopes`, `compensation`, `transaction` or `multi-instance` is listed there. An engine
-  change adds the ids it makes pass to the ratchet in the same change. `test/corpus/subject.mjs` runs the corpus on the
-  reducer (BPMN XML through `bpmn-moddle` and the `rice-flow-bpmn` compiler, FEEL on `feelin`) until U09 merges it into the
-  corpus package. Print the per-clause
-  report with `node --import tsx test/corpus-report.mjs [tag ...]`.
+  checks that every case tagged `core`, `scopes`, `compensation`, `transaction`, `multi-instance` or `adhoc` is listed
+  there. An engine change adds the ids it makes pass to the ratchet in the same change.
+  `packages/bpmn-corpus/tools/reducer-subject.mjs` runs the corpus on the reducer (BPMN XML through `bpmn-moddle` and the
+  `rice-flow-bpmn` compiler, FEEL on `feelin`). Print the per-clause report with
+  `node --import tsx test/corpus-report.mjs [tag ...]`.
 - `test/scopes.test.mjs`: owned scope cases (`test/corpus/scope-cases.mjs`) for behavior the shared corpus does not cover.
 - `test/core.test.mjs`: the core execution cases (`test/corpus/core-cases.mjs`, contract C5 format, tag `core`, each with
   its BPMN 2.0.2 clause and provenance) on the pure reducer, through `test/corpus/runner.mjs`.
