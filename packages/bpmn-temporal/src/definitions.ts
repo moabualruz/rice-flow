@@ -2,7 +2,18 @@
 // so both the workflow bundle and clients import the same definitions.
 
 import type { BpmnIr } from '@moabualruz/rice-flow-bpmn';
-import type { ChildRequest, EngineCommand, EngineState, JobRequest, Json, JsonObject, KeyBlock, MigrationPlan, ModificationPlan } from '@moabualruz/rice-flow-bpmn-runtime';
+import type {
+  ChildRequest,
+  EngineCommand,
+  EngineOptions,
+  EngineState,
+  JobRequest,
+  Json,
+  JsonObject,
+  KeyBlock,
+  MigrationPlan,
+  ModificationPlan,
+} from '@moabualruz/rice-flow-bpmn-runtime';
 import { defineQuery, defineSignal, defineUpdate } from '@temporalio/workflow';
 
 export type { BpmnIr, EngineState, Json, JsonObject, KeyBlock };
@@ -53,6 +64,7 @@ export interface ProcessInstanceInput {
   /** Camunda tenant; `<default>` when omitted. */
   readonly tenantId?: string;
   readonly businessId?: string | null;
+  readonly options?: EngineOptions;
   readonly parent?: ParentRef;
   /** Set the `Rf*` search attributes on this instance and its children (default: worker's `searchAttributes` option). */
   readonly searchAttributes?: boolean;

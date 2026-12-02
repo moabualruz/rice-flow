@@ -75,6 +75,7 @@ export const ENTITIES = {
       latest: internal(b(true)),
       elementNames: internal(j(true)),
       ir: internal(j(true)),
+      options: internal(j(true)),
       xml: internal(s(true)),
     },
     sortable: ['processDefinitionKey', 'name', 'resourceName', 'version', 'versionTag', 'processDefinitionId', 'tenantId'],

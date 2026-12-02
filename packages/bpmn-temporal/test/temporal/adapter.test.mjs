@@ -415,3 +415,29 @@ test('modify and activateElements validate against engine state and reject inval
   await handle.executeUpdate(completeUserTask, { args: [{ inputId: 'u-a', userTaskKey: taskA, variables: { done: true } }] });
   assert.equal((await handle.result()).outcome, 'completed');
 });
+
+test('per-deployment terminateEndEvent option ends the instance terminated in spec mode', async () => {
+  const ir = await compileProcess(
+    `<process id="term-mode" isExecutable="true">
+      <startEvent id="start" />
+      <parallelGateway id="fork" />
+      <userTask id="slow" />
+      <userTask id="fast" />
+      <endEvent id="done" />
+      <endEvent id="term"><terminateEventDefinition /></endEvent>
+      ${flow(['start', 'fork'])}
+      <sequenceFlow id="f-slow" sourceRef="fork" targetRef="slow" />
+      <sequenceFlow id="f-slow-done" sourceRef="slow" targetRef="done" />
+      <sequenceFlow id="f-fast" sourceRef="fork" targetRef="fast" />
+      <sequenceFlow id="f-fast-term" sourceRef="fast" targetRef="term" />
+    </process>`,
+  );
+  const completed = await h.start(ir, {});
+  const fast1 = await until(() => h.runtime.keyOf(completed.processInstanceKey, 'userTask', 'fast'));
+  await completed.handle.executeUpdate(completeUserTask, { args: [{ inputId: 'u-fast-1', userTaskKey: fast1, variables: {} }] });
+  assert.equal((await completed.handle.result()).outcome, 'completed');
+  const terminated = await h.start(ir, {}, { options: { terminateEndEvent: 'terminate' } });
+  const fast2 = await until(() => h.runtime.keyOf(terminated.processInstanceKey, 'userTask', 'fast'));
+  await terminated.handle.executeUpdate(completeUserTask, { args: [{ inputId: 'u-fast-2', userTaskKey: fast2, variables: {} }] });
+  assert.equal((await terminated.handle.result()).outcome, 'terminated');
+});

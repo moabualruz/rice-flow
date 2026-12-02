@@ -466,6 +466,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
             keyBlock: prepared.keyBlock,
             tenantId,
             businessId,
+            ...(prepared.options ? { options: prepared.options } : {}),
             ...(setSearchAttributes ? {} : { searchAttributes: false }),
             parent: { workflowId, processInstanceKey, childKey: request.childKey, elementInstanceKey: request.elementInstanceKey, rootProcessInstanceKey },
           };
@@ -764,7 +765,15 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
           for (const child of children.values()) if (!child.workflowId) runChild(child.request);
         } else {
           // First in the queue: inputs that arrived while the definition loaded wait for the start event.
-          queue.unshift({ event: { type: 'start', variables: input.variables, ...(input.startEvent ? { startEvent: input.startEvent } : {}), key: input.keyBlock } });
+          queue.unshift({
+            event: {
+              type: 'start',
+              variables: input.variables,
+              ...(input.startEvent ? { startEvent: input.startEvent } : {}),
+              key: input.keyBlock,
+              ...(input.options ? { options: input.options } : {}),
+            },
+          });
         }
         // Blocked: an event needs more keys than the block holds; nothing else runs before the refill arrives.
         let blocked = false;
