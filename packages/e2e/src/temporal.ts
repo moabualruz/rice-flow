@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Connection, Client as WorkflowClient } from '@temporalio/client';
 import { NativeConnection, Worker } from '@temporalio/worker';
-import { camundaClient, deploy, start } from './camunda.js';
+import { camundaClient, deploy, instanceState, start } from './camunda.js';
 import { IMAGES, NAMESPACE } from './config.js';
 import { waitFor } from './environment.js';
 import { call, check, fixture, json, type Scenario, type ScenarioContext, unique } from './scenario.js';
@@ -162,10 +162,18 @@ export const temporalScenarios: readonly Scenario[] = [
       const key = await start(client, 'e2e-user-task');
       const described = await call(ctx, `/api/v1/namespaces/${NAMESPACE}/workflows/pi-${key}`);
       check(described.ok, `describe pi-${key} answered ${described.status}`);
-      const text = await described.text();
-      check(text.includes('"bpmnProcessInstance"'), 'workflow type is not bpmnProcessInstance');
-      check(text.includes('RfBpmnProcessId') && text.includes('e2e-user-task'), 'RfBpmnProcessId search attribute missing');
-      await call(ctx, `/v2/process-instances/${key}/cancellation`, { method: 'POST', body: '{}' });
+      const payload = (await json(described)) as {
+        workflowExecutionInfo?: { type?: { name?: string }; searchAttributes?: { indexedFields?: Record<string, { data?: string }> } };
+      };
+      check(payload.workflowExecutionInfo?.type?.name === 'bpmnProcessInstance', 'workflow type is not bpmnProcessInstance');
+      const attrData = payload.workflowExecutionInfo?.searchAttributes?.indexedFields?.RfBpmnProcessId?.data;
+      const decodedAttr = typeof attrData === 'string' ? JSON.parse(Buffer.from(attrData, 'base64').toString('utf8')) : undefined;
+      const hasAttr = Array.isArray(decodedAttr) ? decodedAttr.includes('e2e-user-task') : decodedAttr === 'e2e-user-task';
+      check(hasAttr, `RfBpmnProcessId search attribute missing (${JSON.stringify(decodedAttr)})`);
+      await instanceState(client, key, 'ACTIVE');
+      const cancelled = await call(ctx, `/v2/process-instances/${key}/cancellation`, { method: 'POST', body: '{}' });
+      check(cancelled.ok, `cancel pi-${key} answered ${cancelled.status}`);
+      await instanceState(client, key, 'TERMINATED');
     },
   ),
 ];

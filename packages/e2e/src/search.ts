@@ -33,7 +33,7 @@ const S = (id: string, title: string, run: (client: LooseCamunda, ctx: ScenarioC
 });
 
 export const searchScenarios: readonly Scenario[] = [
-  S('process-instances-paging', 'Process instance search: filter, sort descending, offset page and cursor page agree', async (client) => {
+  S('process-instances-paging', 'Process instance search: filter, sort descending, offset page and cursor page agree', async (client, ctx) => {
     const tag = unique('page');
     const keys = await taggedInstances(client, tag, 5);
     await indexed(client, tag, 5);
@@ -46,10 +46,21 @@ export const searchScenarios: readonly Scenario[] = [
     check(JSON.stringify(firstKeys) === JSON.stringify(expected.slice(0, 2)), `offset page ${firstKeys.join(',')}, expected ${expected.slice(0, 2).join(',')}`);
     const cursor = field(first, 'page.endCursor');
     check(typeof cursor === 'string' && cursor.length > 0, 'no endCursor on the first page');
-    const next = await invoke(client, 'searchProcessInstances', { filter, sort, page: { after: cursor, limit: 2 } }, wait());
+    // The Camunda SDK 10.3.0 request schema puts LimitPagination first in a non-strict union and strips `page.after` and
+    // `page.from`, so send the documented cursor and offset paging requests directly over HTTP to verify `/v2` paging.
+    const postSearch = async (page: Record<string, unknown>) => {
+      const response = await fetch(`${ctx.httpUrl}/v2/process-instances/search`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${ctx.keys.admin}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ filter, sort, page }),
+      });
+      check(response.ok, `searchProcessInstances answered ${response.status}`);
+      return (await response.json()) as unknown;
+    };
+    const next = await postSearch({ after: cursor, limit: 2 });
     const nextKeys = items(next).map((item) => item.processInstanceKey as string);
     check(JSON.stringify(nextKeys) === JSON.stringify(expected.slice(2, 4)), `cursor page ${nextKeys.join(',')}, expected ${expected.slice(2, 4).join(',')}`);
-    const offset = await invoke(client, 'searchProcessInstances', { filter, sort, page: { from: 2, limit: 2 } }, wait());
+    const offset = await postSearch({ from: 2, limit: 2 });
     check(JSON.stringify(items(offset).map((item) => item.processInstanceKey)) === JSON.stringify(nextKeys), 'offset and cursor paging disagree');
   }),
   S('variables-like', 'Variable search: exact value, `$like` wildcards over values (full text) and `$in` names', async (client) => {

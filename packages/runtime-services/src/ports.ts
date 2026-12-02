@@ -82,7 +82,17 @@ export interface DecisionEvaluation {
     readonly name: string;
     readonly type: string;
     readonly result: Json;
-    readonly matchedRules: readonly { readonly ruleId: string; readonly ruleIndex: number }[];
+    readonly matchedRules: readonly {
+      readonly ruleId: string;
+      readonly ruleIndex: number;
+      readonly evaluatedOutputs?: readonly {
+        readonly outputId: string;
+        readonly outputName: string;
+        readonly outputValue: string;
+        readonly ruleId: string;
+        readonly ruleIndex: number;
+      }[];
+    }[];
     readonly inputs: readonly { readonly inputId: string; readonly inputName: string; readonly inputValue: Json }[];
   }[];
   readonly failure?: { readonly decisionId: string; readonly message: string };

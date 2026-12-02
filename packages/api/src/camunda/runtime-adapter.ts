@@ -124,7 +124,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
 
   const latestDefinition = async (processDefinitionId: string, tenantId: string, version?: number) => {
     const page = await projections.search('processDefinition', {
-      filter: { processDefinitionId, tenantId, state: 'ACTIVE', ...(version !== undefined ? { version } : {}) },
+      filter: { processDefinitionId, tenantId, state: 'ACTIVE', ...(version !== undefined && version !== -1 ? { version } : {}) },
       sort: [{ field: 'version', order: 'DESC' }],
       page: { limit: 1 },
     });

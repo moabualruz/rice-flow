@@ -17,7 +17,27 @@ export const temporalSpec = {
   role: 'temporal',
   image: IMAGES.temporal,
   ports: [TEMPORAL_GRPC_PORT, TEMPORAL_HTTP_PORT],
-  command: ['server', 'start-dev', '--ip', '0.0.0.0', '--port', String(TEMPORAL_GRPC_PORT), '--http-port', String(TEMPORAL_HTTP_PORT), '--headless', '--namespace', NAMESPACE],
+  command: [
+    'server',
+    'start-dev',
+    '--ip',
+    '0.0.0.0',
+    '--port',
+    String(TEMPORAL_GRPC_PORT),
+    '--http-port',
+    String(TEMPORAL_HTTP_PORT),
+    '--headless',
+    '--namespace',
+    NAMESPACE,
+    '--search-attribute',
+    'RfProcessDefinitionKey=Keyword',
+    '--search-attribute',
+    'RfBpmnProcessId=Keyword',
+    '--search-attribute',
+    'RfTenantId=Keyword',
+    '--search-attribute',
+    'RfParentProcessInstanceKey=Keyword',
+  ],
 } as const;
 
 // Trust auth on a loopback-only disposable container: no credential exists to leak.
