@@ -143,10 +143,21 @@ describe('CamundaRuntime adapter', () => {
     await rejects(runtime.cancelProcessInstance('2251799813685300', ['other']), 'CANCEL', 'NOT_FOUND', /no such process/);
   });
 
-  test('deleting an active instance is INVALID_STATE; deleting history is not supported yet', async () => {
-    const { runtime } = await setup();
+  test('deleting an active instance is INVALID_STATE; deleting finished history removes it idempotently', async () => {
+    const { runtime, store } = await setup();
     await rejects(runtime.deleteProcessInstance('2251799813685300', undefined), 'DELETE', 'INVALID_STATE', /still active/);
-    await assert.rejects(runtime.deleteProcessInstance('2251799813685301', undefined), (error: unknown) => error instanceof GatewayError && error.status === 501);
+    await store.projections.apply([{ processInstanceKey: '2251799813685300', sequence: 2, valueType: 'processInstance', intent: 'completed', key: '2251799813685300' }], {
+      at: '2026-01-01T00:01:00.000Z',
+      tenantId: '<default>',
+      processDefinitionKey: '10',
+      processDefinitionId: 'order',
+      processDefinitionVersion: 1,
+    });
+    await runtime.deleteProcessInstance('2251799813685300', ['other']);
+    assert.ok(await store.projections.get('processInstance', '2251799813685300'), 'out-of-scope tenant cannot delete');
+    await runtime.deleteProcessInstance('2251799813685300', undefined);
+    assert.equal(await store.projections.get('processInstance', '2251799813685300'), undefined);
+    await runtime.deleteProcessInstance('2251799813685300', undefined);
   });
 
   test('job table errors become Camunda rejections and outcomes are pumped', async () => {
@@ -205,7 +216,7 @@ describe('CamundaRuntime adapter', () => {
     assert.equal(await runtime.processDefinitionXml('1'), undefined);
   });
 
-  test('unsupported operations answer 501 through the /v2 surface', async () => {
+  test('unsupported operations answer 501 through the /v2 surface and completed deletion answers 204', async () => {
     const { store, runtime } = await setup();
     const gateway = createGateway({
       auth: { anonymous: { subject: 'a', roles: ['admin'], namespaces: ['*'], tenants: ['*'] } },
@@ -213,17 +224,21 @@ describe('CamundaRuntime adapter', () => {
     });
     const port = (await gateway.listen()).port;
     try {
-      const response = await fetch(`http://127.0.0.1:${port}/v2/process-instances/2251799813685301/deletion`, { method: 'POST' });
-      assert.equal(response.status, 501);
-      const body = (await response.json()) as { title: string; detail: string };
+      const unsupported = await fetch(`http://127.0.0.1:${port}/v2/resources/2251799813685250/deletion`, { method: 'POST', body: '{}' });
+      assert.equal(unsupported.status, 501);
+      const body = (await unsupported.json()) as { title: string; detail: string };
       assert.equal(body.title, 'NOT_IMPLEMENTED');
-      assert.match(body.detail, /history deletion is not supported/);
+      assert.match(body.detail, /is not supported by this engine yet/);
       const utSearch = await fetch(`http://127.0.0.1:${port}/v2/user-tasks/search`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ filter: { candidateGroup: 'g1', candidateUser: 'u1' } }),
       });
       assert.equal(utSearch.status, 200);
+
+      const deleted = await fetch(`http://127.0.0.1:${port}/v2/process-instances/2251799813685301/deletion`, { method: 'POST' });
+      assert.equal(deleted.status, 204);
+      assert.equal(await store.projections.get('processInstance', '2251799813685301'), undefined);
     } finally {
       await gateway.close();
     }
