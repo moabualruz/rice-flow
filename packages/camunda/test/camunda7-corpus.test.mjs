@@ -50,10 +50,7 @@ const EXPECTED = {
 };
 
 // file suffix -> [compile error codes the IR compiler reports for an ingest without errors, reason].
-const COMPILE_EXPECTED = {
-  'order-handling.bpmn': [['bpmn.timer.value'], 'needs IR timer cron support (U05/U06): a Quartz cron timeCycle (0/5 0/1 * 1/1 * ?), which the IR timer does not accept yet'],
-  'loan-granting.bpmn': [['bpmn.timer.value'], 'needs IR timer cron support (U05/U06): a Quartz cron timeCycle (0/5 0/1 * 1/1 * ?), which the IR timer does not accept yet'],
-};
+const COMPILE_EXPECTED = {};
 
 const envelope = (inner) => `<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="d" targetNamespace="urn:t">

@@ -2,7 +2,7 @@
 // order, `IS DISTINCT FROM` for missing values, `NULLS LAST` both ways, keyset paging over the full sort tuple.
 import { type Entity, entitySpec, type FieldSpec } from '../entities.js';
 import { StoreError } from '../errors.js';
-import type { Condition, NormalizedQuery, Predicate, Scalar, SortSpec, SortValues } from '../query.js';
+import type { AggregateSpec, Condition, NormalizedQuery, Predicate, Scalar, SortSpec, SortValues } from '../query.js';
 import { JSON_NUMBER, words } from '../semantics.js';
 
 export class Params {
@@ -293,4 +293,24 @@ export function compileSearch(S: string, entity: Entity, query: NormalizedQuery)
     tail = `ORDER BY ${orderBy(S, 't', entity, query.sort, reverse)} LIMIT ${page.limit}`;
   }
   return { rows: { text: `SELECT t.data FROM ${S}.rf_entity t WHERE ${cond} ${tail}`, values: rowsParams.values }, count, reverse };
+}
+
+/** A grouped count as SQL: typed group expressions, an exact distinct count and the latest date per group. */
+export function compileAggregate(S: string, entity: Entity, spec: AggregateSpec): { text: string; values: unknown[] } {
+  const params = new Params();
+  const where = `t.entity = ${params.add(entity)} AND ${predicateSql(S, params, 't', entity, spec.where)}`;
+  const groups = spec.groupBy.map((f) => rawExpr('t', f));
+  if (spec.bucket) {
+    const ms = params.add(spec.bucket.ms);
+    groups.push(
+      `to_char(to_timestamp(floor(extract(epoch from ${S}.rf_instant(${rawExpr('t', spec.bucket.field)})) * 1000 / ${ms}::bigint) * ${ms}::bigint / 1000.0) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
+    );
+  }
+  const select = groups.map((g, i) => `${g} AS g${i}`);
+  select.push('count(*)::bigint AS n');
+  if (spec.distinct) select.push(`count(DISTINCT ${rawExpr('t', spec.distinct)})::bigint AS d`);
+  if (spec.latest) select.push(`max(${S}.rf_instant(${rawExpr('t', spec.latest)})) AS latest`);
+  const bucketFilter = spec.bucket ? ` AND ${rawExpr('t', spec.bucket.field)} IS NOT NULL` : '';
+  const groupBy = groups.length > 0 ? ` GROUP BY ${groups.map((_, i) => i + 1).join(', ')}` : '';
+  return { text: `SELECT ${select.join(', ')} FROM ${S}.rf_entity t WHERE ${where}${bucketFilter}${groupBy} LIMIT ${spec.limit + 1}`, values: params.values };
 }

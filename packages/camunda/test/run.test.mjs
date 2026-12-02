@@ -1,7 +1,6 @@
 // U13 "run": vendored Camunda 8 models convert through the real packages/bpmn compiler plus the fragment overlay and run
 // on the U07 token engine (rice-flow-bpmn-runtime) to completion, with every external party answered by the test driver.
-// Models that need a construct the engine does not run yet (ad hoc subprocesses, #35) are pinned to that refusal, so
-// this test fails and is updated the day they start running.
+// A model whose ad hoc subprocess waits for a selection is pinned to that wait.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -40,7 +39,8 @@ const COMPLETES = {
   'camunda8/camunda-community-hub__camunda-8-benchmark__complex_process.bpmn': { variables: { list: [1, 2], benchmark_starter_id: 'b1' } },
 };
 
-const WAITS_FOR_AD_HOC = ['camunda8/camunda__camunda-modeler__ai-agent-chat-with-tools.bpmn'];
+// The AI agent's ad hoc subprocess runs the tools the agent selects; with no selection it waits (#35, Camunda 8 behavior).
+const WAITS_FOR_SELECTION = ['camunda8/camunda__camunda-modeler__ai-agent-chat-with-tools.bpmn'];
 
 for (const [file, { variables, commands }] of Object.entries(COMPLETES)) {
   test(`${file} runs to completion on the token engine`, async () => {
@@ -59,13 +59,13 @@ for (const [file, { variables, commands }] of Object.entries(COMPLETES)) {
   });
 }
 
-for (const file of WAITS_FOR_AD_HOC) {
-  test(`${file} converts and waits for ad hoc subprocess support (#35)`, async () => {
+for (const file of WAITS_FOR_SELECTION) {
+  test(`${file} runs until its ad hoc subprocess waits for a tool selection`, async () => {
     const [ir] = await irsOf(file);
     const result = run(ir, { variables: {} });
-    assert.equal(result.status, 'incident');
-    assert.equal(result.incident.errorType, 'UNSUPPORTED_ELEMENT');
-    assert.match(result.incident.errorMessage ?? result.incident.message, /ad hoc subprocess .* is not supported/);
+    assert.equal(result.status, 'stuck', JSON.stringify(result.incident ?? null));
+    const adHoc = ir.elements.find((e) => e.kind === 'subProcess' && e.adHoc);
+    assert.ok(Object.values(result.state.instances).some((i) => i.elementId === adHoc.id));
   });
 }
 

@@ -21,7 +21,7 @@ import {
   startSearchRow,
   subscriptionSearchRow,
 } from '../core/correlation.js';
-import { checkClaimArgs, claimJob, isClaimable, iso, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
+import { checkClaimArgs, claimJob, eventKindOf, isClaimable, iso, jobEvent, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
 import { project, rowsNeeded } from '../core/project.js';
 import type {
   CorrelateResult,
@@ -39,9 +39,10 @@ import { type Entity, type EntityRow, entitySpec } from '../entities.js';
 import { StoreError } from '../errors.js';
 import { type JobInsert, type JobOutcome, type JobRow, type JobTable, type PendingOutcome, TERMINAL_JOB_STATES } from '../jobs.js';
 import { assertKey, assertKeyCount, compareKeys, type Key, type KeyBlock, makeBlock } from '../keys.js';
-import type { BackendPage, ExternalSearchBackend, NormalizedQuery, Predicate, SearchBackend } from '../query.js';
+import type { AggregateGroup, AggregateSpec, BackendPage, ExternalSearchBackend, NormalizedQuery, Predicate, Scalar, SearchBackend } from '../query.js';
 import type { ApplyContext, ProjectionRecord, RowWrite } from '../records.js';
 import { rowKey, validateRow } from '../rows.js';
+import { checkAggregate, sortGroups } from '../semantics.js';
 import {
   DEFAULT_CLAIM_POLL_MS,
   DEFAULT_DELIVERY_LEASE_MS,
@@ -53,7 +54,7 @@ import {
   type StoreOptions,
 } from '../store.js';
 import { checkIdentifier, type MigrationResult, migrate, type OptionalExtension } from './migrations.js';
-import { compileSearch, Params, textPredicate } from './sql.js';
+import { compileAggregate, compileSearch, Params, textPredicate } from './sql.js';
 
 export { MIGRATIONS, OPTIONAL_EXTENSIONS, REQUIRED_EXTENSIONS } from './migrations.js';
 
@@ -228,6 +229,30 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
   };
   const search: SearchBackend = {
     id: 'postgres',
+    async aggregate(entity: Entity, spec: AggregateSpec): Promise<AggregateGroup[]> {
+      live();
+      const fields = entitySpec(entity).fields;
+      checkAggregate(entity, fields, spec);
+      const sql = compileAggregate(S, entity, spec);
+      const r = await pool.query(sql.text, sql.values);
+      if (r.rows.length > spec.limit) throw new StoreError('invalid-query', `more than ${spec.limit} groups`);
+      const types = [...spec.groupBy.map((f) => fields[f].type), ...(spec.bucket ? (['date'] as const) : [])];
+      const typed = (type: string, v: unknown): Scalar | null => {
+        if (v === null || v === undefined) return null;
+        if (type === 'int') return Number(v);
+        if (type === 'bool') return v === true || v === 'true';
+        return String(v);
+      };
+      const groups = r.rows
+        .filter((row) => !(spec.groupBy.length === 0 && !spec.bucket && Number(row.n) === 0))
+        .map((row) => ({
+          values: types.map((t, i) => typed(t, row[`g${i}`])),
+          count: Number(row.n),
+          ...(spec.distinct ? { distinct: Number(row.d) } : {}),
+          ...(spec.latest ? { latest: row.latest ? new Date(row.latest).toISOString() : null } : {}),
+        }));
+      return sortGroups(groups, types);
+    },
     async search<E extends Entity>(entity: E, query: NormalizedQuery): Promise<BackendPage<E>> {
       live();
       textLanguageOf(query.where);
@@ -421,6 +446,7 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
       return formatCamundaPage(entity, normalized, await reader.search(entity, normalized));
     },
     query: (entity, query) => reader.search(entity, query),
+    aggregate: (entity, spec) => reader.aggregate(entity, spec),
     rank: (entity, query) => (external ? external.rank(entity, query) : rank(entity, query)),
     get: (entity, key) => search.get(entity, key),
     allocateKeys: allocate,
@@ -470,6 +496,7 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
         const existing = input && typeof input.jobKey === 'string' ? await getRow(c, 'job', input.jobKey, true) : undefined;
         const row = existing ? reinsertJob(existing as JobRow, input, now) : newJobRow(input, now);
         await putRow(c, 'job', row as unknown as Record<string, unknown>);
+        if (!existing) await putRow(c, 'jobEvent', jobEvent('CREATED', (await allocate(1)).start, row, '', now));
         return row;
       });
     },
@@ -487,9 +514,22 @@ export async function createPostgresStore(options: PostgresStoreOptions): Promis
     async resolve(jobKey: Key, outcome: JobOutcome) {
       assertKey(jobKey, 'jobKey');
       const outcomeId = (await allocate(1)).start;
+      const eventKey = (await allocate(1)).start;
       return tx(async (c) => {
-        const t = transitionJob((await getRow(c, 'job', jobKey, true)) as JobRow | undefined, outcome, clock());
+        const now = clock();
+        const before = (await getRow(c, 'job', jobKey, true)) as JobRow | undefined;
+        const t = transitionJob(before, outcome, now);
         await putRow(c, 'job', t.row as unknown as Record<string, unknown>);
+        const kind = eventKindOf(outcome);
+        if (kind && before) {
+          const error =
+            outcome.kind === 'error'
+              ? { code: outcome.errorCode, message: outcome.errorMessage ?? null }
+              : outcome.kind === 'fail'
+                ? { message: outcome.errorMessage ?? null }
+                : undefined;
+          await putRow(c, 'jobEvent', jobEvent(kind, eventKey, t.row, before.worker, now, error));
+        }
         if (t.report) await c.query(`INSERT INTO ${S}.rf_job_outcome (outcome_id, job_key, outcome) VALUES ($1, $2, $3::jsonb)`, [outcomeId, jobKey, json(outcome)]);
         return t.row;
       });

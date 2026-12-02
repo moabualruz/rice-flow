@@ -318,6 +318,8 @@ export interface IrTimer {
   readonly kind?: 'date' | 'duration' | 'cycle';
   /** Absent when the value is empty: the timer never fires (ADR 0001 coordinator default 2026-12-01). */
   readonly value?: IrExpression;
+  /** Present only on a cycle whose literal value is a cron expression (Quartz or Spring, five to seven fields). */
+  readonly syntax?: 'cron';
 }
 
 export type IrSingleEventDefinition =

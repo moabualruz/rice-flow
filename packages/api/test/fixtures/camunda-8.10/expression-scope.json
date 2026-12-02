@@ -1,0 +1,94 @@
+{
+  "scenario": "expression-scope",
+  "camundaVersion": "8.10.12",
+  "recordedAt": "2026-12-02T08:41:10.198Z",
+  "exchanges": [
+    {
+      "name": "deploy",
+      "request": {
+        "method": "POST",
+        "path": "/v2/deployments"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"deploymentKey\":\"2251799813685337\",\"tenantId\":\"<default>\",\"deployments\":[{\"processDefinition\":{\"processDefinitionId\":\"rf-expr\",\"processDefinitionVersion\":1,\"resourceName\":\"rf-expr.bpmn\",\"tenantId\":\"<default>\",\"processDefinitionKey\":\"2251799813685338\"},\"decisionDefinition\":null,\"decisionRequirements\":null,\"form\":null,\"resource\":null}]}"
+      }
+    },
+    {
+      "name": "create instance",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances",
+        "body": {
+          "processDefinitionId": "rf-expr",
+          "variables": {
+            "n": 20,
+            "s": "hi"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-expr\",\"processDefinitionVersion\":1,\"tenantId\":\"<default>\",\"variables\":{},\"processDefinitionKey\":\"2251799813685338\",\"processInstanceKey\":\"2251799813685339\",\"tags\":[],\"businessId\":null}"
+      }
+    },
+    {
+      "name": "instance visible",
+      "request": {
+        "method": "GET",
+        "path": "/v2/process-instances/2251799813685339"
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"processDefinitionId\":\"rf-expr\",\"processDefinitionName\":\"rf-expr process\",\"processDefinitionVersion\":1,\"processDefinitionVersionTag\":null,\"startDate\":\"2026-12-02T08:41:09.604Z\",\"endDate\":null,\"state\":\"ACTIVE\",\"suspendedDate\":null,\"hasIncident\":false,\"tenantId\":\"<default>\",\"processInstanceKey\":\"2251799813685339\",\"processDefinitionKey\":\"2251799813685338\",\"parentProcessInstanceKey\":null,\"parentElementInstanceKey\":null,\"rootProcessInstanceKey\":\"2251799813685339\",\"tags\":[],\"businessId\":null}"
+      }
+    },
+    {
+      "name": "scoped evaluation",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=n + 1",
+          "scopeKey": "2251799813685339"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"=n + 1\",\"result\":21,\"warnings\":[],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "scoped string",
+      "request": {
+        "method": "POST",
+        "path": "/v2/expression/evaluation",
+        "body": {
+          "expression": "=s + \"!\"",
+          "scopeKey": "2251799813685339"
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": "{\"expression\":\"=s + \\\"!\\\"\",\"result\":\"hi!\",\"warnings\":[],\"referencedSecrets\":[]}"
+      }
+    },
+    {
+      "name": "cancel",
+      "request": {
+        "method": "POST",
+        "path": "/v2/process-instances/2251799813685339/cancellation"
+      },
+      "response": {
+        "status": 204,
+        "contentType": "application/json",
+        "body": ""
+      }
+    }
+  ]
+}

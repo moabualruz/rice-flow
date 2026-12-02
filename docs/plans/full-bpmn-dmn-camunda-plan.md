@@ -207,7 +207,8 @@ JUEL. Runtime: `byLanguage({ feel, xpath?, juel? })` in `bpmn-runtime` is the on
 program or a missing evaluator fails, which the engine raises as an incident), so U07 and U11 do not switch on `kind`. The BPMN XPath extension functions (`bpmn:getDataObject` and the rest of the spec's
 table) resolve against the variable scope; the JSON to XPath value mapping is documented with the evaluator. Empty timers
 and empty conditions follow the ADR 0001 coordinator defaults: an empty timer compiles to a timer event that never fires
-(`IrTimer.kind` and `value` become optional; no value means never; an empty conditional event condition likewise) with a warning, and an empty condition compiles to no condition with
+(`IrTimer.kind` and `value` become optional; no value means never; an empty conditional event condition likewise). A cron timeCycle compiles to `{ kind: 'cycle', value, syntax: 'cron' }`; the cron grammar (and, from U07, parse and
+next occurrence) lives in `packages/bpmn/src/cron.ts`, the one module the compiler, the engine and the Temporal adapter share with a warning, and an empty condition compiles to no condition with
 a warning. G2 runs are proven by the reducer corpus and by U11 running the 39 MIWG processes on a Temporal dev server.
 
 ### C4 Token engine (`rice-flow-bpmn-runtime`)
@@ -240,7 +241,9 @@ As built (U07): `env.feel` is an `ExpressionEvaluator` (JSON variables in, JSON 
 `fromFeelEvaluator(evaluator, codec)` builds from a C1 `FeelEvaluator`, so engine state never holds FEEL values. A seen
 `inputId` makes a step a no-op. The engine asks for keys with `requestKeys` and receives them as a `keys` event. As built
 (U08): `start` takes an optional `processInstanceKey`, so a call activity child keeps the key its parent allocated. `start` also takes per-deployment `options`
-(`terminateEndEvent`, ADR 0001 ruling), kept in state for the life of the instance. Payload
+(`terminateEndEvent`, ADR 0001 ruling), kept in state for the life of the instance. The `activateElements` event
+(`{ elementInstanceKey, elements, variables? }`) selects activities of a running ad hoc subprocess; `adHocProblems` gives
+the refusal reasons for the update validator. Payload
 shapes and the full type definitions are in `packages/bpmn-runtime/src/types.ts` and its README.
 
 ### C5 Execution trace (conformance corpus)

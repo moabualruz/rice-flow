@@ -18,6 +18,9 @@ workflow sandbox.
 - `CorrelationTable`: Zeebe publish semantics with a time to live buffer, at most one delivery per process, correlate,
   acknowledged deliveries with reject to re-route or re-buffer, message start uniqueness per correlation key, start
   subscription replacement on redeploy, signal targets and lease based redelivery.
+- `aggregate` (grouped counts with an exact distinct count, a latest date and fixed time buckets): every search backend
+  implements it exactly (PostgreSQL `GROUP BY`, OpenSearch paged composite buckets, never approximate cardinality).
+- `jobEvent`: one row per job transition, written by the job table; the source of job statistics.
 - `SearchBackend`: the pluggable search interface. Entity field schemas (`ENTITIES`) are the single source for every
   backend and list Camunda response fields in documented order (`toCamundaItem`).
 
