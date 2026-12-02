@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
+import { createMemoryStore } from '@moabualruz/rice-flow-store/memory';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import {
+  camundaModule,
   composeOpenApi,
   createAuthenticator,
   createGateway,
   createNamespaceMapper,
+  createRiceFlowPorts,
   GATEWAY_VERSION,
   type Gateway,
   type GatewayModule,
@@ -15,6 +18,7 @@ import {
   Router,
   riceFlowModule,
   sha256Hex,
+  temporalHttpModule,
   VERSION_HEADER,
 } from '../src/index.ts';
 
@@ -182,5 +186,58 @@ describe('registration guards', () => {
       () => composeOpenApi({ title: 't', version: '1', routes: [], fragments: [{ components: { schemas: { A: {} } } }, { components: { schemas: { A: {} } } }] }),
       /defined twice/,
     );
+  });
+});
+
+describe('composed OpenAPI 3.1 document', () => {
+  test('composes /v2, /api/v1 and /rice-flow/v1 into one valid OpenAPI 3.1.0 document with resolved refs', async () => {
+    const store = createMemoryStore();
+    const gw = createGateway({
+      auth,
+      modules: [camundaModule({ store: store.projections }), temporalHttpModule({ upstream: 'http://127.0.0.1:7243' }), riceFlowModule(createRiceFlowPorts({ store }))],
+    });
+    const base = `http://127.0.0.1:${(await gw.listen()).port}`;
+    try {
+      const response = await fetch(`${base}/openapi.json`);
+      assert.equal(response.status, 200);
+      const doc = (await response.json()) as {
+        openapi: string;
+        info: { title: string; version: string };
+        tags: { name: string }[];
+        paths: Record<string, Record<string, { operationId?: string }>>;
+        components: { schemas: Record<string, unknown> };
+      };
+      assert.equal(doc.openapi, '3.1.0');
+      assert.equal(doc.info.version, GATEWAY_VERSION);
+
+      const pathKeys = Object.keys(doc.paths);
+      assert.ok(
+        pathKeys.some((p) => p.startsWith('/v2/')),
+        'expected /v2 paths',
+      );
+      assert.ok(
+        pathKeys.some((p) => p.startsWith('/api/v1/')),
+        'expected /api/v1 paths',
+      );
+      assert.equal(pathKeys.filter((p) => p.startsWith('/rice-flow/v1/')).length, 6);
+
+      const opIds = new Set<string>();
+      for (const methods of Object.values(doc.paths)) {
+        for (const op of Object.values(methods)) {
+          assert.ok(op.operationId);
+          assert.equal(opIds.has(op.operationId), false, `duplicate operationId ${op.operationId}`);
+          opIds.add(op.operationId);
+        }
+      }
+
+      const raw = JSON.stringify(doc);
+      for (const match of raw.matchAll(/#\/components\/schemas\/([A-Za-z0-9_.-]+)/g)) {
+        const schemaName = match[1];
+        assert.ok(schemaName && schemaName in doc.components.schemas, `unresolved schema $ref: ${schemaName}`);
+      }
+    } finally {
+      await gw.close();
+      await store.close();
+    }
   });
 });

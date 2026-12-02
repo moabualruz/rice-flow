@@ -17,6 +17,7 @@ import { createCamundaRuntimeAdapter, type RuntimeServicesHandle } from './camun
 import { createGateway, type Gateway, type GatewayModule } from './gateway.js';
 import type { NamespaceMapper, NamespaceMappingConfig } from './namespaces.js';
 import { type RiceFlowModuleOptions, riceFlowModule } from './rice-flow.js';
+import { createRiceFlowPorts, extractProjectionStore, type StoreLike } from './rice-flow-ports.js';
 import { createTemporalGrpcProxy, type TemporalGrpcProxyConfig } from './temporal/grpc-proxy.js';
 import { type TemporalHttpConfig, temporalHttpModule } from './temporal/http-proxy.js';
 
@@ -28,8 +29,10 @@ export interface UnifiedServerConfig {
     readonly grpc: Omit<TemporalGrpcProxyConfig, 'authenticator'>;
     readonly namespace?: string;
   };
-  /** Ports of the rice-flow native endpoints. */
+  /** Ports of the rice-flow native endpoints (defaults to `createRiceFlowPorts` built from `store`/`temporalClient` when omitted). */
   readonly riceFlow?: RiceFlowModuleOptions;
+  /** Optional Temporal client used by default `/rice-flow/v1` migration validation when `riceFlow` is omitted. */
+  readonly temporalClient?: Client;
   /** Further surfaces (the Camunda-compatible `/v2`, rice-flow native endpoints). */
   readonly modules?: readonly GatewayModule[];
   readonly listen?: {
@@ -37,9 +40,12 @@ export interface UnifiedServerConfig {
     readonly httpPort?: number;
     readonly grpcPort?: number;
   };
-  readonly store?: {
-    readonly postgres: { readonly url: string; readonly schema?: string };
-  };
+  /** Either a Postgres config (for a full unified server with workers and `/v2`) or an existing `RiceFlowStore`/`ProjectionStore`. */
+  readonly store?:
+    | StoreLike
+    | {
+        readonly postgres: { readonly url: string; readonly schema?: string };
+      };
   readonly search?: { readonly backend: 'postgres' } | { readonly backend: 'opensearch'; readonly url: string; readonly indexPrefix?: string };
   readonly workers?: boolean;
   readonly taskQueue?: string;
@@ -85,8 +91,12 @@ export async function startUnifiedServer(config: UnifiedServerConfig): Promise<U
     }
   };
   try {
-    const modules: GatewayModule[] = [temporalHttpModule(config.temporal.http), riceFlowModule(config.riceFlow)];
-    if (config.store) {
+    const directStore = extractProjectionStore(config.store);
+    const modules: GatewayModule[] = [temporalHttpModule(config.temporal.http)];
+    let resolvedStore: StoreLike | undefined = directStore;
+    let resolvedClient: Client | undefined = config.temporalClient;
+
+    if (config.store && !directStore && 'postgres' in config.store) {
       const searchBackend =
         config.search?.backend === 'opensearch'
           ? createOpenSearchBackend({ node: config.search.url, ...(config.search.indexPrefix ? { indexPrefix: config.search.indexPrefix } : {}) })
@@ -97,6 +107,7 @@ export async function startUnifiedServer(config: UnifiedServerConfig): Promise<U
         ...(searchBackend ? { search: searchBackend } : {}),
       });
       cleanups.push(() => store.close());
+      resolvedStore = store;
 
       const namespace = config.temporal.namespace ?? 'default';
       const taskQueue = config.taskQueue ?? DEFAULT_TASK_QUEUE;
@@ -104,6 +115,7 @@ export async function startUnifiedServer(config: UnifiedServerConfig): Promise<U
       cleanups.push(() => connection.close());
       await ensureSearchAttributes(connection, namespace);
       const client = new Client({ connection, namespace });
+      resolvedClient ??= client;
       const ports = { client, taskQueue };
       const gatewayPort = createTemporalGateway(ports);
       const services = createRuntimeServices({
@@ -149,6 +161,13 @@ export async function startUnifiedServer(config: UnifiedServerConfig): Promise<U
         });
       }
     }
+    const riceFlow =
+      config.riceFlow ??
+      createRiceFlowPorts({
+        ...(resolvedStore ? { store: resolvedStore } : {}),
+        ...(resolvedClient ? { temporal: resolvedClient } : {}),
+      });
+    modules.push(riceFlowModule(riceFlow));
     for (const mod of config.modules ?? []) modules.push(mod);
 
     const gateway = createGateway({

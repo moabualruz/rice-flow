@@ -16,6 +16,7 @@ export * from './namespaces.js';
 export * from './openapi.js';
 export * from './principal.js';
 export * from './rice-flow.js';
+export * from './rice-flow-ports.js';
 export * from './router.js';
 export * from './serve.js';
 export * from './temporal/access.js';
