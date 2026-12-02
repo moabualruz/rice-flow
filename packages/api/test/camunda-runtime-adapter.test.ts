@@ -214,7 +214,7 @@ describe('CamundaRuntime adapter', () => {
     assert.equal(await runtime.processDefinitionXml('1'), undefined);
   });
 
-  test('unsupported operations answer 501 through the /v2 surface', async () => {
+  test('unsupported operations answer 501 through the /v2 surface and completed deletion answers 204', async () => {
     const { store, runtime } = await setup();
     const gateway = createGateway({
       auth: { anonymous: { subject: 'a', roles: ['admin'], namespaces: ['*'], tenants: ['*'] } },
@@ -222,11 +222,15 @@ describe('CamundaRuntime adapter', () => {
     });
     const port = (await gateway.listen()).port;
     try {
-      const response = await fetch(`http://127.0.0.1:${port}/v2/process-instances/2251799813685301/deletion`, { method: 'POST' });
-      assert.equal(response.status, 501);
-      const body = (await response.json()) as { title: string; detail: string };
+      const unsupported = await fetch(`http://127.0.0.1:${port}/v2/resources/2251799813685250/deletion`, { method: 'POST', body: '{}' });
+      assert.equal(unsupported.status, 501);
+      const body = (await unsupported.json()) as { title: string; detail: string };
       assert.equal(body.title, 'NOT_IMPLEMENTED');
-      assert.match(body.detail, /history deletion is not supported/);
+      assert.match(body.detail, /is not supported by this engine yet/);
+
+      const deleted = await fetch(`http://127.0.0.1:${port}/v2/process-instances/2251799813685301/deletion`, { method: 'POST' });
+      assert.equal(deleted.status, 204);
+      assert.equal(await store.projections.get('processInstance', '2251799813685301'), undefined);
     } finally {
       await gateway.close();
     }
