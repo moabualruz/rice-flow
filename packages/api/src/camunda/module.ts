@@ -3,7 +3,8 @@
 // projection store (search and get); commands go to the CamundaRuntime port. Tenants map to the caller's principal: a
 // principal limited to some tenants only sees and acts in those.
 import type { IncomingMessage } from 'node:http';
-import { type Entity, entitySpec, isStoreError, MAX_LIMIT, type ProjectionStore, toCamundaItem } from '@moabualruz/rice-flow-store';
+import { createDerivedSearchService, type DerivedSearchService } from '@moabualruz/rice-flow-runtime-services';
+import { type Entity, entitySpec, isStoreError, MAX_LIMIT, type ProjectionStore, type RiceFlowStore, toCamundaItem } from '@moabualruz/rice-flow-store';
 import { GatewayError } from '../errors.js';
 import type { GatewayModule, ModuleContext } from '../gateway.js';
 import { readBody } from '../http.js';
@@ -11,7 +12,7 @@ import { ALL, type Principal } from '../principal.js';
 import type { HandlerResult, HttpMethod, RouteContext, RouteDefinition } from '../router.js';
 import { any, arr, bind, bool, enumOf, filterOf, int, map, obj, parseJson, type Schema, str } from './body.js';
 import { type ClusterInfoSource, topologyBody } from './cluster.js';
-import { project, RESOURCES, type ResourceSpec } from './entities.js';
+import { CORRELATED_MESSAGE_SUBSCRIPTION_SPEC, project, RESOURCES, type ResourceSpec } from './entities.js';
 import { evaluateExpression } from './expression.js';
 import inventory from './inventory.json' with { type: 'json' };
 import { bindingError, commandRejection, invalidArgument, invalidKey, notFoundProblem, rejection, renderCamundaProblem } from './problem.js';
@@ -21,6 +22,10 @@ export interface CamundaModuleOptions {
   readonly store: ProjectionStore;
   /** Absent: command endpoints answer 503 UNAVAILABLE. */
   readonly runtime?: CamundaRuntime;
+  /** Optional read-side services (defaulted directly over `store` when omitted). */
+  readonly services?: {
+    readonly derived?: DerivedSearchService;
+  };
   /** Maximum multipart deployment size. Defaults to 4 MiB, the documented request limit. */
   readonly maxDeploymentBytes?: number;
   /** Cluster facts for topology and status. Absent: both answer 503. */
@@ -173,6 +178,7 @@ export function parseMultipart(body: Buffer, contentType: string | undefined): {
 
 export function camundaModule(options: CamundaModuleOptions): GatewayModule {
   const { store } = options;
+  const derivedService = options.services?.derived ?? createDerivedSearchService({ store: { projections: store } as unknown as RiceFlowStore });
   const runtime = (): CamundaRuntime => {
     if (!options.runtime) throw rejection('UNAVAILABLE', 'The runtime services are not configured on this gateway.');
     return options.runtime;
@@ -247,6 +253,62 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
         return json(200, project(resource, item, 'get'));
       });
     }
+
+    search(CORRELATED_MESSAGE_SUBSCRIPTION_SPEC, '/correlated-message-subscriptions/search', 'searchCorrelatedMessageSubscriptions');
+    const waitStateFilter = obj({
+      elementInstanceKey: filterOf(str),
+      processInstanceKey: filterOf(str),
+      rootProcessInstanceKey: filterOf(str),
+      elementId: filterOf(str),
+      elementType: filterOf(enumOf(RESOURCES.find((r) => r.entity === 'elementInstance')?.filterEnums?.type ?? [])),
+      waitStateType: filterOf(enumOf(['JOB', 'MESSAGE', 'USER_TASK', 'TIMER', 'SIGNAL', 'CONDITIONAL'])),
+    });
+    const waitStateSchema = obj({
+      filter: waitStateFilter,
+      sort: arr(obj({ field: enumOf(['elementInstanceKey', 'processInstanceKey', 'rootProcessInstanceKey', 'elementId']), order: enumOf(['ASC', 'DESC']) })),
+      page: obj({ from: int, limit: int, after: str, before: str }),
+    });
+    add('POST', '/element-instances/wait-states/search', 'searchElementInstanceWaitStates', async (c) => {
+      const body = bind<SearchBody>(waitStateSchema, await bodyOf(c.req));
+      validateSearch(
+        {
+          ...(RESOURCES.find((r) => r.entity === 'elementInstance') as ResourceSpec),
+          keyFields: ['elementInstanceKey', 'processInstanceKey', 'rootProcessInstanceKey'],
+        },
+        body,
+      );
+      return json(200, await derivedService.waitStates(body as Readonly<Record<string, unknown>>, { tenantIds: tenantsOf(c.principal) }));
+    });
+    const nameFilterSchema = obj({ name: filterOf(str) });
+    add('POST', '/process-definitions/{processDefinitionKey}/variable-names/search', 'searchProcessDefinitionVariableNames', async (c) => {
+      const key = parseLongParam('processDefinitionKey', c.params.processDefinitionKey as string);
+      const row = (await store.get('processDefinition', key)) as Readonly<Record<string, unknown>> | undefined;
+      if (!visible(c, row)) throw notFoundProblem(`Process Definition with key '${key}' not found`);
+      const body = bind<SearchBody>(obj({ filter: nameFilterSchema, page: obj({ from: int, limit: int, after: str, before: str }) }), await bodyOf(c.req));
+      validateSearch({ ...(RESOURCES.find((r) => r.entity === 'variable') as ResourceSpec), keyFields: [] }, body);
+      return json(200, await derivedService.variableNames(key, body as Readonly<Record<string, unknown>>));
+    });
+    const userTaskVarSchema = obj({
+      filter: nameFilterSchema,
+      sort: arr(obj({ field: enumOf(['value', 'name', 'tenantId', 'variableKey', 'scopeKey', 'processInstanceKey']), order: enumOf(['ASC', 'DESC']) })),
+      page: obj({ from: int, limit: int, after: str, before: str }),
+    });
+    add('POST', '/user-tasks/{userTaskKey}/variables/search', 'searchUserTaskVariables', async (c) => {
+      const key = parseLongParam('userTaskKey', c.params.userTaskKey as string);
+      const row = (await store.get('userTask', key)) as Readonly<Record<string, unknown>> | undefined;
+      if (!visible(c, row)) throw notFoundProblem(`User Task with key '${key}' not found`);
+      const body = bind<SearchBody>(userTaskVarSchema, await bodyOf(c.req));
+      validateSearch(RESOURCES.find((r) => r.entity === 'variable') as ResourceSpec, body);
+      return json(200, await derivedService.userTaskVariables(key, body as Readonly<Record<string, unknown>>));
+    });
+    add('POST', '/user-tasks/{userTaskKey}/effective-variables/search', 'searchUserTaskEffectiveVariables', async (c) => {
+      const key = parseLongParam('userTaskKey', c.params.userTaskKey as string);
+      const row = (await store.get('userTask', key)) as Readonly<Record<string, unknown>> | undefined;
+      if (!visible(c, row)) throw notFoundProblem(`User Task with key '${key}' not found`);
+      const body = bind<SearchBody>(userTaskVarSchema, await bodyOf(c.req));
+      validateSearch(RESOURCES.find((r) => r.entity === 'variable') as ResourceSpec, body);
+      return json(200, await derivedService.userTaskEffectiveVariables(key, body as Readonly<Record<string, unknown>>));
+    });
 
     // The definition row decides tenant visibility before the runtime is asked for the XML.
     const xml = (path: string, operationId: string, param: string, label: string, entity: Entity, read: (key: string) => Promise<string | undefined>) =>
