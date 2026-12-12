@@ -6,7 +6,12 @@ rice-flow holds the reusable workflow and decision engines and their neutral can
 its authoring editors depend on `@moabualruz/rice-flow-model`. The code came from AirFVR (`docs/ORIGIN.md`); AirFVR
 keeps its own copies and does not adopt this repository yet.
 
-Packages (npm workspaces, scope `@moabualruz`):
+Packages are npm workspaces under `packages/` (scope `@moabualruz`, each `package.json` describes its package). Beyond
+the three below they cover the standards engines (BPMN IR, runtime and Temporal adapter, DMN, FEEL, JUEL, XPath,
+regex, interchange, the BPMN corpus and DMN TCK), Camunda ingest and export, the store, runtime services, the unified
+API gateway and the end-to-end harness. Design: `docs/adr/`, `docs/plans/`; operations: `docs/runbooks/`.
+
+Packages with their own rules:
 
 - `packages/model` (`@moabualruz/rice-flow-model`): schemas in `schema/model`, the profile in `profile/`, the generator
   `tools/generate.mjs` and its outputs in `generated/` (committed; `npm run check -w @moabualruz/rice-flow-model` fails
@@ -21,19 +26,24 @@ Packages (npm workspaces, scope `@moabualruz`):
 
 ## Rules
 
-- Neutral names only. No product names in code, schemas, ids or docs; a product profile lives in that product, or here
-  only as a test fixture (`packages/model/test/fixtures`). `docs/ORIGIN.md` and `NOTICE` record the origin.
+- Neutral names only. No names of the owning products (AirFVR, CuraOS and the like) in code, schemas, ids or docs; a
+  product profile lives in that product, or here only as a test fixture (`packages/model/test/fixtures`).
+  `docs/ORIGIN.md` and `NOTICE` record the origin. Standards and compatibility targets (BPMN, DMN, Camunda, Temporal)
+  are named as such.
 - Changing an identity string (schema id, profile id, evaluator id, release format, Temporal patch id) changes stored
   hashes or replay compatibility. Record it in the change description and in `docs/ORIGIN.md` while pre-release.
 - No em or en dashes anywhere (`scripts/check-no-dashes.sh`, vendored from agent-dry: `rice-agent vendor --check .`).
 - No Python. Tooling is Node (ES modules) or Bash.
 - No private endpoints, hostnames, vault paths or home paths (`scripts/check-private-endpoints.mjs`).
 - Pin exact versions for runtime dependencies; the lockfile resolves from `registry.npmjs.org` (`.npmrc`).
+- Start work in a `wt` worktree on a branch from fast-forwarded `main` and land it through a pull request.
 
 ## Commands
 
-- `npm ci`, then `npm run gate` (the merge gate): dash check, build, typecheck, Biome, private-endpoint guard, tests.
-- `npm run build`: generate the model artifacts, then compile model, decision-engine, workflow-engine in that order.
+- `npm ci`, then `npm run gate` (the merge gate, `scripts/gate.mjs`): dash check, build, typecheck, Biome,
+  private-endpoint guard, tests, then the Temporal dev server suite (`npm run test:temporal`).
+- `npm run build`: generate the model artifacts, then compile every package in the dependency order the root
+  `package.json` `build` script lists.
 - Decision conformance tooling: `packages/decision-engine/test/tck` (`run-gate.mjs`, `mutation-check.mjs`,
   `vendor-corpus.mjs --verify`).
 
