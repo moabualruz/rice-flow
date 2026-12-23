@@ -6,7 +6,11 @@ import { join } from 'node:path';
 import ts from 'typescript';
 
 const builtin = new Set(builtinModules);
-const packageOf = (specifier) => specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
+const packageOf = (specifier) =>
+  specifier
+    .split('/')
+    .slice(0, specifier.startsWith('@') ? 2 : 1)
+    .join('/');
 
 /** The packages that `dir` imports and does not declare, sorted. */
 export function undeclaredImports(dir) {
