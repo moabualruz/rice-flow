@@ -30,14 +30,17 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "NOTICE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test test/memory.test.mjs test/projection-table.test.mjs",
     "prepublishOnly": "node ../../scripts/publish.mjs guard",
-    "test:backends": "node --import tsx --test --test-concurrency=1 test/postgres.test.mjs test/opensearch.test.mjs"
+    "test:backends": "node --import tsx --test --test-concurrency=1 test/postgres.test.mjs test/opensearch.test.mjs",
+    "prepack": "node ../../scripts/publish.mjs notices add",
+    "postpack": "node ../../scripts/publish.mjs notices remove"
   },
   "publishConfig": {
     "access": "restricted"

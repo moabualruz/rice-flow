@@ -18,7 +18,8 @@
     "dist",
     "src/feelin/LICENSE",
     "src/lezer-feel/LICENSE",
-    "upstream.json"
+    "upstream.json",
+    "NOTICE"
   ],
   "scripts": {
     "identity": "node tools/identity.mjs",
@@ -26,7 +27,9 @@
     "build": "node tools/grammar.mjs --check && node tools/identity.mjs --check && tsc -p tsconfig.json",
     "typecheck": "node tools/grammar.mjs --check && node tools/identity.mjs --check && tsc -p tsconfig.json --noEmit",
     "test": "node --test test/*.test.mjs",
-    "prepublishOnly": "node ../../scripts/publish.mjs guard"
+    "prepublishOnly": "node ../../scripts/publish.mjs guard",
+    "prepack": "node ../../scripts/publish.mjs notices add",
+    "postpack": "node ../../scripts/publish.mjs notices remove"
   },
   "dependencies": {
     "@lezer/common": "1.5.7",

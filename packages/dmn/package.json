@@ -15,14 +15,17 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "NOTICE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test test/*.test.mjs",
     "prepublishOnly": "node ../../scripts/publish.mjs guard",
-    "differential": "node test/differential.mjs"
+    "differential": "node test/differential.mjs",
+    "prepack": "node ../../scripts/publish.mjs notices add",
+    "postpack": "node ../../scripts/publish.mjs notices remove"
   },
   "dependencies": {
     "@moabualruz/rice-flow-feel": "0.1.0",

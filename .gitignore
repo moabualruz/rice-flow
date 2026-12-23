@@ -5,3 +5,7 @@ coverage/
 .DS_Store
 .env
 .env.*
+
+# Copied from the root for the time of npm pack (scripts/publish.mjs).
+packages/*/LICENSE
+packages/*/NOTICE

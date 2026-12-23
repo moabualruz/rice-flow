@@ -1,0 +1,23 @@
+# Changelog
+
+A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
+
+## 0.1.0
+
+The first release of the standards engines. Thirteen packages are new on the registry, each at 0.1.0: `regex`, `feel`, `juel`,
+`xpath`, `interchange`, `dmn`, `bpmn`, `bpmn-runtime`, `bpmn-temporal`, `camunda`, `store`, `runtime-services` and `api`.
+
+Three packages were published before and stay as they are: `model` 0.2.0, `decision-engine` 0.1.0 and `workflow-engine` 0.1.0. The new
+packages pin them exactly.
+
+What to know before you use it:
+
+- The versions start with 0: a minor version may break. Pin exact versions and move all packages together.
+- `model` 0.2.0 on the registry does not have the entry point of the standard profile (`rice-flow-standard-v1.json`) that the source has. No package
+  needs it at run time. It comes with the next version of `model`.
+- `pack all` lists the source of all packages, so its digests of the three published ones can differ from the registry. Take theirs from the
+  registry.
+- `bpmn-temporal`, `runtime-services` and `api` need a Temporal server. `store` needs PostgreSQL or OpenSearch unless it runs in memory.
+- Stored process states carry the hash of the compiled process. Do not change the version of `bpmn` under running processes; see
+  `docs/runbooks/worker-deployment-upgrade.md`.
+- The limits of an engine and its conformance results are in the README of its package, where it has them.

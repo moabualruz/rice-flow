@@ -42,6 +42,7 @@
     "gate": "node scripts/gate.mjs",
     "ci": "npm run gate",
     "pack": "node scripts/publish.mjs pack",
+    "check:consumer": "node scripts/consumer-check.mjs",
     "e2e": "npm run e2e -w @moabualruz/rice-flow-e2e --",
     "test:store-backends": "npm run test:backends -w @moabualruz/rice-flow-store"
   },

@@ -20,7 +20,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "NOTICE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -30,7 +31,9 @@
     "prepublishOnly": "node ../../scripts/publish.mjs guard",
     "test:temporal:long": "node --import tsx --test test/temporal/long-run.test.mjs",
     "test:corpus": "node tools/corpus-chunks.mjs --check",
-    "test:corpus:pin": "node tools/corpus-chunks.mjs"
+    "test:corpus:pin": "node tools/corpus-chunks.mjs",
+    "prepack": "node ../../scripts/publish.mjs notices add",
+    "postpack": "node ../../scripts/publish.mjs notices remove"
   },
   "dependencies": {
     "@moabualruz/rice-flow-bpmn": "0.1.0",
@@ -39,6 +42,7 @@
     "@moabualruz/rice-flow-juel": "0.1.0",
     "@moabualruz/rice-flow-xpath": "0.1.0",
     "@temporalio/client": "1.24.0",
+    "@temporalio/common": "1.24.0",
     "@temporalio/workflow": "1.24.0"
   },
   "devDependencies": {

@@ -16,7 +16,8 @@
   },
   "files": [
     "dist",
-    "generated"
+    "generated",
+    "NOTICE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -24,7 +25,9 @@
     "test": "node --import tsx --test test/*.test.ts",
     "prepublishOnly": "node ../../scripts/publish.mjs guard",
     "generate:temporal": "tsx tools/generate-temporal.ts",
-    "smoke:temporal": "tsx tools/live-temporal.ts"
+    "smoke:temporal": "tsx tools/live-temporal.ts",
+    "prepack": "node ../../scripts/publish.mjs notices add",
+    "postpack": "node ../../scripts/publish.mjs notices remove"
   },
   "dependencies": {
     "@grpc/grpc-js": "1.14.7",

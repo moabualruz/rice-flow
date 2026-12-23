@@ -3,19 +3,42 @@
 // @moabualruz scope mapping to it (npm sends a scoped package to the scope mapping before any other setting). Each
 // package runs `node ../../scripts/publish.mjs guard` as prepublishOnly, which refuses a publish this wrapper did not start.
 //
-//   node scripts/publish.mjs pack <model|decision-engine|workflow-engine|camunda|bpmn|bpmn-runtime|xpath> <destination directory>
+//   node scripts/publish.mjs list                                  the packages that can be published, dependencies first
+//   node scripts/publish.mjs pack <package|all> <destination directory>
 //   RICE_FLOW_PUBLISH=1 RICE_FLOW_PUBLISH_REGISTRY=<private npm-hosted registry> node scripts/publish.mjs publish <package> [--dry-run]
 //
 // `pack` builds nothing: run `npm run build` first. It prints the tarball name, its sha256 and its npm integrity, which a
-// consumer that vendors the tarball records next to it.
+// consumer that vendors the tarball records next to it. `pack all` also writes that list to pack-report.json.
+// A package with a `prepack` script carries the LICENSE and NOTICE of the repository; they are copied for the time of the pack.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const PACKAGES = ['model', 'decision-engine', 'workflow-engine', 'camunda', 'bpmn', 'bpmn-runtime', 'bpmn-temporal', 'juel', 'xpath'];
+const SCOPE = '@moabualruz/rice-flow-';
+const NOTICES = ['LICENSE', 'NOTICE'];
+
+// Every package that is not private, each after the packages it depends on, so a publish in this order never leaves a gap.
+export function publishOrder(manifests) {
+  const open = new Map(manifests.filter((m) => !m.private).map((m) => [m.name, m]));
+  const order = [];
+  while (open.size > 0) {
+    const ready = [...open.values()].filter((m) => !Object.keys(m.dependencies ?? {}).some((name) => open.has(name)));
+    if (ready.length === 0) throw new Error(`a dependency cycle between ${[...open.keys()].join(', ')}`);
+    for (const { name } of ready) {
+      order.push(name.slice(SCOPE.length));
+      open.delete(name);
+    }
+  }
+  return order;
+}
+
+const manifests = readdirSync(join(root, 'packages'))
+  .sort()
+  .map((dir) => JSON.parse(readFileSync(join(root, 'packages', dir, 'package.json'), 'utf8')));
+export const PACKAGES = publishOrder(manifests);
 export const HOSTED_PATH = '/repository/npm-hosted/';
 const PUBLIC_HOST = /(?:^|\.)(?:npmjs\.(?:org|com)|yarnpkg\.com)\.?$/i;
 
@@ -68,7 +91,23 @@ function pack(name, destination) {
   const bytes = readFileSync(join(out, entry.filename));
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const integrity = `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
-  console.log(JSON.stringify({ name: entry.name, version: entry.version, filename: entry.filename, sha256, integrity }, null, 2));
+  return { name: entry.name, version: entry.version, filename: entry.filename, sha256, integrity };
+}
+
+export function packAll(destination) {
+  const report = PACKAGES.map((name) => pack(name, destination));
+  writeFileSync(join(resolve(destination), 'pack-report.json'), `${JSON.stringify(report, null, 2)}\n`);
+  return report;
+}
+
+// The lifecycle scripts prepack and postpack of a package, run in its directory.
+function notices(action) {
+  if (dirname(process.cwd()) !== join(root, 'packages')) fail('notices runs in a package directory, from its prepack and postpack scripts', 2);
+  for (const file of NOTICES) {
+    if (action === 'add') copyFileSync(join(root, file), file);
+    else if (action === 'remove') unlinkSync(file);
+    else fail('usage: publish.mjs notices <add|remove>', 2);
+  }
 }
 
 function publish(name, rest) {
@@ -88,7 +127,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const problem = guardError(process.env);
     if (problem) fail(`refusing to publish: ${problem}.`);
     console.log('publish: guard passed');
-  } else if (command === 'pack') pack(name, rest[0]);
+  } else if (command === 'list') console.log(PACKAGES.join('\n'));
+  else if (command === 'notices') notices(name);
+  else if (command === 'pack') console.log(JSON.stringify(name === 'all' ? packAll(rest[0]) : pack(name, rest[0]), null, 2));
   else if (command === 'publish') publish(name, rest);
-  else fail('usage: node scripts/publish.mjs <pack|publish|guard> <package> [...]', 2);
+  else fail('usage: node scripts/publish.mjs <list|pack|publish> <package> [...]', 2);
 }

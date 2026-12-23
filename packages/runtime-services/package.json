@@ -20,14 +20,17 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "NOTICE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test test/*.test.mjs",
     "test:temporal": "node --import tsx --test test/temporal/*.test.mjs",
-    "prepublishOnly": "node ../../scripts/publish.mjs guard"
+    "prepublishOnly": "node ../../scripts/publish.mjs guard",
+    "prepack": "node ../../scripts/publish.mjs notices add",
+    "postpack": "node ../../scripts/publish.mjs notices remove"
   },
   "dependencies": {
     "@moabualruz/rice-flow-bpmn": "0.1.0",

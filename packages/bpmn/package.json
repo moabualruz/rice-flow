@@ -18,7 +18,8 @@
   "files": [
     "dist",
     "generated",
-    "schema"
+    "schema",
+    "NOTICE"
   ],
   "scripts": {
     "generate": "node tools/generate.mjs",
@@ -26,7 +27,9 @@
     "build": "npm run generate && tsc -p tsconfig.json",
     "typecheck": "node tools/generate.mjs --check && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
     "test": "node --import tsx --test test/*.test.mjs",
-    "prepublishOnly": "node ../../scripts/publish.mjs guard"
+    "prepublishOnly": "node ../../scripts/publish.mjs guard",
+    "prepack": "node ../../scripts/publish.mjs notices add",
+    "postpack": "node ../../scripts/publish.mjs notices remove"
   },
   "dependencies": {
     "@moabualruz/rice-flow-feel": "0.1.0",
