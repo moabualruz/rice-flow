@@ -65,7 +65,7 @@ The wrapper pins the registry and the `@moabualruz` scope mapping; each package 
 (`prepublishOnly`). Credentials stay in the operator environment.
 
 A version on the registry never changes. `npm run check:consumer` installs the packed packages in a new project outside the
-workspace, loads every entry point and runs one small FEEL, DMN and BPMN model. With `-- --published <package,...>` it takes the
+workspace, refuses an import that a manifest does not declare, loads every entry point and runs one small FEEL, DMN and BPMN model. With `-- --published <package,...>` it takes the
 named packages from the registry, which is the check to run before a release that keeps some versions, and after it for all.
 
 `npm run build` generates the model artifacts and compiles the packages in dependency order. Origin and renames:

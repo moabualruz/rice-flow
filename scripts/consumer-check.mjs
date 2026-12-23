@@ -10,7 +10,14 @@ import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { undeclaredImports } from './declared-imports.mjs';
 import { packAll } from './publish.mjs';
+
+// Published as they are; a version on the registry never changes. A new version has to declare them.
+const KNOWN_UNDECLARED = {
+  '@moabualruz/rice-flow-decision-engine@0.1.0': ['@floken-io/feel', '@floken-io/dmn'],
+  '@moabualruz/rice-flow-workflow-engine@0.1.0': ['@temporalio/common'],
+};
 
 const args = process.argv.slice(2);
 if (args.length > 0 && (args.length !== 2 || args[0] !== '--published')) {
@@ -32,6 +39,12 @@ try {
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'consumer', private: true, type: 'module', dependencies, overrides }));
   // Without install scripts: no rice-flow package has one, and loading must not depend on those of others.
   run('npm', ['install', '--no-audit', '--no-fund', '--ignore-scripts']);
+  const undeclared = report.flatMap(({ name, version }) =>
+    undeclaredImports(join(dir, 'node_modules', name))
+      .filter((missing) => !KNOWN_UNDECLARED[`${name}@${version}`]?.includes(missing))
+      .map((missing) => `${name} imports ${missing} without declaring it`),
+  );
+  if (undeclared.length > 0) throw new Error(undeclared.join('\n'));
   copyFileSync(fileURLToPath(new URL('./consumer-check.fixture.mjs', import.meta.url)), join(dir, 'consumer.mjs'));
   process.stdout.write(run(process.execPath, ['consumer.mjs']));
   console.log(`consumer-check: ok (${report.length} packages, ${published.size} from the registry)`);
