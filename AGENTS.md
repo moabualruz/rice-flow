@@ -44,6 +44,8 @@ Packages with their own rules:
   private-endpoint guard, tests, then the Temporal dev server suite (`npm run test:temporal`).
 - `npm run build`: generate the model artifacts, then compile every package in the dependency order the root
   `package.json` `build` script lists.
+- CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: `gate` is `npm run gate`, `stores` is
+  `npm run test:store-backends` (PostgreSQL and OpenSearch in containers), which the gate leaves out because it needs Docker.
 - Decision conformance tooling: `packages/decision-engine/test/tck` (`run-gate.mjs`, `mutation-check.mjs`,
   `vendor-corpus.mjs --verify`).
 
