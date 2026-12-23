@@ -45,7 +45,9 @@ Packages with their own rules:
 - `npm run build`: generate the model artifacts, then compile every package in the dependency order the root
   `package.json` `build` script lists.
 - CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: `gate` is `npm run gate`, `stores` is
-  `npm run test:store-backends` (PostgreSQL and OpenSearch in containers), which the gate leaves out because it needs Docker.
+  `npm run test:store-backends` (PostgreSQL and OpenSearch in containers), which the gate leaves out because it needs Docker,
+  and `consumer` is `npm run check:consumer` (the packed packages in a project of their own). Not in CI, run them by hand when you touch
+  their subject: `test:corpus`, `test:temporal:long`, the DMN TCK gate and `npm run e2e`.
 - Decision conformance tooling: `packages/decision-engine/test/tck` (`run-gate.mjs`, `mutation-check.mjs`,
   `vendor-corpus.mjs --verify`).
 

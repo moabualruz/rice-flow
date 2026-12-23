@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { guardError, normalRegistry, publishTargetError } from './publish.mjs';
+import { guardError, normalRegistry, PACKAGES, publishOrder, publishTargetError } from './publish.mjs';
 
 const hosted = 'https://registry.example.test/repository/npm-hosted/';
 const script = fileURLToPath(new URL('./publish.mjs', import.meta.url));
@@ -52,4 +52,33 @@ test('pack writes the model tarball and reports its digests', () => {
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
+});
+
+test('packages are listed after the packages they depend on, private ones not at all, and a cycle is refused', () => {
+  const pkg = (name, dependencies = [], rest = {}) => ({
+    name: `@moabualruz/rice-flow-${name}`,
+    dependencies: Object.fromEntries(dependencies.map((d) => [d.startsWith('@') ? d : `@moabualruz/rice-flow-${d}`, '1.0.0'])),
+    ...rest,
+  });
+  assert.deepEqual(publishOrder([pkg('a', ['b', '@other/thing']), pkg('b', ['c']), pkg('c'), pkg('test', [], { private: true })]), ['c', 'b', 'a']);
+  assert.throws(() => publishOrder([pkg('a', ['b']), pkg('b', ['a'])]), /cycle between .*-a, .*-b/);
+  const packages = new URL('../packages/', import.meta.url);
+  const open = readdirSync(packages).filter((dir) => !JSON.parse(readFileSync(new URL(`${dir}/package.json`, packages), 'utf8')).private);
+  assert.deepEqual([...PACKAGES].sort(), open.sort());
+});
+
+test('a packed package carries the license and the notice, and the copies are gone afterwards', () => {
+  const out = mkdtempSync(join(tmpdir(), 'rice-flow-pack-'));
+  try {
+    const packed = spawnSync(process.execPath, [script, 'pack', 'regex', out], { encoding: 'utf8' });
+    assert.equal(packed.status, 0, packed.stderr);
+    const list = spawnSync('tar', ['-tzf', join(out, JSON.parse(packed.stdout).filename)], { encoding: 'utf8' }).stdout.split('\n');
+    for (const file of ['LICENSE', 'NOTICE']) {
+      assert.ok(list.includes(`package/${file}`), `${file} is missing`);
+      assert.ok(!existsSync(fileURLToPath(new URL(`../packages/regex/${file}`, import.meta.url))));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+  assert.equal(spawnSync(process.execPath, [script, 'notices', 'add'], { encoding: 'utf8' }).status, 2);
 });

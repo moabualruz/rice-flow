@@ -36,13 +36,16 @@
   },
   "files": [
     "dist",
-    "THIRD-PARTY-NOTICES"
+    "THIRD-PARTY-NOTICES",
+    "NOTICE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test test/*.test.mjs",
-    "prepublishOnly": "node ../../scripts/publish.mjs guard"
+    "prepublishOnly": "node ../../scripts/publish.mjs guard",
+    "prepack": "node ../../scripts/publish.mjs notices add",
+    "postpack": "node ../../scripts/publish.mjs notices remove"
   },
   "dependencies": {
     "@moabualruz/rice-flow-model": "0.2.0",
