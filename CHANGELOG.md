@@ -4,7 +4,7 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 
 ## 0.1.1
 
-Only `decision-engine` and `workflow-engine`. All other packages stay at 0.1.0.
+Only `decision-engine` and `workflow-engine`. All other packages stay at 0.1.0, `model` at 0.2.0.
 
 - `decision-engine` reads DMN files with `fast-xml-parser` 5.12.1. With the version before, a crafted file inside the size limit of 256 KB could keep
   the program busy for many seconds (CVE-2026-141469).
