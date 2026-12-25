@@ -31,9 +31,9 @@ export const PINS = Object.freeze({
     'sha512-9jbTSX3HvkOWvDpNpFzwX/d1mkCrgQgwLmVTOEiuocZGKHsrQJtttGZFmybJ2zYP5zCSZuU5ZyeS8+eOEPABiQ==',
   ],
   'fast-xml-parser': [
-    '5.11.2',
-    'https://registry.npmjs.org/fast-xml-parser/-/fast-xml-parser-5.11.2.tgz',
-    'sha512-R9iDuNrQYeQut46cn2r2wHKn4HYzVDvDm5J1wW+koZewykv0yuO2HChTYeZtrULyHIDM9cj9TUXloCsueCQUog==',
+    '5.12.1',
+    'https://registry.npmjs.org/fast-xml-parser/-/fast-xml-parser-5.12.1.tgz',
+    'sha512-wR8dO/fx+z8C5exuem1e7BKOWvjsuzvjS/tvA/Xu3Z1zQqJGcXrPzXbcAiaMgp2KjreEROcTkmnnisrcmJ2hYQ==',
   ],
   '@nodable/entities': [
     '3.1.0',
@@ -41,14 +41,14 @@ export const PINS = Object.freeze({
     'sha512-LsS/DjHr+uDM647Gru/cA8+J3a3HfhttwCKLyuoyN7yXTFCxKBtSgMQBvrW9yNPa2/zDRUNuGPaH5QUFoa4arQ==',
   ],
   'fast-xml-builder': [
-    '1.3.1',
-    'https://registry.npmjs.org/fast-xml-builder/-/fast-xml-builder-1.3.1.tgz',
-    'sha512-pIM/1n3ntFXKYrUZwW7QCK0gAW7XY+wzj1YMIV3tLDvPj/V+zTGJK5e3/4WJfwj0qWw2ElNXiTixda/R+3YSug==',
+    '1.3.2',
+    'https://registry.npmjs.org/fast-xml-builder/-/fast-xml-builder-1.3.2.tgz',
+    'sha512-OX91VSlShLPDgRZV7tk/YQ4l8tT75QziF5Ixg8g4PFbCVPjuTWwN+yQfAxLJ0dufJpprdOd6HlM74Jhd39TcBQ==',
   ],
   'is-unsafe': [
-    '2.0.2',
-    'https://registry.npmjs.org/is-unsafe/-/is-unsafe-2.0.2.tgz',
-    'sha512-HgbIHPBH0KHHCcjLfGsCvhtPTVxjaAZlXjwdz7/GQC40SjSe4sfQsar8J5VFo8JOSbarkpV0OLG95bbaNd9aAQ==',
+    '2.0.3',
+    'https://registry.npmjs.org/is-unsafe/-/is-unsafe-2.0.3.tgz',
+    'sha512-ZBllczCCO267vgdFb6Tq3pv+LhHaCiGMdr+ZsuL+OopruAg7S+3ZDs1vD0RPC0uSrkjzbraxaGjtX1YBxjPeFQ==',
   ],
   'path-expression-matcher': [
     '1.6.2',
