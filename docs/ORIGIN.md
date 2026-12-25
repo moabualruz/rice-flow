@@ -73,5 +73,7 @@ where each bound came from; replacing them with rice-flow sources is open work.
   writes the profile document as `generated/profile-document.js`, so the profile view needs no JSON import.
 - The workflow interpreter refuses a `live` execution unless the profile scope is `live` (was: refuse when `demo`).
 - Transitive runtime packages of the decision engine are pinned with `overrides` to the reviewed closure.
+- 2026-12-25: `decision-engine` 0.1.1 and `workflow-engine` 0.1.1 change their dependency lists: `fast-xml-parser` 5.12.1 against
+  CVE-2026-141469, and the imports that were not declared. Profile, schemas, patch ids, evaluator digest and sources stay the same.
 - Tests that needed the AirFVR server, the Effect API schemas or a Temporal server were left behind; the API
   equivalence tests now compare the JSON Schemas with the portable value helpers.

@@ -77,8 +77,10 @@
       "name": "@moabualruz/rice-flow-decision-engine",
       "type": "module",
       "dependencies": {
+        "@floken-io/dmn": "0.0.3",
+        "@floken-io/feel": "0.0.4",
         "@moabualruz/rice-flow-model": "0.2.0",
-        "fast-xml-parser": "5.11.2"
+        "fast-xml-parser": "5.12.1"
       },
       "peerDependencies": {},
       "exports": {
@@ -99,7 +101,8 @@
       "type": "module",
       "dependencies": {
         "@moabualruz/rice-flow-model": "0.2.0",
-        "@moabualruz/rice-flow-decision-engine": "0.1.0",
+        "@moabualruz/rice-flow-decision-engine": "0.1.1",
+        "@temporalio/common": "1.24.0",
         "@temporalio/workflow": "1.24.0"
       },
       "peerDependencies": {},
