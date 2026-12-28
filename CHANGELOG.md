@@ -2,6 +2,12 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
+## Unreleased
+
+- `dmn`: a decision table with a cell or allowed values that cannot be read, or with an unknown hit policy or aggregation, is null and its trace says
+  why. Before, such a cell counted as the test `null`, so its rule matched an empty input; unreadable allowed values allowed everything; an unknown hit
+  policy collected and an unknown aggregation answered with one of the outputs.
+
 ## 0.1.1
 
 Only `decision-engine` and `workflow-engine`. All other packages stay at 0.1.0, `model` at 0.2.0.

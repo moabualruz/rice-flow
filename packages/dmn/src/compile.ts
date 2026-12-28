@@ -11,6 +11,9 @@ import type { CompiledDmn, CompiledElement, CompiledExpression, CompiledModel, C
 /** Problems that make a model unevaluable; the others surface as evaluation errors of the element concerned. */
 const FATAL = new Set(['dmn.missing-import', 'dmn.unknown-reference']);
 
+const HIT_POLICIES: ReadonlySet<string> = new Set(['UNIQUE', 'FIRST', 'PRIORITY', 'ANY', 'COLLECT', 'RULE ORDER', 'OUTPUT ORDER']);
+const AGGREGATIONS: ReadonlySet<string> = new Set(['SUM', 'COUNT', 'MIN', 'MAX']);
+
 const DMN_IMPORT_TYPES = /^https?:\/\/www\.omg\.org\/spec\/DMN\/\d+\/(MODEL|\d+)\/?$/;
 
 interface ModelContext {
@@ -350,48 +353,48 @@ class ModelCompiler {
     }
   }
 
+  /** A table that cannot be read completely decides nothing: it is null with an error, never an answer of its readable part. */
   private decisionTable(table: DmnDecisionTable, names: readonly string[]): CompiledExpression {
-    const unary = (text: string | undefined) => {
+    const typed = table.typeRef === undefined ? {} : { typeRef: table.typeRef };
+    const failed = (reason: string): CompiledExpression => ({ kind: 'literal', ...typed, error: `decision table: ${reason}` });
+    // A model from a file can carry any text here, whatever the types say.
+    const hitPolicy = table.hitPolicy ?? 'UNIQUE';
+    if (!HIT_POLICIES.has(hitPolicy)) return failed(`unknown hit policy ${hitPolicy}`);
+    if (table.aggregation && !AGGREGATIONS.has(table.aggregation)) return failed(`unknown aggregation ${table.aggregation}`);
+    let unreadable: string | undefined;
+    const unary = (text: string | undefined, where: string): FeelProgram | undefined => {
       if (text === undefined || text.trim() === '' || text.trim() === '-') return undefined;
-      const p = this.program('unaryTests', text, names);
-      return 'error' in p ? undefined : p;
+      const program = this.program('unaryTests', text, names);
+      if (!('error' in program)) return program;
+      unreadable ??= `${where}: ${program.error}`;
+      return undefined;
     };
+    const inputs = table.inputs.map((input, i) => {
+      const allowedValues = unary(input.inputValues?.text, `values of input ${i + 1}`);
+      const typeRef = input.inputExpression?.typeRef;
+      return {
+        ...(input.inputExpression ? { expression: this.literal(input.inputExpression.text, names) } : {}),
+        ...(allowedValues ? { allowedValues } : {}),
+        ...(typeRef !== undefined ? { typeRef } : {}),
+      };
+    });
+    const outputs = table.outputs.map((output, i) => {
+      const allowedValues = unary(output.outputValues?.text, `values of output ${i + 1}`);
+      const priorities = output.outputValues ? this.program('expression', `[${output.outputValues.text}]`, names) : undefined;
+      return {
+        ...(output.name !== undefined ? { name: output.name } : {}),
+        ...(output.typeRef !== undefined ? { typeRef: output.typeRef } : {}),
+        ...(allowedValues ? { allowedValues } : {}),
+        ...(priorities && !('error' in priorities) ? { priorities } : {}),
+        ...(output.defaultOutputEntry ? { defaultValue: this.literal(output.defaultOutputEntry.text, names) } : {}),
+      };
+    });
     const rules = table.rules.map((rule, index) => ({
       id: rule.id ?? String(index + 1),
-      inputs: rule.inputEntries.map((entry) => {
-        const text = entry.text.trim();
-        if (text === '' || text === '-') return null;
-        const p = this.program('unaryTests', entry.text, names);
-        return 'error' in p ? (this.program('unaryTests', 'null', []) as FeelProgram) : p;
-      }),
+      inputs: rule.inputEntries.map((entry, i) => unary(entry.text, `rule ${rule.id ?? index + 1}, input ${i + 1}`) ?? null),
       outputs: rule.outputEntries.map((entry) => this.literal(entry.text, names)),
     }));
-    return {
-      kind: 'decisionTable',
-      ...(table.typeRef === undefined ? {} : { typeRef: table.typeRef }),
-      hitPolicy: table.hitPolicy ?? 'UNIQUE',
-      ...(table.aggregation ? { aggregation: table.aggregation } : {}),
-      inputs: table.inputs.map((input) => {
-        const allowedValues = unary(input.inputValues?.text);
-        const typeRef = input.inputExpression?.typeRef;
-        return {
-          ...(input.inputExpression ? { expression: this.literal(input.inputExpression.text, names) } : {}),
-          ...(allowedValues ? { allowedValues } : {}),
-          ...(typeRef !== undefined ? { typeRef } : {}),
-        };
-      }),
-      outputs: table.outputs.map((output) => {
-        const allowedValues = unary(output.outputValues?.text);
-        const priorities = output.outputValues ? this.program('expression', `[${output.outputValues.text}]`, names) : undefined;
-        return {
-          ...(output.name !== undefined ? { name: output.name } : {}),
-          ...(output.typeRef !== undefined ? { typeRef: output.typeRef } : {}),
-          ...(allowedValues ? { allowedValues } : {}),
-          ...(priorities && !('error' in priorities) ? { priorities } : {}),
-          ...(output.defaultOutputEntry ? { defaultValue: this.literal(output.defaultOutputEntry.text, names) } : {}),
-        };
-      }),
-      rules,
-    };
+    if (unreadable !== undefined) return failed(unreadable);
+    return { kind: 'decisionTable', ...typed, hitPolicy, ...(table.aggregation ? { aggregation: table.aggregation } : {}), inputs, outputs, rules };
   }
 }
