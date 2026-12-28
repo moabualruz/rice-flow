@@ -145,7 +145,7 @@ export function createDmnDecisionEvaluator(feel: FeelEvaluator = createFeelEvalu
         const xmlId = traceIdMap.get(trace.id) ?? model.byName[trace.id] ?? trace.id;
         const element = model.elements[xmlId];
         const logic = element?.kind === 'decision' ? element.logic : undefined;
-        const type = logic?.kind === 'decisionTable' ? 'DECISION_TABLE' : logic?.kind === 'literal' ? 'LITERAL_EXPRESSION' : 'UNSPECIFIED';
+        const type = logic?.kind === 'decisionTable' || tables.has(xmlId) ? 'DECISION_TABLE' : logic?.kind === 'literal' ? 'LITERAL_EXPRESSION' : 'UNSPECIFIED';
         const rawTable = tables.get(xmlId);
         const inputs = (rawTable?.inputs ?? []).map((clause, index) => ({
           inputId: clause.id ?? `input-${index + 1}`,

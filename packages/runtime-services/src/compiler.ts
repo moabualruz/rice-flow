@@ -1,8 +1,11 @@
 // The default resource readers of the deployment service. BPMN: plain BPMN goes straight to the rice-flow-bpmn compiler;
 // Camunda 8 models are ingested and compiled with the fragment overlay (rice-flow-camunda). DMN: the decision
-// requirements graph's ids and names come from the rice-flow-interchange reader. Only error diagnostics fail a deploy.
+// requirements graph's ids and names come from the rice-flow-interchange reader, and rice-flow-dmn must be able to read every
+// expression. Only error diagnostics fail a deploy.
 import { type BpmnIr, type CompileOptions, compileBpmn, type FeelCompiler, type ModdleNode } from '@moabualruz/rice-flow-bpmn';
 import { compileCamunda, compileIngest, detectDialect, ingestCamunda7, ingestCamunda8, parseBpmn, resourceSha256 } from '@moabualruz/rice-flow-camunda';
+import { createDmnEvaluator, unreadable } from '@moabualruz/rice-flow-dmn';
+import type { FeelEvaluator } from '@moabualruz/rice-flow-feel';
 import { parseDmn } from '@moabualruz/rice-flow-interchange';
 import type { BpmnResourceCompiler, CompiledProcess, Diagnostic, DmnResourceReader } from './deployment.js';
 import { startFormOf } from './forms.js';
@@ -58,7 +61,8 @@ export function createBpmnCompiler(options: { readonly feel: FeelCompiler; reado
   };
 }
 
-export function createDmnReader(): DmnResourceReader {
+export function createDmnReader(feel?: FeelEvaluator): DmnResourceReader {
+  const dmn = createDmnEvaluator(feel);
   return {
     async read(resource) {
       try {
@@ -69,6 +73,13 @@ export function createDmnReader(): DmnResourceReader {
           .filter((d) => d.decisionDefinitionId !== '');
         if (!defs.id) return { diagnostics: [{ resource: resource.name, code: 'deploy.dmn-invalid', message: 'the DMN definitions need an id' }] };
         if (decisions.length === 0) return { diagnostics: [{ resource: resource.name, code: 'deploy.dmn-no-decision', message: 'the DMN resource has no decision' }] };
+        const compiled = dmn.compile(defs, []);
+        const problems = compiled.kind === 'diagnostics' ? compiled.diagnostics : unreadable(compiled);
+        if (problems.length > 0) {
+          return {
+            diagnostics: problems.map(({ message, element }) => ({ resource: resource.name, code: 'deploy.dmn-invalid', message, ...(element === undefined ? {} : { element }) })),
+          };
+        }
         return { drg: { decisionRequirementsId: defs.id, decisionRequirementsName: defs.name || defs.id, decisions }, diagnostics: [] };
       } catch (error) {
         return { diagnostics: [{ resource: resource.name, code: 'deploy.dmn-invalid', message: (error as Error).message }] };
