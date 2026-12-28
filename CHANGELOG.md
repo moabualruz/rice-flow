@@ -13,6 +13,8 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
   instance with about 1,400 open jobs or more went in circles.
 - `bpmn-temporal`: an instance keeps at most 1,500 jobs, 1,500 child processes and 300 short calls open; the others wait. Before, an instance with more
   than 2,000 stood still, because Temporal takes no further command from it.
+- `bpmn-temporal`: an instance saves after every 100 inputs, so that many answers at once do not run into the time limit of a workflow task. Measured: a
+  parallel activity over 3,000 entries finishes; 6,000 do not yet, because every step copies the whole state.
 
 ## 0.1.1
 

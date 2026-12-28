@@ -148,6 +148,12 @@ const MAX_OPEN_JOBS = 1_500;
 const MAX_OPEN_CHILDREN = 1_500;
 const MAX_OPEN_CALLS = 300;
 
+/**
+ * Inputs applied before their records are saved. The save is a local activity: while one runs, Temporal extends the workflow task,
+ * which must otherwise end within 10 seconds. A step costs more the larger the instance is.
+ */
+const MAX_STEPS_PER_FLUSH = 100;
+
 /** Keys one step may use. A process in a circle without a wait would otherwise ask for more without end. */
 const MAX_REFILL = 2 ** 18;
 
@@ -1005,7 +1011,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         let blocked = false;
         const isRunnable = (q: QueueItem) => (blocked ? q.event?.type === 'keys' : !engine.suspended || !q.event || !SUSPENDED_HELD.has(q.event.type));
         for (;;) {
-          while (queue.length > 0 && !finished) {
+          for (let applied = 0; applied < MAX_STEPS_PER_FLUSH && queue.length > 0 && !finished; applied++) {
             const at = queue.findIndex(isRunnable);
             if (at < 0) break;
             const [item] = queue.splice(at, 1);
