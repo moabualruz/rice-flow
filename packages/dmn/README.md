@@ -32,6 +32,7 @@ const result = dmn.evaluateDecision(compiled, 'Eligibility', context([['Age', pa
   constraints; values are coerced to declared types with the implicit conversions (to and from a singleton list, date to
   date and time), and a non-conforming value becomes null with an error.
 - Errors never throw: they evaluate to null and appear in `DecisionTrace.errors` of the decision being evaluated.
+- `unreadable(compiled)` lists every expression and table that could not be read, so that a deployment can refuse the model.
 
 ## Compiled form
 

@@ -2,6 +2,22 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
+## Unreleased
+
+- `dmn`: a decision table with a cell or allowed values that cannot be read, or with an unknown hit policy or aggregation, is null and its trace says
+  why. Before, such a cell counted as the test `null`, so its rule matched an empty input; unreadable allowed values allowed everything; an unknown hit
+  policy collected and an unknown aggregation answered with one of the outputs.
+- `dmn` and `runtime-services`: a deployment refuses a DMN file with an expression, a table or a reference that cannot be read, and names the decision and
+  the place. `unreadable` of `dmn` gives the same list to other callers. Before, such a file was accepted and only its evaluation failed.
+- `bpmn-temporal`: a step that needs more keys than its block holds gets them. Before, a new instance with a multi-instance activity of about 330
+  entries or more never went on and asked for new keys without end. A process that goes round without a wait ends with the error `EndlessStep`.
+- `bpmn-temporal`: results that arrive while an instance moves to a new run are no longer lost. Before, a finished job was issued a second time, and an
+  instance with about 1,400 open jobs or more went in circles.
+- `bpmn-temporal`: an instance keeps at most 1,500 jobs, 1,500 child processes and 300 short calls open; the others wait. Before, an instance with more
+  than 2,000 stood still, because Temporal takes no further command from it.
+- `bpmn-temporal`: an instance saves after every 100 inputs, so that many answers at once do not run into the time limit of a workflow task. Measured: a
+  parallel activity over 3,000 entries finishes; 6,000 do not yet, because every step copies the whole state.
+
 ## 0.1.1
 
 Only `decision-engine` and `workflow-engine`. All other packages stay at 0.1.0, `model` at 0.2.0.

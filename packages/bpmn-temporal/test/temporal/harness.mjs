@@ -193,9 +193,9 @@ export async function startHarness({ timeSkipping = false } = {}) {
     runtime,
     worker,
     /** Deploy `ir` (or reuse `deployed`), allocate a key block and start the instance. */
-    async start(ir, variables = {}, { deployed, startEvent, startInstructions, options: engineOptions, clock, searchAttributes = !timeSkipping } = {}) {
+    async start(ir, variables = {}, { deployed, startEvent, startInstructions, options: engineOptions, clock, keys = 10_000, searchAttributes = !timeSkipping } = {}) {
       const { definitionKey, irSha256 } = deployed ?? runtime.deploy(ir, { options: engineOptions });
-      const keyBlock = runtime.allocate(10_000);
+      const keyBlock = runtime.allocate(keys);
       const input = {
         definitionKey,
         irSha256,

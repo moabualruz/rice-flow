@@ -560,3 +560,89 @@ test('setClock pins workflow time and fires due timers', async () => {
   const res = await handle.result();
   assert.equal(res.outcome, 'completed');
 });
+
+test('a step that needs more keys than its block gets them, also the first one', async () => {
+  const ir = await compileProcess(
+    `<process id="wide" isExecutable="true">
+      <startEvent id="start" />
+      <task id="each"><multiInstanceLoopCharacteristics><loopCardinality xsi:type="tFormalExpression">9000</loopCardinality></multiInstanceLoopCharacteristics></task>
+      <endEvent id="end" />
+      ${flow(['start', 'each', 'end'])}
+    </process>`,
+  );
+  // The block of a new instance in production (INSTANCE_KEY_BLOCK of runtime-services).
+  const { handle, processInstanceKey } = await h.start(ir, {}, { keys: 1000 });
+  const res = await handle.result();
+  assert.equal(res.outcome, 'completed');
+  assert.equal(res.processInstanceKey, processInstanceKey);
+  const activated = h.runtime.records(processInstanceKey).filter((r) => r.valueType === 'elementInstance' && r.elementId === 'each' && r.intent === 'activated');
+  assert.ok(activated.length >= 9000);
+  assert.equal(new Set(activated.map((r) => r.key)).size, activated.length);
+});
+
+test('a process that never comes to rest ends with an error', async () => {
+  const ir = await compileProcess(
+    `<process id="circle" isExecutable="true">
+      <startEvent id="start" />
+      <exclusiveGateway id="one" />
+      <exclusiveGateway id="two" />
+      ${flow(['start', 'one', 'two', 'one'])}
+    </process>`,
+  );
+  const { handle } = await h.start(ir, {}, { keys: 1000 });
+  await rejectsWith(handle.result(), /never comes to rest/);
+});
+
+const wideJobs = async (id) =>
+  bind(
+    await compileProcess(
+      `<process id="${id}" isExecutable="true">
+        <startEvent id="start" />
+        <serviceTask id="each"><multiInstanceLoopCharacteristics><loopCardinality xsi:type="tFormalExpression">2100</loopCardinality></multiInstanceLoopCharacteristics></serviceTask>
+        <endEvent id="end" />
+        ${flow(['start', 'each', 'end'])}
+      </process>`,
+    ),
+    { each: job('wide') },
+  );
+const openJobsOf = (processInstanceKey) => [...h.runtime.jobs.values()].filter((j) => j.open && j.processInstanceKey === processInstanceKey);
+
+test('more open jobs than Temporal allows wait for their turn, and no finished job is issued again', async () => {
+  const { handle, processInstanceKey } = await h.start(await wideJobs('many-jobs'));
+  await until(() => openJobsOf(processInstanceKey).length === 1500, { timeoutMs: 60_000 });
+  const result = handle.result();
+  let running = true;
+  const accepted = [];
+  result
+    .finally(() => {
+      running = false;
+    })
+    .catch(() => undefined);
+  while (running) {
+    const open = openJobsOf(processInstanceKey);
+    assert.ok(open.length <= 1500);
+    // A run that continues as new issues its open jobs again, and Temporal refuses an answer to the earlier issue.
+    const answered = open.map(async ({ job: { jobKey } }) => {
+      await h.runtime.completeJob(jobKey, { outcome: 'completed', variables: {} }).then(
+        () => accepted.push([jobKey, h.runtime.jobs.get(jobKey).issued]),
+        () => undefined,
+      );
+    });
+    await Promise.all(answered);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  assert.equal((await result).outcome, 'completed');
+  assert.equal(accepted.length, 2100);
+  assert.deepEqual(
+    accepted.filter(([jobKey, issued]) => h.runtime.jobs.get(jobKey).issued !== issued),
+    [],
+  );
+});
+
+test('a cancelled instance does not start the jobs that still wait', async () => {
+  const { handle, processInstanceKey } = await h.start(await wideJobs('cancel-many-jobs'));
+  await until(() => openJobsOf(processInstanceKey).length === 1500, { timeoutMs: 60_000 });
+  await handle.signal(cancel, { inputId: 'stop' });
+  assert.equal((await handle.result()).outcome, 'cancelled');
+  assert.equal(openJobsOf(processInstanceKey).length, 1500);
+});

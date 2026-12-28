@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { context, DEFAULT_LIMITS, literal, parseDateTime, parseNumber } from '@moabualruz/rice-flow-feel';
 import { parseDmn } from '@moabualruz/rice-flow-interchange';
-import { createDmnEvaluator } from '../dist/index.js';
+import { createDmnEvaluator, unreadable } from '../dist/index.js';
 
 const dmn = createDmnEvaluator();
 const env = { now: parseDateTime('2026-11-30T10:00:00Z'), limits: DEFAULT_LIMITS };
@@ -130,4 +130,46 @@ test('the compiled form is plain JSON with a stable hash, and evaluation is dete
   assert.deepEqual(copy, JSON.parse(JSON.stringify(b)));
   const input = context([['Score', parseNumber('85')]]);
   assert.equal(literal(dmn.evaluateDecision(copy, 'Grade', input, env).outputs.Grade), '"B"');
+});
+
+test('a table that cannot be read decides nothing and says why', async () => {
+  const unreadable = async (...args) => {
+    const { value, trace } = await grade(...args);
+    assert.equal(value, 'null');
+    assert.deepEqual(trace.matchedRules, []);
+    return trace.errors.join();
+  };
+  assert.match(await unreadable('BEST', undefined, RULES, 95), /unknown hit policy BEST/);
+  assert.match(await unreadable('COLLECT', 'AVG', RULES, 95), /unknown aggregation AVG/);
+  const typo = [['>= ', '"A"'], RULES[2]];
+  assert.match(await unreadable('FIRST', undefined, typo, 95), /rule r1, input 1: feel\./);
+});
+
+test('a cell that cannot be read does not match an empty input', async () => {
+  const compiled = await compile(model(table('FIRST', undefined, [['>= ', '"A"']])));
+  const r = dmn.evaluateDecision(compiled, 'Grade', context([['Score', null]]), env);
+  assert.equal(r.outputs.Grade, null);
+  assert.notDeepEqual(r.decisions.find((d) => d.id === 'Grade').errors, []);
+});
+
+test('allowed values that cannot be read stop the table', async () => {
+  const xml = model(table('FIRST', undefined, RULES).replace('<text>"A","B","C"</text>', '<text>"A",</text>'));
+  const r = dmn.evaluateDecision(await compile(xml), 'Grade', context([['Score', parseNumber('95')]]), env);
+  assert.equal(r.outputs.Grade, null);
+  assert.match(r.decisions[0].errors.join(), /values of output 1: feel\./);
+});
+
+test('unreadable names every expression a deployment should refuse', async () => {
+  assert.deepEqual(unreadable(await compile(model(table('FIRST', undefined, RULES)))), []);
+  const literalDecision = '<decision id="d_text" name="Text"><variable name="Text"/><literalExpression><text>1 +</text></literalExpression></decision>';
+  const found = unreadable(await compile(model(table('BEST', undefined, RULES) + literalDecision)));
+  assert.deepEqual(
+    found.map((d) => [d.code, d.element]),
+    [
+      ['dmn.unreadable', 'd_grade'],
+      ['dmn.unreadable', 'd_text'],
+    ],
+  );
+  assert.equal(found[0].message, 'decision Grade: decision table: unknown hit policy BEST');
+  assert.match(found[1].message, /^decision Text: feel\./);
 });
