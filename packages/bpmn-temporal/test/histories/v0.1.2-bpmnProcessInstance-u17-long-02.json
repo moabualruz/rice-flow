@@ -1,0 +1,420 @@
+{
+  "events": [
+    {
+      "eventId": "1",
+      "eventTime": "2026-12-28T20:09:20.709101Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_STARTED",
+      "taskId": "1050840",
+      "workflowExecutionStartedEventAttributes": {
+        "workflowType": {
+          "name": "bpmnProcessInstance"
+        },
+        "taskQueue": {
+          "name": "rice-flow-u17-upgrade-can",
+          "kind": "TASK_QUEUE_KIND_NORMAL"
+        },
+        "input": {
+          "payloads": [
+            {
+              "metadata": {
+                "encoding": "anNvbi9wbGFpbg=="
+              },
+              "data": "eyJkZWZpbml0aW9uS2V5IjoiMjI1MTc5OTgxMzczNTI1NCIsImlyU2hhMjU2IjoiZWUxYzAzY2VhY2U5OTI2YmFjODA2Y2U2NzAxZGY3NDk3YzBkY2MzY2Y4NDJiNWRkNzllZDAwYjk5YWNmZGFlOSIsInByb2Nlc3NEZWZpbml0aW9uVmVyc2lvbiI6MSwidmFyaWFibGVzIjp7fSwia2V5QmxvY2siOnsic3RhcnQiOiIyMjUxNzk5ODEzNzM1MjU1IiwiZW5kIjoiMjI1MTc5OTgxMzc0NTI1NSJ9LCJyZXN1bWVkIjp7ImVuZ2luZSI6eyJzY2hlbWEiOiJyaWNlLWZsb3cuYnBtbi1lbmdpbmUtc3RhdGUvMSIsImlyU2hhMjU2IjoiZWUxYzAzY2VhY2U5OTI2YmFjODA2Y2U2NzAxZGY3NDk3YzBkY2MzY2Y4NDJiNWRkNzllZDAwYjk5YWNmZGFlOSIsImJwbW5Qcm9jZXNzSWQiOiJ1MTctbG9uZyIsInByb2Nlc3NJbnN0YW5jZUtleSI6IjIyNTE3OTk4MTM3MzUyNTUiLCJzdGF0dXMiOiJhY3RpdmUiLCJrZXlzIjp7Im5leHQiOiIyMjUxNzk5ODEzNzM1MjYwIiwiZW5kIjoiMjI1MTc5OTgxMzc0NTI1NSIsInJlcXVlc3RlZCI6ZmFsc2V9LCJzZXF1ZW5jZSI6Nywib3JkZXIiOjAsImluc3RhbmNlcyI6eyIyMjUxNzk5ODEzNzM1MjU1Ijp7ImtleSI6IjIyNTE3OTk4MTM3MzUyNTUiLCJlbGVtZW50SWQiOiJ1MTctbG9uZyIsInBhcmVudEtleSI6bnVsbCwicm9sZSI6InByb2Nlc3MiLCJzdGF0dXMiOiJhY3RpdmUifSwiMjI1MTc5OTgxMzczNTI1OCI6eyJrZXkiOiIyMjUxNzk5ODEzNzM1MjU4IiwiZWxlbWVudElkIjoid2FpdCIsInBhcmVudEtleSI6IjIyNTE3OTk4MTM3MzUyNTUiLCJyb2xlIjoiZWxlbWVudCIsInN0YXR1cyI6IndhaXRpbmciLCJ3YWl0Ijp7ImtpbmQiOiJ1c2VyVGFzayIsInVzZXJUYXNrS2V5IjoiMjI1MTc5OTgxMzczNTI1OSJ9fX0sInZhcmlhYmxlcyI6e30sInRyaWdnZXJzIjp7fSwiam9icyI6e30sInVzZXJUYXNrcyI6eyIyMjUxNzk5ODEzNzM1MjU5IjoiMjI1MTc5OTgxMzczNTI1OCJ9LCJkZWNpc2lvbnMiOnt9LCJjaGlsZHJlbiI6e30sImNvbXBlbnNhdGlvbiI6W10sImluY2lkZW50cyI6e30sImRlZHVwZSI6WyJ1MTctc2lnLTM1IiwidTE3LXNpZy0zNyIsInUxNy1zaWctNDgiLCJ1MTctc2lnLTMzIiwidTE3LXNpZy00OSIsInUxNy1zaWctMzYiLCJ1MTctc2lnLTI3IiwidTE3LXNpZy0xMyIsInUxNy1zaWctOSIsInUxNy1zaWctMiIsInUxNy1zaWctMTIiLCJ1MTctc2lnLTE1IiwidTE3LXNpZy0yOSIsInUxNy1zaWctMzkiLCJ1MTctc2lnLTUiLCJ1MTctc2lnLTE0IiwidTE3LXNpZy0zNCIsInUxNy1zaWctMjgiLCJ1MTctc2lnLTQyIiwidTE3LXNpZy0yMyIsInUxNy1zaWctMTEiLCJ1MTctc2lnLTMwIiwidTE3LXNpZy0wIiwidTE3LXNpZy00NyIsInUxNy1zaWctNiIsInUxNy1zaWctMTAiLCJ1MTctc2lnLTEiLCJ1MTctc2lnLTI0IiwidTE3LXNpZy0yMSIsInUxNy1zaWctMjYiLCJ1MTctc2lnLTQ1IiwidTE3LXNpZy0xNiIsInUxNy1zaWctMyIsInUxNy1zaWctNDYiLCJ1MTctc2lnLTQ0IiwidTE3LXNpZy0xOCIsInUxNy1zaWctMzgiLCJ1MTctc2lnLTgiLCJ1MTctc2lnLTQiLCJ1MTctc2lnLTI1IiwidTE3LXNpZy0zMiIsInUxNy1zaWctNDAiLCJ1MTctc2lnLTE5IiwidTE3LXNpZy00MSIsInUxNy1zaWctMjAiLCJ1MTctc2lnLTQzIiwidTE3LXNpZy0zMSIsInUxNy1zaWctNyIsInUxNy1zaWctMjIiLCJ1MTctc2lnLTE3IiwidTE3LXNpZy01MyIsInUxNy1zaWctNjIiLCJ1MTctc2lnLTkxIiwidTE3LXNpZy03NyIsInUxNy1zaWctNjEiLCJ1MTctc2lnLTUwIiwidTE3LXNpZy03MCIsInUxNy1zaWctOTIiLCJ1MTctc2lnLTgzIiwidTE3LXNpZy03MiIsInUxNy1zaWctNTQiLCJ1MTctc2lnLTczIiwidTE3LXNpZy04OCIsInUxNy1zaWctNjkiLCJ1MTctc2lnLTUyIiwidTE3LXNpZy02MyIsInUxNy1zaWctODQiLCJ1MTctc2lnLTgyIiwidTE3LXNpZy05NiIsInUxNy1zaWctNTUiLCJ1MTctc2lnLTkzIiwidTE3LXNpZy02OCIsInUxNy1zaWctOTciLCJ1MTctc2lnLTg1IiwidTE3LXNpZy02NiIsInUxNy1zaWctNjQiLCJ1MTctc2lnLTc1IiwidTE3LXNpZy03MSIsInUxNy1zaWctNzQiLCJ1MTctc2lnLTU2IiwidTE3LXNpZy01OSIsInUxNy1zaWctODAiLCJ1MTctc2lnLTkwIiwidTE3LXNpZy01NyIsInUxNy1zaWctODkiLCJ1MTctc2lnLTc4IiwidTE3LXNpZy01MSIsInUxNy1zaWctODEiLCJ1MTctc2lnLTk0IiwidTE3LXNpZy05OSIsInUxNy1zaWctNjAiLCJ1MTctc2lnLTg3IiwidTE3LXNpZy03OSIsInUxNy1zaWctOTgiLCJ1MTctc2lnLTc2IiwidTE3LXNpZy02NyIsInUxNy1zaWctNTgiLCJ1MTctc2lnLTY1IiwidTE3LXNpZy05NSIsInUxNy1zaWctODYiLCJ1MTctc2lnLTEyMiIsInUxNy1zaWctMTAxIiwidTE3LXNpZy0xMDUiLCJ1MTctc2lnLTEwMiIsInUxNy1zaWctMTE0IiwidTE3LXNpZy0xMDAiLCJ1MTctc2lnLTEzNCIsInUxNy1zaWctMTQyIiwidTE3LXNpZy0xMDMiLCJ1MTctc2lnLTEzNyIsInUxNy1zaWctMTA4IiwidTE3LXNpZy0xMTAiLCJ1MTctc2lnLTE0OSIsInUxNy1zaWctMTA0IiwidTE3LXNpZy0xMjkiLCJ1MTctc2lnLTEwNiIsInUxNy1zaWctMTE4IiwidTE3LXNpZy0xMjUiLCJ1MTctc2lnLTEyMSIsInUxNy1zaWctMTExIiwidTE3LXNpZy0xMDkiLCJ1MTctc2lnLTEwNyIsInUxNy1zaWctMTE1IiwidTE3LXNpZy0xMTYiLCJ1MTctc2lnLTEzMyIsInUxNy1zaWctMTM1IiwidTE3LXNpZy0xMjQiLCJ1MTctc2lnLTExNyIsInUxNy1zaWctMTMxIiwidTE3LXNpZy0xNDMiLCJ1MTctc2lnLTExMiIsInUxNy1zaWctMTI2IiwidTE3LXNpZy0xMzYiLCJ1MTctc2lnLTE0MSIsInUxNy1zaWctMTI3IiwidTE3LXNpZy0xMzkiLCJ1MTctc2lnLTExMyIsInUxNy1zaWctMTE5IiwidTE3LXNpZy0xMjgiLCJ1MTctc2lnLTEzMiIsInUxNy1zaWctMTQ0IiwidTE3LXNpZy0xMzAiLCJ1MTctc2lnLTEyMCIsInUxNy1zaWctMTQ2IiwidTE3LXNpZy0xMzgiLCJ1MTctc2lnLTEyMyIsInUxNy1zaWctMTQwIiwidTE3LXNpZy0xNDgiLCJ1MTctc2lnLTE0NyIsInUxNy1zaWctMTQ1IiwidTE3LXNpZy0xOTkiLCJ1MTctc2lnLTE4MyIsInUxNy1zaWctMTU4IiwidTE3LXNpZy0xNTAiLCJ1MTctc2lnLTE2MSIsInUxNy1zaWctMTU1IiwidTE3LXNpZy0xNjciLCJ1MTctc2lnLTE2OCIsInUxNy1zaWctMTkyIiwidTE3LXNpZy0xNTkiLCJ1MTctc2lnLTE2MCIsInUxNy1zaWctMTY5IiwidTE3LXNpZy0xOTEiLCJ1MTctc2lnLTE5NyIsInUxNy1zaWctMTYyIiwidTE3LXNpZy0xNTYiLCJ1MTctc2lnLTE4NCIsInUxNy1zaWctMTc2IiwidTE3LXNpZy0xNTciLCJ1MTctc2lnLTE2MyIsInUxNy1zaWctMTk2IiwidTE3LXNpZy0xNzAiLCJ1MTctc2lnLTE5OCIsInUxNy1zaWctMTg1IiwidTE3LXNpZy0xODAiLCJ1MTctc2lnLTE4MSIsInUxNy1zaWctMTUxIiwidTE3LXNpZy0xNzEiLCJ1MTctc2lnLTE4MiIsInUxNy1zaWctMTY0IiwidTE3LXNpZy0xNzgiLCJ1MTctc2lnLTE2NiIsInUxNy1zaWctMTUyIiwidTE3LXNpZy0xOTAiLCJ1MTctc2lnLTE3NyIsInUxNy1zaWctMTk0IiwidTE3LXNpZy0xNzIiLCJ1MTctc2lnLTE1NCIsInUxNy1zaWctMTg2IiwidTE3LXNpZy0xOTUiLCJ1MTctc2lnLTE5MyIsInUxNy1zaWctMTg4IiwidTE3LXNpZy0xODkiLCJ1MTctc2lnLTE4NyIsInUxNy1zaWctMTY1IiwidTE3LXNpZy0xNzUiLCJ1MTctc2lnLTE3MyIsInUxNy1zaWctMTc0IiwidTE3LXNpZy0xNzkiLCJ1MTctc2lnLTE1MyIsInUxNy1zaWctMjA0IiwidTE3LXNpZy0yMDIiLCJ1MTctc2lnLTIwMCIsInUxNy1zaWctMjAxIiwidTE3LXNpZy0yMDMiXSwib3B0aW9ucyI6e319LCJydW5zIjoxLCJqb2JzIjpbXSwiY2hpbGRyZW4iOltdLCJidXNpbmVzc0lkIjpudWxsLCJjbG9jayI6eyJvZmZzZXRNcyI6MCwicGlubmVkQXRNcyI6bnVsbH19fQ=="
+            }
+          ]
+        },
+        "workflowRunTimeout": "0s",
+        "workflowTaskTimeout": "10s",
+        "continuedExecutionRunId": "01a2be45-8e5b-7f26-9d45-215155733fe0",
+        "initiator": "CONTINUE_AS_NEW_INITIATOR_WORKFLOW",
+        "originalExecutionRunId": "1a3ac705-f523-4c96-99e5-c42173f47b3d",
+        "firstExecutionRunId": "01a2be45-8e5b-7f26-9d45-215155733fe0",
+        "attempt": 1,
+        "searchAttributes": {
+          "indexedFields": {
+            "RfTenantId": {
+              "metadata": {
+                "type": "S2V5d29yZA==",
+                "encoding": "anNvbi9wbGFpbg=="
+              },
+              "data": "WyI8ZGVmYXVsdD4iXQ=="
+            },
+            "RfBpmnProcessId": {
+              "metadata": {
+                "type": "S2V5d29yZA==",
+                "encoding": "anNvbi9wbGFpbg=="
+              },
+              "data": "WyJ1MTctbG9uZyJd"
+            },
+            "RfProcessDefinitionKey": {
+              "metadata": {
+                "type": "S2V5d29yZA==",
+                "encoding": "anNvbi9wbGFpbg=="
+              },
+              "data": "WyIyMjUxNzk5ODEzNzM1MjU0Il0="
+            }
+          }
+        },
+        "prevAutoResetPoints": {
+          "points": [
+            {
+              "buildId": "build-a",
+              "runId": "01a2be45-8e5b-7f26-9d45-215155733fe0",
+              "firstWorkflowTaskCompletedId": "4",
+              "createTime": "2026-12-28T20:09:19.543655Z",
+              "expireTime": "2026-12-29T20:09:20.709101Z",
+              "resettable": true
+            }
+          ]
+        },
+        "workflowId": "pi-2251799813735255",
+        "inheritedAutoUpgradeInfo": {
+          "sourceDeploymentVersion": {
+            "buildId": "build-a",
+            "deploymentName": "rice-flow-u17-upgrade-dep"
+          },
+          "sourceDeploymentRevisionNumber": "1",
+          "continueAsNewInitialVersioningBehavior": "CONTINUE_AS_NEW_VERSIONING_BEHAVIOR_AUTO_UPGRADE"
+        }
+      }
+    },
+    {
+      "eventId": "2",
+      "eventTime": "2026-12-28T20:09:20.709171Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+      "taskId": "1050841",
+      "workflowTaskScheduledEventAttributes": {
+        "taskQueue": {
+          "name": "rice-flow-u17-upgrade-can",
+          "kind": "TASK_QUEUE_KIND_NORMAL"
+        },
+        "startToCloseTimeout": "10s",
+        "attempt": 1
+      }
+    },
+    {
+      "eventId": "3",
+      "eventTime": "2026-12-28T20:09:20.710414Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+      "taskId": "1050848",
+      "workflowTaskStartedEventAttributes": {
+        "scheduledEventId": "2",
+        "identity": "rice-flow-u17-upgrade-dep-build-b",
+        "requestId": "f66610d0-837e-4108-b109-684da70c0e13",
+        "historySizeBytes": "4585"
+      }
+    },
+    {
+      "eventId": "4",
+      "eventTime": "2026-12-28T20:09:20.754285Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+      "taskId": "1050853",
+      "workflowTaskCompletedEventAttributes": {
+        "scheduledEventId": "2",
+        "startedEventId": "3",
+        "identity": "rice-flow-u17-upgrade-dep-build-b",
+        "workerVersion": {
+          "buildId": "build-b"
+        },
+        "sdkMetadata": {
+          "coreUsedFlags": [
+            1,
+            3,
+            2
+          ],
+          "sdkName": "temporal-typescript",
+          "sdkVersion": "1.24.0"
+        },
+        "meteringMetadata": {},
+        "versioningBehavior": "VERSIONING_BEHAVIOR_PINNED",
+        "workerDeploymentName": "rice-flow-u17-upgrade-dep",
+        "deploymentVersion": {
+          "buildId": "build-b",
+          "deploymentName": "rice-flow-u17-upgrade-dep"
+        }
+      }
+    },
+    {
+      "eventId": "5",
+      "eventTime": "2026-12-28T20:09:20.754340Z",
+      "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
+      "taskId": "1050854",
+      "activityTaskScheduledEventAttributes": {
+        "activityId": "1",
+        "activityType": {
+          "name": "rf.loadDefinition"
+        },
+        "taskQueue": {
+          "name": "rice-flow-u17-upgrade-can",
+          "kind": "TASK_QUEUE_KIND_NORMAL"
+        },
+        "header": {},
+        "input": {
+          "payloads": [
+            {
+              "metadata": {
+                "encoding": "anNvbi9wbGFpbg=="
+              },
+              "data": "eyJkZWZpbml0aW9uS2V5IjoiMjI1MTc5OTgxMzczNTI1NCIsImlyU2hhMjU2IjoiZWUxYzAzY2VhY2U5OTI2YmFjODA2Y2U2NzAxZGY3NDk3YzBkY2MzY2Y4NDJiNWRkNzllZDAwYjk5YWNmZGFlOSJ9"
+            }
+          ]
+        },
+        "scheduleToCloseTimeout": "0s",
+        "scheduleToStartTimeout": "0s",
+        "startToCloseTimeout": "60s",
+        "heartbeatTimeout": "0s",
+        "workflowTaskCompletedEventId": "4",
+        "retryPolicy": {
+          "initialInterval": "1s",
+          "backoffCoefficient": 2,
+          "maximumInterval": "100s"
+        },
+        "useWorkflowBuildId": true
+      }
+    },
+    {
+      "eventId": "6",
+      "eventTime": "2026-12-28T20:09:20.754358Z",
+      "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
+      "taskId": "1050858",
+      "activityTaskStartedEventAttributes": {
+        "scheduledEventId": "5",
+        "identity": "rice-flow-u17-upgrade-dep-build-b",
+        "requestId": "cc682c70-382c-4e60-a0bb-4ab896e3d277",
+        "attempt": 1,
+        "workerVersion": {
+          "buildId": "build-b"
+        }
+      }
+    },
+    {
+      "eventId": "7",
+      "eventTime": "2026-12-28T20:09:20.755709Z",
+      "eventType": "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
+      "taskId": "1050859",
+      "activityTaskCompletedEventAttributes": {
+        "result": {
+          "payloads": [
+            {
+              "metadata": {
+                "encoding": "anNvbi9wbGFpbg=="
+              },
+              "data": "eyJzY2hlbWEiOiJyaWNlLWZsb3cuYnBtbi1pci8xIiwiYnBtblByb2Nlc3NJZCI6InUxNy1sb25nIiwiZmVlbCI6eyJpZCI6InJpY2UtZmxvdy5mZWVsIiwidmVyc2lvbiI6IjAuMS4wIiwiaW1wbGVtZW50YXRpb25EaWdlc3QiOiI5ZTdmNGI3MGVhY2JjNWFhYTU4MDlmNTg4ZmY3NDg1ZWQ3OWVkYjI0ZjJkYzJiZDZjZmQ3NTE2MTJhZjg3YTU2In0sImVsZW1lbnRzIjpbeyJraW5kIjoiZW5kRXZlbnQiLCJpZCI6ImUiLCJzY29wZSI6InUxNy1sb25nIiwiZXZlbnQiOnsidHlwZSI6Im5vbmUifX0seyJraW5kIjoic3RhcnRFdmVudCIsImlkIjoicyIsInNjb3BlIjoidTE3LWxvbmciLCJldmVudCI6eyJ0eXBlIjoibm9uZSJ9fSx7ImtpbmQiOiJ0YXNrIiwiaWQiOiJ3YWl0Iiwic2NvcGUiOiJ1MTctbG9uZyIsInRhc2tUeXBlIjoidXNlciIsImJpbmRpbmciOnsia2luZCI6InVzZXJUYXNrIiwiaGVhZGVycyI6e319LCJpbyI6eyJpbnB1dHMiOltdLCJvdXRwdXRzIjpbXX19XSwiZmxvd3MiOlt7ImlkIjoiZjAiLCJzY29wZSI6InUxNy1sb25nIiwic291cmNlIjoicyIsInRhcmdldCI6IndhaXQiLCJpc0RlZmF1bHQiOmZhbHNlfSx7ImlkIjoiZjEiLCJzY29wZSI6InUxNy1sb25nIiwic291cmNlIjoid2FpdCIsInRhcmdldCI6ImUiLCJpc0RlZmF1bHQiOmZhbHNlfV0sInNjb3BlcyI6W3siaWQiOiJ1MTctbG9uZyIsImtpbmQiOiJwcm9jZXNzIiwiZWxlbWVudHMiOlsiZSIsInMiLCJ3YWl0Il0sInN0YXJ0RXZlbnRzIjpbInMiXX1dLCJtZXNzYWdlcyI6W10sInNpZ25hbHMiOltdLCJlcnJvcnMiOltdLCJlc2NhbGF0aW9ucyI6W10sImRhdGFPYmplY3RzIjpbXSwiZGF0YVN0b3JlcyI6W10sInNvdXJjZSI6eyJmb3JtYXQiOiJicG1uIiwicmVzb3VyY2VTaGEyNTYiOiI5ZDZlYjI2YWNiOThiNzBjZDY5NmQ1NTUyNDdlMTU5NjczNDVkMGIyMjc5Y2ZhZDQ1NmFhZDVlZDAyMTM4ODI0In0sInNoYTI1NiI6ImVlMWMwM2NlYWNlOTkyNmJhYzgwNmNlNjcwMWRmNzQ5N2MwZGNjM2NmODQyYjVkZDc5ZWQwMGI5OWFjZmRhZTkifQ=="
+            }
+          ]
+        },
+        "scheduledEventId": "5",
+        "startedEventId": "6",
+        "identity": "rice-flow-u17-upgrade-dep-build-b"
+      }
+    },
+    {
+      "eventId": "8",
+      "eventTime": "2026-12-28T20:09:20.755718Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+      "taskId": "1050860",
+      "workflowTaskScheduledEventAttributes": {
+        "taskQueue": {
+          "name": "rice-flow-u17-upgrade-dep-build-b-d179cb6e745c4fc6b77a99b0af068dad",
+          "kind": "TASK_QUEUE_KIND_STICKY",
+          "normalName": "rice-flow-u17-upgrade-can"
+        },
+        "startToCloseTimeout": "10s",
+        "attempt": 1
+      }
+    },
+    {
+      "eventId": "9",
+      "eventTime": "2026-12-28T20:09:20.756355Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+      "taskId": "1050864",
+      "workflowTaskStartedEventAttributes": {
+        "scheduledEventId": "8",
+        "identity": "rice-flow-u17-upgrade-dep-build-b",
+        "requestId": "edb92e97-9ba3-4882-80be-6ee6e80db7f4",
+        "historySizeBytes": "6517"
+      }
+    },
+    {
+      "eventId": "10",
+      "eventTime": "2026-12-28T20:09:20.758980Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+      "taskId": "1050868",
+      "workflowTaskCompletedEventAttributes": {
+        "scheduledEventId": "8",
+        "startedEventId": "9",
+        "identity": "rice-flow-u17-upgrade-dep-build-b",
+        "workerVersion": {
+          "buildId": "build-b"
+        },
+        "sdkMetadata": {},
+        "meteringMetadata": {},
+        "versioningBehavior": "VERSIONING_BEHAVIOR_PINNED",
+        "workerDeploymentName": "rice-flow-u17-upgrade-dep",
+        "deploymentVersion": {
+          "buildId": "build-b",
+          "deploymentName": "rice-flow-u17-upgrade-dep"
+        }
+      }
+    },
+    {
+      "eventId": "11",
+      "eventTime": "2026-12-28T20:09:20.787390Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+      "taskId": "1050877",
+      "workflowTaskScheduledEventAttributes": {
+        "taskQueue": {
+          "name": "rice-flow-u17-upgrade-dep-build-b-d179cb6e745c4fc6b77a99b0af068dad",
+          "kind": "TASK_QUEUE_KIND_STICKY",
+          "normalName": "rice-flow-u17-upgrade-can"
+        },
+        "startToCloseTimeout": "10s",
+        "attempt": 1
+      }
+    },
+    {
+      "eventId": "12",
+      "eventTime": "2026-12-28T20:09:20.787616Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+      "taskId": "1050878",
+      "workflowTaskStartedEventAttributes": {
+        "scheduledEventId": "11",
+        "identity": "rice-flow-u17-upgrade-dep-build-b",
+        "requestId": "732c6055-3f09-4450-9537-b1045f53666b",
+        "historySizeBytes": "6769",
+        "workerVersion": {
+          "buildId": "build-b"
+        }
+      }
+    },
+    {
+      "eventId": "13",
+      "eventTime": "2026-12-28T20:09:20.794697Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+      "taskId": "1050879",
+      "workflowTaskCompletedEventAttributes": {
+        "scheduledEventId": "11",
+        "startedEventId": "12",
+        "identity": "rice-flow-u17-upgrade-dep-build-b",
+        "workerVersion": {
+          "buildId": "build-b"
+        },
+        "sdkMetadata": {},
+        "meteringMetadata": {},
+        "versioningBehavior": "VERSIONING_BEHAVIOR_PINNED",
+        "workerDeploymentName": "rice-flow-u17-upgrade-dep",
+        "deploymentVersion": {
+          "buildId": "build-b",
+          "deploymentName": "rice-flow-u17-upgrade-dep"
+        }
+      }
+    },
+    {
+      "eventId": "14",
+      "eventTime": "2026-12-28T20:09:20.794785Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_UPDATE_ACCEPTED",
+      "taskId": "1050880",
+      "workflowExecutionUpdateAcceptedEventAttributes": {
+        "protocolInstanceId": "28653d83-958e-4758-b19b-7a6b2726f3e3",
+        "acceptedRequestMessageId": "28653d83-958e-4758-b19b-7a6b2726f3e3/request",
+        "acceptedRequestSequencingEventId": "11",
+        "acceptedRequest": {
+          "meta": {
+            "updateId": "28653d83-958e-4758-b19b-7a6b2726f3e3",
+            "identity": "rice-flow-bpmn-test"
+          },
+          "input": {
+            "header": {},
+            "name": "completeUserTask",
+            "args": {
+              "payloads": [
+                {
+                  "metadata": {
+                    "encoding": "anNvbi9wbGFpbg=="
+                  },
+                  "data": "eyJpbnB1dElkIjoiZG9uZS0xIiwidXNlclRhc2tLZXkiOiIyMjUxNzk5ODEzNzM1MjU5IiwidmFyaWFibGVzIjp7ImZpbmlzaGVkIjp0cnVlfX0="
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "eventId": "15",
+      "eventTime": "2026-12-28T20:09:20.794802Z",
+      "eventType": "EVENT_TYPE_MARKER_RECORDED",
+      "taskId": "1050881",
+      "markerRecordedEventAttributes": {
+        "markerName": "core_local_activity",
+        "details": {
+          "result": {
+            "payloads": [
+              {
+                "metadata": {
+                  "encoding": "anNvbi9wbGFpbg=="
+                },
+                "data": "eyJhcHBsaWVkIjo4LCJza2lwcGVkIjowLCJkcmFpbmVkIjpbXX0="
+              }
+            ]
+          },
+          "data": {
+            "payloads": [
+              {
+                "metadata": {
+                  "encoding": "anNvbi9wbGFpbg=="
+                },
+                "data": "eyJzZXEiOjIsImF0dGVtcHQiOjEsImFjdGl2aXR5X2lkIjoiMiIsImFjdGl2aXR5X3R5cGUiOiJyZi5wcm9qZWN0IiwiY29tcGxldGVfdGltZSI6eyJzZWNvbmRzIjoxNzk4NDg4NTYwLCJuYW5vcyI6Nzg3OTk1ODMzfSwiYmFja29mZiI6bnVsbCwib3JpZ2luYWxfc2NoZWR1bGVfdGltZSI6eyJzZWNvbmRzIjoxNzk4NDg4NTYwLCJuYW5vcyI6NzkyMDk3MDAwfX0="
+              }
+            ]
+          }
+        },
+        "workflowTaskCompletedEventId": "13"
+      }
+    },
+    {
+      "eventId": "16",
+      "eventTime": "2026-12-28T20:09:20.794812Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_UPDATE_COMPLETED",
+      "taskId": "1050882",
+      "workflowExecutionUpdateCompletedEventAttributes": {
+        "meta": {
+          "updateId": "28653d83-958e-4758-b19b-7a6b2726f3e3",
+          "identity": "rice-flow-bpmn-test"
+        },
+        "acceptedEventId": "14",
+        "outcome": {
+          "success": {
+            "payloads": [
+              {
+                "metadata": {
+                  "encoding": "anNvbi9wbGFpbg=="
+                },
+                "data": "eyJhY2NlcHRlZCI6dHJ1ZSwic2VxdWVuY2UiOjE1fQ=="
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "eventId": "17",
+      "eventTime": "2026-12-28T20:09:20.794823Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED",
+      "taskId": "1050883",
+      "workflowExecutionCompletedEventAttributes": {
+        "result": {
+          "payloads": [
+            {
+              "metadata": {
+                "encoding": "anNvbi9wbGFpbg=="
+              },
+              "data": "eyJwcm9jZXNzSW5zdGFuY2VLZXkiOiIyMjUxNzk5ODEzNzM1MjU1Iiwib3V0Y29tZSI6ImNvbXBsZXRlZCIsInZhcmlhYmxlcyI6eyJmaW5pc2hlZCI6dHJ1ZX19"
+            }
+          ]
+        },
+        "workflowTaskCompletedEventId": "13"
+      }
+    }
+  ]
+}
