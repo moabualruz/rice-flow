@@ -1,12 +1,17 @@
 {
   "schema": "vendor/v1",
-  "source": "moabualruz/agent-dry",
-  "ref": "v0.5.0-39-gbfb90c7",
+  "source": "moabualruz/rice-agent",
+  "ref": "v0.5.2-96-g2b3d0a6",
   "files": [
     {
       "path": "scripts/check-no-dashes.sh",
       "tool": "check-no-dashes",
       "sha256": "b627c0b1bf6d6e8153e405fa7f9e9e12d1ceca858d494a7e731deb4d5972d2f4"
+    },
+    {
+      "path": "scripts/npm-audit.sh",
+      "tool": "npm-audit",
+      "sha256": "08e3c7a82a6dc9c681bad66e55bf62cb055ecda45235ce0501a6bd5d3815cabe"
     }
   ]
 }

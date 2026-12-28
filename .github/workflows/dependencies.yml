@@ -1,0 +1,40 @@
+name: Dependencies
+
+# Every week: does the npm registry know something about the locked packages that needs a look? Nothing else would tell
+# after the last change here. The log of a public repository is public, so the run only says that there is something;
+# the names come from the same command on your own machine.
+on:
+  schedule:
+    - cron: '41 4 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.18.0
+      - name: Known advisories for the locked packages
+        env:
+          DIRS: .
+          FINDINGS_FILE: ${{ runner.temp }}/findings
+        run: |
+          # The audit would write the names into the summary, and GitHub lets no env block change a GITHUB_ variable.
+          set -euo pipefail
+          : > "$FINDINGS_FILE"
+          read -ra dirs <<< "$DIRS"
+          if ! GITHUB_STEP_SUMMARY='' bash scripts/npm-audit.sh "${dirs[@]}" > /dev/null 2>&1; then
+            echo "::error::The check did not finish, so it says nothing. Run: bash scripts/npm-audit.sh $DIRS"; exit 1
+          fi
+          if [ -s "$FINDINGS_FILE" ]; then
+            echo "::error::A locked package needs a look. Run: bash scripts/npm-audit.sh $DIRS"; exit 1
+          fi
+          echo 'nothing known'
