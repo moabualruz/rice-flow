@@ -12,7 +12,7 @@
 # 192.0.2.0/24, 198.51.100.0/24 and 203.0.113.0/24 are outside every rule, so tests use them for synthetic addresses.
 # A deployment that needs a private address reads it from a repository variable or secret by name, never from a literal in the tree.
 tailnet-address	(?<![0-9.])100\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}(?![0-9])
-homelab-hostname	(?<![a-z0-9])(?:mkh-pc|hetzner)|[a-z0-9-]+\.ts\.net(?![a-z0-9-])|[a-z0-9-]+\.netbird\.(?:cloud|selfhosted)(?![a-z0-9-])
+homelab-hostname	(?<![a-z0-9])(?:mkh-pc|hetzner)|(?<![a-z0-9-])[a-z0-9-]+\.ts\.net(?![a-z0-9-])|(?<![a-z0-9-])[a-z0-9-]+\.netbird\.(?:cloud|selfhosted)(?![a-z0-9-])
 vault-path	(?<![a-z0-9])kv/homelab
 local-user-path	(?:/Users/mkh|/home/mkh|[a-z]:\\+Users\\+mkh)(?![a-z0-9_-])
 exempt	scripts/forbidden-private-patterns.txt	names the patterns it forbids

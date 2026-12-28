@@ -2,7 +2,10 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
-## Unreleased
+## 0.1.2
+
+`dmn`, `bpmn-temporal`, `runtime-services` and `api` are 0.1.1. `api` has no change of its own; it uses the new packages. All others stay as they are:
+`decision-engine` and `workflow-engine` at 0.1.1, `model` at 0.2.0, the rest at 0.1.0.
 
 - `dmn`: a decision table with a cell or allowed values that cannot be read, or with an unknown hit policy or aggregation, is null and its trace says
   why. Before, such a cell counted as the test `null`, so its rule matched an empty input; unreadable allowed values allowed everything; an unknown hit
@@ -17,6 +20,9 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
   than 2,000 stood still, because Temporal takes no further command from it.
 - `bpmn-temporal`: an instance saves after every 100 inputs, so that many answers at once do not run into the time limit of a workflow task. Measured: a
   parallel activity over 3,000 entries finishes; 6,000 do not yet, because every step copies the whole state.
+
+Known limit: that parallel activity with 6,000 entries. Running instances stay on the worker they were started with; see
+`docs/runbooks/worker-deployment-upgrade.md` for the update.
 
 ## 0.1.1
 
