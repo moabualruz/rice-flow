@@ -19,8 +19,8 @@ import {
   timerStartScheduleId,
   upsertTimerStartSchedule,
 } from '@moabualruz/rice-flow-bpmn-temporal';
-import type { KeyBlock } from '@moabualruz/rice-flow-store';
-import { CompleteAsyncError, Context } from '@temporalio/activity';
+import { isStoreError, type KeyBlock } from '@moabualruz/rice-flow-store';
+import { ApplicationFailure, CompleteAsyncError, Context } from '@temporalio/activity';
 import {
   ActivityNotFoundError,
   type Client,
@@ -156,9 +156,9 @@ export interface RuntimeActivityDeps {
   readonly decide?: (input: DecisionActivityInput) => Promise<DecisionActivityResult>;
   readonly juel?: { evaluateBeanCall(input: JuelBeanActivityInput): Promise<JuelBeanActivityResult> };
   readonly instances: {
-    allocateInstance(input: AllocateInstanceInput): Promise<AllocatedInstanceResult>;
+    allocateInstance(input: AllocateInstanceInput, operationId?: string): Promise<AllocatedInstanceResult>;
     allocateKeys(input: { readonly count?: number }): Promise<KeyBlock>;
-    prepareChild(input: PrepareChildInput): Promise<PreparedChildResult>;
+    prepareChild(input: PrepareChildInput, operationId?: string): Promise<PreparedChildResult>;
     broadcastSignal(input: BroadcastInput, operationId?: string): Promise<void>;
     publishMessage(input: BroadcastInput, operationId?: string): Promise<void>;
   };
@@ -188,8 +188,15 @@ export function createRuntimeActivities(deps: RuntimeActivityDeps) {
       if (!deps.decide) throw new Error('no decision activity is configured');
       return deps.decide(input);
     },
-    'rf.prepareChild': deps.instances.prepareChild,
-    'rf.allocateInstance': deps.instances.allocateInstance,
+    'rf.prepareChild': (input: PrepareChildInput) => deps.instances.prepareChild(input, activityOperationId()),
+    async 'rf.allocateInstance'(input: AllocateInstanceInput) {
+      try {
+        return await deps.instances.allocateInstance(input, activityOperationId());
+      } catch (error) {
+        if (isStoreError(error, 'invalid-state') || isStoreError(error, 'not-found')) throw ApplicationFailure.nonRetryable(error.message, 'StartRefused');
+        throw error;
+      }
+    },
     'rf.allocateKeys': deps.instances.allocateKeys,
     'rf.broadcastSignal': (input: BroadcastInput) => deps.instances.broadcastSignal(input, activityOperationId()),
     'rf.publishMessage': (input: BroadcastInput) => deps.instances.publishMessage(input, activityOperationId()),

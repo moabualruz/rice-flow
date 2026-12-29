@@ -6,7 +6,10 @@
 //   activation (`deadline` null or past) and no pending retry back-off (`retryAt` null or past). Higher priority first,
 //   then key order. Concurrent claims never return the same job (PostgreSQL: `FOR UPDATE SKIP LOCKED`). A claim sets
 //   `worker` and `deadline = now + leaseMs`. The store reads its clock once for the batch after selection.
+//   Each claim has an internal activationId. Only that activation can be released on disconnect.
 //   An expired activation makes the job activatable again.
+// - A projected cancellation closes the job even if insert arrives later.
+// - An update validates retries, timeout and priority together and writes once. A timeout requires a live activation.
 // - Job leasing (Camunda 8.10, opt in): a claim `withLease` gives each activation a distinct opaque `leaseToken`. A
 //   complete, fail or error carrying a token other than the current activation's is refused (`invalid-state`). A job
 //   once activated with a lease is served only to leasing claims.
@@ -70,6 +73,8 @@ export type JobOutcome =
   | (Fenced & { readonly kind: 'fail'; readonly retries: number; readonly errorMessage?: string; readonly retryBackOffMs?: number; readonly variables?: JsonObject })
   | (Fenced & { readonly kind: 'error'; readonly errorCode: string; readonly errorMessage?: string; readonly variables?: JsonObject })
   | { readonly kind: 'cancel' }
+  | { readonly kind: 'release'; readonly activationId: string }
+  | { readonly kind: 'update'; readonly retries?: number; readonly timeout?: number; readonly priority?: number }
   | { readonly kind: 'updateRetries'; readonly retries: number }
   | { readonly kind: 'updateTimeout'; readonly timeoutMs: number }
   | { readonly kind: 'updatePriority'; readonly priority: number };

@@ -123,8 +123,8 @@ export interface CorrelationTable {
   publish(message: MessageInput): Promise<PublishResult>;
   /** Undefined when nothing correlates (the API answers not found). */
   correlate(message: Omit<MessageInput, 'timeToLiveMs' | 'messageId'>): Promise<CorrelateResult | undefined>;
-  /** Open a subscription (idempotent on id); returns a drained buffered message to feed straight to the engine. */
-  subscribe(subscription: Subscription): Promise<MessageRow | undefined>;
+  /** Open a subscription (idempotent on id); returns a direct message for an interrupting catch or a leased delivery for a repeating catch. */
+  subscribe(subscription: Subscription): Promise<MessageRow | Delivery | undefined>;
   /** Close a subscription (idempotent). */
   unsubscribe(id: Key): Promise<void>;
   /** Apply a process instance migration to an open subscription; undefined when missing or closed. */
@@ -135,7 +135,8 @@ export interface CorrelationTable {
   reject(deliveryId: Key): Promise<Delivery | undefined>;
   /** Replace a process's start subscriptions on deployment of a new latest version. */
   replaceStartSubscriptions(bpmnProcessId: string, tenantId: string, starts: readonly StartSubscription[], owner?: string): Promise<void>;
-  signalTargets(name: string, tenantId: string): Promise<SignalTargets>;
+  /** A signal key freezes both target lists on the first call. */
+  signalTargets(name: string, tenantId: string, signalKey?: Key): Promise<SignalTargets>;
   /** The instance started by a keyed message start ended: allow the next start, which may come from the buffer. */
   releaseStart(processInstanceKey: Key): Promise<Delivery | undefined>;
   sweep(): Promise<SweepResult>;

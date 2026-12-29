@@ -76,4 +76,4 @@ Normal interpreter, compiler, or FEEL upgrades ship as a new pinned Worker Deplo
 Upgrading the BPMN model of a running instance (as opposed to worker code) uses workflow updates validated against the engine state:
 
 - **`modify`:** Validated by `modificationProblems(ir, engine, plan)` (`ModificationRefused`). On child instances (`input.parent !== undefined`), terminating the last active element is also refused with `ModificationRefused` (terminate the parent call activity instead).
-- **`migrate`:** Loads the target definition via `rf.loadDefinition`, verifies `targetIrSha256` (`IrHashMismatch`), validates with `migrationProblems(ir, engine, plan, target)` (`MigrationRefused`), emits `migrated` projection records, and continues-as-new onto the target definition.
+- **`migrate`:** Loads the target definition via `rf.loadDefinition`, verifies `targetIrSha256` (`IrHashMismatch`), validates with `migrationProblems(ir, engine, plan, target)` (`MigrationRefused`), emits `migrated` projection records, and continues-as-new onto the target definition. Open jobs keep their keys and use the target element ids.

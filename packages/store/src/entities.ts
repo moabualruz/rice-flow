@@ -278,6 +278,7 @@ export const ENTITIES = {
       variables: internal(j()),
       taskToken: payload(),
       retryAt: internal(d(true)),
+      activationId: payload(),
       leaseToken: payload(),
       leased: internal(b(true)),
     },

@@ -299,3 +299,34 @@ test('a subscription opened and closed in the same projection batch cancels out 
   const later = await open(h, sub('2097', '5097'), 1);
   assert.equal(later.drained.length, 1);
 });
+
+test('a retried signal excludes late subscribers', async () => {
+  const h = makeHarness();
+  const send = () => h.router.broadcastSignal({ signalName: 'alarm' }, 'retry');
+  const first = await send();
+  await open(h, sub('2070', '5070', { kind: 'signal', name: 'alarm', correlationKey: undefined }));
+  assert.deepEqual(await send(), first);
+  assert.deepEqual(
+    h.calls.signals.map((s) => s.processInstanceKey),
+    [],
+  );
+});
+
+test('a repeating subscription delivers early messages in order', async () => {
+  const h = makeHarness();
+  for (const n of [1, 2]) await h.router.publish({ name: 'paid', correlationKey: 'o-1', timeToLive: 1000, variables: { n } });
+  const result = await open(h, sub('2070', '5070', { interrupting: false }));
+  await flush();
+  assert.deepEqual([...result.drained.map((d) => d.message.variables.n), ...h.calls.deliveries.map((d) => d.variables.n)], [1, 2]);
+});
+
+test('a message start holds its definition and takes the shared clock', async () => {
+  const h = makeHarness();
+  await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] });
+  const clock = await h.store.projections.setClock(123);
+  await h.router.publish({ name: 'paid', correlationKey: 'o-1' });
+  const { start } = h.calls.starts[0];
+  await h.resources.deleteResource(start.definitionKey);
+  assert.equal((await h.store.projections.get('processDefinition', start.definitionKey))?.state, 'DRAINING');
+  assert.deepEqual(start.clock, clock);
+});

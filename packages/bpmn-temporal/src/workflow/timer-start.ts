@@ -21,7 +21,7 @@ export interface TimerStartInput {
 
 export async function bpmnTimerStart(input: TimerStartInput): Promise<string> {
   const activities = proxyActivities<BpmnInstanceActivities>({ startToCloseTimeout: '1 minute' });
-  const { keyBlock } = await activities['rf.allocateInstance']({ tenantId: input.tenantId ?? DEFAULT_TENANT, definitionKey: input.definitionKey });
+  const { keyBlock, clock } = await activities['rf.allocateInstance']({ tenantId: input.tenantId ?? DEFAULT_TENANT, definitionKey: input.definitionKey });
   const processInstanceKey = keyBlock.start;
   const instance: ProcessInstanceInput = {
     definitionKey: input.definitionKey,
@@ -30,6 +30,7 @@ export async function bpmnTimerStart(input: TimerStartInput): Promise<string> {
     variables: input.variables ?? {},
     ...(input.startEvent ? { startEvent: input.startEvent } : {}),
     keyBlock,
+    ...(clock ? { clock } : {}),
     tenantId: input.tenantId,
     ...(input.options ? { options: input.options } : {}),
     ...(input.searchAttributes === false ? { searchAttributes: false } : {}),

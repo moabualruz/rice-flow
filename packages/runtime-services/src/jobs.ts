@@ -231,7 +231,7 @@ export function createJobBroker(options: JobBrokerOptions): JobBroker {
       );
       if (request.signal?.aborted) {
         // Nobody receives these jobs. When giving one back fails, its activation still ends with its timeout.
-        await Promise.allSettled(rows.map((row) => store.jobs.resolve(row.jobKey, { kind: 'updateTimeout', timeoutMs: 1 })));
+        await Promise.allSettled(rows.map((row) => row.activationId && store.jobs.resolve(row.jobKey, { kind: 'release', activationId: row.activationId })));
         return [];
       }
       return rows.map((row) => toActivatedJob(row, request.fetchVariable));

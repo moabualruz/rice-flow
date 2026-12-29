@@ -16,7 +16,7 @@ export interface EvaluateConditionalsRequest {
   readonly now?: string;
   /** Optional idempotency key so retries reuse the evaluation key and started instance key blocks. */
   readonly operationId?: string;
-  readonly clock?: { readonly offsetMs?: number; readonly pinnedAtMs?: number | null };
+  readonly clock?: StartInstance['clock'];
 }
 
 export interface EvaluatedConditionalInstance {
@@ -168,6 +168,7 @@ export function createConditionalEvaluationService(options: ConditionalEvaluatio
           keyBlockSize,
           request.operationId ? `conditional-start/${conditionalEvaluationKey}/${match.definitionKey}/${match.startEvent}` : undefined,
         );
+        await store.projections.reserveStart(match.definitionKey, keyBlock.start);
         await gateway.startInstance({ ...match, keyBlock });
         processInstances.push({ processDefinitionKey: match.definitionKey, processInstanceKey: keyBlock.start });
       }

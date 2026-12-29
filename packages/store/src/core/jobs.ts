@@ -57,7 +57,7 @@ export function reinsertJob(existing: JobRow, input: JobInsert, now: number): Jo
   const e = existing as unknown as Record<string, unknown>;
   for (const field of IDENTITY)
     if (e[field] !== (input as unknown as Record<string, unknown>)[field]) throw new StoreError('conflict', `job ${input.jobKey} exists with a different ${field}`);
-  if (input.taskToken === undefined || input.taskToken === existing.taskToken) return existing;
+  if (existing.state === 'CANCELED' || input.taskToken === undefined || input.taskToken === existing.taskToken) return existing;
   return { ...existing, taskToken: input.taskToken, lastUpdateTime: iso(now) };
 }
 
@@ -102,9 +102,14 @@ export function isClaimable(row: JobRow, now: number, withLease = false): boolea
   return true;
 }
 
+export function cancelJob(row: JobRow, now: number): JobRow {
+  return isTerminal(row) ? row : transitionJob(row, { kind: 'cancel' }, now).row;
+}
+
 /** Activate a job; `leaseToken` is a fresh opaque token for a leasing claim, null otherwise. */
-export function claimJob(row: JobRow, worker: string, leaseMs: number, now: number, leaseToken: string | null = null): JobRow {
-  return { ...row, worker, deadline: iso(now + leaseMs), retryAt: null, lastUpdateTime: iso(now), leaseToken, leased: row.leased === true || leaseToken !== null };
+export function claimJob(row: JobRow, worker: string, leaseMs: number, now: number, activationId: string, withLease: boolean): JobRow {
+  const leaseToken = withLease ? activationId : null;
+  return { ...row, activationId, worker, deadline: iso(now + leaseMs), retryAt: null, lastUpdateTime: iso(now), leaseToken, leased: row.leased === true || leaseToken !== null };
 }
 
 export function checkClaimArgs(type: string, worker: string, max: number, leaseMs: number, waitMs: number): void {
@@ -174,7 +179,19 @@ export function transitionJob(row: JobRow | undefined, outcome: JobOutcome, now:
       };
     }
     case 'cancel':
-      return { row: { ...base, ...ended, state: 'CANCELED', endTime: t, hasFailedWithRetriesLeft: false }, report: false };
+      return { row: { ...base, ...ended, state: 'CANCELED', taskToken: null, endTime: t, hasFailedWithRetriesLeft: false }, report: false };
+    case 'release':
+      if (!leased || !row.activationId || row.activationId !== outcome.activationId) throw new StoreError('invalid-state', 'activation is no longer current');
+      return { row: { ...base, worker: '', deadline: null, activationId: null, leaseToken: null }, report: false };
+    case 'update': {
+      const { retries, timeout, priority } = outcome;
+      if (retries === undefined && timeout === undefined && priority === undefined) throw new StoreError('invalid-argument', 'empty job update');
+      let updated = row;
+      if (retries !== undefined) updated = transitionJob(updated, { kind: 'updateRetries', retries }, now).row;
+      if (timeout !== undefined) updated = transitionJob(updated, { kind: 'updateTimeout', timeoutMs: timeout }, now).row;
+      if (priority !== undefined) updated = transitionJob(updated, { kind: 'updatePriority', priority }, now).row;
+      return { row: updated, report: false };
+    }
     case 'updateRetries':
       if (!Number.isSafeInteger(outcome.retries) || outcome.retries < 1) throw new StoreError('invalid-argument', 'retries must be a positive integer');
       return { row: { ...base, state: 'RETRIES_UPDATED', retries: outcome.retries, hasFailedWithRetriesLeft: row.state === 'FAILED' && outcome.retries > 0 }, report: false };

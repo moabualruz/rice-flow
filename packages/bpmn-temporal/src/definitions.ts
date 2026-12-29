@@ -36,7 +36,10 @@ export type SearchAttributeName = (typeof SEARCH_ATTRIBUTES)[number];
  * exists only for an emergency fix to a live build, and each one lives here so ids stay unique and under the prefix.
  */
 export const PATCH_ID_PREFIX = 'rice-flow.bpmn.';
-export const BPMN_PATCH_IDS: Readonly<Record<string, string>> = Object.freeze({});
+export const BPMN_PATCH_IDS: Readonly<Record<string, string>> = Object.freeze({
+  migratedJobs: `${PATCH_ID_PREFIX}migrated-jobs`,
+  queuedUserTasks: `${PATCH_ID_PREFIX}queued-user-tasks`,
+});
 
 export interface ParentRef {
   readonly workflowId: string;
@@ -54,6 +57,7 @@ export interface ParentRef {
  * block), so the API allocates one block per instance and the workflow id is `pi-<keyBlock.start>`.
  */
 export interface WorkflowClock {
+  readonly revision?: number;
   readonly offsetMs?: number;
   readonly pinnedAtMs?: number | null;
 }
@@ -96,7 +100,7 @@ export interface CarriedState {
   readonly jobs: readonly JobRequest[];
   readonly children: readonly OpenChild[];
   readonly businessId?: string | null;
-  readonly clock?: { readonly offsetMs: number; readonly pinnedAtMs: number | null };
+  readonly clock?: { readonly revision?: number; readonly offsetMs: number; readonly pinnedAtMs: number | null };
 }
 
 export interface ProcessInstanceResult {
@@ -162,10 +166,7 @@ export interface UpdateUserTaskInput extends InputId {
   readonly userTaskKey: string;
   readonly changeset?: JsonObject;
 }
-export interface SetClockInput extends InputId {
-  readonly pinnedAtMs?: number | null;
-  readonly offsetMs?: number;
-}
+export type SetClockInput = InputId & WorkflowClock;
 export interface BroadcastSignalInput extends InputId {
   readonly name: string;
   readonly variables: Json;

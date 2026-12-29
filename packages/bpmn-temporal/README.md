@@ -40,7 +40,8 @@ export const bpmnProcessInstance = createBpmnProcessInstance({ feel });
 - Timers are Temporal timers armed from the absolute time the reducer gives. Decisions run in the `rf.decision`
   activity, so the recorded result keeps replay independent of evaluator fixes. Projection records, opened and closed
   subscriptions go to the `rf.project` local activity once per loop turn with the store's apply context; buffered
-  messages an opened subscription drained come back from it and are applied as message events.
+  messages for interrupting catches come back as message events. Repeating catches use acknowledged deliveries.
+  A workflow keeps its latest clock revision across runs and passes it to children. Older revisions cannot undo a reset.
 - Call activities and large multi-instance bodies are child workflows started with `ParentClosePolicy.ABANDON`: the
   child reports its end with the `childFinished` signal to the parent's current run, which survives the parent's
   continue-as-new; BPMN cancellation of a child is an explicit cancel, and a parent that ends cancels the children still
@@ -48,7 +49,10 @@ export const bpmnProcessInstance = createBpmnProcessInstance({ feel });
   sends nothing, so a parent that continued as new since starting it keeps waiting; operators resolve that by
   cancelling the parent or by modification.
 - A `migrate` Update loads and hash-checks the target IR; once the reducer accepted the plan the loop interprets the
-  target and continues as new on the target definition.
+  target and continues as new on the target definition. Open jobs keep their keys and carry the target element
+  and process ids so the broker can bind the next activity token.
+- The loop checks each queued user task command again before applying it. A closed task returns `UserTaskNotOpen`.
+  A claim that disallows replacement returns `UserTaskAlreadyAssigned` if another claim won.
 - An effect with no failure event in contract C4 (`rf.decision`, `rf.publishMessage`, `rf.broadcastSignal`) retries
   under the default activity policy; a non-retryable failure fails the workflow instead of being dropped. Before an
   instance closes, those in-flight effects finish.

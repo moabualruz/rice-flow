@@ -1,7 +1,7 @@
 // `rf.project`, the local activity the process instance workflow runs at the end of each workflow task: it applies the
 // engine's projection records, opens and closes subscriptions, and releases a keyed message start when the instance
-// ended. It never calls back into the calling workflow (that would wait on the workflow task this activity holds open):
-// a buffered message an opened subscription drains is returned for the workflow to apply as a message event.
+// ended. It never waits for an update to its own workflow. Repeating catches get leased background deliveries.
+// Interrupting catches return the message directly.
 import type { ProjectionRecord } from '@moabualruz/rice-flow-bpmn-runtime';
 import type { ApplyContext, ApplyResult, MessageRow, RiceFlowStore, Subscription } from '@moabualruz/rice-flow-store';
 import { type FormRef, resolveFormKey } from './forms.js';
@@ -94,7 +94,8 @@ export function createProjectionActivity(options: {
     for (const sub of batch.opened ?? []) {
       if (closedIds.has(sub.id)) continue;
       const message = await store.correlation.subscribe(sub);
-      if (message) drained.push({ subscriptionId: sub.id, message });
+      if (message && 'deliveryId' in message) void router.dispatch(message).catch((error) => options.onError?.(error));
+      else if (message) drained.push({ subscriptionId: sub.id, message });
     }
     const ended = batch.records.find((r) => r.valueType === 'processInstance' && ENDED.has(r.intent));
     if (ended) {

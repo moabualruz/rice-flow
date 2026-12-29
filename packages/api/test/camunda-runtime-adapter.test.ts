@@ -83,7 +83,7 @@ async function setup(services: Partial<RuntimeServicesHandle> = {}) {
     decide: async () => ({ decisionEvaluationKey: '7', output: 'x' }),
   };
   const runtime = createCamundaRuntimeAdapter({ store, services: { ...defaults, ...services }, gateway, client: client as never });
-  return { store, runtime, calls, client };
+  return { store, runtime, calls, client, peer: createCamundaRuntimeAdapter({ store, services: defaults, gateway, client: client as never }) };
 }
 
 const rejects = (promise: Promise<unknown>, command: string, code: string, detail: RegExp) =>
@@ -180,6 +180,26 @@ describe('CamundaRuntime adapter', () => {
     await runtime.deleteProcessInstance('2251799813685300', undefined);
   });
 
+  test('a refused job timeout leaves retries unchanged', async () => {
+    const { store, runtime } = await setup();
+    await store.jobs.insert({
+      jobKey: '10',
+      type: 'pay',
+      elementId: 'pay',
+      elementInstanceKey: '11',
+      processInstanceKey: '12',
+      processDefinitionId: 'p',
+      processDefinitionKey: '13',
+      customHeaders: {},
+      variables: {},
+      tenantId: '<default>',
+      retries: 1,
+    });
+    await store.jobs.resolve('10', { kind: 'fail', retries: 0 });
+    await rejects(runtime.updateJob('10', { retries: 2, timeout: 100, priority: 25 }, undefined), 'UPDATE', 'INVALID_STATE', /not activated/);
+    assert.equal((await store.jobs.get('10'))?.retries, 0);
+  });
+
   test('job table errors become Camunda rejections and outcomes are pumped', async () => {
     let pumped = 0;
     const { runtime } = await setup({
@@ -265,7 +285,7 @@ describe('CamundaRuntime adapter', () => {
   });
 
   test('suspend, resume, business id, user task lifecycle, startInstructions and clock forward to Temporal', async () => {
-    const { store, runtime, calls } = await setup();
+    const { store, runtime, calls, client } = await setup();
     await store.seedRows([
       { entity: 'processInstance', row: instance('2251799813685302', 'SUSPENDED') },
       {
@@ -328,6 +348,17 @@ describe('CamundaRuntime adapter', () => {
     const startCall = calls.at(-1) as { kind: string; args: { startInstructions?: unknown[]; clock?: { pinnedAtMs?: number } } };
     assert.equal(startCall.kind, 'start');
     assert.deepEqual(startCall.args.startInstructions, [{ elementId: 'task-2' }]);
+
+    const getHandle = client.workflow.getHandle;
+    client.workflow.getHandle = (id) => ({
+      ...getHandle(id),
+      async executeUpdate(def) {
+        throw new Error('update failed', { cause: { type: def.name === 'assignUserTask' ? 'UserTaskAlreadyAssigned' : 'UserTaskNotOpen' } });
+      },
+    });
+    await rejects(runtime.assignUserTask('2251799813685310', { assignee: 'second', allowOverride: false }, undefined), 'ASSIGN', 'INVALID_STATE', /already assigned/);
+    await rejects(runtime.completeUserTask('2251799813685310', {}, undefined), 'COMPLETE', 'NOT_FOUND', /no such user task/);
+    client.workflow.getHandle = getHandle;
     assert.equal(startCall.args.clock?.pinnedAtMs, 1_700_000_000_000);
 
     await runtime.resetClock();
@@ -601,4 +632,33 @@ test('awaitCompletion waits past the timer limit and clears the last timer on co
       assert.ok(error instanceof GatewayError && error.status === 504 && error.grpcCode === GrpcCode.DEADLINE_EXCEEDED);
     }
   }
+});
+
+test('a clock reset reaches starts on another adapter', async () => {
+  const { runtime, peer, calls } = await setup();
+  await runtime.pinClock(123);
+  await peer.resetClock();
+  await runtime.createProcessInstance({ processDefinitionId: 'p', tenantId: '<default>' });
+  const start = calls.at(-1)?.args as { clock?: { pinnedAtMs?: number | null; revision?: number } };
+  assert.equal(start.clock?.pinnedAtMs ?? null, null);
+  assert.equal(start.clock?.revision, 2);
+});
+
+test('an accepted start keeps its definition before the first projection', async () => {
+  const { runtime, store } = await setup();
+  const key = '9000';
+  await store.projections.write([{ entity: 'processDefinition', row: { ...definition, processDefinitionKey: key, version: 3 } as never }]);
+  await runtime.createProcessInstance({ processDefinitionKey: key, tenantId: '<default>' });
+  await store.projections.drainDefinition(key);
+  assert.equal((await store.projections.get('processDefinition', key))?.state, 'DRAINING');
+});
+
+test('clock broadcasts carry increasing revisions across adapters', async () => {
+  const { runtime, peer, calls } = await setup();
+  await runtime.pinClock(123);
+  await peer.resetClock();
+  assert.deepEqual(
+    calls.filter((c) => c.name === 'setClock').map((c) => (c.args as { revision: number }).revision),
+    [1, 2],
+  );
 });

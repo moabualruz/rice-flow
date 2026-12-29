@@ -218,6 +218,19 @@ test('projecting a migrated job record updates its elementId and definition meta
   assert.equal(row.elementId, 'newPay');
   assert.equal(row.processDefinitionKey, '101');
   assert.equal(row.processDefinitionVersion, 2);
+  await h.jobs.register(
+    {
+      processInstanceKey: keys.start,
+      tenantId: '<default>',
+      definitionKey: '101',
+      processDefinitionVersion: 2,
+      job: { ...jobCmd, elementId: row.elementId, elementInstanceKey: row.elementInstanceKey },
+    },
+    'token-mig-2',
+  );
+  await h.jobs.complete(jobCmd.jobKey);
+  await h.jobs.pumpOutcomes();
+  assert.equal(h.calls.completions[0].taskToken, 'token-mig-2');
 });
 
 test('a job claimed for a worker that hung up is given back at once', async () => {
@@ -250,4 +263,20 @@ test('a page of failed outcomes does not block the next job or retry in the same
   assert.equal(await h.jobs.pumpOutcomes(), 1);
   assert.equal(h.calls.completions[0].taskToken, 'token-101');
   assert.equal(await h.jobs.pumpOutcomes(), 100);
+});
+
+test('a delayed disconnect preserves the next activation', async () => {
+  const h = makeHarness();
+  await h.jobs.register(request('20'), 'token-20');
+  const caller = new AbortController();
+  const claim = h.store.jobs.claim;
+  h.store.jobs.claim = async (...args) => {
+    const rows = await claim(...args);
+    h.clock.advance(10);
+    await claim('pay', 'second', 1, 30000, 0);
+    caller.abort();
+    return rows;
+  };
+  await h.jobs.activate({ type: 'pay', worker: 'first', timeout: 10, maxJobsToActivate: 1, signal: caller.signal });
+  assert.equal(Date.parse((await h.store.jobs.get('20')).deadline) - h.clock.now(), 30000);
 });

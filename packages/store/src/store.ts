@@ -1,4 +1,5 @@
 // The store surface units U11, U12 and U15 build on (plan contract C6).
+import type { Json } from '@moabualruz/rice-flow-bpmn-runtime';
 import type { CamundaSearchBody, CamundaSearchResult, CompileOptions } from './camunda.js';
 import type { CorrelationTable } from './correlation.js';
 import type { Entity, EntityRow } from './entities.js';
@@ -22,7 +23,30 @@ export interface RankedHit<E extends Entity> {
   readonly score: number;
 }
 
+export interface StoredDecision {
+  readonly decisionEvaluationKey: Key;
+  readonly decisionDefinitionKey: Key;
+  readonly decisionDefinitionVersion: number;
+  readonly output: Json;
+  readonly failure?: string;
+}
+
+export interface SharedClock {
+  readonly pinnedAtMs: number | null;
+  readonly revision: number;
+}
+
 export interface ProjectionStore {
+  /** Commit the first answer and its history together. Retries read the same answer. */
+  decision(key: Key): Promise<StoredDecision | undefined>;
+  commitDecision(answer: StoredDecision, rows: readonly EntityRow<'decisionInstance'>[]): Promise<StoredDecision>;
+  /** Hold an active definition until the first instance row replaces its reservation, for at most `START_RESERVATION_MS`. A retry of a start that already runs changes nothing. */
+  reserveStart(definitionKey: Key, instanceKey: Key): Promise<void>;
+  reservedDefinition(instanceKey: Key): Promise<Key | undefined>;
+  /** Check primary rows and reservations under the definition lock. Completion only finishes an existing drain. */
+  drainDefinition(key: Key, onlyIfDraining?: boolean): Promise<void>;
+  readClock(): Promise<SharedClock>;
+  setClock(pinnedAtMs: number | null): Promise<SharedClock>;
   /** One instance's engine records with their batch context; idempotent on (processInstanceKey, sequence), atomic. */
   apply(records: readonly ProjectionRecord[], context: ApplyContext): Promise<ApplyResult>;
   /** Rows no workflow projects (definitions, forms, deployments, decision instances); idempotent by key, atomic. A
@@ -54,7 +78,7 @@ export interface ProjectionStore {
   finishStarts(bpmnProcessId: string, tenantId: string, owner: string, installed?: readonly string[]): Promise<boolean>;
   /** A fresh key block; with `operationId`, the same block for every call with that id (a retried activity). */
   allocateKeys(count: number, operationId?: string): Promise<KeyBlock>;
-  /** Delete every row of a completed or terminated process instance; refuses ACTIVE (`invalid-state`), idempotent when absent. */
+  /** Delete every row of a completed or terminated process instance; refuses active, suspended or pending keyed release (`invalid-state`), idempotent when absent. */
   deleteProcessInstance(processInstanceKey: Key): Promise<boolean>;
   /** Delete every decisionInstance row for a decision evaluation key; returns deleted row count. */
   deleteDecisionInstance(decisionEvaluationKey: Key): Promise<number>;
@@ -79,6 +103,8 @@ export interface StoreOptions {
 }
 
 export const START_LEASE_MS = 30_000;
+/** How long a start that never wrote its first row can hold back the removal of its definition. Longer than any outage a queued start should survive. */
+export const START_RESERVATION_MS = 7 * 86_400_000;
 export const DEFAULT_DELIVERY_LEASE_MS = 30_000;
 export const DEFAULT_START_KEY_BLOCK = 1000;
 export const DEFAULT_CLAIM_POLL_MS = 100;

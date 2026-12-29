@@ -2,7 +2,7 @@
 // and the message and signal throws of a running instance. Inputs are the process instance workflow's activity shapes
 // (rice-flow-bpmn-temporal); results use the store's half-open key blocks.
 import type { EngineOptions } from '@moabualruz/rice-flow-bpmn-runtime';
-import type { AllocateInstanceInput, BroadcastInput, PrepareChildInput } from '@moabualruz/rice-flow-bpmn-temporal';
+import type { AllocatedInstance, AllocateInstanceInput, BroadcastInput, PrepareChildInput } from '@moabualruz/rice-flow-bpmn-temporal';
 import { type KeyBlock, type RiceFlowStore, StoreError, searchAll } from '@moabualruz/rice-flow-store';
 import { deploymentMembers } from './membership.js';
 import { DEFAULT_TENANT, DuplicateMessageError, type MessageRouter } from './messages.js';
@@ -10,12 +10,7 @@ import { DEFAULT_TENANT, DuplicateMessageError, type MessageRouter } from './mes
 /** Keys handed to a new instance; the reducer asks for more through `rf.allocateKeys` when they run low. */
 export const INSTANCE_KEY_BLOCK = 1000;
 
-export interface AllocatedInstanceResult {
-  /** The first key of `keyBlock`. */
-  readonly processInstanceKey: string;
-  readonly keyBlock: KeyBlock;
-  readonly processDefinitionVersion: number;
-}
+export type AllocatedInstanceResult = AllocatedInstance;
 
 export interface PreparedChildResult {
   readonly definitionKey: string;
@@ -66,23 +61,28 @@ export function createInstanceActivities(options: { readonly store: RiceFlowStor
   }
 
   return {
-    async allocateInstance(input: AllocateInstanceInput): Promise<AllocatedInstanceResult> {
+    async allocateInstance(input: AllocateInstanceInput, operationId?: string): Promise<AllocatedInstanceResult> {
       const row = await definitionRow(input.definitionKey);
       if (!row) throw new StoreError('not-found', `process definition ${input.definitionKey} not found`);
-      const keyBlock = await store.projections.allocateKeys(INSTANCE_KEY_BLOCK);
-      return { processInstanceKey: keyBlock.start, keyBlock, processDefinitionVersion: Number(row.version) };
+      const keyBlock = await store.projections.allocateKeys(INSTANCE_KEY_BLOCK, operationId);
+      const clock = await store.projections.readClock();
+      await store.projections.reserveStart(input.definitionKey, keyBlock.start);
+      return { ...(clock.revision ? { clock } : {}), processInstanceKey: keyBlock.start, keyBlock, processDefinitionVersion: Number(row.version) };
     },
     async allocateKeys(input: { readonly count?: number }): Promise<KeyBlock> {
       return store.projections.allocateKeys(input?.count ?? INSTANCE_KEY_BLOCK);
     },
-    async prepareChild(input: PrepareChildInput): Promise<PreparedChildResult> {
+    async prepareChild(input: PrepareChildInput, operationId?: string): Promise<PreparedChildResult> {
       const child = input.child as unknown as Record<string, unknown>;
       const bpmnProcessId = typeof child.bpmnProcessId === 'string' ? child.bpmnProcessId : undefined;
       if (!bpmnProcessId) throw new StoreError('invalid-argument', 'the call activity resolved no process id');
       const parent = await definitionRow(input.parentDefinitionKey);
       if (!parent) throw new StoreError('not-found', `parent definition ${input.parentDefinitionKey} not found`);
-      const row = await resolveCalled(bpmnProcessId, input.tenantId ?? DEFAULT_TENANT, bindingOf(child), parent.deploymentKey);
-      const keyBlock = await store.projections.allocateKeys(INSTANCE_KEY_BLOCK);
+      const keyBlock = await store.projections.allocateKeys(INSTANCE_KEY_BLOCK, operationId);
+      const reserved = operationId ? await store.projections.reservedDefinition(keyBlock.start) : undefined;
+      const row = reserved ? await definitionRow(reserved) : await resolveCalled(bpmnProcessId, input.tenantId ?? DEFAULT_TENANT, bindingOf(child), parent.deploymentKey);
+      if (!row) throw new StoreError('not-found', 'reserved child definition not found');
+      await store.projections.reserveStart(String(row.processDefinitionKey), keyBlock.start);
       const options = (row.options as EngineOptions | null | undefined) ?? undefined;
       return {
         definitionKey: String(row.processDefinitionKey),

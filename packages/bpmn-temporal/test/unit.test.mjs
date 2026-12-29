@@ -119,21 +119,21 @@ test('deployment JUEL bean registry layers deployment, process and default beans
   const ir = (source) => toIrJuelProgram(juel.compileExpression(source));
   const r1 = resolveJuelBeans(registry, { definitionKey: 'd1', bpmnProcessId: 'p1', tenantId: '<default>' });
   const eval1 = withJuelResolver(bpmnExpressionEvaluator(), r1);
-  assert.deepEqual(eval1.evaluate(ir('${over.v}-${procBean.v}-${shared.v}'), { variables: { x: 9 }, now: '2026-01-01T00:00:00Z' }), {
+  assert.deepEqual(eval1.evaluate(ir(`\${over.v}-\${procBean.v}-\${shared.v}`), { variables: { x: 9 }, now: '2026-01-01T00:00:00Z' }), {
     ok: true,
     value: 'proc-over-proc-default-shared',
   });
-  assert.deepEqual(eval1.evaluate(ir("${execution.getVariable('x')}"), { variables: { x: 9 }, now: '2026-01-01T00:00:00Z' }), {
+  assert.deepEqual(eval1.evaluate(ir(`\${execution.getVariable('x')}`), { variables: { x: 9 }, now: '2026-01-01T00:00:00Z' }), {
     ok: true,
     value: 9,
   });
   const r2 = resolveJuelBeans(registry, { definitionKey: 'd2', bpmnProcessId: 'p1', tenantId: '<default>' });
   const eval2 = withJuelResolver(bpmnExpressionEvaluator(), r2);
-  assert.deepEqual(eval2.evaluate(ir('${over.v}'), { variables: {}, now: '2026-01-01T00:00:00Z' }), {
+  assert.deepEqual(eval2.evaluate(ir(`\${over.v}`), { variables: {}, now: '2026-01-01T00:00:00Z' }), {
     ok: true,
     value: 'deploy-over',
   });
-  const missing = eval2.evaluate(ir('${unknownBean.v}'), { variables: {}, now: '2026-01-01T00:00:00Z' });
+  const missing = eval2.evaluate(ir(`\${unknownBean.v}`), { variables: {}, now: '2026-01-01T00:00:00Z' });
   assert.equal(missing.ok, false);
   assert.match(missing.message, /juel\.unknown-identifier/);
 });
