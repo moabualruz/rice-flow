@@ -171,14 +171,15 @@ function elementFragment(element: IrElement): ElementFragment | undefined {
       if (element.binding) fragment.binding = element.binding;
       if (element.io && (element.io.inputs.length || element.io.outputs.length)) fragment.io = element.io;
       const definitions = element.event.type === 'multiple' ? element.event.definitions : [element.event];
-      for (const event of definitions) {
-        if (event.type === 'timer' && event.timer.kind !== undefined && event.timer.value !== undefined)
-          fragment.expressions = { ...fragment.expressions, [timerSite(event.timer.kind)]: event.timer.value };
-        if (event.type === 'conditional') {
-          if (event.condition !== undefined) fragment.expressions = { ...fragment.expressions, condition: event.condition };
-          if (event.variableNames || event.variableEvents)
-            fragment.conditionalFilter = { ...(event.variableNames ? { variables: event.variableNames } : {}), ...(event.variableEvents ? { events: event.variableEvents } : {}) };
-        }
+      // A fragment has one slot per kind, matching the first definition targeted by both XML writers.
+      const timer = definitions.find((d) => d.type === 'timer')?.timer;
+      if (timer?.kind !== undefined && timer.value !== undefined) fragment.expressions = { [timerSite(timer.kind)]: timer.value };
+      const conditional = definitions.find((d) => d.type === 'conditional');
+      if (conditional) {
+        const { condition, variableNames, variableEvents } = conditional;
+        if (condition !== undefined) fragment.expressions = { ...fragment.expressions, condition };
+        if (variableNames || variableEvents)
+          fragment.conditionalFilter = { ...(variableNames ? { variables: variableNames } : {}), ...(variableEvents ? { events: variableEvents } : {}) };
       }
       break;
     }

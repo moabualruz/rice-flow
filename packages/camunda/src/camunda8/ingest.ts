@@ -17,11 +17,11 @@ import type {
 } from '@moabualruz/rice-flow-bpmn';
 import type { FeelProgram, Json } from '@moabualruz/rice-flow-feel';
 import { Diagnostics } from '../diagnostics.js';
-import { ExpressionReader } from '../expression.js';
+import { ExpressionReader, rootExpressionSite } from '../expression.js';
 import type { FeelCompiler } from '../feel.js';
 import type { ElementFragment, IngestResult } from '../fragment.js';
 import { type ModdleElement, parseBpmn } from '../moddle.js';
-import { body, bool, child, extensionValues, localType, many, prefixOf, str, toJson } from '../moddle-util.js';
+import { body, bool, child, extensionValues, firstDefinitions, localType, many, prefixOf, str, toJson } from '../moddle-util.js';
 
 export const ZEEBE_DEFAULT_RETRIES = 3;
 
@@ -304,18 +304,10 @@ class Camunda8Reader {
       case 'bpmn:ComplexGateway':
         set('activationCondition', this.expr.feelOnly(body(child(element, 'activationCondition')), id, 'activationCondition'));
         break;
-      case 'bpmn:Message':
-      case 'bpmn:Signal':
-        if (str(element, 'name')?.startsWith('=')) set('name', this.expr.value(str(element, 'name'), id, 'name'));
-        break;
-      case 'bpmn:Error':
-        if (str(element, 'errorCode')?.startsWith('=')) set('errorCode', this.expr.value(str(element, 'errorCode'), id, 'errorCode'));
-        break;
-      case 'bpmn:Escalation':
-        if (str(element, 'escalationCode')?.startsWith('=')) set('escalationCode', this.expr.value(str(element, 'escalationCode'), id, 'escalationCode'));
-        break;
     }
-    for (const definition of many(element, 'eventDefinitions')) {
+    const site = rootExpressionSite(element.$type);
+    if (site && str(element, site)?.startsWith('=')) set(site, this.expr.value(str(element, site), id, site));
+    for (const definition of firstDefinitions(element, this.diagnostics)) {
       if (definition.$type === 'bpmn:TimerEventDefinition') {
         for (const site of ['timeDate', 'timeDuration', 'timeCycle'] as const) {
           const value = this.expr.value(body(child(definition, site))?.trim(), id, site);

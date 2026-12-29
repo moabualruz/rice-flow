@@ -26,7 +26,7 @@ import { ExpressionReader } from '../expression.js';
 import { type FeelCompiler, isFeelProgram } from '../feel.js';
 import type { ElementFragment, ExpressionSite, IngestResult } from '../fragment.js';
 import { CAMUNDA_NS, type ModdleElement, parseBpmn } from '../moddle.js';
-import { body, child, extensionValues, localType, many, prefixOf, str, toJson } from '../moddle-util.js';
+import { body, child, extensionValues, firstDefinitions, localType, many, prefixOf, str, toJson } from '../moddle-util.js';
 import { isJuelExpression, juelConstant, translateJuel } from './juel.js';
 import { collectionShape, definitionFeel, definitionTexts, exactText, variableFeel } from './parameter.js';
 
@@ -136,6 +136,20 @@ function camundaPrefixes(definitions: ModdleElement): Set<string> {
 export function expressionName(raw: string): string {
   const m = /^\s*[$#]\{([\s\S]*)\}\s*$/.exec(raw);
   return (m ? m[1] : raw).trim();
+}
+
+// Preserve the old fragment shape whenever the writer can recover the original implementation.
+export type ListenerImplementation = { kind: 'class' | 'delegateExpression' | 'expression' | 'script'; value: string };
+
+export function inferListener(type: string): ListenerImplementation | undefined {
+  if (type.startsWith('script:')) return { kind: 'script', value: type.slice('script:'.length) };
+  if (/^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)+$/.test(type)) return { kind: 'class', value: type };
+  if (/^[A-Za-z_][\w.]*(\(.*\))?$/.test(type)) return { kind: type.includes('(') ? 'expression' : 'delegateExpression', value: `\${${type}}` };
+  return undefined;
+}
+
+export function fieldKind(value: string): 'expression' | 'stringValue' {
+  return /[$#]\{/.test(value) ? 'expression' : 'stringValue';
 }
 
 /** Retries from a `failedJobRetryTimeCycle` such as `R5/PT5M`; undefined when the cycle names no count. */
@@ -326,7 +340,7 @@ class Camunda7Reader {
     this.baseExpressions(id, element, fragment, attr);
 
     // Implementation of service-task-like elements, script tasks and message throw events.
-    const fields = this.fields(id, take('Field'));
+    const fields = this.fields(id, take('Field'), extensions);
     const retryCycle = take('FailedJobRetryTimeCycle')[0];
     const cycle = retryCycle ? (str(retryCycle, 'body') ?? '').trim() : undefined;
     if (cycle !== undefined) {
@@ -356,6 +370,7 @@ class Camunda7Reader {
           this.fields(
             id,
             extensionValues(message).filter((v) => localType(v) === 'Field'),
+            extensions,
           ),
           retries,
           extensions,
@@ -392,7 +407,24 @@ class Camunda7Reader {
     const loop = child(element, 'loopCharacteristics');
     if (loop?.$type === 'bpmn:MultiInstanceLoopCharacteristics') fragment.loop = this.multiInstance(id, loop, extensions);
 
-    const listeners = [...this.executionListeners(id, take('ExecutionListener')), ...this.taskListeners(id, take('TaskListener'))];
+    const listeners: IrListener[] = [];
+    const details: Record<string, Json> = {};
+    for (const listener of [...take('ExecutionListener'), ...take('TaskListener')]) {
+      const task = localType(listener) === 'TaskListener';
+      const kind = task ? 'task' : 'execution';
+      const raw = str(listener, 'event') ?? (task ? 'create' : 'start');
+      const event = (task ? TASK_EVENTS : EXECUTION_EVENTS)[raw];
+      if (!event) {
+        this.diagnostics.warning('camunda7.listener-event-unsupported', `${kind} listener event ${raw} has no IR form; dropped`, id, true);
+        continue;
+      }
+      const detail: Record<string, Json> = {};
+      const job = this.listenerJob(id, listener, kind, detail);
+      if (!job) continue;
+      if (Object.keys(detail).length) details[listeners.length] = detail;
+      listeners.push({ event, job });
+    }
+    if (Object.keys(details).length) extensions.listenerDetails = details;
     if (listeners.length) fragment.listeners = listeners;
 
     const properties = take('Properties')[0];
@@ -469,7 +501,7 @@ class Camunda7Reader {
         break;
       }
     }
-    for (const definition of many(element, 'eventDefinitions')) {
+    for (const definition of firstDefinitions(element, this.diagnostics, CAMUNDA7_ATTRIBUTES)) {
       if (definition.$type === 'bpmn:TimerEventDefinition') {
         for (const site of ['timeDate', 'timeDuration', 'timeCycle'] as const) {
           const raw = body(child(definition, site))?.trim();
@@ -488,7 +520,8 @@ class Camunda7Reader {
     if (Object.keys(expressions).length) fragment.expressions = expressions;
   }
 
-  private fields(id: string, fields: ModdleElement[]): Record<string, string> {
+  private fields(id: string, fields: ModdleElement[], extensions: Record<string, Json>): Record<string, string> {
+    const kinds: Record<string, string> = {};
     const out: Record<string, string> = {};
     for (const field of fields) {
       const name = str(field, 'name');
@@ -500,8 +533,12 @@ class Camunda7Reader {
       if (set.length > 1) {
         this.diagnostics.warning('camunda7.field-ambiguous', `camunda:field ${name} sets ${set.map((k) => `camunda:${k}`).join(' and ')}; only the first is kept`, id, true);
       }
-      out[name] = str(field, 'stringValue') ?? str(field, 'string') ?? str(field, 'expression') ?? '';
+      const value = str(field, set[0] ?? 'stringValue') ?? '';
+      out[name] = value;
+      const kind = set[0] === 'expression' ? 'expression' : 'stringValue';
+      if (fieldKind(value) !== kind) kinds[name] = kind;
     }
+    if (Object.keys(kinds).length) extensions.fieldKinds = kinds;
     return out;
   }
 
@@ -873,7 +910,7 @@ class Camunda7Reader {
       const local = b.get('local') === true;
       // A local camunda:in source reads only the call activity's own variables: exactly JUEL getVariableLocal, which the token
       // engine serves from the evaluating scope (#43). A local sourceExpression or camunda:out sets `scope: 'local'` (#88).
-      if (local && direction === 'in' && sourceExpression === undefined && source) {
+      if (this.juelMode === 'carry' && local && direction === 'in' && sourceExpression === undefined && source) {
         return { target, source: this.juel(localRead(source), id, `camunda:in ${target}`, 'object') };
       }
       const scope = local ? { scope: 'local' as const } : {};
@@ -967,60 +1004,45 @@ class Camunda7Reader {
   }
 
   /** A listener job: class, delegate expression, expression and script listeners all run in an external worker. */
-  private listenerJob(id: string, listener: ModdleElement, kind: string): JobBinding | undefined {
-    const headers = this.fields(id, many(listener, 'fields'));
+  private listenerJob(id: string, listener: ModdleElement, kind: string, detail: Record<string, Json>): JobBinding | undefined {
+    const headers = this.fields(id, many(listener, 'fields'), detail);
     const javaClass = str(listener, 'class');
     const delegate = str(listener, 'delegateExpression');
     const expression = str(listener, 'expression');
     const script = child(listener, 'script');
-    let type: string | undefined;
-    if (javaClass) type = javaClass;
-    else if (delegate) type = expressionName(delegate);
-    else if (expression) type = expressionName(expression);
+    let implementation: ListenerImplementation | undefined;
+    if (javaClass) implementation = { kind: 'class', value: javaClass };
+    else if (delegate) implementation = { kind: 'delegateExpression', value: delegate };
+    else if (expression) implementation = { kind: 'expression', value: expression };
     else if (script) {
-      type = `script:${(str(script, 'scriptFormat') ?? '').toLowerCase()}`;
+      implementation = { kind: 'script', value: (str(script, 'scriptFormat') ?? '').toLowerCase() };
+      // Script job headers share names with legal injected fields.
+      const reserved: Record<string, string> = {};
+      for (const key of ['script', 'resource']) {
+        if (headers[key] !== undefined) reserved[key] = headers[key];
+        delete headers[key];
+      }
+      if (Object.keys(reserved).length) detail.scriptFields = reserved;
       const text = str(script, 'value');
       const resource = str(script, 'resource');
       if (text !== undefined) headers.script = text;
       if (resource !== undefined) headers.resource = resource;
     }
-    if (!type) {
+    const type =
+      implementation?.kind === 'script' ? `script:${implementation.value}` : implementation?.kind === 'class' ? implementation.value : expressionName(implementation?.value ?? '');
+    if (!implementation || !type) {
       this.diagnostics.error('camunda7.listener-implementation-missing', `a ${kind} listener needs a class, delegateExpression, expression or script`, id);
       return undefined;
     }
+    const inferred = inferListener(type);
+    if (inferred?.kind !== implementation.kind || inferred.value !== implementation.value) detail.implementation = implementation;
     this.diagnostics.warning('camunda7.listener-job', `the ${kind} listener becomes job type ${type} for an external worker`, id);
     return { kind: 'job', mode: 'job', type, retries: CAMUNDA7_DEFAULT_RETRIES, headers };
   }
 
-  private executionListeners(id: string, listeners: ModdleElement[]): IrListener[] {
-    return listeners.flatMap((listener) => {
-      const raw = str(listener, 'event') ?? 'start';
-      const event = EXECUTION_EVENTS[raw];
-      if (!event) {
-        this.diagnostics.warning('camunda7.listener-event-unsupported', `execution listener event ${raw} has no IR form; dropped`, id, true);
-        return [];
-      }
-      const job = this.listenerJob(id, listener, 'execution');
-      return job ? [{ event, job }] : [];
-    });
-  }
-
-  private taskListeners(id: string, listeners: ModdleElement[]): IrListener[] {
-    return listeners.flatMap((listener) => {
-      const raw = str(listener, 'event') ?? 'create';
-      const event = TASK_EVENTS[raw];
-      if (!event) {
-        this.diagnostics.warning('camunda7.listener-event-unsupported', `task listener event ${raw} has no IR form; dropped`, id, true);
-        return [];
-      }
-      const job = this.listenerJob(id, listener, 'task');
-      return job ? [{ event, job }] : [];
-    });
-  }
-
   /** camunda attributes and elements on event definitions. */
   private eventDefinitionExtensions(id: string, element: ModdleElement, fragment: ElementFragment, extensions: Record<string, Json>): void {
-    for (const definition of many(element, 'eventDefinitions')) {
+    for (const definition of firstDefinitions(element)) {
       const kept: Record<string, Json> = {};
       for (const name of ['errorCodeVariable', 'errorMessageVariable', 'escalationCodeVariable']) {
         const value = definition.get(`camunda:${name}`);
@@ -1028,7 +1050,7 @@ class Camunda7Reader {
       }
       if (definition.$type === 'bpmn:SignalEventDefinition' && definition.get('camunda:async') === true) kept.signalAsync = true;
       if (Object.keys(kept).length) {
-        extensions.eventDefinition = kept;
+        extensions.eventDefinition = { ...(extensions.eventDefinition as Record<string, Json>), ...kept };
         this.diagnostics.warning('camunda7.event-definition-variables', `${Object.keys(kept).join(', ')} on ${definition.$type} are kept as extension data and not set`, id, true);
       }
       if (definition.$type === 'bpmn:SignalEventDefinition') {
