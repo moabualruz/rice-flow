@@ -2,6 +2,10 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
+## Unreleased
+
+- `feel`: a warning names a number, a date, a duration or a range as FEEL writes it. Before, a number was `[object Object]`.
+
 ## 0.1.2
 
 `dmn`, `bpmn-temporal`, `runtime-services` and `api` are 0.1.1. `api` has no change of its own; it uses the new packages. All others stay as they are:
