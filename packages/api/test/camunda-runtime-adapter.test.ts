@@ -109,6 +109,25 @@ describe('CamundaRuntime adapter', () => {
     assert.deepEqual(start.variables, { x: 1 });
   });
 
+  test('the end of the connection reaches the waiting activation', async () => {
+    const { store, runtime } = await setup({
+      jobs: {
+        activate: (request: { signal?: AbortSignal }) =>
+          new Promise((resolve) => {
+            const late = setTimeout(() => resolve(['late']), 2000);
+            request.signal?.addEventListener('abort', () => {
+              clearTimeout(late);
+              resolve([]);
+            });
+            setTimeout(() => caller.abort(), 20);
+          }),
+      },
+    } as never);
+    const caller = new AbortController();
+    assert.deepEqual(await runtime.activateJobs({ type: 'pay', timeout: 1000, maxJobsToActivate: 1, tenantIds: ['<default>'] }, caller.signal), []);
+    await store.close();
+  });
+
   test('create forwards per-deployment options onto gateway.startInstance', async () => {
     const { store, runtime, calls } = await setup();
     await store.projections.write([

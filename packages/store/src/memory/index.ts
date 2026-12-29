@@ -268,7 +268,9 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       live();
       checkClaimArgs(type, worker, max, lease, waitMs);
       const deadline = Date.now() + waitMs;
+      const signal = claimOptions?.signal;
       for (;;) {
+        if (signal?.aborted) return [];
         const got = tryClaim(type, worker, max, lease, claimOptions?.tenantIds, claimOptions?.withLease === true);
         const remaining = deadline - Date.now();
         if (got.length > 0 || remaining <= 0 || closed) return got;
@@ -276,10 +278,12 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
           const done = () => {
             clearTimeout(timer);
             waiters.delete(done);
+            signal?.removeEventListener('abort', done);
             resolve();
           };
           const timer = setTimeout(done, Math.min(remaining, pollMs));
           waiters.add(done);
+          signal?.addEventListener('abort', done);
         });
       }
     },

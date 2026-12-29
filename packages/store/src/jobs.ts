@@ -86,6 +86,8 @@ export interface PendingOutcome {
 export interface ClaimOptions {
   readonly tenantIds?: readonly string[];
   readonly withLease?: boolean;
+  /** The caller is gone once this aborts: the wait ends and no job is claimed any more. */
+  readonly signal?: AbortSignal;
 }
 
 export interface JobMigration {

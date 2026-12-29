@@ -878,6 +878,22 @@ export function runContract(name, factory) {
       );
     });
 
+    withStore('a waiting claim ends when its caller is gone and takes no job', async (store) => {
+      const caller = new AbortController();
+      const started = Date.now();
+      const waiting = store.jobs.claim('pay', 'w', 1, 60_000, 3000, { signal: caller.signal });
+      await new Promise((r) => setTimeout(r, 50));
+      caller.abort();
+      assert.deepEqual(await waiting, []);
+      assert.ok(Date.now() - started < 1500, 'the claim waited on for a caller that was gone');
+      await store.jobs.insert(job('61'));
+      assert.deepEqual(await store.jobs.claim('pay', 'w', 1, 60_000, 0, { signal: caller.signal }), []);
+      assert.deepEqual(
+        (await store.jobs.claim('pay', 'w2', 1, 1000, 0)).map((j) => j.jobKey),
+        ['61'],
+      );
+    });
+
     withStore('complete, then a second completion is not found', async (store) => {
       await store.jobs.insert(job('70'));
       await store.jobs.claim('pay', 'w', 1, 1000, 0);

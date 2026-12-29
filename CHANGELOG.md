@@ -21,6 +21,8 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 - `api`: `startUnifiedServer` reports what fails behind the requests (`onError`, by default on the error output): an unexpected error, a delivery, the
   search index, a lost database connection, a stopped Temporal worker. Before, all of it was silent.
 - `api`: `startUnifiedServer` indexes what a failed write to OpenSearch left behind, and its rounds no longer pile up when Temporal is slow.
+- `api`, `runtime-services`, `store`: a job activation ends when its client hangs up. Before, the wait went on until `requestTimeout`, took the next
+  job for a worker that was gone, and held it until its timeout. `JobTable.claim` and `JobService.activate` take a `signal`.
 
 ## 0.1.3
 

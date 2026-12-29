@@ -562,11 +562,21 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
       live();
       checkClaimArgs(type, worker, max, lease, waitMs);
       const deadline = Date.now() + waitMs;
+      const signal = claimOptions?.signal;
       for (;;) {
+        if (signal?.aborted) return [];
         const got = await tryClaim(type, worker, max, lease, claimOptions?.tenantIds, claimOptions?.withLease === true);
         const remaining = deadline - Date.now();
         if (got.length > 0 || remaining <= 0 || closed) return got;
-        await new Promise((r) => setTimeout(r, Math.min(remaining, pollMs)));
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            clearTimeout(timer);
+            signal?.removeEventListener('abort', done);
+            resolve();
+          };
+          const timer = setTimeout(done, Math.min(remaining, pollMs));
+          signal?.addEventListener('abort', done);
+        });
       }
     },
     async resolve(jobKey: Key, outcome: JobOutcome) {

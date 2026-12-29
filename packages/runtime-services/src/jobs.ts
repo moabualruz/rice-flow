@@ -65,6 +65,8 @@ export interface ActivationRequest {
   readonly requestTimeout?: number;
   readonly tenantIds?: readonly string[];
   readonly withLease?: boolean | null;
+  /** Aborts when the worker hung up: the wait ends, and a job already claimed for it is activatable again at once. */
+  readonly signal?: AbortSignal;
 }
 
 /** Default long-poll time when a request gives none (Camunda's default request timeout is 10 s). */
@@ -221,8 +223,13 @@ export function createJobBroker(options: JobBrokerOptions): JobBroker {
         request.maxJobsToActivate,
         request.timeout,
         request.requestTimeout === undefined || request.requestTimeout === 0 ? DEFAULT_REQUEST_TIMEOUT_MS : Math.max(0, request.requestTimeout),
-        { ...(request.tenantIds ? { tenantIds: request.tenantIds } : {}), withLease: request.withLease === true },
+        { ...(request.tenantIds ? { tenantIds: request.tenantIds } : {}), withLease: request.withLease === true, ...(request.signal ? { signal: request.signal } : {}) },
       );
+      if (request.signal?.aborted) {
+        // Nobody receives these jobs. When giving one back fails, its activation still ends with its timeout.
+        await Promise.allSettled(rows.map((row) => store.jobs.resolve(row.jobKey, { kind: 'updateTimeout', timeoutMs: 1 })));
+        return [];
+      }
       return rows.map((row) => toActivatedJob(row, request.fetchVariable));
     },
     async complete(jobKey, body = {}) {
