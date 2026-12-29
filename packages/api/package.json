@@ -41,7 +41,7 @@
     "@moabualruz/rice-flow-store": "0.1.2",
     "@temporalio/client": "1.24.0",
     "@temporalio/worker": "1.24.0",
-    "jose": "6.2.18"
+    "jose": "6.3.1"
   },
   "publishConfig": {
     "access": "restricted"
