@@ -238,3 +238,16 @@ test('a job claimed for a worker that hung up is given back at once', async () =
   assert.equal(job?.jobKey, '90');
   assert.equal(job.retries, 3);
 });
+
+test('a page of failed outcomes does not block the next job or retry in the same pass', async () => {
+  const h = makeHarness();
+  for (let i = 1; i <= 101; i++) await h.jobs.register(request(String(i)), `token-${i}`);
+  await flush();
+  for (let i = 1; i <= 101; i++) {
+    await h.store.jobs.resolve(String(i), { kind: 'complete' });
+    if (i <= 100) h.failOnce.add(`token-${i}`);
+  }
+  assert.equal(await h.jobs.pumpOutcomes(), 1);
+  assert.equal(h.calls.completions[0].taskToken, 'token-101');
+  assert.equal(await h.jobs.pumpOutcomes(), 100);
+});

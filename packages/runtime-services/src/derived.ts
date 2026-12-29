@@ -5,7 +5,17 @@
 // golden recordings settle them: the default sorts, the partition id (1), and which wait states exist. Timer, signal and
 // condition wait states need rows the store does not keep yet, so the wait state search answers job, message and user
 // task waits only.
-import { compileCamundaQuery, compileFilter, type Entity, formatCamundaPage, type Predicate, type RiceFlowStore, StoreError } from '@moabualruz/rice-flow-store';
+import {
+  compileCamundaQuery,
+  compileFilter,
+  type Entity,
+  entitySpec,
+  formatCamundaPage,
+  MAX_LIMIT,
+  type Predicate,
+  type RiceFlowStore,
+  StoreError,
+} from '@moabualruz/rice-flow-store';
 
 type Body = Readonly<Record<string, unknown>> | undefined;
 
@@ -26,6 +36,25 @@ const MESSAGE_TYPES = ['RECEIVE_TASK', 'INTERMEDIATE_CATCH_EVENT', 'BOUNDARY_EVE
 
 export function createDerivedSearchService(options: { readonly store: RiceFlowStore }) {
   const { store } = options;
+
+  /** Page raw rows by their unique key, including fields omitted from Camunda responses. */
+  async function* pages(entity: Entity, where: Predicate) {
+    const { key } = entitySpec(entity);
+    let after: string | undefined;
+    for (;;) {
+      const result = await store.projections.query(entity, {
+        where,
+        sort: [{ field: key, order: 'ASC' }],
+        page: after === undefined ? { mode: 'offset', from: 0, limit: MAX_LIMIT } : { mode: 'after', values: [after], limit: MAX_LIMIT },
+        totalCap: MAX_LIMIT,
+      });
+      const rows = result.rows as readonly Record<string, unknown>[];
+      if (!rows.length) return;
+      yield rows;
+      if (rows.length < MAX_LIMIT) return;
+      after = String(rows[rows.length - 1][key]);
+    }
+  }
 
   /** A Camunda search over one entity with an extra fixed restriction. */
   async function scoped(entity: Entity, body: Body, restriction: Predicate) {
@@ -107,17 +136,14 @@ export function createDerivedSearchService(options: { readonly store: RiceFlowSt
       const chain = await scopeChain(String(task.elementInstanceKey), String(task.processInstanceKey));
       const filter = (body?.filter ?? {}) as Record<string, unknown>;
       const nameFilter = filter.name !== undefined ? compileFilter('variable', { name: filter.name as string }) : undefined;
-      const all = await store.projections.query('variable', {
-        where: and({ kind: 'field', field: 'scopeKey', cond: { in: chain } }, nameFilter),
-        sort: [{ field: 'variableKey', order: 'ASC' }],
-        page: { mode: 'offset', from: 0, limit: 10_000 },
-        totalCap: 10_000,
-      });
+      const where = and({ kind: 'field', field: 'scopeKey', cond: { in: chain } }, nameFilter);
       const winner = new Map<string, Record<string, unknown>>();
-      for (const row of all.rows as unknown as Record<string, unknown>[]) {
-        const name = String(row.name);
-        const current = winner.get(name);
-        if (!current || chain.indexOf(String(row.scopeKey)) < chain.indexOf(String(current.scopeKey))) winner.set(name, row);
+      for await (const rows of pages('variable', where)) {
+        for (const row of rows) {
+          const name = String(row.name);
+          const current = winner.get(name);
+          if (!current || chain.indexOf(String(row.scopeKey)) < chain.indexOf(String(current.scopeKey))) winner.set(name, row);
+        }
       }
       const effective = [...winner.values()];
       const keys = effective.map((r) => String(r.variableKey));
@@ -133,10 +159,15 @@ export function createDerivedSearchService(options: { readonly store: RiceFlowSt
       const allowed = ['elementInstanceKey', 'processInstanceKey', 'rootProcessInstanceKey', 'elementId', 'elementType', 'waitStateType'];
       for (const k of Object.keys(filter)) if (!allowed.includes(k)) invalid(`unknown filter ${k}`);
       const { elementType, waitStateType, ...plain } = filter;
+      // A listener job can hold a receive task, and a message at the boundary belongs to its activity.
+      const others = [...JOB_TYPES, ...MESSAGE_TYPES];
+      const types = Object.entries({ JOB: others, MESSAGE: others, USER_TASK: ['USER_TASK'] }).flatMap(([kind, types]) =>
+        waitStateType === undefined || matches(waitStateType, kind) ? types : [],
+      );
       const where = and(
         eq('state', 'ACTIVE'),
         tenantFilter(opts?.tenantIds),
-        { kind: 'field', field: 'type', cond: { in: [...JOB_TYPES, ...MESSAGE_TYPES, 'USER_TASK'] } },
+        { kind: 'field', field: 'type', cond: { in: types } },
         Object.keys(plain).length > 0 ? compileFilter('elementInstance', plain) : undefined,
         elementType !== undefined ? compileFilter('elementInstance', { type: elementType as string }) : undefined,
       );
@@ -144,67 +175,80 @@ export function createDerivedSearchService(options: { readonly store: RiceFlowSt
       const from = page.from ?? 0;
       const limit = page.limit ?? 100;
       if (!Number.isInteger(from) || from < 0 || !Number.isInteger(limit) || limit < 0 || limit > 10_000) invalid('page from and limit must be non-negative integers');
-      const elements = await store.projections.query('elementInstance', {
-        where,
-        sort: [{ field: 'elementInstanceKey', order: 'ASC' }],
-        page: { mode: 'offset', from: 0, limit: 10_000 },
-        totalCap: 10_000,
-      });
       const items: Record<string, unknown>[] = [];
-      for (const e of elements.rows as unknown as Record<string, unknown>[]) {
-        const details = await waitDetails(e);
-        if (!details) continue;
-        if (waitStateType !== undefined && !matches(waitStateType, String(details.waitStateType))) continue;
-        const definition = e.processDefinitionKey
-          ? ((await store.projections.get('processDefinition', String(e.processDefinitionKey))) as Record<string, unknown> | undefined)
-          : undefined;
-        items.push({
-          rootProcessInstanceKey: e.rootProcessInstanceKey ?? null,
-          processInstanceKey: e.processInstanceKey,
-          elementInstanceKey: e.elementInstanceKey,
-          elementId: e.elementId,
-          elementType: e.type,
-          tenantId: e.tenantId,
-          bpmnProcessId: String(definition?.processDefinitionId ?? e.processDefinitionId ?? ''),
-          details,
+      let totalItems = 0;
+      for await (const elements of pages('elementInstance', where)) {
+        const waits = await waitDetails(elements);
+        const selected = elements.filter((e) => {
+          const details = waits.get(String(e.elementInstanceKey));
+          if (!details || (waitStateType !== undefined && !matches(waitStateType, String(details.waitStateType)))) return false;
+          const index = totalItems++;
+          return index >= from && index < from + limit;
         });
+        const keys = [...new Set(selected.filter((e) => e.processDefinitionKey).map((e) => String(e.processDefinitionKey)))];
+        const definitions = new Map<string, unknown>();
+        if (keys.length) {
+          for await (const rows of pages('processDefinition', { kind: 'field', field: 'processDefinitionKey', cond: { in: keys } })) {
+            for (const row of rows) definitions.set(String(row.processDefinitionKey), row.processDefinitionId);
+          }
+        }
+        for (const e of selected) {
+          items.push({
+            rootProcessInstanceKey: e.rootProcessInstanceKey ?? null,
+            processInstanceKey: e.processInstanceKey,
+            elementInstanceKey: e.elementInstanceKey,
+            elementId: e.elementId,
+            elementType: e.type,
+            tenantId: e.tenantId,
+            bpmnProcessId: String(definitions.get(String(e.processDefinitionKey)) ?? e.processDefinitionId ?? ''),
+            details: waits.get(String(e.elementInstanceKey)),
+          });
+        }
       }
-      return { items: items.slice(from, from + limit), page: { totalItems: items.length, hasMoreTotalItems: false, startCursor: null, endCursor: null } };
+      return { items, page: { totalItems, hasMoreTotalItems: false, startCursor: null, endCursor: null } };
     },
   };
 
-  /** What an active element instance waits on, or undefined when it waits on nothing the store records. */
-  async function waitDetails(element: Record<string, unknown>): Promise<Record<string, unknown> | undefined> {
-    const key = String(element.elementInstanceKey);
-    const type = String(element.type);
-    if (type === 'USER_TASK') {
-      const tasks = await store.projections.query('userTask', {
-        where: and(eq('elementInstanceKey', key), { kind: 'field', field: 'state', cond: { notIn: ['COMPLETED', 'CANCELED'] } }),
-        sort: [{ field: 'userTaskKey', order: 'ASC' }],
-        page: { mode: 'offset', from: 0, limit: 1 },
-        totalCap: 1,
-      });
-      const task = tasks.rows[0] as Record<string, unknown> | undefined;
-      return task ? { waitStateType: 'USER_TASK', taskKey: task.userTaskKey, dueDate: task.dueDate ?? null } : undefined;
+  /** Keep the first open row per element in key order. A job takes precedence over a subscription. */
+  async function waitDetails(elements: readonly Record<string, unknown>[]) {
+    const waits = new Map<string, Record<string, unknown>>();
+    async function collect(entity: Entity, keys: string[], state: Predicate, details: (row: Record<string, unknown>) => Record<string, unknown>) {
+      if (!keys.length) return;
+      const where = and({ kind: 'field', field: 'elementInstanceKey', cond: { in: keys } }, state);
+      for await (const rows of pages(entity, where)) {
+        for (const row of rows) {
+          const key = String(row.elementInstanceKey);
+          if (!waits.has(key)) waits.set(key, details(row));
+        }
+      }
     }
-    const jobs = await store.projections.query('job', {
-      where: and(eq('elementInstanceKey', key), { kind: 'field', field: 'state', cond: { notIn: ['COMPLETED', 'CANCELED', 'ERROR_THROWN'] } }),
-      sort: [{ field: 'jobKey', order: 'ASC' }],
-      page: { mode: 'offset', from: 0, limit: 1 },
-      totalCap: 1,
-    });
-    const job = jobs.rows[0] as Record<string, unknown> | undefined;
-    if (job) {
-      return { waitStateType: 'JOB', jobKey: job.jobKey, jobType: job.type, jobKind: job.kind, listenerEventType: job.listenerEventType ?? null, retries: job.retries ?? null };
-    }
-    const subs = await store.projections.query('messageSubscription', {
-      where: and(eq('elementInstanceKey', key), eq('messageSubscriptionState', 'CREATED')),
-      sort: [{ field: 'messageSubscriptionKey', order: 'ASC' }],
-      page: { mode: 'offset', from: 0, limit: 1 },
-      totalCap: 1,
-    });
-    const sub = subs.rows[0] as Record<string, unknown> | undefined;
-    return sub ? { waitStateType: 'MESSAGE', messageName: sub.messageName, correlationKey: sub.correlationKey ?? null } : undefined;
+    const tasks: string[] = [];
+    const jobs: string[] = [];
+    for (const e of elements) (e.type === 'USER_TASK' ? tasks : jobs).push(String(e.elementInstanceKey));
+    await collect('userTask', tasks, { kind: 'field', field: 'state', cond: { notIn: ['COMPLETED', 'CANCELED'] } }, (task) => ({
+      waitStateType: 'USER_TASK',
+      taskKey: task.userTaskKey,
+      dueDate: task.dueDate ?? null,
+    }));
+    await collect('job', jobs, { kind: 'field', field: 'state', cond: { notIn: ['COMPLETED', 'CANCELED', 'ERROR_THROWN'] } }, (job) => ({
+      waitStateType: 'JOB',
+      jobKey: job.jobKey,
+      jobType: job.type,
+      jobKind: job.kind,
+      listenerEventType: job.listenerEventType ?? null,
+      retries: job.retries ?? null,
+    }));
+    await collect(
+      'messageSubscription',
+      jobs.filter((key) => !waits.has(key)),
+      eq('messageSubscriptionState', 'CREATED'),
+      (sub) => ({
+        waitStateType: 'MESSAGE',
+        messageName: sub.messageName,
+        correlationKey: sub.correlationKey ?? null,
+      }),
+    );
+    return waits;
   }
 }
 
@@ -215,7 +259,7 @@ function matches(filter: unknown, value: string): boolean {
   if (f.$eq !== undefined && f.$eq !== value) return false;
   if (f.$neq !== undefined && f.$neq === value) return false;
   if (f.$in !== undefined && !f.$in.includes(value)) return false;
-  if (f.$notIn !== undefined && f.$notIn.includes(value)) return false;
+  if (f.$notIn?.includes(value)) return false;
   return true;
 }
 

@@ -7,6 +7,12 @@ import { compareKeys } from './keys.js';
 import type { Condition, Scalar } from './query.js';
 import { parseInstant } from './rows.js';
 
+/** Keep at most limit UTF-16 units without splitting a supplementary character. */
+export function textPrefix(value: string, limit: number): string {
+  if (value.length <= limit) return value;
+  return value.slice(0, (value.codePointAt(limit - 1) ?? 0) > 0xffff ? limit - 1 : limit);
+}
+
 /** Compare by Unicode code point (UTF-8 byte order), as PostgreSQL `COLLATE "C"` and OpenSearch keyword sort do. */
 export function compareCodePoints(a: string, b: string): number {
   const x = Array.from(a);

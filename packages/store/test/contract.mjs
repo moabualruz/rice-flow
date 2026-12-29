@@ -14,7 +14,19 @@ const T0 = Date.parse('2026-01-01T00:00:00.000Z');
 
 export function makeClock() {
   let now = T0;
-  return { now: () => now, advance: (ms) => (now += ms), set: (ms) => (now = ms) };
+  let tick = 0;
+  return {
+    tick: (ms) => {
+      tick = ms;
+    },
+    now: () => {
+      const value = now;
+      now += tick;
+      return value;
+    },
+    advance: (ms) => (now += ms),
+    set: (ms) => (now = ms),
+  };
 }
 
 async function rejectsCode(promise, code) {
@@ -286,6 +298,23 @@ export function runContract(name, factory) {
       assert.equal((await store.projections.get('elementInstance', '31')).incidentKey, null);
     });
 
+    withStore('variable previews stop before a split surrogate pair', async (store) => {
+      const prefix = 'x'.repeat(8189);
+      const value = `${prefix}😀tail`;
+      await store.projections.apply(
+        [
+          rec('processInstance', 'activated', '40', 1, { value: { bpmnProcessId: 'order' } }),
+          rec('variable', 'created', '44', 2, { scopeKey: '40', value: { name: 'blob', value } }, '40'),
+        ],
+        CONTEXT,
+      );
+      const row = await store.projections.get('variable', '44');
+      assert.equal(row.value.length, 8190);
+      assert.equal(row.value, `"${prefix}`);
+      assert.equal(row.fullValue, JSON.stringify(value));
+      assert.equal(row.isTruncated, true);
+    });
+
     withStore('user tasks and long variables project with Camunda defaults', async (store) => {
       const pik = '40';
       const long = 'x'.repeat(9000);
@@ -327,6 +356,17 @@ export function runContract(name, factory) {
       );
       assert.equal(await store.projections.get('processDefinition', '1'), undefined);
       assert.equal(await store.projections.get('processDefinition', '2'), undefined);
+    });
+
+    withStore('concurrent deployments leave only the highest version latest', async (store) => {
+      const deploy = (version) => store.projections.write([{ entity: 'processDefinition', row: pdef(String(version), 'a', version) }]);
+      await Promise.all([deploy(2), deploy(3)]);
+      await deploy(1);
+      const rows = await Promise.all(['1', '2', '3'].map((key) => store.projections.get('processDefinition', key)));
+      assert.deepEqual(
+        rows.map((row) => row.latest),
+        [false, false, true],
+      );
     });
 
     withStore('definition versions are unique per id and tenant, and the latest flag follows the highest version', async (store) => {
@@ -420,6 +460,10 @@ export function runContract(name, factory) {
           },
         },
       ]);
+      for (const processInstanceKey of [{ $exists: false }, { $neq: '10' }, { $notIn: ['10'] }]) {
+        const page = await store.projections.search('decisionInstance', { filter: { processInstanceKey } });
+        assert.deepEqual(keysOf(page, 'decisionEvaluationInstanceKey'), ['800-1']);
+      }
       assert.equal(await store.projections.deleteDecisionInstance('800'), 1);
       assert.equal(await store.projections.get('decisionInstance', '800-1'), undefined);
       assert.equal(await store.projections.deleteDecisionInstance('800'), 0);
@@ -462,6 +506,17 @@ export function runContract(name, factory) {
       await store.seed(instances.map((row, i) => up('processInstance', row, row.processInstanceKey, i + 1)));
     };
     const search = (store, body) => store.projections.search('processInstance', body);
+
+    withStore('instance filters keep numeric key order across pages', async (store) => {
+      await store.seed(['10', '2', '99', '9007199254740993'].map((key) => up('variable', variable(key, key === '99' ? '3' : '12', '12', key, '1'))));
+      const find = (processInstanceKey, page) => store.projections.search('variable', { filter: { processInstanceKey }, page });
+      const first = await find('12', { limit: 2 });
+      assert.deepEqual(keysOf(first, 'variableKey'), ['2', '10']);
+      const last = await find('12', { after: first.page.endCursor, limit: 2 });
+      assert.deepEqual(keysOf(last, 'variableKey'), ['9007199254740993']);
+      assert.deepEqual(keysOf(await find('12', { before: last.page.startCursor, limit: 2 }), 'variableKey'), ['2', '10']);
+      assert.deepEqual(keysOf(await find({ $lt: '12' }), 'variableKey'), ['99']);
+    });
 
     withStore('default sort is the key ascending, numerically', async (store) => {
       await seed(store);
@@ -845,6 +900,19 @@ export function runContract(name, factory) {
       const page = await store.projections.search('job', { filter: { type: 'pay' } });
       assert.deepEqual(keysOf(page, 'jobKey'), ['10']);
       assert.ok(!('taskToken' in page.items[0]));
+    });
+
+    withStore('a batch lease starts after selection on the store clock', async (store, clock) => {
+      for (const key of ['1', '2']) await store.jobs.insert(job(key));
+      clock.tick(500);
+      const rows = await store.jobs.claim('pay', 'worker', 2, 1000, 0, { withLease: true });
+      assert.equal(rows.length, 2);
+      for (const row of rows) {
+        assert.equal(row.deadline, iso(T0 + 1500));
+        assert.equal(row.lastUpdateTime, iso(T0 + 500));
+        assert.deepEqual(await store.projections.get('job', row.jobKey), row);
+      }
+      assert.ok(rows[0].leaseToken && rows[0].leaseToken !== rows[1].leaseToken);
     });
 
     withStore('claim leases by priority then key and never hands a leased job out twice', async (store, clock) => {
@@ -1462,6 +1530,8 @@ export function runContract(name, factory) {
       const items = await store.projections.search('batchOperationItem', { filter: { batchOperationKey: '8000' } });
       assert.equal(items.items.length, 1);
       assert.equal(items.items[0]?.itemKey, '9001');
+      const byInstance = await store.projections.search('batchOperationItem', { filter: { processInstanceKey: '9001' } });
+      assert.equal(byInstance.items[0]?.itemKey, '9001');
       assert.equal(items.items[0]?.state, 'COMPLETED');
     });
   });

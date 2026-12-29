@@ -8,7 +8,8 @@ API servers and activity workers, never in the workflow sandbox.
 - `createJobBroker`: `register` is the `rf.job` body (job row plus the activity's task token, then async completion);
   `activate` answers `POST /v2/jobs/activation` with Camunda activated jobs (long poll, `fetchVariable`, tenants, job
   leasing); `complete`, `fail` and `throwError` resolve the row; `pumpOutcomes` hands pending outcomes to Temporal and
-  acknowledges them. Failures with retries left stay with the broker; the last failure reaches the workflow, which raises
+  acknowledges them. Each pass continues past failed handovers to other jobs and retries failed handovers on the next
+  pass. Failures with retries left stay with the broker; the last failure reaches the workflow, which raises
   the JOB_NO_RETRIES incident.
 - `createMessageRouter`: `publish`, `correlate` (the new instance first in the response) and `broadcastSignal`; deliveries
   go through the `deliverMessage` Update or update-with-start of `pi-<key>`; a rejection re-routes or re-buffers; `sweep`
@@ -33,10 +34,11 @@ API servers and activity workers, never in the workflow sandbox.
   documentation leaves open are marked PROVISIONAL in the source until the golden recordings settle them.
 - `createDerivedSearchService`: correlated message subscriptions (a store entity the correlation table writes on every
   correlation), variable names per process definition, a user task's local and effective variables (the innermost scope
-  wins), and element instance wait states (jobs, messages and user tasks; timer, signal and condition waits need rows
-  the store does not keep yet).
+  wins across all pages), and element instance wait states (jobs, messages and user tasks; timer, signal and condition
+  waits need rows the store does not keep yet). Wait state totals count all matches before paging.
+- `createHistoryService`: sequence flow history includes every taken flow in ascending flow key order.
 - `createDecisionActivity` (`rf.decision`): evaluates through the injected DMN evaluator (C2) and writes decision
-  instance rows.
+  instance rows. For a repeated rule id, the matched rule index is the first position in the table.
 - `createRuntimeServices` wires all of them; `./temporal` holds the Temporal ports (`createTemporalGateway`,
   `createTemporalCompletion`, `createTemporalSchedules`) and `createRuntimeActivities` for the worker. Wire names, Schedule ids and the timer start Schedule upsert come from
   rice-flow-bpmn-temporal.

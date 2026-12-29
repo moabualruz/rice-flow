@@ -5,7 +5,8 @@
 // - `claim` long-polls up to `waitMs` for activatable jobs of a type: state not terminal, retries above zero, no live
 //   activation (`deadline` null or past) and no pending retry back-off (`retryAt` null or past). Higher priority first,
 //   then key order. Concurrent claims never return the same job (PostgreSQL: `FOR UPDATE SKIP LOCKED`). A claim sets
-//   `worker` and `deadline = now + leaseMs`; an expired activation makes the job activatable again.
+//   `worker` and `deadline = now + leaseMs`. The store reads its clock once for the batch after selection.
+//   An expired activation makes the job activatable again.
 // - Job leasing (Camunda 8.10, opt in): a claim `withLease` gives each activation a distinct opaque `leaseToken`. A
 //   complete, fail or error carrying a token other than the current activation's is refused (`invalid-state`). A job
 //   once activated with a lease is served only to leasing claims.

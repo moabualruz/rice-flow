@@ -24,13 +24,18 @@ function lit(name: string): string {
   return `'${name.replace(/'/g, "''")}'`;
 }
 
-export function rawExpr(alias: string, field: string): string {
+export function rawExpr(alias: string, field: string, entity?: Entity): string {
+  if (entity) {
+    const spec = entitySpec(entity);
+    if (field === spec.instanceField) return `${alias}.process_instance_key`;
+    if (field === spec.key) return `${alias}.key`;
+  }
   return `${alias}.data->>${lit(field)}`;
 }
 
 /** The typed, comparable expression of a scalar field. */
-export function typedExpr(S: string, alias: string, field: string, spec: FieldSpec): string {
-  const raw = rawExpr(alias, field);
+export function typedExpr(S: string, alias: string, field: string, spec: FieldSpec, entity: Entity): string {
+  const raw = field === entitySpec(entity).key ? `${alias}.key` : rawExpr(alias, field, entity);
   switch (spec.type) {
     case 'key':
       return `(${raw})::numeric`;
@@ -99,14 +104,16 @@ const RANGE: readonly [keyof Condition, string][] = [
   ['lte', '<='],
 ];
 
-function scalarCondition(S: string, params: Params, alias: string, field: string, spec: FieldSpec, cond: Condition): string[] {
-  const e = typedExpr(S, alias, field, spec);
-  const raw = rawExpr(alias, field);
+function scalarCondition(S: string, params: Params, alias: string, entity: Entity, field: string, spec: FieldSpec, cond: Condition): string[] {
+  const e = typedExpr(S, alias, field, spec, entity);
+  const raw = rawExpr(alias, field, entity);
   const parts: string[] = [];
   if (cond.exists !== undefined) parts.push(cond.exists ? `${raw} IS NOT NULL` : `${raw} IS NULL`);
-  if (cond.eq !== undefined) parts.push(`${e} = ${typedParam(S, params, spec, cond.eq)}`);
+  // Validated keys have one decimal spelling. Equality can use the text index, ranges stay numeric.
+  const instance = field === entitySpec(entity).instanceField;
+  if (cond.eq !== undefined) parts.push(instance ? `${raw} = ${params.add(String(cond.eq))}::text` : `${e} = ${typedParam(S, params, spec, cond.eq)}`);
   if (cond.neq !== undefined) parts.push(`${e} IS DISTINCT FROM ${typedParam(S, params, spec, cond.neq)}`);
-  if (cond.in !== undefined) parts.push(`${e} = ANY(${arrayParam(S, params, spec, cond.in)})`);
+  if (cond.in !== undefined) parts.push(instance ? `${raw} = ANY(${params.add(cond.in.map(String))}::text[])` : `${e} = ANY(${arrayParam(S, params, spec, cond.in)})`);
   if (cond.notIn !== undefined) parts.push(`(${raw} IS NULL OR NOT (${e} = ANY(${arrayParam(S, params, spec, cond.notIn)})))`);
   if (cond.like !== undefined) parts.push(`(${raw}) COLLATE "C" LIKE ${params.add(likePattern(cond.like))} ESCAPE '\\'`);
   for (const [name, op] of RANGE) {
@@ -211,7 +218,7 @@ export function predicateSql(S: string, params: Params, alias: string, entity: E
     case 'field': {
       const spec = fieldSpec(entity, p.field);
       if (spec.type === 'json') throw new StoreError('invalid-query', `${entity}.${p.field} is not filterable`);
-      const parts = spec.type === 'list' ? listCondition(params, alias, p.field, p.cond) : scalarCondition(S, params, alias, p.field, spec, p.cond);
+      const parts = spec.type === 'list' ? listCondition(params, alias, p.field, p.cond) : scalarCondition(S, params, alias, entity, p.field, spec, p.cond);
       return parts.length === 0 ? 'TRUE' : `(${parts.join(' AND ')})`;
     }
     case 'containsAll':
@@ -219,7 +226,7 @@ export function predicateSql(S: string, params: Params, alias: string, entity: E
       return `coalesce(${alias}.data->${lit(p.field)}, '[]'::jsonb) @> ${params.add(JSON.stringify(p.values))}::jsonb`;
     case 'related': {
       const r = `r${++aliasSeq}`;
-      const on = p.on.map(([local, remote]) => `${rawExpr(r, remote)} = ${rawExpr(alias, local)}`).join(' AND ');
+      const on = p.on.map(([local, remote]) => `${rawExpr(r, remote, p.entity)} = ${rawExpr(alias, local, entity)}`).join(' AND ');
       return `EXISTS (SELECT 1 FROM ${S}.rf_entity ${r} WHERE ${r}.entity = ${params.add(p.entity)} AND ${on} AND ${predicateSql(S, params, r, p.entity, p.where)})`;
     }
     case 'latest': {
@@ -236,7 +243,7 @@ function orderBy(S: string, alias: string, entity: Entity, sort: readonly SortSp
   return sort
     .map((s) => {
       const asc = (s.order === 'ASC') !== reverse;
-      return `${typedExpr(S, alias, s.field, fieldSpec(entity, s.field))} ${asc ? 'ASC' : 'DESC'} NULLS ${reverse ? 'FIRST' : 'LAST'}`;
+      return `${typedExpr(S, alias, s.field, fieldSpec(entity, s.field), entity)} ${asc ? 'ASC' : 'DESC'} NULLS ${reverse ? 'FIRST' : 'LAST'}`;
     })
     .join(', ');
 }
@@ -252,11 +259,11 @@ function keyset(S: string, params: Params, alias: string, entity: Entity, sort: 
     for (let j = 0; j < i; j++) {
       const spec = fieldSpec(entity, sort[j].field);
       const v = values[j];
-      parts.push(v === null ? `${rawExpr(alias, sort[j].field)} IS NULL` : `${typedExpr(S, alias, sort[j].field, spec)} = ${typedParam(S, params, spec, v)}`);
+      parts.push(v === null ? `${rawExpr(alias, sort[j].field, entity)} IS NULL` : `${typedExpr(S, alias, sort[j].field, spec, entity)} = ${typedParam(S, params, spec, v)}`);
     }
     const spec = fieldSpec(entity, sort[i].field);
-    const e = typedExpr(S, alias, sort[i].field, spec);
-    const raw = rawExpr(alias, sort[i].field);
+    const e = typedExpr(S, alias, sort[i].field, spec, entity);
+    const raw = rawExpr(alias, sort[i].field, entity);
     const v = values[i];
     const greater = (sort[i].order === 'ASC') === after;
     if (after) {

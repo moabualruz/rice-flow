@@ -75,3 +75,21 @@ test('an older indexed row never overwrites a newer one (external versions)', as
     await ctx.close();
   }
 });
+
+test('a large XML file and a long keyword do not block the next document on an existing index', async () => {
+  const ctx = await freshStore({ searchSync: 'manual' });
+  try {
+    await ctx.backend.ensure();
+    const xml = '界'.repeat(12000);
+    await ctx.store.projections.write([
+      { entity: 'processDefinition', row: { ...pdef('1', 'Order'), xml, versionTag: xml } },
+      { entity: 'processDefinition', row: pdef('2', 'Shipping') },
+    ]);
+    assert.equal(await ctx.store.syncSearch(), 2);
+    await ctx.backend.refresh();
+    assert.equal((await ctx.backend.get('processDefinition', '1')).xml, xml);
+    assert.equal((await ctx.backend.get('processDefinition', '2')).name, 'Shipping');
+  } finally {
+    await ctx.close();
+  }
+});

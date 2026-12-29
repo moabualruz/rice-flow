@@ -40,7 +40,7 @@ import type {
   SweepResult,
 } from '../correlation.js';
 import { type Entity, type EntityRow, entitySpec } from '../entities.js';
-import { StoreError } from '../errors.js';
+import { BulkError, StoreError } from '../errors.js';
 import { type JobInsert, type JobOutcome, type JobRow, type JobTable, type PendingOutcome, TERMINAL_JOB_STATES } from '../jobs.js';
 import { assertKey, assertKeyCount, compareKeys, type Key, type KeyBlock, makeBlock } from '../keys.js';
 import type { AggregateGroup, AggregateSpec, BackendPage, ExternalSearchBackend, NormalizedQuery, Predicate, Scalar, SearchBackend } from '../query.js';
@@ -222,6 +222,14 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
       .filter((v): v is string => typeof v === 'string' && v.length > 0)
       .join(' ');
 
+  /** Queue only changed rows, in the same statement as the update. */
+  function withOutbox(update: string): string {
+    return external
+      ? `WITH changed AS (${update} RETURNING e.entity, e.key)
+      INSERT INTO ${S}.rf_search_outbox (entity, key) SELECT entity, key FROM changed`
+      : update;
+  }
+
   async function putRow(c: Client, entity: Entity, row: Record<string, unknown>): Promise<void> {
     const spec = entitySpec(entity);
     const key = row[spec.key] as string;
@@ -235,18 +243,26 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
     if (external) await c.query(`INSERT INTO ${S}.rf_search_outbox (entity, key) VALUES ($1, $2)`, [entity, key]);
   }
 
-  /** Set the `latest` flag on every version of one definition group (a `versionGroup` id). */
+  async function lockGroups(c: Client, groups: Set<string>): Promise<void> {
+    for (const g of [...groups].sort()) await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 13))', [`${S}:${g}`]);
+  }
+
+  /** Writers hold the group lock before inserting, including when the group was empty.
+   * The update itself locks the rows whose flags change. */
   async function refreshLatest(c: Client, g: string): Promise<void> {
     const [entity, id, tenantId] = JSON.parse(g) as [Entity, string, string];
     if (!LATEST_FLAGGED.includes(entity)) return;
-    const idField = VERSIONED[entity] as string;
-    const members = await c.query(`SELECT data FROM ${S}.rf_entity WHERE entity = $1 AND data->>$2 = $3 AND data->>'tenantId' = $4 FOR UPDATE`, [entity, idField, id, tenantId]);
-    if (members.rows.length === 0) return;
-    const top = Math.max(...members.rows.map((m) => Number(m.data.version)));
-    for (const { data } of members.rows) {
-      const latest = Number(data.version) === top;
-      if (data.latest !== latest) await putRow(c, entity, { ...data, latest });
-    }
+    // Both literals are fixed by the entity schema and match the partial version index.
+    const group = `entity = '${entity}' AND data->>'${VERSIONED[entity]}' = $1 AND data->>'tenantId' = $2`;
+    const top = await c.query(`SELECT (data->>'version')::int AS version FROM ${S}.rf_entity WHERE ${group} ORDER BY (data->>'version')::int DESC LIMIT 1`, [id, tenantId]);
+    if (!top.rows.length) return;
+    const latest = "(data->>'version')::int = $3";
+    await c.query(
+      withOutbox(`UPDATE ${S}.rf_entity e SET data = jsonb_set(data, '{latest}', to_jsonb(${latest}))
+        WHERE ${group} AND (${latest} OR data->'latest' IS DISTINCT FROM 'false'::jsonb)
+          AND data->'latest' IS DISTINCT FROM to_jsonb(${latest})`),
+      [id, tenantId, top.rows[0].version],
+    );
   }
 
   async function getRow<E extends Entity>(c: Client | pg.Pool, entity: E, key: string, lock = false): Promise<EntityRow<E> | undefined> {
@@ -313,12 +329,12 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
     if (!external) return 0;
     const backend = external;
     let total = 0;
+    let refusal: BulkError | undefined;
+    let after = '0';
     for (;;) {
       const n = await rawTx(async (c) => {
-        const taken = await c.query(
-          `DELETE FROM ${S}.rf_search_outbox WHERE id IN (SELECT id FROM ${S}.rf_search_outbox ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED) RETURNING id, entity, key`,
-        );
-        if (taken.rows.length === 0) return 0;
+        const taken = await c.query(`SELECT id, entity, key FROM ${S}.rf_search_outbox WHERE id > $1 ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED`, [after]);
+        if (taken.rows.length === 0) return undefined;
         const latest = new Map<string, { entity: Entity; key: string; version: number }>();
         for (const r of taken.rows) {
           const ref = `${r.entity}\u0000${r.key}`;
@@ -332,14 +348,31 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
         );
         const found = new Map(rows.rows.map((r) => [`${r.entity}\u0000${r.key}`, r.data as EntityRow<Entity>]));
         const present = refs.filter((r) => found.has(`${r.entity}\u0000${r.key}`));
-        await backend.upsert(present.map((r) => ({ entity: r.entity, key: r.key, row: found.get(`${r.entity}\u0000${r.key}`) as EntityRow<Entity>, version: r.version })));
-        await backend.remove(refs.filter((r) => !found.has(`${r.entity}\u0000${r.key}`)).map((r) => [r.entity, r.key, r.version] as const));
-        return refs.length;
+        const absent = refs.filter((r) => !found.has(`${r.entity}\u0000${r.key}`));
+        const retry = new Set<number>();
+        let failure: BulkError | undefined;
+        async function send(batch: typeof refs, write: () => Promise<void>) {
+          try {
+            await write();
+          } catch (error) {
+            if (!(error instanceof BulkError)) throw error;
+            failure = error;
+            for (const i of error.failed) retry.add(batch[i].version);
+          }
+        }
+        await send(present, () => backend.upsert(present.map((r) => ({ ...r, row: found.get(`${r.entity}\u0000${r.key}`) as EntityRow<Entity> }))));
+        await send(absent, () => backend.remove(absent.map((r) => [r.entity, r.key, r.version] as const)));
+        const done = taken.rows.filter((r) => !retry.has(Number(r.id)));
+        await c.query(`DELETE FROM ${S}.rf_search_outbox WHERE id = ANY($1::bigint[])`, [done.map((r) => r.id)]);
+        return { count: refs.length - retry.size, last: taken.rows[taken.rows.length - 1].id, failure };
       });
-      total += n;
-      if (n === 0) break;
+      if (!n) break;
+      total += n.count;
+      after = n.last;
+      refusal ??= n.failure;
     }
     if (total > 0 && immediate) await backend.refresh();
+    if (refusal) throw refusal;
     return total;
   }
 
@@ -449,7 +482,7 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
           const g = row ? versionGroup(write.entity, row) : undefined;
           if (g) groups.add(g);
         }
-        for (const g of [...groups].sort()) await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 13))', [`${S}:${g}`]);
+        await lockGroups(c, groups);
         for (const { write, key } of planned) {
           if ('delete' in write) continue;
           const idField = VERSIONED[write.entity];
@@ -596,14 +629,17 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
          ORDER BY (data->>'priority')::int DESC, (data->>'jobKey')::numeric LIMIT $4 FOR UPDATE SKIP LOCKED`,
         params,
       );
-      const out: JobRow[] = [];
-      for (const { data } of r.rows) {
-        if (!isClaimable(data as JobRow, now, withLease)) continue;
-        const claimed = claimJob(data as JobRow, worker, lease, now, withLease ? randomUUID() : null);
-        await putRow(c, 'job', claimed as unknown as Record<string, unknown>);
-        out.push(claimed);
-      }
-      return out;
+      const candidates = r.rows.map(({ data }) => data as JobRow).filter((row) => isClaimable(row, now, withLease));
+      if (!candidates.length) return [];
+      const at = clock();
+      const claimed = candidates.map((row) => claimJob(row, worker, lease, at, withLease ? randomUUID() : null));
+      await c.query(
+        withOutbox(`UPDATE ${S}.rf_entity e SET data = jobs.data, search_text = jobs.search_text
+          FROM unnest($1::text[], $2::jsonb[], $3::text[]) AS jobs(key, data, search_text)
+          WHERE e.entity = 'job' AND e.key = jobs.key`),
+        [claimed.map((row) => row.jobKey), claimed.map(json), claimed.map((row) => searchText('job', row))],
+      );
+      return claimed;
     });
   }
 
@@ -1081,10 +1117,11 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
         for (const { entity, row } of rows) {
           const valid = validateRow(entity, row);
           rowKey(entity, valid);
-          await putRow(c, entity, valid as Record<string, unknown>);
           const g = versionGroup(entity, valid as Record<string, unknown>);
           if (g) groups.add(g);
         }
+        await lockGroups(c, groups);
+        for (const { entity, row } of rows) await putRow(c, entity, row as Record<string, unknown>);
         // Seeded definitions get their latest flag like written ones (OpenSearch filters on it).
         for (const g of groups) await refreshLatest(c, g);
       });

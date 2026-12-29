@@ -49,3 +49,36 @@ test('FIRST history keeps all matches and evaluates only the selected output', a
     ],
   );
 });
+
+test('matched rule indexes keep the first duplicate and read rule ids linearly', async (t) => {
+  const size = 64;
+  const ids = Array.from({ length: size }, (_, i) => `rule${i}`);
+  const rules = ids.map((id, i) => `<rule id="${id}"><inputEntry><text>-</text></inputEntry><outputEntry><text>${i}</text></outputEntry></rule>`);
+  const decisionRequirementsXml = fixture('rules.dmn').content.replace(/<rule id="r1">[\s\S]*<\/rule>/, rules.join(''));
+  let reads = 0;
+  // Count accesses to the compiled table as the evaluator builds the history.
+  const entries = Object.entries;
+  t.mock.method(Object, 'entries', (object) => {
+    const table = object?.discount?.logic;
+    if (table?.kind === 'decisionTable' && table.rules.length === size) {
+      table.rules.push({ ...table.rules[0] });
+      for (const rule of table.rules) {
+        const id = rule.id;
+        Object.defineProperty(rule, 'id', {
+          get() {
+            reads++;
+            return id;
+          },
+        });
+      }
+    }
+    return entries(object);
+  });
+  const result = await createDmnDecisionEvaluator().evaluate({ ...request, decisionRequirementsXml, input: { amount: 1 } });
+  assert.equal(result.output, 0);
+  assert.deepEqual(
+    result.decisions[0].matchedRules.map((r) => [r.ruleId, r.ruleIndex]),
+    ids.map((id, i) => [id, i + 1]),
+  );
+  assert.ok(reads > 0 && reads <= size * 4, `${reads} id reads for ${size} rules`);
+});

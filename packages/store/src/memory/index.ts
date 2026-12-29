@@ -301,8 +301,9 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       .filter((row) => row.type === type && isClaimable(row, now, withLease) && (!tenantIds || tenantIds.includes(row.tenantId)))
       .sort((a, b) => b.priority - a.priority || compareKeys(a.jobKey, b.jobKey))
       .slice(0, max);
+    const at = clock();
     return candidates.map((row) => {
-      const claimed = claimJob(row, worker, lease, now, withLease ? randomUUID() : null);
+      const claimed = claimJob(row, worker, lease, at, withLease ? randomUUID() : null);
       jobsTable().set(row.jobKey, claimed);
       return claimed;
     });

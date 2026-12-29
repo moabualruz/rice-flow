@@ -172,3 +172,78 @@ test('user task audit logs search projects user task lifecycle and filters/sorts
   assert.equal(assign.items[0].actorId, 'admin');
   assert.equal(assign.items[0].relatedEntityKey, 'bob');
 });
+
+test('effective variables include a local override beyond the first page', async () => {
+  const h = makeHarness();
+  await instance(h);
+  await h.store.projections.apply(
+    Array.from({ length: 10_001 }, (_, i) =>
+      rec('9000', 10 + i, 'variable', 'created', String(10000 + i), {
+        scopeKey: i === 10000 ? '9002' : '9000',
+        value: { name: i === 10000 ? 'amount' : 'padding', value: i },
+      }),
+    ),
+    CTX('100'),
+  );
+  const result = await h.derived.userTaskEffectiveVariables('9003', {});
+  assert.equal(result.items.find((v) => v.name === 'amount').scopeKey, '9002');
+});
+
+test('wait states count every page and batch only the requested element types', async () => {
+  const h = makeHarness();
+  await instance(h);
+  const { projections } = h.store;
+  await projections.apply(
+    [
+      ...Array.from({ length: 10_000 }, (_, i) =>
+        rec('9000', 10 + i, 'elementInstance', 'activated', String(10000 + i), {
+          elementId: 'review',
+          scopeKey: '9000',
+          value: { bpmnElementType: 'userTask', role: 'activity' },
+        }),
+      ),
+      rec('9000', 10010, 'userTask', 'created', '20000', { elementId: 'review', elementInstanceKey: '19999', value: { headers: {} } }),
+    ],
+    CTX('100'),
+  );
+  const query = projections.query;
+  let taskQueries = 0;
+  const types = new Set();
+  projections.query = async (entity, q) => {
+    if (entity === 'userTask') taskQueries++;
+    const page = await query(entity, q);
+    if (entity === 'elementInstance') for (const row of page.rows) types.add(row.type);
+    return page;
+  };
+  const result = await h.derived.waitStates({ filter: { waitStateType: { $eq: 'USER_TASK' } }, page: { from: 1, limit: 1 } });
+  assert.equal(result.page.totalItems, 2);
+  assert.equal(result.items[0].details.taskKey, '20000');
+  assert.deepEqual([...types], ['USER_TASK']);
+  assert.ok(taskQueries < 20, `${taskQueries} task queries`);
+});
+
+test('a receive task held by a job is found among the job waits', async () => {
+  const h = makeHarness();
+  await instance(h);
+  await h.store.projections.apply(
+    [rec('9000', 10, 'elementInstance', 'activated', '9100', { elementId: 'wait', scopeKey: '9000', value: { bpmnElementType: 'receiveTask', role: 'activity' } })],
+    CTX('100'),
+  );
+  const job = {
+    jobKey: '9101',
+    processInstanceKey: '9000',
+    elementInstanceKey: '9100',
+    elementId: 'wait',
+    bpmnProcessId: 'order',
+    type: 'listener',
+    mode: 'job',
+    retries: 3,
+    headers: {},
+    variables: {},
+  };
+  await h.jobs.register({ processInstanceKey: '9000', tenantId: '<default>', definitionKey: '100', job }, 'token');
+  const found = async (waitStateType) => (await h.derived.waitStates({ filter: { waitStateType } })).items.map((i) => i.elementInstanceKey);
+  assert.deepEqual(await found('JOB'), ['9100']);
+  assert.deepEqual(await found('MESSAGE'), []);
+  assert.deepEqual(await found('NOTHING'), []);
+});

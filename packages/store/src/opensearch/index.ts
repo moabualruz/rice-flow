@@ -7,10 +7,10 @@
 import { compileTextPredicate } from '../camunda.js';
 import { LATEST_FLAGGED } from '../core/apply.js';
 import { ENTITY_NAMES, type Entity, type EntityRow, entitySpec, type FieldSpec } from '../entities.js';
-import { StoreError } from '../errors.js';
+import { BulkError, StoreError } from '../errors.js';
 import { compareKeys } from '../keys.js';
 import type { AggregateGroup, AggregateSpec, BackendPage, Condition, ExternalSearchBackend, NormalizedQuery, Predicate, Scalar, SortSpec, SortValues } from '../query.js';
-import { checkAggregate, fuzzyBudget, JSON_NUMBER, normalizeText, scalarMatches, sortableDecimal, sortGroups, soundex, words } from '../semantics.js';
+import { checkAggregate, fuzzyBudget, JSON_NUMBER, normalizeText, scalarMatches, sortableDecimal, sortGroups, soundex, textPrefix, words } from '../semantics.js';
 import type { RankedHit, RankedTextQuery } from '../store.js';
 
 export interface OpenSearchOptions {
@@ -31,6 +31,7 @@ export interface OpenSearchBackend extends ExternalSearchBackend {
 }
 
 type Json = Record<string, unknown>;
+const KEYWORD = { type: 'keyword', ignore_above: 8191 };
 const MAX_TERMS = 65_536;
 
 const F = (field: string) => `f.${field}`;
@@ -53,7 +54,7 @@ const escapeWildcard = (literal: string) => literal.replace(/[\\*?]/g, (c) => `\
 function fieldMapping(spec: FieldSpec): Json | undefined {
   switch (spec.type) {
     case 'key':
-      return { type: 'long', fields: { s: { type: 'keyword' } } };
+      return { type: 'long', fields: { s: KEYWORD } };
     case 'int':
       return { type: 'long' };
     case 'bool':
@@ -63,7 +64,7 @@ function fieldMapping(spec: FieldSpec): Json | undefined {
     case 'json':
       return undefined;
     default:
-      return { type: 'keyword' };
+      return KEYWORD;
   }
 }
 
@@ -71,18 +72,19 @@ function mappings(entity: Entity): Json {
   const spec = entitySpec(entity);
   const f: Json = {};
   for (const [name, field] of Object.entries(spec.fields)) {
+    if (field.storedOnly) continue;
     const m = fieldMapping(field);
     if (m) f[name] = m;
     // Numeric variable values as an exact, byte-ordered string (a double would merge 2^53 and 2^53 + 1).
-    if (field.type === 'value') f[`${name}__num`] = { type: 'keyword' };
+    if (field.type === 'value') f[`${name}__num`] = KEYWORD;
   }
   const t: Json = {};
   for (const name of spec.text) {
     t[name] = {
       properties: {
-        words: { type: 'keyword' },
-        fold: { type: 'keyword' },
-        soundex: { type: 'keyword' },
+        words: KEYWORD,
+        fold: KEYWORD,
+        soundex: KEYWORD,
         text: { type: 'text', analyzer: 'rf_english' },
       },
     };
@@ -103,7 +105,7 @@ export function document(entity: Entity, row: EntityRow<Entity>): Json {
   const f: Json = {};
   for (const [name, field] of Object.entries(spec.fields)) {
     const v = source[name];
-    if (field.type === 'json' || v === undefined || v === null) continue;
+    if (field.storedOnly || field.type === 'json' || v === undefined || v === null) continue;
     if (field.type === 'list' && Array.isArray(v) && v.length === 0) continue;
     f[name] = v;
     if (field.type === 'value' && typeof v === 'string' && JSON_NUMBER.test(v)) f[`${name}__num`] = sortableDecimal(v);
@@ -164,7 +166,7 @@ function listCondition(path: string, cond: Condition): Json[] {
 
 function condition(entity: Entity, field: string, cond: Condition): Json[] {
   const spec = entitySpec(entity).fields[field];
-  if (!spec || spec.type === 'json') throw new StoreError('invalid-query', `${entity}.${field} is not filterable`);
+  if (!spec || spec.storedOnly || spec.type === 'json') throw new StoreError('invalid-query', `${entity}.${field} is not filterable`);
   const path = F(field);
   const out: Json[] = [];
   const v = (x: Scalar) => scalar(spec, x);
@@ -212,7 +214,7 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
     if (response.status >= 500) {
       const error = json.error as { root_cause?: { reason?: string }[]; reason?: string } | undefined;
       const reason = error?.root_cause?.[0]?.reason ?? error?.reason ?? '';
-      throw new StoreError('unavailable', `OpenSearch ${method} ${path} answered ${response.status}${reason ? `: ${reason.slice(0, 300)}` : ''}`);
+      throw new StoreError('unavailable', `OpenSearch ${method} ${path} answered ${response.status}${reason ? `: ${textPrefix(reason, 300)}` : ''}`);
     }
     return { status: response.status, json };
   }
@@ -226,7 +228,7 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
   async function search(entity: Entity, body: Json): Promise<Json> {
     const r = await call('POST', `/${index(entity)}/_search`, body);
     if (r.status >= 400) {
-      const reason = JSON.stringify((r.json.error as Json | undefined)?.root_cause ?? r.json.error ?? r.json).slice(0, 300);
+      const reason = textPrefix(JSON.stringify((r.json.error as Json | undefined)?.root_cause ?? r.json.error ?? r.json), 300);
       throw new StoreError(r.status === 400 ? 'invalid-query' : 'unavailable', `OpenSearch search failed: ${reason}`);
     }
     // OpenSearch answers 200 with what it found when shards fail or time runs out: that is not the whole result.
@@ -242,13 +244,11 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
     if (r.status >= 400) throw new StoreError('unavailable', `OpenSearch bulk failed: ${r.status}`);
     const items = r.json.items as { index?: BulkResult; delete?: BulkResult }[] | undefined;
     if (!Array.isArray(items) || items.length !== actions) throw new StoreError('unavailable', 'OpenSearch bulk failed: the answer does not account for every document');
-    const failed = items
-      .filter((i) => {
-        const status = i.index?.status ?? i.delete?.status ?? 500;
-        return status >= 400 && status !== 409 && !(i.delete && status === 404);
-      })
-      .map((i) => i.index ?? i.delete ?? i);
-    if (failed.length > 0) throw new StoreError('unavailable', `OpenSearch bulk failed: ${JSON.stringify(failed[0]).slice(0, 300)}`);
+    const failed = items.flatMap((item, i) => {
+      const status = item.index?.status ?? item.delete?.status;
+      return status !== undefined && ((status >= 200 && status < 300) || status === 409 || (item.delete && status === 404)) ? [] : [i];
+    });
+    if (failed.length) throw new BulkError(`OpenSearch bulk failed: ${textPrefix(JSON.stringify(items[failed[0]]), 300)}`, failed);
   }
 
   // Key fields aggregate on their keyword copy, so 64-bit values never pass through a JSON number.
@@ -278,7 +278,7 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
     }
   }
 
-  function text(entity: Entity, p: Extract<Predicate, { kind: 'text' }>): Json {
+  function text(p: Extract<Predicate, { kind: 'text' }>): Json {
     const any = (make: (field: string) => Json): Json => bool({ should: p.fields.map(make), minimum_should_match: 1 });
     if (p.language !== undefined) {
       if (p.language !== 'english') throw new StoreError('unsupported', `the OpenSearch backend has the english text configuration only, not ${p.language}`);
@@ -328,16 +328,16 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
         return values.length === 0 ? MATCH_NONE : { terms: { [F(local)]: values.map(String) } };
       }
       case 'latest':
-        // The primary store maintains the `latest` flag on definition rows (it writes every version of a group), so the
+        // The primary store maintains the `latest` flag on definition rows, so the
         // latest-version filter is one term, never one clause per group.
         if (!(LATEST_FLAGGED as readonly string[]).includes(entity)) throw new StoreError('unsupported', `${entity} has no latest-version flag`);
         return { term: { [F('latest')]: true } };
       case 'text':
-        return text(entity, p);
+        return text(p);
     }
   }
 
-  function sortClause(entity: Entity, sort: readonly SortSpec[], reverse: boolean): Json[] {
+  function sortClause(sort: readonly SortSpec[], reverse: boolean): Json[] {
     return sort.map((s) => {
       const asc = (s.order === 'ASC') !== reverse;
       return { [F(s.field)]: { order: asc ? 'asc' : 'desc', missing: reverse ? '_first' : '_last', unmapped_type: 'keyword' } };
@@ -373,11 +373,11 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
     const where = await compile(entity, query.where);
     const page = query.page;
     if (page.mode === 'offset') {
-      return { query: where, sort: sortClause(entity, query.sort, false), from: page.from, size: page.limit, track_total_hits: query.totalCap + 1 };
+      return { query: where, sort: sortClause(query.sort, false), from: page.from, size: page.limit, track_total_hits: query.totalCap + 1 };
     }
     return {
       query: bool({ must: [where], filter: [keyset(entity, query.sort, page.values, page.mode === 'after')] }),
-      sort: sortClause(entity, query.sort, page.mode === 'before'),
+      sort: sortClause(query.sort, page.mode === 'before'),
       size: page.limit,
       track_total_hits: false,
     };
@@ -464,10 +464,14 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
     async ensure() {
       for (const entity of ENTITY_NAMES) {
         const exists = await call('HEAD', `/${index(entity)}`);
-        if (exists.status === 200) continue;
+        if (exists.status === 200) {
+          const update = await call('PUT', `/${index(entity)}/_mapping`, mappings(entity));
+          if (update.status >= 400) throw new StoreError('unavailable', `could not update mapping for ${index(entity)}`);
+          continue;
+        }
         const r = await call('PUT', `/${index(entity)}`, { settings: { ...SETTINGS, 'index.max_result_window': 10_000 }, mappings: mappings(entity) });
         if (r.status >= 400 && (r.json.error as Json | undefined)?.type !== 'resource_already_exists_exception') {
-          throw new StoreError('unavailable', `could not create index ${index(entity)}: ${JSON.stringify(r.json.error).slice(0, 300)}`);
+          throw new StoreError('unavailable', `could not create index ${index(entity)}: ${textPrefix(JSON.stringify(r.json.error ?? r.json), 300)}`);
         }
       }
     },
@@ -510,7 +514,7 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
     },
     async rank<E extends Entity>(entity: E, query: RankedTextQuery): Promise<RankedHit<E>[]> {
       const predicate = compileTextPredicate(entity, query) as Extract<Predicate, { kind: 'text' }>;
-      const filter: Json[] = [text(entity, predicate)];
+      const filter: Json[] = [text(predicate)];
       if (query.tenantIds) filter.push({ terms: { [F('tenantId')]: [...query.tenantIds] } });
       const limit = query.limit ?? 10;
       const from = query.from ?? 0;
