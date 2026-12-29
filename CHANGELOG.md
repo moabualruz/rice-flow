@@ -7,6 +7,9 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 - `feel`: a warning names a number, a date, a duration or a range as FEEL writes it. Before, a number was `[object Object]`.
 - `feel`: a rule condition with `?` that cannot be decided, such as `? > 3` or `starts with(?, "x")` without an input, matches no rule. Before, its
   null was compared with the missing input, so the rule matched.
+- `bpmn-runtime`: an inclusive join in a loop no longer waits forever beside a parallel branch. The join follows the whole rule of BPMN 2.0.2 now: it
+  does not wait for a token that can also reach a flow which has already delivered. The complex gateway follows the same rule. A token that can still
+  choose between both flows therefore no longer holds the join back; it starts the gateway again when it arrives.
 - `xpath`: a data object that an expression selects keeps its value. Before, a number or `true` came back as text, `null` and an empty list as `""`,
   an object with the one key `item` as a list, and a key that is no XML name got lost. A mapping that relied on the text form needs `string(...)` now.
 - `xpath`: `current-date#0`, a comment inside the parentheses and similar forms read the workflow time. Before, they read the clock of the server, so

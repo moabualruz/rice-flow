@@ -488,9 +488,15 @@ export class Run {
     return positions;
   }
 
-  // Could any token at `positions` still arrive on `flow` of `gateway` (without passing through the gateway)?
-  canStillArrive(gatewayId: string, flow: IrFlow, positions: readonly string[]): boolean {
-    return positions.some((p) => p !== gatewayId && this.graph.canReach(p, flow.source, gatewayId));
+  // Must `gateway` wait for a token at `positions` (BPMN 2.0.2 chapter 13, inclusive and complex gateway)? It waits for a
+  // token that can reach a flow which has not delivered, unless that token can also reach one that has. Without the
+  // exception a join in a loop waits for a token of a parallel branch that itself waits for the join. Paths through the
+  // gateway do not count.
+  mustWait(gatewayId: string, incoming: readonly IrFlow[], delivered: (flow: IrFlow) => boolean, positions: readonly string[]): boolean {
+    const missing = incoming.filter((f) => !delivered(f));
+    if (missing.length === 0) return false;
+    const reaches = (p: string) => (f: IrFlow) => this.graph.canReach(p, f.source, gatewayId);
+    return positions.some((p) => p !== gatewayId && missing.some(reaches(p)) && !incoming.filter(delivered).some(reaches(p)));
   }
 
   tryJoin(scope: ElementInstanceState, gateway: IrElement): boolean {
@@ -507,8 +513,7 @@ export class Run {
     }
     const positions = this.tokenPositions(scope, gateway.id);
     if (gateway.gatewayType === 'inclusive') {
-      const blocked = incoming.some((f) => (arrivals[f.id] ?? 0) === 0 && this.canStillArrive(gateway.id, f, positions));
-      if (blocked) return false;
+      if (this.mustWait(gateway.id, incoming, (f) => (arrivals[f.id] ?? 0) > 0, positions)) return false;
       this.consume(scope, gateway.id, arrived);
       this.activate(this.createInstance(gateway.id, scope.key));
       return true;
@@ -528,8 +533,7 @@ export class Run {
     const wave = scope.complexReset?.[gateway.id];
     if (wave) {
       const pending = incoming.filter((f) => !wave.includes(f.id));
-      const ready = pending.every((f) => (arrivals[f.id] ?? 0) > 0 || !this.canStillArrive(gateway.id, f, positions));
-      if (!ready) return false;
+      if (this.mustWait(gateway.id, incoming, (f) => wave.includes(f.id) || (arrivals[f.id] ?? 0) > 0, positions)) return false;
       delete scope.complexReset?.[gateway.id];
       if (scope.complexReset && Object.keys(scope.complexReset).length === 0) delete scope.complexReset;
       const resetFlows = pending.filter((f) => (arrivals[f.id] ?? 0) > 0).map((f) => f.id);
@@ -547,7 +551,7 @@ export class Run {
       const v = this.evaluate(gateway.activation, { ...this.visible(scope.key), ...counts }, this.localValues(scope.key));
       fire = v.ok && v.value === true;
     } else {
-      fire = !incoming.some((f) => (arrivals[f.id] ?? 0) === 0 && this.canStillArrive(gateway.id, f, positions));
+      fire = !this.mustWait(gateway.id, incoming, (f) => (arrivals[f.id] ?? 0) > 0, positions);
     }
     if (!fire) return false;
     this.consume(scope, gateway.id, arrived);
