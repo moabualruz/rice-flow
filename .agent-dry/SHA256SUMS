@@ -1,3 +1,3 @@
 b627c0b1bf6d6e8153e405fa7f9e9e12d1ceca858d494a7e731deb4d5972d2f4  scripts/check-no-dashes.sh
-2f3558672d97c4371fc7a1391e7c17b48ff37762cc346fc77f680b77e2230a52  scripts/dep-updates.mjs
-08e3c7a82a6dc9c681bad66e55bf62cb055ecda45235ce0501a6bd5d3815cabe  scripts/npm-audit.sh
+f2e04b4e9388304ca22c7e78d2f55ffb7726caeb39001c702657593277d0ef24  scripts/dep-updates.mjs
+d33fb00bf23a888ab486c38c0458aa5ab7ae20e2f3b5975ef00f81baf0159288  scripts/npm-audit.sh
