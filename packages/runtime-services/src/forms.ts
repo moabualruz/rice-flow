@@ -4,7 +4,7 @@
 // reference. Only linked forms resolve (Camunda's form endpoints return linked forms only); embedded and external forms
 // resolve to nothing, which the API answers as "no form" (204).
 import type { BpmnIr } from '@moabualruz/rice-flow-bpmn';
-import type { RiceFlowStore } from '@moabualruz/rice-flow-store';
+import { type RiceFlowStore, searchAll } from '@moabualruz/rice-flow-store';
 
 export interface FormRef {
   readonly kind: 'formId' | 'formKey' | 'externalReference';
@@ -48,8 +48,7 @@ export async function resolveFormKey(store: RiceFlowStore, ref: FormRef | undefi
   if (binding.mode === 'latest') return (await store.projections.latestVersion('form', ref.value, tenantId))?.formKey;
   const filter: Record<string, unknown> = { formId: ref.value, tenantId };
   if (binding.mode === 'version') filter.version = binding.version;
-  const page = await store.projections.search('form', { filter, sort: [{ field: 'version', order: 'DESC' }], page: { limit: 1000 } });
-  for (const item of page.items as Record<string, unknown>[]) {
+  for await (const item of searchAll(store.projections, 'form', { filter, sort: [{ field: 'version', order: 'DESC' }], pageSize: 1000 })) {
     const row = (await store.projections.get('form', String(item.formKey))) as Record<string, unknown> | undefined;
     if (!row) continue;
     if (binding.mode === 'deployment' && row.deploymentKey !== deploymentKey) continue;

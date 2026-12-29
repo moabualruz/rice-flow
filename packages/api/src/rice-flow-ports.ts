@@ -40,6 +40,7 @@ import {
 import { canonicalJson, validateWorkflowModel, type WorkflowModel } from '@moabualruz/rice-flow-model';
 import type { ProjectionStore } from '@moabualruz/rice-flow-store';
 import type { Client } from '@temporalio/client';
+import { collectMatches } from './camunda/collect-matches.js';
 import { badRequest, notFound, notImplemented } from './errors.js';
 import { TEMPORAL_RPCS } from './generated/temporal-rpcs.js';
 import { ALL, type Principal } from './principal.js';
@@ -611,12 +612,12 @@ function syntheticEngineState(sourceIr: BpmnIr, processInstanceKey: string, stat
 async function reconstructEngineState(store: ProjectionStore, sourceIr: BpmnIr, instanceRow: Record<string, unknown>): Promise<EngineState> {
   const processInstanceKey = String(instanceRow.processInstanceKey);
   const status = instanceRow.state === 'ACTIVE' ? 'active' : instanceRow.state === 'COMPLETED' ? 'completed' : 'terminated';
-  const elements = await store.search('elementInstance', { filter: { processInstanceKey, state: 'ACTIVE' }, page: { limit: 1000 } });
-  const incidentsPage = await store.search('incident', { filter: { processInstanceKey, state: 'ACTIVE' }, page: { limit: 1000 } });
+  const filter = { processInstanceKey, state: 'ACTIVE' };
+  const elements = await collectMatches(store, 'elementInstance', filter);
+  const activeIncidents = await collectMatches(store, 'incident', filter);
 
   const instances: Record<string, ElementInstanceState> = {};
-  for (const raw of elements.items) {
-    const row = raw as Record<string, unknown>;
+  for (const row of elements) {
     const key = String(row.elementInstanceKey);
     const role = row.type === 'PROCESS' ? 'process' : 'element';
     instances[key] = {
@@ -628,8 +629,7 @@ async function reconstructEngineState(store: ProjectionStore, sourceIr: BpmnIr, 
     };
   }
   const incidents: Record<string, IncidentState> = {};
-  for (const raw of incidentsPage.items) {
-    const row = raw as Record<string, unknown>;
+  for (const row of activeIncidents) {
     const key = String(row.incidentKey);
     incidents[key] = {
       incidentKey: key,

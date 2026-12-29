@@ -8,6 +8,7 @@
 // no secret stores, so referencedSecrets is always empty.
 import { context, createFeelEvaluator, DEFAULT_LIMITS, type FeelValue, fromJson, isDiagnostics, parseDateTime, toJson } from '@moabualruz/rice-flow-feel';
 import type { ProjectionStore } from '@moabualruz/rice-flow-store';
+import { collectMatches } from './collect-matches.js';
 import { commandRejection, invalidArgument, rejection } from './problem.js';
 
 export interface ExpressionRequest {
@@ -28,9 +29,9 @@ const feel = createFeelEvaluator();
 
 /** Variables of a process or element instance scope, as plain JSON (store values are JSON text). */
 async function scopeVariables(store: ProjectionStore, scopeKey: string, tenants: readonly string[] | undefined): Promise<Record<string, unknown>> {
-  const page = await store.search('variable', { filter: { scopeKey }, page: { limit: 10_000 } }, tenants ? { tenantIds: tenants } : {});
+  const variables = await collectMatches(store, 'variable', { scopeKey }, tenants);
   const out: Record<string, unknown> = {};
-  for (const item of page.items) {
+  for (const item of variables) {
     const row = (await store.get('variable', String(item.variableKey))) as Record<string, unknown> | undefined;
     const text = String(row?.fullValue ?? row?.value ?? item.value);
     try {

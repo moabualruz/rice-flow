@@ -5,7 +5,8 @@ import { describe, test } from 'node:test';
 import { DuplicateMessageError, NotCorrelatedError } from '@moabualruz/rice-flow-runtime-services';
 import { StoreError } from '@moabualruz/rice-flow-store';
 import { createMemoryStore } from '@moabualruz/rice-flow-store/memory';
-import { CamundaRejection, camundaModule, createCamundaRuntimeAdapter, createGateway, GatewayError, type RuntimeServicesHandle } from '../src/index.ts';
+import { WorkflowNotFoundError } from '@temporalio/client';
+import { CamundaRejection, camundaModule, createCamundaRuntimeAdapter, createGateway, GatewayError, GrpcCode, type RuntimeServicesHandle } from '../src/index.ts';
 
 const definition = {
   name: 'p',
@@ -82,7 +83,7 @@ async function setup(services: Partial<RuntimeServicesHandle> = {}) {
     decide: async () => ({ decisionEvaluationKey: '7', output: 'x' }),
   };
   const runtime = createCamundaRuntimeAdapter({ store, services: { ...defaults, ...services }, gateway, client: client as never });
-  return { store, runtime, calls };
+  return { store, runtime, calls, client };
 }
 
 const rejects = (promise: Promise<unknown>, command: string, code: string, detail: RegExp) =>
@@ -416,4 +417,151 @@ describe('CamundaRuntime adapter', () => {
       await store.close();
     }
   });
+});
+
+test('create rejects non-empty tags before starting and accepts empty tags', async () => {
+  const { runtime, calls } = await setup();
+  const request = { processDefinitionId: 'p', tenantId: '<default>' };
+  await assert.rejects(
+    runtime.createProcessInstance({ ...request, tags: ['priority'] }),
+    (error) => error instanceof GatewayError && error.status === 501 && /tags/i.test(error.detail),
+  );
+  assert.deepEqual(calls, []);
+  assert.deepEqual((await runtime.createProcessInstance({ ...request, tags: [] })).tags, []);
+});
+
+test('awaitCompletion skips zero and absent deadlines and clears a pending timer on success', async (t) => {
+  const { runtime } = await setup();
+  const request = { processDefinitionId: 'p', tenantId: '<default>', awaitCompletion: true };
+  const schedule = t.mock.method(globalThis, 'setTimeout');
+  const clear = t.mock.method(globalThis, 'clearTimeout');
+  await runtime.createProcessInstance(request);
+  await runtime.createProcessInstance({ ...request, requestTimeout: 0 });
+  assert.equal(schedule.mock.callCount(), 0);
+  await runtime.createProcessInstance({ ...request, requestTimeout: 100 });
+  assert.equal(schedule.mock.callCount(), 1);
+  assert.equal(clear.mock.calls[0].arguments[0], schedule.mock.calls[0].result);
+});
+
+test('awaitCompletion times out only the wait and handles a later workflow failure', async (t) => {
+  const { runtime, calls, client } = await setup();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let failWorkflow!: (reason: Error) => void;
+  const handle = client.workflow.getHandle('test');
+  handle.result = () =>
+    new Promise((_, reject) => {
+      failWorkflow = reject;
+    });
+  client.workflow.getHandle = () => handle;
+  const result = runtime.createProcessInstance({ processDefinitionId: 'p', tenantId: '<default>', awaitCompletion: true, requestTimeout: 25 });
+  await new Promise((resolve) => setImmediate(resolve));
+  const outcome = result.catch((error: unknown) => error);
+  t.mock.timers.tick(24);
+  const pending = () => Promise.race([outcome, new Promise((resolve) => setImmediate(() => resolve('waiting')))]);
+  assert.equal(await pending(), 'waiting');
+  t.mock.timers.tick(1);
+  const error = await pending();
+  assert.ok(error instanceof GatewayError, 'expected a GatewayError at 25 ms');
+  assert.equal(error.grpcCode, GrpcCode.DEADLINE_EXCEEDED);
+  assert.equal(error.status, 504);
+  const start = calls[0].args as { keyBlock: { start: string } };
+  assert.ok(error.detail.includes(start.keyBlock.start));
+  failWorkflow(new Error('late workflow failure'));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(
+    calls.map((call) => call.kind),
+    ['start'],
+  );
+});
+
+function shortPage(rows: Record<string, unknown>[], after?: string) {
+  const index = Number(after ?? 0);
+  const cursor = index + 1 < rows.length ? String(index + 1) : null;
+  return { items: rows.slice(index, index + 1), page: { totalItems: rows.length, hasMoreTotalItems: false, startCursor: null, endCursor: cursor } };
+}
+
+test('clock reaches every page of both running states before any update', async () => {
+  const { store, runtime, calls } = await setup();
+  store.projections.search = async (entity, query) => {
+    assert.equal(entity, 'processInstance');
+    assert.equal(calls.length, 0);
+    const keys = query.filter?.state === 'ACTIVE' ? ['11', '12'] : ['21', '22'];
+    return shortPage(
+      keys.map((processInstanceKey) => ({ processInstanceKey })),
+      query.page?.after,
+    );
+  };
+  await runtime.pinClock(123);
+  assert.deepEqual(
+    calls.map((call) => call.key?.slice(-2)),
+    ['11', '12', '21', '22'],
+  );
+});
+
+test('an instance that ends during the clock change does not keep the others from it', async () => {
+  const { store, runtime, calls, client } = await setup();
+  store.projections.search = async (_, query) => shortPage(query.filter?.state === 'ACTIVE' ? [{ processInstanceKey: '11' }, { processInstanceKey: '12' }] : [], query.page?.after);
+  const { getHandle } = client.workflow;
+  let failure: Error = new WorkflowNotFoundError('ended', '11', undefined);
+  client.workflow.getHandle = (id) => ({ ...getHandle(id), ...(id.endsWith('11') ? { executeUpdate: async () => Promise.reject(failure) } : {}) });
+  await runtime.pinClock(1);
+  assert.deepEqual(
+    calls.map((call) => call.key?.slice(-2)),
+    ['12'],
+  );
+  failure = new Error('server away');
+  await assert.rejects(runtime.pinClock(2), /server away/);
+});
+
+test('a requestTimeout longer than a timer can be does not end at once', async (t) => {
+  const { runtime } = await setup();
+  const schedule = t.mock.method(globalThis, 'setTimeout');
+  await runtime.createProcessInstance({ processDefinitionId: 'p', tenantId: '<default>', awaitCompletion: true, requestTimeout: 2 ** 31 });
+  assert.equal(schedule.mock.calls[0].arguments[1], 2 ** 31 - 1);
+});
+
+test('incident resolution collects every page before changing active incidents', async () => {
+  const { store, runtime, calls } = await setup();
+  store.projections.search = async (entity, query, options) => {
+    assert.equal(entity, 'incident');
+    assert.deepEqual(query.filter, { processInstanceKey: '1', state: 'ACTIVE' });
+    assert.deepEqual(options?.tenantIds, ['t']);
+    assert.equal(calls.length, 0);
+    return shortPage([{ incidentKey: '8' }, { incidentKey: '9' }], query.page?.after);
+  };
+  await runtime.resolveProcessInstanceIncidents('1', ['t']);
+  assert.deepEqual(
+    calls.map((call) => (call.args as { incidentKey: string }).incidentKey),
+    ['8', '9'],
+  );
+});
+
+const decisionRequest = { decisionDefinitionKey: '5', variables: {}, tenantId: '<default>' };
+async function decisionSetup(missing?: string) {
+  const { store, runtime } = await setup();
+  store.projections.get = async (entity, key) => {
+    if (entity === 'decisionDefinition') return { ...decisionRequest, decisionDefinitionId: 'd' } as never;
+    return key === missing ? undefined : ({ decisionEvaluationInstanceKey: key } as never);
+  };
+  store.projections.search = async (entity, query) => {
+    assert.equal(entity, 'decisionInstance');
+    assert.deepEqual(query.filter, { decisionEvaluationKey: '7' });
+    assert.deepEqual(query.sort, [{ field: 'decisionEvaluationInstanceKey', order: 'ASC' }]);
+    return shortPage([{ decisionEvaluationInstanceKey: '71' }, { decisionEvaluationInstanceKey: '72' }], query.page?.after);
+  };
+  return runtime;
+}
+
+test('decision evaluation loads every page in evaluation order', async () => {
+  const runtime = await decisionSetup();
+  const result = await runtime.evaluateDecision(decisionRequest);
+  assert.deepEqual(
+    result.evaluatedDecisions.map((row) => row.decisionEvaluationInstanceKey),
+    ['71', '72'],
+  );
+});
+
+test('decision evaluation fails when a later match cannot be loaded', async () => {
+  const runtime = await decisionSetup('72');
+  await assert.rejects(runtime.evaluateDecision(decisionRequest), /decision instance 72/i);
 });

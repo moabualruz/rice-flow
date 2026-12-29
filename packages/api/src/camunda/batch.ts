@@ -1,7 +1,8 @@
 // Camunda 8.10 batch operation execution and tracking: searches matching store rows in caller tenant scope, runs the
 // per-item command or store deletion, and records batchOperation + batchOperationItem status/counts/errors.
 import type { MigrationPlan, ModificationPlan } from '@moabualruz/rice-flow-bpmn-runtime';
-import { keyAt, MAX_LIMIT, type ProjectionStore, type RowWrite } from '@moabualruz/rice-flow-store';
+import { keyAt, type ProjectionStore, type RowWrite } from '@moabualruz/rice-flow-store';
+import { collectMatches } from './collect-matches.js';
 import { type BatchActor, type BatchOperationRequest, type BatchOperationType, CamundaRejection, type TenantScope } from './runtime.js';
 
 export interface BatchExecutionDeps {
@@ -121,24 +122,6 @@ function planBatch(deps: BatchExecutionDeps, request: BatchOperationRequest, sco
         execute: (key) => deps.updateJob(key, request.changeset, scope),
       };
   }
-}
-
-async function collectMatches(
-  projections: ProjectionStore,
-  entity: SearchEntity,
-  filter: Readonly<Record<string, unknown>>,
-  scope: TenantScope,
-): Promise<readonly Record<string, unknown>[]> {
-  const compileOptions = scope ? { tenantIds: scope } : {};
-  const matches: Record<string, unknown>[] = [];
-  let after: string | undefined;
-  for (;;) {
-    const page = await projections.search(entity, { filter, page: after ? { after, limit: MAX_LIMIT } : { limit: MAX_LIMIT } }, compileOptions);
-    matches.push(...page.items);
-    if (page.items.length < MAX_LIMIT || !page.page.endCursor) break;
-    after = page.page.endCursor;
-  }
-  return matches;
 }
 
 function errorMessageOf(error: unknown): string {

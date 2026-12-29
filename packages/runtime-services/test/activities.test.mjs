@@ -2,6 +2,7 @@
 // publishMessage (a retried republish is idempotent).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { resolveFormKey } from '../src/forms.ts';
 import { fixture, makeHarness } from './support.mjs';
 
 async function deployed(h) {
@@ -157,4 +158,31 @@ test('a call activity starts no definition that is being deleted', async () => {
   const latest = await h.instances.prepareChild({ parentDefinitionKey: v1.processDefinitionKey, child: child({ mode: 'latest' }) });
   assert.equal(latest.definitionKey, v1.processDefinitionKey);
   await assert.rejects(h.instances.prepareChild({ parentDefinitionKey: v1.processDefinitionKey, child: child({ mode: 'version', version: 2 }) }), (e) => e.code === 'not-found');
+});
+
+/** The store with pages of one row, whatever the caller asks for. */
+function onePerPage(t, projections) {
+  const search = projections.search.bind(projections);
+  t.mock.method(projections, 'search', (entity, query, options) => search(entity, { ...query, page: { ...query.page, limit: 1 } }, options));
+}
+
+test('a deployment binding finds an old version behind the first page', async (t) => {
+  const h = makeHarness();
+  const { v1 } = await deployed(h);
+  onePerPage(t, h.store.projections);
+  const child = { childKey: '7', processInstanceKey: '1', elementInstanceKey: '2', elementId: 'call', bpmnProcessId: 'order', binding: { mode: 'deployment' } };
+  const prepared = await h.instances.prepareChild({ parentDefinitionKey: v1.processDefinitionKey, child });
+  assert.equal(prepared.definitionKey, v1.processDefinitionKey);
+});
+
+test('a form bound to a deployment is found behind the first page', async (t) => {
+  const h = makeHarness();
+  const form = (key, version) => ({
+    entity: 'form',
+    row: { formKey: key, formId: 'f', version, tenantId: '<default>', deploymentKey: String(version), schema: '{}', resourceName: 'f.form' },
+  });
+  await h.store.projections.write([form('11', 1), form('12', 2)]);
+  onePerPage(t, h.store.projections);
+  const ref = { kind: 'formId', value: 'f', binding: { mode: 'deployment' } };
+  assert.equal(await resolveFormKey(h.store, ref, '<default>', '1'), '11');
 });

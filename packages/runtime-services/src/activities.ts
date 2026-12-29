@@ -3,7 +3,7 @@
 // (rice-flow-bpmn-temporal); results use the store's half-open key blocks.
 import type { EngineOptions } from '@moabualruz/rice-flow-bpmn-runtime';
 import type { AllocateInstanceInput, BroadcastInput, PrepareChildInput } from '@moabualruz/rice-flow-bpmn-temporal';
-import { type KeyBlock, type RiceFlowStore, StoreError } from '@moabualruz/rice-flow-store';
+import { type KeyBlock, type RiceFlowStore, StoreError, searchAll } from '@moabualruz/rice-flow-store';
 import { DEFAULT_TENANT, DuplicateMessageError, type MessageRouter } from './messages.js';
 
 /** Keys handed to a new instance; the reducer asks for more through `rf.allocateKeys` when they run low. */
@@ -45,13 +45,8 @@ export function createInstanceActivities(options: { readonly store: RiceFlowStor
     const filter: Record<string, unknown> = { processDefinitionId: bpmnProcessId, tenantId, state: 'ACTIVE' };
     if (binding.mode === 'version') filter.version = binding.version;
     if (binding.mode === 'versionTag') filter.versionTag = binding.versionTag;
-    const page = await store.projections.search('processDefinition', {
-      filter,
-      sort: [{ field: 'version', order: 'DESC' }],
-      page: { limit: binding.mode === 'deployment' ? 1000 : 1 },
-    });
-    const candidates = page.items as Record<string, unknown>[];
-    for (const candidate of candidates) {
+    const newest = { filter, sort: [{ field: 'version', order: 'DESC' }], pageSize: binding.mode === 'deployment' ? 1000 : 1 } as const;
+    for await (const candidate of searchAll(store.projections, 'processDefinition', newest)) {
       const row = await definitionRow(String(candidate.processDefinitionKey));
       if (!row) continue;
       if (binding.mode === 'deployment' && row.deploymentKey !== parentDeploymentKey) continue;

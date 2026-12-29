@@ -347,6 +347,29 @@ describe('/rice-flow/v1 real ports (createRiceFlowPorts)', () => {
     assert.equal((await post('/rice-flow/v1/conversions', { source: 'camunda8', target: 'bounded', content: C8_SERVICE_V1 })).status, 400);
   });
 
+  test('migration planner reads later pages of active elements and incidents', async (t) => {
+    const search = store.projections.search.bind(store.projections);
+    const continued = new Set<string>();
+    t.mock.method(store.projections, 'search', (async (entity, query, options) => {
+      if (query.page?.after) continued.add(entity);
+      if (entity === 'incident') {
+        const more = !query.page?.after;
+        return {
+          items: [{ incidentKey: more ? '1' : '2', elementInstanceKey: '9002', elementId: 'charge' }],
+          page: { totalItems: 2, hasMoreTotalItems: false, startCursor: null, endCursor: more ? 'next' : null },
+        };
+      }
+      return search(entity, { ...query, page: { ...query.page, limit: 1 } }, options);
+    }) satisfies typeof search);
+    const response = await post('/rice-flow/v1/migration-plans/validation', {
+      processInstanceKey: '9001',
+      targetProcessDefinitionKey: defaultV2Key,
+      mappingInstructions: [],
+    });
+    assert.match(await response.text(), /active element 'charge' has no mapping/);
+    assert.deepEqual(continued, new Set(['elementInstance', 'incident']));
+  });
+
   test('migration planner validates mappings against definitions, live instance tokens and tenants', async () => {
     const defValid = await post('/rice-flow/v1/migration-plans/validation', {
       sourceProcessDefinitionKey: defaultV1Key,

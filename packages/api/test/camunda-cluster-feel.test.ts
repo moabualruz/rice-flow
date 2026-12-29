@@ -94,6 +94,12 @@ describe('/v2 topology, status and expression evaluation', () => {
     assert.equal((await fetch(`${base}/v2/status`)).status, 401);
   });
 
+  test('scope variables include later pages', async (t) => {
+    const search = store.projections.search.bind(store.projections);
+    t.mock.method(store.projections, 'search', ((entity, query, options) => search(entity, { ...query, page: { ...query.page, limit: 1 } }, options)) satisfies typeof search);
+    assert.equal((await evaluate({ expression: '=string(n) + s', scopeKey: '2251799813685300' })).body.result, '20hi');
+  });
+
   test('expressions evaluate with exact decimals, temporal values and request variables', async () => {
     assert.equal((await evaluate({ expression: '=1+1' })).body.result, 2);
     assert.equal((await evaluate({ expression: '=0.1 + 0.2' })).body.result, 0.3);

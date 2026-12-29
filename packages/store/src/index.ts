@@ -10,5 +10,6 @@ export * from './keys.js';
 export * from './query.js';
 export * from './records.js';
 export { validateRow } from './rows.js';
+export * from './search-all.js';
 export * from './semantics.js';
 export * from './store.js';
