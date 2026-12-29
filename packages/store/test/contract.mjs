@@ -198,6 +198,89 @@ export function runContract(name, factory) {
     });
 
   describe(`${name}: projections`, () => {
+    withStore('a decision is committed once even without history rows', async ({ projections: p }) => {
+      const first = { decisionEvaluationKey: '800', output: 1, decisionDefinitionKey: '70', decisionDefinitionVersion: 1 };
+      const second = { ...first, output: 2, decisionDefinitionVersion: 2 };
+      const results = await Promise.all([first, second].map((value) => p.commitDecision(value, [])));
+      assert.deepEqual(results[0], results[1]);
+      assert.deepEqual(await p.decision('800'), results[0]);
+      await p.deleteDecisionInstance('800');
+      assert.equal(await p.decision('800'), undefined, 'the answer goes with its history');
+    });
+
+    withStore('a reservation protects the definition until its instance takes over', async ({ projections: p }) => {
+      await p.write([{ entity: 'processDefinition', row: pdef('100', 'order', 1) }]);
+      await p.reserveStart('100', '5000');
+      assert.equal(await p.reservedDefinition('5000'), '100');
+      await p.drainDefinition('100');
+      assert.equal((await p.get('processDefinition', '100')).state, 'DRAINING');
+      await rejectsCode(p.reserveStart('100', '5001'), 'invalid-state');
+      await p.apply([rec('processInstance', 'activated', '5000', 1)], CONTEXT);
+      assert.equal(await p.reservedDefinition('5000'), undefined);
+      await p.drainDefinition('100');
+      assert.ok(await p.get('processDefinition', '100'));
+      await p.reserveStart('100', '5000'); // the start is delivered again after its instance took over
+      await p.apply([rec('processInstance', 'completed', '5000', 2)], CONTEXT);
+      await p.drainDefinition('100');
+      assert.equal(await p.get('processDefinition', '100'), undefined);
+      await p.reserveStart('100', '5000');
+      await rejectsCode(p.reserveStart('100', '5002'), 'not-found');
+    });
+
+    withStore('an abandoned start does not hold its definition for ever', async ({ projections: p }, clock) => {
+      await p.write([{ entity: 'processDefinition', row: pdef('100', 'order', 1) }]);
+      await p.reserveStart('100', '5000');
+      clock.advance(6 * 86_400_000);
+      await p.drainDefinition('100');
+      assert.equal((await p.get('processDefinition', '100')).state, 'DRAINING');
+      clock.advance(86_400_000);
+      await p.drainDefinition('100', true);
+      assert.equal(await p.get('processDefinition', '100'), undefined);
+    });
+
+    withStore('clock revisions advance across pins and resets', async ({ projections: p }) => {
+      assert.deepEqual(await p.setClock(123), { revision: 1, pinnedAtMs: 123 });
+      assert.deepEqual(await p.setClock(null), { revision: 2, pinnedAtMs: null });
+      assert.deepEqual(await p.readClock(), { revision: 2, pinnedAtMs: null });
+    });
+
+    withStore('history deletion waits for keyed start release', async ({ correlation: c, projections: p }) => {
+      await c.replaceStartSubscriptions('order', '<default>', [
+        { kind: 'message', name: 'paid', tenantId: '<default>', bpmnProcessId: 'order', processDefinitionKey: '100', elementId: 'start', subscriptionKey: '3000' },
+      ]);
+      const [first] = (await c.publish(msg())).deliveries;
+      const key = first.target.keys.start;
+      await c.acknowledge(first.deliveryId);
+      const second = await c.publish(msg());
+      await p.apply([rec('processInstance', 'activated', key, 1), rec('processInstance', 'completed', key, 2)], CONTEXT);
+      await rejectsCode(p.deleteProcessInstance(key), 'invalid-state');
+      assert.equal((await c.releaseStart(key)).message.messageKey, second.messageKey);
+      assert.equal(await p.deleteProcessInstance(key), true);
+      assert.equal(await c.releaseStart(key), undefined);
+    });
+
+    withStore('a signal snapshot includes only the original starts and subscriptions', async ({ correlation: c }) => {
+      const targets = () => c.signalTargets('alarm', '<default>', '123');
+      const first = await targets();
+      await c.subscribe(sub('2060', { kind: 'signal', name: 'alarm', correlationKey: undefined }));
+      await c.replaceStartSubscriptions('fire', '<default>', [
+        { kind: 'signal', name: 'alarm', tenantId: '<default>', bpmnProcessId: 'fire', processDefinitionKey: '110', elementId: 's', subscriptionKey: '3020' },
+      ]);
+      assert.deepEqual(await targets(), first);
+    });
+
+    withStore('a repeating subscription reserves early messages one at a time', async ({ correlation: c }) => {
+      const first = await c.publish(msg());
+      const second = await c.publish(msg());
+      const subscription = sub('2080', { interrupting: false });
+      const delivery = await c.subscribe(subscription);
+      assert.equal(delivery.message?.messageKey, first.messageKey);
+      assert.equal(await c.subscribe(subscription), undefined);
+      const more = await c.acknowledge(delivery.deliveryId);
+      assert.equal(more.message.messageKey, second.messageKey);
+      assert.equal(await c.acknowledge(more.deliveryId), undefined);
+    });
+
     withStore('real engine output projects to Camunda rows that pass the schema', async (store) => {
       await store.projections.write([{ entity: 'processDefinition', row: pdef('100', 'order', 1, { name: 'Order', elementNames: { w: 'Work' } }) }]);
       const first = engineStart();

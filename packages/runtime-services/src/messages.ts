@@ -12,7 +12,7 @@
 
 import type { EngineOptions, JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
 import { DEFAULT_TENANT } from '@moabualruz/rice-flow-bpmn-temporal';
-import { type Delivery, primaryDelivery, type RiceFlowStore } from '@moabualruz/rice-flow-store';
+import { type Delivery, isStoreError, primaryDelivery, type RiceFlowStore } from '@moabualruz/rice-flow-store';
 import type { ProcessInstanceGateway } from './ports.js';
 
 export interface PublishRequest {
@@ -93,7 +93,7 @@ export interface MessageRouter {
   /** `operationId`: a retried publisher's stable id, so a retry publishes nothing new. */
   publish(request: PublishRequest, operationId?: string): Promise<PublishResponse>;
   correlate(request: Omit<PublishRequest, 'timeToLive' | 'messageId'>): Promise<CorrelateResponse>;
-  /** `operationId`: a retried broadcaster's stable id, so a retry reuses the signal key and the started instances' keys. */
+  /** `operationId`: a retried broadcaster's stable id, so a retry reuses the signal key, recipients and started instance keys. */
   broadcastSignal(request: SignalRequest, operationId?: string): Promise<SignalResponse>;
   /** Carry one delivery to its workflow, following re-routes; resolves with the delivery that was accepted, if any. */
   dispatch(delivery: Delivery): Promise<Delivery | undefined>;
@@ -106,6 +106,16 @@ export const SIGNAL_START_KEY_BLOCK = 1000;
 export function createMessageRouter(options: MessageRouterOptions): MessageRouter {
   const { store, gateway } = options;
 
+  async function reserve(definitionKey: string, instanceKey: string) {
+    try {
+      await store.projections.reserveStart(definitionKey, instanceKey);
+      return true;
+    } catch (error) {
+      if (isStoreError(error, 'not-found') || isStoreError(error, 'invalid-state')) return false;
+      throw error;
+    }
+  }
+
   async function carry(delivery: Delivery): Promise<'accepted' | 'rejected'> {
     const variables = delivery.message.variables as JsonObject;
     if (delivery.target.kind === 'instance') {
@@ -116,8 +126,10 @@ export function createMessageRouter(options: MessageRouterOptions): MessageRoute
     // redelivery starts the same `pi-<key>` again, which Temporal answers as already started: idempotent.
     const start = delivery.target.start;
     const definition = await options.starts.definition(start.processDefinitionKey);
-    if (!definition) return 'rejected';
+    if (!definition || !(await reserve(start.processDefinitionKey, delivery.target.keys.start))) return 'rejected';
+    const clock = await store.projections.readClock();
     await gateway.startInstance({
+      ...(clock.revision ? { clock } : {}),
       processDefinitionVersion: definition.processDefinitionVersion,
       definitionKey: start.processDefinitionKey,
       irSha256: definition.irSha256,
@@ -193,7 +205,7 @@ export function createMessageRouter(options: MessageRouterOptions): MessageRoute
       const tenantId = request.tenantId ?? DEFAULT_TENANT;
       const variables = request.variables ?? {};
       const signalKey = (await store.projections.allocateKeys(1, operationId === undefined ? undefined : `${operationId}/signal`)).start;
-      const targets = await store.correlation.signalTargets(request.signalName, tenantId);
+      const targets = await store.correlation.signalTargets(request.signalName, tenantId, operationId === undefined ? undefined : signalKey);
       // Every instance dedupes the signal by its input id, which derives from the (stable) signal key.
       const signals = targets.subscriptions.map((sub) => gateway.signal(sub.processInstanceKey, { inputId: `signal-${signalKey}`, name: request.signalName, variables }));
       const starts = targets.starts.map(async (start) => {
@@ -201,7 +213,10 @@ export function createMessageRouter(options: MessageRouterOptions): MessageRoute
         if (!definition) return;
         // Stable per signal and start event: a retried broadcast starts the same `pi-<key>`, already started.
         const keyBlock = await store.projections.allocateKeys(SIGNAL_START_KEY_BLOCK, `signal-start/${signalKey}/${start.processDefinitionKey}/${start.elementId}`);
+        if (!(await reserve(start.processDefinitionKey, keyBlock.start))) return;
+        const clock = await store.projections.readClock();
         await gateway.startInstance({
+          ...(clock.revision ? { clock } : {}),
           processDefinitionVersion: definition.processDefinitionVersion,
           definitionKey: start.processDefinitionKey,
           irSha256: definition.irSha256,

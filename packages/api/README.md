@@ -43,6 +43,8 @@ not read.
   `CamundaRejection`; `reasons` holds the engine sentences so every implementation emits identical texts. Without a
   runtime, command endpoints answer 503. With `awaitCompletion`, the gateway waits up to `requestTimeout` milliseconds,
   across multiple timers if needed. Zero or absent means no deadline. A timeout returns 504 and leaves the instance running.
+  A start reserves its definition before the workflow starts. History deletion returns `INVALID_STATE` while the instance
+  still holds a message start key. Servers share one clock revision for starts, pins and resets.
 - **Provenance of shapes:** request and response field names, order and texts come from the HTML docs prose and examples, the Apache-2.0 Camunda SDK types (`@camunda8/orchestration-cluster-api` 10.4.2, attributed in NOTICE; owner ruling 2026-12-01) and the golden recordings, which are the byte-level authority. The Camunda REST spec stays unused. Every optional request property and filter property the gateway binds is backed by a recording (`request-fields`, `request-fields-engine`, `search-filter-fields`), which also supplies the filter enum lists and the filter properties Camunda refuses.
 - **Binding** (`src/camunda/body.ts`) reproduces the recorded request binding: strict properties, strict scalar types (no coercion), case-insensitive enums and the
   texts `Failed to read request`, `Request property [x] cannot be parsed` and the enum error that lists the allowed values.

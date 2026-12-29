@@ -45,9 +45,11 @@ const runAsync = (command, env) =>
     child.on('error', fail);
     child.on('close', (code) => done(code ?? 1));
   });
-const statuses = values.parallel
-  ? await Promise.all(pending.map((c) => (console.log(`corpus-chunks: chunk ${c.n} started`), runAsync(chunkCommand, c.env))))
-  : pending.map((c) => (console.log(`corpus-chunks: chunk ${c.n}`), run(chunkCommand, c.env)));
+const runChunk = (chunk) => {
+  console.log(`corpus-chunks: chunk ${chunk.n}${values.parallel ? ' started' : ''}`);
+  return (values.parallel ? runAsync : run)(chunkCommand, chunk.env);
+};
+const statuses = values.parallel ? await Promise.all(pending.map(runChunk)) : pending.map(runChunk);
 const failed = pending.filter((c, k) => statuses[k] !== 0 || !existsSync(c.file)).map((c) => c.n);
 if (failed.length > 0) {
   console.error(`corpus-chunks: chunks ${failed.join(', ')} failed; rerun to resume`);

@@ -161,7 +161,7 @@ test('a condition on a variable that the request does not carry is not met and s
   await h.deployments.deploy({ resources: [{ name: 'met.bpmn', content: CONDITIONAL_BPMN('met') }] });
   const others = ['=amount &gt; 10', '=amount + 1 &gt; 10', '=order.total &gt; 10', '=list contains(tags, "a")'];
   for (const [i, expr] of others.entries()) await h.deployments.deploy({ resources: [{ name: `o${i}.bpmn`, content: CONDITIONAL_BPMN(`other${i}`, expr) }] });
-  const juel = CONDITIONAL_BPMN('juel', '${amount &gt; 10}').replace('xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"', 'xmlns:camunda="http://camunda.org/schema/1.0/bpmn"');
+  const juel = CONDITIONAL_BPMN('juel', `\${amount &gt; 10}`).replace('xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"', 'xmlns:camunda="http://camunda.org/schema/1.0/bpmn"');
   await h.deployments.deploy({ resources: [{ name: 'juel.bpmn', content: juel }] });
   const result = await h.conditionals.evaluate({ variables: { go: true } });
   assert.equal(result.processInstances.length, 1);

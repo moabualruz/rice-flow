@@ -83,7 +83,7 @@ async function setup(services: Partial<RuntimeServicesHandle> = {}) {
     decide: async () => ({ decisionEvaluationKey: '7', output: 'x' }),
   };
   const runtime = createCamundaRuntimeAdapter({ store, services: { ...defaults, ...services }, gateway, client: client as never });
-  return { store, runtime, calls, client };
+  return { store, runtime, calls, client, peer: createCamundaRuntimeAdapter({ store, services: defaults, gateway, client: client as never }) };
 }
 
 const rejects = (promise: Promise<unknown>, command: string, code: string, detail: RegExp) =>
@@ -601,4 +601,33 @@ test('awaitCompletion waits past the timer limit and clears the last timer on co
       assert.ok(error instanceof GatewayError && error.status === 504 && error.grpcCode === GrpcCode.DEADLINE_EXCEEDED);
     }
   }
+});
+
+test('a clock reset reaches starts on another adapter', async () => {
+  const { runtime, peer, calls } = await setup();
+  await runtime.pinClock(123);
+  await peer.resetClock();
+  await runtime.createProcessInstance({ processDefinitionId: 'p', tenantId: '<default>' });
+  const start = calls.at(-1)?.args as { clock?: { pinnedAtMs?: number | null; revision?: number } };
+  assert.equal(start.clock?.pinnedAtMs ?? null, null);
+  assert.equal(start.clock?.revision, 2);
+});
+
+test('an accepted start keeps its definition before the first projection', async () => {
+  const { runtime, store } = await setup();
+  const key = '9000';
+  await store.projections.write([{ entity: 'processDefinition', row: { ...definition, processDefinitionKey: key, version: 3 } as never }]);
+  await runtime.createProcessInstance({ processDefinitionKey: key, tenantId: '<default>' });
+  await store.projections.drainDefinition(key);
+  assert.equal((await store.projections.get('processDefinition', key))?.state, 'DRAINING');
+});
+
+test('clock broadcasts carry increasing revisions across adapters', async () => {
+  const { runtime, peer, calls } = await setup();
+  await runtime.pinClock(123);
+  await peer.resetClock();
+  assert.deepEqual(
+    calls.filter((c) => c.name === 'setClock').map((c) => (c.args as { revision: number }).revision),
+    [1, 2],
+  );
 });

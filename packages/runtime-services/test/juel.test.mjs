@@ -50,7 +50,7 @@ test('deployment-scoped JUEL beans isolate across deployments and keep read-only
   });
   const defKey = res.deployments[0].processDefinition.processDefinitionKey;
   assert.deepEqual(
-    h.juel.evaluator({ tenantId: '<default>', processDefinitionKey: defKey }).evaluate(compileJuelExpr('${pricing.quote(3)}'), { variables: {}, now: '2026-01-01T00:00:00Z' }),
+    h.juel.evaluator({ tenantId: '<default>', processDefinitionKey: defKey }).evaluate(compileJuelExpr(`\${pricing.quote(3)}`), { variables: {}, now: '2026-01-01T00:00:00Z' }),
     { ok: true, value: 45 },
   );
 
@@ -102,15 +102,15 @@ test('deployment-scoped JUEL beans isolate across deployments and keep read-only
   const evalDeployed = services.juel.evaluator({ tenantId: '<default>', processDefinitionKey: deployedKey });
   const evalOther = services.juel.evaluator({ tenantId: 'other-tenant', processDefinitionKey: '999999' });
 
-  assert.deepEqual(evalDeployed.evaluate(compileJuelExpr('${sampleBean.value}'), { variables: {}, now: '2026-01-01T00:00:00Z' }), { ok: true, value: 'from-deploy' });
-  assert.deepEqual(evalDeployed.evaluate(compileJuelExpr('${globalBean.tag}'), { variables: {}, now: '2026-01-01T00:00:00Z' }), { ok: true, value: 'global' });
-  assert.deepEqual(evalDeployed.evaluate(compileJuelExpr("${execution.getVariable('x')}"), { variables: { x: 42 }, now: '2026-01-01T00:00:00Z' }), { ok: true, value: 42 });
-  assert.deepEqual(evalDeployed.evaluate(compileJuelExpr('${sampleBean}'), { variables: { sampleBean: 'shadowed' }, now: '2026-01-01T00:00:00Z' }), {
+  assert.deepEqual(evalDeployed.evaluate(compileJuelExpr(`\${sampleBean.value}`), { variables: {}, now: '2026-01-01T00:00:00Z' }), { ok: true, value: 'from-deploy' });
+  assert.deepEqual(evalDeployed.evaluate(compileJuelExpr(`\${globalBean.tag}`), { variables: {}, now: '2026-01-01T00:00:00Z' }), { ok: true, value: 'global' });
+  assert.deepEqual(evalDeployed.evaluate(compileJuelExpr(`\${execution.getVariable('x')}`), { variables: { x: 42 }, now: '2026-01-01T00:00:00Z' }), { ok: true, value: 42 });
+  assert.deepEqual(evalDeployed.evaluate(compileJuelExpr(`\${sampleBean}`), { variables: { sampleBean: 'shadowed' }, now: '2026-01-01T00:00:00Z' }), {
     ok: true,
     value: 'shadowed',
   });
 
-  const missing = evalOther.evaluate(compileJuelExpr('${sampleBean.value}'), { variables: {}, now: '2026-01-01T00:00:00Z' });
+  const missing = evalOther.evaluate(compileJuelExpr(`\${sampleBean.value}`), { variables: {}, now: '2026-01-01T00:00:00Z' });
   assert.equal(missing.ok, false);
   assert.match(missing.message, /juel\.unknown-identifier/);
 
@@ -183,7 +183,7 @@ test('rf.juelBean activity runs async I/O beans deterministically while workflow
 
   // Inside the synchronous workflow evaluator, an async I/O bean fails closed instead of running non-deterministic I/O.
   const syncEval = services.juel.evaluator({ tenantId: '<default>', processDefinitionKey: defKey });
-  const blocked = syncEval.evaluate(compileJuelExpr("${remoteMailer.send('ops@example.com')}"), { variables: {}, now: '2026-01-01T00:00:00Z' });
+  const blocked = syncEval.evaluate(compileJuelExpr(`\${remoteMailer.send('ops@example.com')}`), { variables: {}, now: '2026-01-01T00:00:00Z' });
   assert.equal(blocked.ok, false);
   assert.match(blocked.message, /rf\.juelBean/);
   assert.equal(ioCalls, 0);

@@ -316,15 +316,22 @@ export interface ProjectionStore {
   rank<E extends Entity>(entity: E, query: RankedTextQuery): Promise<RankedHit<E>[]>;  // relevance ranked text search
   get<E extends Entity>(entity: E, key: string): Promise<EntityRow<E> | undefined>;
   latestVersion(entity, id, tenantId): Promise<EntityRow | undefined>; // primary read, never a lagging index
+  reserveStart(definitionKey, instanceKey): Promise<void>;
+  reservedDefinition(instanceKey): Promise<Key | undefined>;
+  drainDefinition(key, onlyIfDraining?: boolean): Promise<void>;
+  readClock(): Promise<SharedClock>;
+  setClock(pinnedAtMs: number | null): Promise<SharedClock>;
+  decision(key): Promise<StoredDecision | undefined>;
+  commitDecision(answer, rows): Promise<StoredDecision>;
   allocateKeys(count: number, operationId?: string): Promise<KeyBlock>; // bpmn-runtime KeyBlock [start, end); idempotent per id
 }
 export interface JobTable { insert(job: JobInsert): Promise<JobRow>; claim(type, worker, max, leaseMs, waitMs, options?): Promise<JobRow[]>;
   resolve(jobKey, outcome: JobOutcome): Promise<JobRow>; get(jobKey); pendingOutcomes(limit);
   acknowledgeOutcome(outcomeId, handedToken); releaseToken(jobKey, token) }
 export interface CorrelationTable { publish(message): Promise<PublishResult>; correlate(message): Promise<CorrelateResult | undefined>;
-  subscribe(sub: Subscription): Promise<MessageRow | undefined>; unsubscribe(id); acknowledge(deliveryId): Promise<Delivery | undefined>;
+  subscribe(sub: Subscription): Promise<MessageRow | Delivery | undefined>; unsubscribe(id); acknowledge(deliveryId): Promise<Delivery | undefined>;
   reject(deliveryId): Promise<Delivery | undefined>; replaceStartSubscriptions(bpmnProcessId, tenantId, starts);
-  signalTargets(name, tenantId); releaseStart(processInstanceKey): Promise<Delivery | undefined>; sweep(): Promise<SweepResult> }
+  signalTargets(name, tenantId, signalKey?); releaseStart(processInstanceKey): Promise<Delivery | undefined>; sweep(): Promise<SweepResult> }
 export interface SearchBackend { search(entity, query: NormalizedQuery): Promise<BackendPage>; get(entity, key) }
 ```
 
@@ -350,7 +357,11 @@ export interface SearchBackend { search(entity, query: NormalizedQuery): Promise
 - Correlation follows Zeebe publish semantics: buffer while the time to live lasts, deliver at most once per process,
   one delivery per subscription at a time (interrupting subscriptions are consumed, non-interrupting ones reopen),
   correlate reports a new instance first, acknowledged deliveries with reject to re-route or re-buffer, message start uniqueness per correlation key, lease
-  based redelivery through `sweep`.
+  based redelivery through `sweep`. A repeating subscription acknowledges even the first buffered message.
+  History deletion is refused until the keyed start is released. Signal retries reuse the original recipients and starts.
+- A start holds its active definition until the first instance projection. Deletion and completion check reservations
+  and running instances in the primary store under the same definition lock. Repeated deletion checks again.
+- Clock changes advance a shared revision. Starts and updates carry it so delayed changes cannot undo a newer reset.
 
 Entities: process definition, decision definition, decision requirements, form, process instance, element instance,
 variable, job, user task, incident, message subscription, decision instance, deployment. Both a PostgreSQL and an
@@ -381,8 +392,8 @@ Activities the workflow calls by name (`BpmnInstanceActivities` in `bpmn-tempora
 `rf.loadDefinition` (refuses a hash mismatch); `rf.job` (job request plus instance context: tenant, definition key and
 version, root instance, business id; async completion, idempotent on `jobKey`, a rescheduled job rebinds only the task
 token); `rf.decision` (decision id, variables, workflow time and instance context; returns the evaluation key, output or
-failure); `rf.project` (local activity: the engine's records with the store's `ApplyContext`, opened subscriptions with
-their instance context and closed subscription ids; returns the buffered messages opened subscriptions drained, which the
+failure from the first committed evaluation of the request); `rf.project` (local activity: the engine's records with the store's `ApplyContext`, opened subscriptions with
+their instance context and closed subscription ids; returns the buffered messages interrupting subscriptions drained, which the
 workflow applies as message events); `rf.prepareChild` (called definition, version and the child's key block);
 `rf.allocateInstance` and `rf.allocateKeys` (`{ start, end }` blocks; the engine's `requestKeys`); `rf.broadcastSignal`;
 `rf.publishMessage`.

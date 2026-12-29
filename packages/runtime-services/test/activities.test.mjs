@@ -216,3 +216,34 @@ test('deployment bindings keep reused form, child and decision keys after newer 
   const separateKey = separate.deployments[0].processDefinition.processDefinitionKey;
   await assert.rejects(h.decide({ ...request, processDefinitionKey: separateKey }), (e) => e.code === 'not-found');
 });
+
+test('a timer allocation carries the shared reset revision', async () => {
+  const h = makeHarness();
+  const { v2 } = await deployed(h);
+  await h.store.projections.setClock(123);
+  const reset = await h.store.projections.setClock(null);
+  const allocation = await h.instances.allocateInstance({ definitionKey: v2.processDefinitionKey });
+  assert.deepEqual(allocation.clock, reset);
+});
+
+test('a retried child start uses its reserved definition after deployment', async () => {
+  const h = makeHarness();
+  const parent = (await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] })).deployments[0].processDefinition;
+  const prepare = () => h.instances.prepareChild({ parentDefinitionKey: parent.processDefinitionKey, child: { bpmnProcessId: 'order' } }, 'child-1');
+  const first = await prepare();
+  await h.deployments.deploy({ resources: [fixture('order-v2.bpmn')] });
+  await h.resources.deleteResource(parent.processDefinitionKey);
+  assert.deepEqual(await prepare(), first);
+});
+
+test('the timer launcher stops retrying a refused start', async (t) => {
+  const { Context } = await import('@temporalio/activity');
+  const { createRuntimeActivities } = await import('../src/temporal.ts');
+  t.mock.method(Context, 'current', () => ({ info: { activityId: 'timer' } }));
+  const h = makeHarness();
+  const { v2 } = await deployed(h);
+  const input = { definitionKey: v2.processDefinitionKey };
+  await h.instances.allocateInstance(input);
+  await h.resources.deleteResource(input.definitionKey);
+  await assert.rejects(createRuntimeActivities(h)['rf.allocateInstance'](input), (e) => e.nonRetryable === true);
+});

@@ -23,7 +23,18 @@ import {
 import { checkClaimArgs, checkJobMigration, claimJob, eventKindOf, isClaimable, jobEvent, migrateJob, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
 import { project, rowsNeeded } from '../core/project.js';
 import { resourceSearch } from '../core/resource-search.js';
-import type { CorrelationTable, Delivery, DeliveryTarget, MessageInput, MessageRow, PublishResult, StartSubscription, Subscription, SweepResult } from '../correlation.js';
+import type {
+  CorrelationTable,
+  Delivery,
+  DeliveryTarget,
+  MessageInput,
+  MessageRow,
+  PublishResult,
+  SignalTargets,
+  StartSubscription,
+  Subscription,
+  SweepResult,
+} from '../correlation.js';
 import { ENTITY_NAMES, type Entity, type EntityRow } from '../entities.js';
 import { StoreError } from '../errors.js';
 import type { JobInsert, JobOutcome, JobRow, JobTable, PendingOutcome } from '../jobs.js';
@@ -36,7 +47,10 @@ import {
   DEFAULT_START_KEY_BLOCK,
   type ProjectionStore,
   type RiceFlowStore,
+  type SharedClock,
   START_LEASE_MS,
+  START_RESERVATION_MS,
+  type StoredDecision,
   type StoreOptions,
 } from '../store.js';
 import { createMemorySearch, createTables, table } from './search.js';
@@ -108,14 +122,69 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
     item.until = clock() + START_LEASE_MS;
     return item;
   }
+  const reservations = new Map<string, { readonly definitionKey: string; readonly at: number }>();
+  let sharedClock: SharedClock = { pinnedAtMs: null, revision: 0 };
   const projections: ProjectionStore = {
+    async readClock() {
+      live();
+      return { ...sharedClock };
+    },
+    async setClock(pinnedAtMs) {
+      live();
+      sharedClock = { pinnedAtMs, revision: sharedClock.revision + 1 };
+      return { ...sharedClock };
+    },
+    async decision(key) {
+      live();
+      return structuredClone(operations.get(`decision:${key}`) as StoredDecision | undefined);
+    },
+    async commitDecision(answer, rows) {
+      live();
+      const key = `decision:${answer.decisionEvaluationKey}`;
+      const prior = operations.get(key) as StoredDecision | undefined;
+      if (prior) return structuredClone(prior);
+      const snapshot = structuredClone(answer);
+      const planned = planRowWrites(rows.map((row) => ({ entity: 'decisionInstance', row })));
+      for (const [i, { key }] of planned.entries()) put('decisionInstance', key, rows[i]);
+      operations.set(key, snapshot);
+      return answer;
+    },
+    async reservedDefinition(instanceKey) {
+      live();
+      return reservations.get(instanceKey)?.definitionKey;
+    },
+    async reserveStart(definitionKey, instanceKey) {
+      live();
+      if (reservations.get(instanceKey)?.definitionKey === definitionKey || table(tables, 'processInstance').has(instanceKey)) return;
+      const definition = table(tables, 'processDefinition').get(definitionKey) as EntityRow<'processDefinition'> | undefined;
+      if (!definition) throw new StoreError('not-found', 'process definition not found');
+      if (definition.state !== 'ACTIVE') throw new StoreError('invalid-state', 'process definition is not active');
+      if (reservations.has(instanceKey)) throw new StoreError('conflict', 'instance already reserved');
+      reservations.set(instanceKey, { definitionKey, at: clock() });
+    },
+    async drainDefinition(key, onlyIfDraining) {
+      live();
+      const row = table(tables, 'processDefinition').get(key) as EntityRow<'processDefinition'> | undefined;
+      if (!row || (onlyIfDraining && row.state !== 'DRAINING')) return;
+      const busy =
+        [...reservations.values()].some((held) => held.definitionKey === key && held.at > clock() - START_RESERVATION_MS) ||
+        [...table(tables, 'processInstance').values()].some((item) => {
+          const instance = item as EntityRow<'processInstance'>;
+          return instance.processDefinitionKey === key && (instance.state === 'ACTIVE' || instance.state === 'SUSPENDED');
+        });
+      if (busy && row.state === 'DRAINING') return;
+      return projections.write([busy ? { entity: 'processDefinition', row: { ...row, state: 'DRAINING' } } : { entity: 'processDefinition', key, delete: true }]);
+    },
     async apply(records: readonly ProjectionRecord[], context: ApplyContext) {
       live();
       const plan = planApply(records, (pik) => marks.get(pik));
       if (plan.processInstanceKey === null || plan.records.length === 0) return { applied: 0, skipped: plan.skipped, ignored: 0, unknown: 0 };
       const loaded = new Map(rowsNeeded(plan.records, context).map(([entity, key]) => [`${entity}\u0000${key}`, table(tables, entity).get(key)]));
       const projection = project(plan.records, context, (entity, key) => loaded.get(`${entity}\u0000${key}`));
-      for (const { entity, key, row } of projection.rows) put(entity, key, row);
+      for (const { entity, key, row } of projection.rows) {
+        put(entity, key, row);
+        if (entity === 'processInstance') reservations.delete(key);
+      }
       if (plan.mark !== null) marks.set(plan.processInstanceKey, plan.mark);
       return { applied: plan.records.length, skipped: plan.skipped, ignored: projection.ignored, unknown: projection.unknown };
     },
@@ -227,6 +296,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       assertKey(processInstanceKey, 'processInstanceKey');
       const pi = table(tables, 'processInstance').get(processInstanceKey) as Record<string, unknown> | undefined;
       if (pi?.state === 'ACTIVE' || pi?.state === 'SUSPENDED') throw new StoreError('invalid-state', `process instance ${processInstanceKey} is still active`);
+      if (activeByInstance.has(processInstanceKey)) throw new StoreError('invalid-state', 'keyed start release is pending');
       let deleted = pi !== undefined;
       const deletedJobKeys = new Set<string>();
       for (const entity of ENTITY_NAMES) {
@@ -235,6 +305,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
         for (const [k, row] of [...t.entries()]) {
           const r = row as Record<string, unknown>;
           if (r.processInstanceKey === processInstanceKey || (entity === 'processInstance' && k === processInstanceKey)) {
+            if (entity === 'decisionInstance') operations.delete(`decision:${r.decisionEvaluationKey}`);
             if (entity === 'job') deletedJobKeys.add(k);
             t.delete(k);
             deleted = true;
@@ -263,17 +334,13 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
           deliveries.delete(id);
         }
       }
-      const activeKeyForInstance = activeByInstance.get(processInstanceKey);
-      if (activeKeyForInstance) {
-        activeByInstance.delete(processInstanceKey);
-        active.delete(activeKeyForInstance);
-      }
       marks.delete(processInstanceKey);
       return deleted;
     },
     async deleteDecisionInstance(decisionEvaluationKey) {
       live();
       assertKey(decisionEvaluationKey, 'decisionEvaluationKey');
+      operations.delete(`decision:${decisionEvaluationKey}`);
       const t = table(tables, 'decisionInstance');
       let count = 0;
       for (const [k, row] of [...t.entries()]) {
@@ -534,10 +601,14 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       if (sub.kind === 'message') {
         const m = nextBuffered(sub, now);
         if (m) {
+          if (!isInterrupting(sub)) {
+            setSubState(sub, 'CREATED', now);
+            return deliver(m, { kind: 'instance', subscription: sub }, now);
+          }
           m.correlated.add(sub.bpmnProcessId);
           state.drained = m.row;
           recordCorrelation(m.row, { kind: 'instance', subscription: sub }, now);
-          if (isInterrupting(sub)) state.status = 'closed';
+          state.status = 'closed';
         }
         setSubState(sub, state.drained ? 'CORRELATED' : 'CREATED', now);
       }
@@ -630,15 +701,19 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       starts.set(key, [...list]);
       for (const s of list) if (s.kind === 'message') subRows().set(s.subscriptionKey, startSearchRow(s, 'CREATED', now) as EntityRow<Entity>);
     },
-    async signalTargets(name, tenantId) {
+    async signalTargets(name, tenantId, signalKey) {
       live();
-      return {
+      const id = `signal:${signalKey}`;
+      if (signalKey !== undefined && operations.has(id)) return structuredClone(operations.get(id) as SignalTargets);
+      const targets = {
         subscriptions: [...subs.values()]
           .filter((s) => s.status !== 'closed' && s.sub.kind === 'signal' && s.sub.name === name && s.sub.tenantId === tenantId)
           .map((s) => s.sub)
           .sort((a, b) => compareKeys(a.id, b.id)),
         starts: [...starts.values()].flat().filter((s) => s.kind === 'signal' && s.name === name && s.tenantId === tenantId),
       };
+      if (signalKey !== undefined) operations.set(id, structuredClone(targets));
+      return targets;
     },
     async releaseStart(processInstanceKey) {
       live();
