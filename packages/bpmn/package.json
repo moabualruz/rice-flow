@@ -38,7 +38,7 @@
   },
   "devDependencies": {
     "ajv": "8.20.0",
-    "bpmn-moddle": "10.3.1",
+    "bpmn-moddle": "10.4.0",
     "feelin": "8.2.2"
   },
   "publishConfig": {
