@@ -1,12 +1,17 @@
 {
   "schema": "vendor/v1",
   "source": "moabualruz/rice-agent",
-  "ref": "v0.5.2-96-g2b3d0a6",
+  "ref": "v0.5.2-106-g7a58b28",
   "files": [
     {
       "path": "scripts/check-no-dashes.sh",
       "tool": "check-no-dashes",
       "sha256": "b627c0b1bf6d6e8153e405fa7f9e9e12d1ceca858d494a7e731deb4d5972d2f4"
+    },
+    {
+      "path": "scripts/dep-updates.mjs",
+      "tool": "dep-updates",
+      "sha256": "2f3558672d97c4371fc7a1391e7c17b48ff37762cc346fc77f680b77e2230a52"
     },
     {
       "path": "scripts/npm-audit.sh",

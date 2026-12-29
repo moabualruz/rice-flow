@@ -25,7 +25,8 @@
       "!packages/camunda/test/fixtures",
       "!packages/bpmn-corpus/corpus/upstream",
       "!packages/feel/src/feelin",
-      "!packages/feel/src/lezer-feel"
+      "!packages/feel/src/lezer-feel",
+      "!scripts/dep-updates.mjs"
     ]
   },
   "formatter": {
