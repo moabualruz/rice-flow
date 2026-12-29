@@ -3,7 +3,7 @@
 // Shapes follow the Camunda documentation, the Apache-2.0 Camunda client types (see NOTICE) and the call-hierarchy
 // golden recording: root instances return an empty list, and child instances list the ancestry from root down to the
 // instance itself.
-import { type RiceFlowStore, StoreError, toCamundaItem } from '@moabualruz/rice-flow-store';
+import { type RiceFlowStore, StoreError, searchAll } from '@moabualruz/rice-flow-store';
 
 export interface SequenceFlowItem {
   readonly sequenceFlowId: string;
@@ -30,13 +30,11 @@ export function createHistoryService(options: { readonly store: RiceFlowStore })
     /** `GET /v2/process-instances/{key}/sequence-flows`: every sequence flow the instance took, in the order taken. */
     async sequenceFlows(processInstanceKey: string): Promise<{ items: SequenceFlowItem[] }> {
       if (!(await store.projections.get('processInstance', processInstanceKey))) throw new StoreError('not-found', `Process instance with key ${processInstanceKey} not found`);
-      const page = await store.projections.query('sequenceFlow', {
-        where: { kind: 'field', field: 'processInstanceKey', cond: { eq: processInstanceKey } },
-        sort: [{ field: 'flowKey', order: 'ASC' }],
-        page: { mode: 'offset', from: 0, limit: 10_000 },
-        totalCap: 10_000,
-      });
-      return { items: page.rows.map((row) => toCamundaItem('sequenceFlow', row) as unknown as SequenceFlowItem) };
+      const items: SequenceFlowItem[] = [];
+      for await (const row of searchAll(store.projections, 'sequenceFlow', { filter: { processInstanceKey }, sort: [{ field: 'flowKey', order: 'ASC' }] })) {
+        items.push(row as unknown as SequenceFlowItem);
+      }
+      return { items };
     },
     /** `GET /v2/process-instances/{key}/call-hierarchy`: the instance's ancestry up to the root instance. */
     async callHierarchy(processInstanceKey: string): Promise<CallHierarchyEntry[]> {

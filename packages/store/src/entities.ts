@@ -26,6 +26,7 @@ export interface FieldSpec {
   readonly type: FieldType;
   readonly nullable?: boolean;
   readonly internal?: boolean;
+  readonly storedOnly?: boolean;
 }
 
 export interface EntitySpec {
@@ -56,6 +57,8 @@ const j = field('json');
 const v = field('value');
 const internal = <F extends FieldSpec>(spec: F): F & { readonly internal: true } => ({ ...spec, internal: true });
 
+const payload = () => internal({ ...s(true), storedOnly: true });
+
 export const ENTITIES = {
   processDefinition: {
     key: 'processDefinitionKey',
@@ -76,7 +79,7 @@ export const ENTITIES = {
       elementNames: internal(j(true)),
       ir: internal(j(true)),
       options: internal(j(true)),
-      xml: internal(s(true)),
+      xml: payload(),
     },
     sortable: ['processDefinitionKey', 'name', 'resourceName', 'version', 'versionTag', 'processDefinitionId', 'tenantId'],
     text: ['name', 'processDefinitionId', 'resourceName'],
@@ -121,7 +124,7 @@ export const ENTITIES = {
       tenantId: s(),
       version: i(),
       deploymentKey: internal(k(true)),
-      xml: internal(s(true)),
+      xml: payload(),
     },
     sortable: ['decisionRequirementsKey', 'decisionRequirementsName', 'version', 'decisionRequirementsId', 'tenantId'],
     text: ['decisionRequirementsName', 'decisionRequirementsId', 'resourceName'],
@@ -235,7 +238,7 @@ export const ENTITIES = {
       rootProcessInstanceKey: k(true),
       value: v(),
       isTruncated: b(),
-      fullValue: internal(s(true)),
+      fullValue: payload(),
     },
     sortable: ['value', 'name', 'tenantId', 'variableKey', 'scopeKey', 'processInstanceKey'],
     text: ['name', 'value'],
@@ -273,9 +276,9 @@ export const ENTITIES = {
       priority: i(),
       processDefinitionVersion: internal(i(true)),
       variables: internal(j()),
-      taskToken: internal(s(true)),
+      taskToken: payload(),
       retryAt: internal(d(true)),
-      leaseToken: internal(s(true)),
+      leaseToken: payload(),
       leased: internal(b(true)),
     },
     sortable: [
@@ -554,7 +557,7 @@ export const ENTITIES = {
       tenantId: s(),
       resourceKey: k(),
       deploymentKey: internal(k(true)),
-      content: internal(s(true)),
+      content: payload(),
     },
     sortable: ['resourceKey', 'resourceName', 'resourceId', 'version', 'versionTag', 'deploymentKey', 'tenantId'],
     text: ['resourceName', 'resourceId'],

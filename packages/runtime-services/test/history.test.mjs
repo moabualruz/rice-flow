@@ -104,3 +104,25 @@ test('deleteProcessInstance and deleteDecisionInstance remove history rows', asy
   assert.equal(await h.history.deleteDecisionInstance('910'), 1);
   assert.equal(await h.store.projections.get('decisionInstance', '910-1'), undefined);
 });
+
+test('sequence flows continue in key order beyond the first page', async () => {
+  const h = makeHarness();
+  await h.project({ records: started('100', 'root'), context: CTX('10', 'root') });
+  await h.store.projections.apply(
+    Array.from({ length: 10_001 }, (_, i) => ({
+      processInstanceKey: '100',
+      sequence: i + 2,
+      valueType: 'sequenceFlow',
+      intent: 'taken',
+      key: String(10001 - i),
+      elementId: String(i),
+    })),
+    CTX('10', 'root'),
+  );
+  const { items } = await h.history.sequenceFlows('100');
+  assert.equal(items.length, 10_001);
+  assert.deepEqual(
+    items.map((item) => item.sequenceFlowId),
+    Array.from({ length: 10_001 }, (_, i) => String(10000 - i)),
+  );
+});

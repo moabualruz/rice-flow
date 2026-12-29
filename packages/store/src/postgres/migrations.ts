@@ -173,6 +173,24 @@ export const MIGRATIONS: readonly Migration[] = [
       owner uuid, lease_until timestamptz, timers text[] NOT NULL DEFAULT '{}', PRIMARY KEY (tenant_id, process_id)
     );`,
   },
+  {
+    version: 5,
+    name: 'instance-key-order',
+    sql: (S) => `CREATE INDEX rf_entity_instance_key_order ON ${S}.rf_entity (entity, process_instance_key, (key::numeric))
+      WHERE entity <> 'decisionInstance' AND process_instance_key IS NOT NULL;`,
+  },
+  {
+    version: 6,
+    name: 'definition-latest-candidates',
+    sql: (S) =>
+      ['processDefinition', 'decisionDefinition']
+        .map(
+          (entity) =>
+            `CREATE INDEX rf_entity_latest_${entity} ON ${S}.rf_entity ((data->>'${entity}Id'), (data->>'tenantId'))
+       WHERE entity = '${entity}' AND data->'latest' IS DISTINCT FROM 'false'::jsonb;`,
+        )
+        .join('\n'),
+  },
 ];
 
 async function extensionState(client: PoolClient, name: string): Promise<{ installed: boolean; available: boolean; schema: string | null }> {

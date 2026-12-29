@@ -10,7 +10,7 @@
 //   reducer raises a JOB_NO_RETRIES incident. updateRetries then makes it activatable again, and resolving the incident
 //   reschedules the job, which rebinds the task token.
 import type { JobRequest, Json, JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
-import type { JobOutcome, JobRow, PendingOutcome, RiceFlowStore } from '@moabualruz/rice-flow-store';
+import { compareKeys, type JobOutcome, type JobRow, type PendingOutcome, type RiceFlowStore } from '@moabualruz/rice-flow-store';
 import type { AsyncCompletion } from './ports.js';
 
 /** Input of `rf.job`: the reducer's job request plus the instance context the workflow holds. */
@@ -85,7 +85,8 @@ export interface JobBroker {
     jobKey: string,
     body: { readonly errorCode: string; readonly errorMessage?: string | null; readonly variables?: JsonObject | null; readonly jobLeaseToken?: string | null },
   ): Promise<void>;
-  /** Hand pending outcomes to Temporal; returns how many were handed over. Run it after each resolve and periodically. */
+  /** Hand pending outcomes to Temporal and return the count. The limit sets the batch size. Failed handovers wait
+   * for the next pass. Run after each resolve and periodically. */
   pumpOutcomes(limit?: number): Promise<number>;
 }
 
@@ -161,11 +162,14 @@ export function createJobBroker(options: JobBrokerOptions): JobBroker {
   /** One pass: hand every deliverable outcome over. A failed hand-over leaves its outcome pending and is reported. */
   async function pumpOnce(limit: number): Promise<number> {
     let handed = 0;
-    const failed = new Set<string>();
+    let failed = 0;
+    let after: string | undefined;
     for (;;) {
-      const batch = (await store.jobs.pendingOutcomes(limit)).filter((p) => !failed.has(p.outcomeId));
+      // The store accepts only a limit. Include the failed prefix and advance by numeric outcome id.
+      const batch = (await store.jobs.pendingOutcomes(limit + failed)).filter((p) => after === undefined || compareKeys(p.outcomeId, after) > 0);
       if (batch.length === 0) return handed;
       for (const pending of batch) {
+        after = pending.outcomeId;
         try {
           const result = await completion.complete(pending.taskToken, toActivityResult(pending.outcome) as unknown as Json);
           if (result === 'gone') {
@@ -178,7 +182,7 @@ export function createJobBroker(options: JobBrokerOptions): JobBroker {
           options.onHandedOver?.(pending);
           handed++;
         } catch (error) {
-          failed.add(pending.outcomeId);
+          failed++;
           options.onError?.(error);
         }
       }

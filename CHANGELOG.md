@@ -2,6 +2,19 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
+## Unreleased
+
+- `runtime-services`: a failed handover waits for the next pass. Other jobs still reach their workflows in this pass.
+- `runtime-services`: effective variables include local values past the first 10,000 rows. Wait state searches read
+  related rows in batches and count every match. Sequence flow history lists every taken flow in key order.
+- `runtime-services`: decision history looks up matched rules by id once the table is indexed. The first occurrence wins.
+- `api`: a request to wait for process completion can run longer than 2,147,483,647 ms.
+- `store`: large payloads stay out of OpenSearch keyword fields. One refused document no longer stops the others.
+- `store`: job activations are written together. Leases start after selection.
+- `store`: a shortened preview ends with a whole character.
+- `store`: PostgreSQL uses indexed columns to filter by process instance and order by key (migration 5).
+  A new version reads the highest version through its index (migration 6).
+
 ## 0.1.6
 
 `bpmn-runtime` and `interchange` are 0.1.2; `bpmn-temporal` is 0.1.3; `dmn` and `store` are 0.1.4; `runtime-services` and `api` are 0.1.5. All others

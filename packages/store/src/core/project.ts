@@ -12,6 +12,7 @@ import type { Entity, EntityRow } from '../entities.js';
 import { StoreError } from '../errors.js';
 import { isKey, type Key } from '../keys.js';
 import { validateRow } from '../rows.js';
+import { textPrefix } from '../semantics.js';
 
 export interface ApplyContext {
   /** Workflow time of the batch (ISO 8601): start, end and creation dates. */
@@ -278,7 +279,7 @@ export function project(records: readonly ProjectionRecord[], context: ApplyCont
           scopeKey: r.scopeKey ?? str(existing?.scopeKey) ?? pik,
           processInstanceKey: pik,
           rootProcessInstanceKey: context.rootProcessInstanceKey ?? null,
-          value: truncated ? full.slice(0, VARIABLE_VALUE_LIMIT) : full,
+          value: textPrefix(full, VARIABLE_VALUE_LIMIT),
           isTruncated: truncated,
           fullValue: truncated ? full : null,
         });

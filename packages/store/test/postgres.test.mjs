@@ -163,3 +163,20 @@ test('a closed store refuses work', async () => {
   await close();
   await assert.rejects(store.projections.get('processInstance', '1'), (e) => e.code === 'unavailable');
 });
+
+test('instance equality and numeric order share one index scan', async () => {
+  const ctx = await freshStore();
+  try {
+    const { store } = ctx;
+    await store.pool.query(`INSERT INTO ${store.schema}.rf_entity (entity, key, process_instance_key, data, search_text)
+      SELECT 'variable', k::text, (k % 20)::text, jsonb_build_object('variableKey', k::text, 'processInstanceKey', (k % 20)::text), ''
+      FROM generate_series(1, 5000) k`);
+    await store.pool.query(`ANALYZE ${store.schema}.rf_entity`);
+    const query = compileCamundaQuery('variable', { filter: { processInstanceKey: '12' }, page: { limit: 10 } });
+    const plan = await explain(store, store.sql.search('variable', query));
+    assert.match(plan, /rf_entity_instance_key_order/);
+    assert.doesNotMatch(plan, /\bSort\b/);
+  } finally {
+    await ctx.close();
+  }
+});

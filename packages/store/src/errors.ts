@@ -21,6 +21,16 @@ export class StoreError extends Error {
   }
 }
 
+/** Positions refused in an otherwise complete bulk response. */
+export class BulkError extends StoreError {
+  constructor(
+    message: string,
+    readonly failed: number[],
+  ) {
+    super('unavailable', message);
+  }
+}
+
 /** By shape, not `instanceof`: a store error may come from another copy of this package (a bundled or linked build). */
 export function isStoreError(error: unknown, code?: StoreErrorCode): error is StoreError {
   if (!(error instanceof Error) || error.name !== 'StoreError') return false;

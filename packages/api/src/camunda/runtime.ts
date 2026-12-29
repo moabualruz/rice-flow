@@ -109,6 +109,7 @@ export interface CreateProcessInstance {
   readonly startInstructions?: readonly { readonly elementId: string }[];
   readonly awaitCompletion?: boolean;
   readonly fetchVariables?: readonly string[];
+  /** Full wait in milliseconds for completion. Zero or absent means no deadline. Expiry leaves the instance running. */
   readonly requestTimeout?: number;
   readonly tags?: readonly string[];
   readonly businessId?: string;

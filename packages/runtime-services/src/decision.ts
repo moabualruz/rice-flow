@@ -141,8 +141,12 @@ export function createDmnDecisionEvaluator(feel: FeelEvaluator = createFeelEvalu
           inputValue: JSON.stringify(evalFeelJson(feel, clause.inputExpression?.text, scopeVars, instant)),
         }));
         const rules = logic?.kind === 'decisionTable' ? logic.rules : [];
+        const indexes = new Map<string, number>();
+        rules.forEach(({ id }, index) => {
+          if (!indexes.has(id)) indexes.set(id, index);
+        });
         const matchedRules = trace.matchedRules.map((ruleId, matchIndex) => {
-          const index = rules.findIndex((r) => r.id === ruleId);
+          const index = indexes.get(ruleId) ?? -1;
           const ruleIndex = index >= 0 ? index + 1 : 0;
           if (rawTable?.hitPolicy === 'FIRST' && matchIndex > 0) return { ruleId, ruleIndex, evaluatedOutputs: [] };
           const rawRule = index >= 0 ? rawTable?.rules[index] : undefined;

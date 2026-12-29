@@ -565,3 +565,40 @@ test('decision evaluation fails when a later match cannot be loaded', async () =
   const runtime = await decisionSetup('72');
   await assert.rejects(runtime.evaluateDecision(decisionRequest), /decision instance 72/i);
 });
+
+test('awaitCompletion waits past the timer limit and clears the last timer on completion', async (t) => {
+  const { runtime, client } = await setup();
+  const max = 2 ** 31 - 1;
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const schedule = t.mock.method(globalThis, 'setTimeout');
+  const clear = t.mock.method(globalThis, 'clearTimeout');
+  const handle = client.workflow.getHandle('test');
+  const value = await handle.result();
+  client.workflow.getHandle = () => handle;
+  const request = { processDefinitionId: 'p', tenantId: '<default>', awaitCompletion: true, requestTimeout: max + 25 };
+  for (const complete of [false, true]) {
+    let finish!: () => void;
+    handle.result = () =>
+      new Promise((resolve) => {
+        finish = () => resolve(value);
+      });
+    const result = runtime.createProcessInstance(request).catch((error: unknown) => error);
+    await new Promise((resolve) => setImmediate(resolve));
+    const count = schedule.mock.callCount();
+    const late = complete ? 10 : 0;
+    t.mock.timers.tick(max + late);
+    t.mock.timers.tick(24 - late);
+    assert.equal(await Promise.race([result.then(() => 'ended'), new Promise((resolve) => setImmediate(() => resolve('waiting')))]), 'waiting');
+    assert.equal(schedule.mock.callCount(), count + 1);
+    assert.equal(schedule.mock.calls[count].arguments[1], 25 - late);
+    if (complete) {
+      finish();
+      assert.deepEqual(((await result) as { variables: unknown }).variables, value.variables);
+      assert.equal(clear.mock.calls.at(-1)?.arguments[0], schedule.mock.calls[count].result);
+    } else {
+      t.mock.timers.tick(1);
+      const error = await result;
+      assert.ok(error instanceof GatewayError && error.status === 504 && error.grpcCode === GrpcCode.DEADLINE_EXCEEDED);
+    }
+  }
+});

@@ -629,17 +629,24 @@ async function waitForCompletion(result: Promise<unknown>, processInstanceKey: s
   if (timeout <= 0) return result;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () =>
+    const end = Date.now() + timeout;
+    const schedule = (remaining: number) => {
+      if (remaining > MAX_TIMER_MS) {
+        timer = setTimeout(() => schedule(end - Date.now()), MAX_TIMER_MS);
+        return;
+      }
+      const expire = () =>
         reject(
           new GatewayError({
             grpcCode: GrpcCode.DEADLINE_EXCEEDED,
             title: 'Gateway Timeout',
             detail: `Timed out waiting for process instance ${processInstanceKey} to complete.`,
           }),
-        ),
-      Math.min(timeout, MAX_TIMER_MS),
-    );
+        );
+      if (remaining <= 0) expire();
+      else timer = setTimeout(expire, remaining);
+    };
+    schedule(timeout);
   });
   try {
     return await Promise.race([result, deadline]);

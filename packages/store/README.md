@@ -11,7 +11,8 @@ workflow sandbox.
   deployments and decision instances), `search` (the Camunda `/v2`
   search body in, `{ items, page }` out), `query` (a normalized query), `rank` (relevance ranked text search), `get` and
   `allocateKeys` (half-open `[start, end)` blocks of signed 64-bit decimal keys, the bpmn-runtime `KeyBlock`, starting at
-  partition 1 of the Camunda key layout).
+  partition 1 of the Camunda key layout). Variable previews keep at most 8191 UTF-16 units and end before a split
+  surrogate pair. Truncated rows keep the complete serialized value in `fullValue`.
 - `JobTable`: idempotent insert, leased claims with long polling, complete, fail with retries and back-off, BPMN error,
   cancel, retry, timeout and priority updates, and pending outcomes the job broker acknowledges after the Temporal async
   completion call. A task token carries exactly one outcome; later outcomes of a job wait for its next activity.
@@ -32,9 +33,14 @@ primary). All three run the same contract suite (`test/contract.mjs`).
 
 `createPostgresStore({ connectionString | pool, schema, textLanguage, ranking, clock })` migrates its schema (default
 `rice_flow`) under an advisory lock and keeps every table in it. Rows live in one `rf_entity` table (JSONB plus generated
-text columns); jobs, messages, subscriptions, deliveries and start rows have their own tables. Correlation is serialized
+text columns), including jobs. Messages, subscriptions, deliveries and start rows have their own tables. Correlation is serialized
 per `(tenant, name, correlationKey)` with transaction-scoped advisory locks, job claims use `FOR UPDATE SKIP LOCKED`, and
 keys come from a one-row counter on a separate connection pool.
+
+A claim writes all selected jobs together. Their leases start at the same store clock reading after selection.
+Instance filters use the stored instance key where available. A combined index supports equality followed by numeric
+key order. Definition writers lock each id and tenant group before writing, read its highest version from the version
+index and update only flags that changed.
 
 Search extensions, each proven used by `test/postgres.test.mjs` (EXPLAIN plans on a disposable server):
 
@@ -68,12 +74,19 @@ record and serves `search`, `query` and `rank` from OpenSearch (`get` stays on P
 outbox row in the same transaction; `syncSearch` drains the outbox in id order and indexes each document with its newest
 outbox id as an external version, so a slower concurrent drain never overwrites a newer document. `searchSync: 'immediate'`
 (default) indexes and refreshes after each write transaction, so reads see writes; `'manual'` leaves indexing to a pump
-calling `syncSearch`, eventually consistent like Camunda secondary storage.
+calling `syncSearch`, eventually consistent like Camunda secondary storage. If a complete bulk reply refuses individual
+actions, the drain keeps those versions for retry, processes later rows and reports the failure. An incomplete
+reply leaves the batch pending.
+
+XML, resource content, full variable values and job tokens stay in the stored row only. OpenSearch ignores keyword
+values longer than 8191 characters to stay within the UTF-8 term limit. Those values remain in the row but cannot
+participate in keyword filters, sorting or grouping. Opening the backend updates existing mappings in place.
+Existing documents retain their old terms until rewritten or reindexed.
 
 The adapter speaks the REST API with `fetch` (no client dependency). One index per entity with strict mappings: keys as
 `long` with a keyword copy, strings as `keyword` (code point order), variable values with a numeric copy. Text search reads
 per-field words, folded text and Soundex codes the adapter derives in TypeScript with the same functions as the reference,
-so every mode selects the same rows; `language: 'english'` uses an analyzed field with the English stemmer. Cross-entity
+within the keyword limit. `language: 'english'` uses an analyzed field with the English stemmer. Cross-entity
 filters run as two phases (a composite aggregation of join values, then a terms filter, capped at 65536 values), and
 keyset paging compiles to range clauses because `search_after` cannot express null sort values. Tested against
 `opensearchproject/opensearch:2.19.8` (Apache-2.0) in a disposable container (`test/opensearch.test.mjs`).

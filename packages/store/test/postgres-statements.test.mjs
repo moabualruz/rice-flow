@@ -1,0 +1,112 @@
+// Exercise the statements without a server. The shared contract runs them against PostgreSQL.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { compileCamundaQuery } from '../src/camunda.ts';
+import { BulkError } from '../src/errors.ts';
+import { createPostgresStore } from '../src/postgres/index.ts';
+
+async function recordingStore(t, answer, options = {}) {
+  const statements = [];
+  const client = {
+    release() {},
+    async query(sql, values) {
+      statements.push({ sql, values });
+      return { rows: sql.includes('rf_meta') ? [{ value: 'english' }] : (answer(sql, values) ?? []) };
+    },
+  };
+  const pool = { options: {}, connect: async () => client };
+  const store = await createPostgresStore({ pool, migrate: false, ...options });
+  t.after(() => store.close());
+  return { store, statements };
+}
+
+test('one statement writes the selected jobs and queues their search updates', async (t) => {
+  let now = 0;
+  const { store, statements } = await recordingStore(
+    t,
+    (sql) => {
+      if (sql.includes('SKIP LOCKED')) {
+        now = 500;
+        return ['2', '10'].map((jobKey) => ({ data: { jobKey, type: 'pay', retries: 1, deadline: null } }));
+      }
+    },
+    { clock: () => now, search: { ensure() {} }, searchSync: 'manual' },
+  );
+  const rows = await store.jobs.claim('pay', 'worker', 2, 1000, 0);
+  const writes = statements.filter(({ sql }) => /INSERT INTO|UPDATE rice_flow/.test(sql));
+  assert.equal(writes.length, 1);
+  assert.match(writes[0].sql, /rf_search_outbox/);
+  assert.deepEqual(
+    rows.map((row) => Date.parse(row.deadline)),
+    [1500, 1500],
+  );
+});
+
+test('instance equality and numeric key ordering use the physical columns', async (t) => {
+  const { store } = await recordingStore(t, () => []);
+  const sql = (entity) => store.sql.search(entity, compileCamundaQuery(entity, { filter: { processInstanceKey: '12' } })).text;
+  assert.match(sql('variable'), /t\.process_instance_key = \$2::text/);
+  assert.match(sql('processInstance'), /ORDER BY \(t\.key\)::numeric/);
+  assert.match(sql('variable'), /ORDER BY \(t\.key\)::numeric ASC NULLS LAST/);
+  for (const entity of ['batchOperationItem', 'correlatedMessageSubscription']) assert.match(sql(entity), /data->>'processInstanceKey'/);
+  assert.doesNotMatch(sql('decisionInstance'), /key\)::numeric/);
+});
+
+test('latest reads one indexed version under the group lock and updates only changed flags', async (t) => {
+  const { store, statements } = await recordingStore(t, (sql) => (sql.includes('ORDER BY') ? [{ version: 4 }] : []), { search: { ensure() {} }, searchSync: 'manual' });
+  const row = {
+    name: 'Order',
+    resourceName: 'p.bpmn',
+    version: 4,
+    versionTag: null,
+    processDefinitionId: 'p',
+    tenantId: 'a',
+    processDefinitionKey: '1',
+    hasStartForm: false,
+    state: 'ACTIVE',
+  };
+  await store.projections.write([{ entity: 'processDefinition', row }]);
+  const queries = statements.map(({ sql }) => sql);
+  const lock = queries.findIndex((sql) => sql.includes('pg_advisory_xact_lock'));
+  assert.ok(lock >= 0 && lock < queries.findIndex((sql) => sql.includes('INSERT INTO rice_flow.rf_entity')));
+  const reads = queries.filter((sql) => sql.includes('FROM rice_flow.rf_entity'));
+  assert.doesNotMatch(reads.join('\n'), /SELECT data FROM/);
+  assert.match(reads.join('\n'), /ORDER BY \(data->>'version'\)::int DESC LIMIT 1/);
+  const update = queries.find((sql) => sql.includes('UPDATE rice_flow.rf_entity'));
+  assert.match(update, /IS DISTINCT FROM/);
+  assert.match(update, /rf_search_outbox/);
+});
+
+test('the outbox keeps refused versions and drains later rows before reporting failure', async (t) => {
+  const queue = ['1', '2', '3'].map((id) => ({ id, entity: 'variable', key: id }));
+  const sent = [];
+  const search = {
+    ensure() {},
+    remove() {},
+    upsert(rows) {
+      sent.push(rows.map((r) => r.key));
+      if (rows.some((r) => r.key === '1')) throw new BulkError('refused', [0]);
+    },
+  };
+  const { store } = await recordingStore(
+    t,
+    (sql, [arg] = []) => {
+      if (sql.startsWith('SELECT id,')) return queue.filter((r) => r.id > arg).slice(0, 2);
+      if (sql.startsWith('SELECT e.entity')) return queue.map((r) => ({ ...r, data: {} }));
+      if (sql.startsWith('DELETE FROM')) {
+        for (const id of arg)
+          queue.splice(
+            queue.findIndex((r) => r.id === id),
+            1,
+          );
+      }
+    },
+    { search, searchSync: 'manual' },
+  );
+  await assert.rejects(store.syncSearch(), { code: 'unavailable' });
+  assert.deepEqual(sent, [['1', '2'], ['3']]);
+  assert.deepEqual(
+    queue.map((r) => r.id),
+    ['1'],
+  );
+});
