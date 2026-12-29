@@ -81,10 +81,17 @@ every change to this package. `RICE_FLOW_DOCKER_SSH` runs the containers on anot
 record and serves `search`, `query` and `rank` from OpenSearch (`get` stays on PostgreSQL). Every row change writes an
 outbox row in the same transaction; `syncSearch` drains the outbox in id order and indexes each document with its newest
 outbox id as an external version, so a slower concurrent drain never overwrites a newer document. `searchSync: 'immediate'`
-(default) indexes and refreshes after each write transaction, so reads see writes; `'manual'` leaves indexing to a pump
-calling `syncSearch`, eventually consistent like Camunda secondary storage. If a complete bulk reply refuses individual
-actions, the drain keeps those versions for retry, processes later rows and reports the failure. An incomplete
-reply leaves the batch pending.
+(default) tries to index and refresh after each write transaction. PostgreSQL records a pending refresh in `rf_meta`
+when it removes indexed rows. Only a refresh without a failed shard clears that record. The next drain retries a
+failed refresh even without new rows or after a restart. With `'manual'` the caller controls indexing and refresh.
+
+On HTTP 413 the backend halves the batch in order. A document still too large on its own stays pending, like an
+individual refusal in a complete bulk reply. The drain processes later rows, reports the failure and leaves retry
+to the next drain. An incomplete reply, timeout or cancellation leaves the unconfirmed batch pending.
+
+`createOpenSearchBackend` accepts `requestTimeoutMs` (default 30,000) for each request including the response body,
+and an optional `signal` to cancel requests. The unified server accepts the same timeout in `search.requestTimeoutMs`.
+Pass an abort signal to `syncSearch(signal)` to cancel one drain. Stopping the server pump cancels its active drain.
 
 XML, resource content, full variable values and job tokens stay in the stored row only. OpenSearch ignores keyword
 values longer than 8191 characters to stay within the UTF-8 term limit. Those values remain in the row but cannot

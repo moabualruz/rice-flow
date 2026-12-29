@@ -50,3 +50,19 @@ test('every failure is reported, the pause grows, and a success resets it', asyn
   assert.ok(gap(3) >= 75, `the third failure waits about 80 ms, not ${gap(3)}`);
   assert.ok(gap(4) < 75, `a success goes back to the short pause, not ${gap(4)}`);
 });
+
+test('stopping aborts the running round', async () => {
+  let aborted = false;
+  const stop = every(
+    1,
+    async (signal) => {
+      signal?.addEventListener('abort', () => {
+        aborted = true;
+      });
+      await pause(10);
+    },
+    (error) => assert.fail(String(error)),
+  );
+  await stop();
+  assert.ok(aborted, 'running round was not cancelled');
+});

@@ -47,7 +47,7 @@ export interface UnifiedServerConfig {
     | {
         readonly postgres: { readonly url: string; readonly schema?: string };
       };
-  readonly search?: { readonly backend: 'postgres' } | { readonly backend: 'opensearch'; readonly url: string; readonly indexPrefix?: string };
+  readonly search?: { readonly backend: 'postgres' } | { readonly backend: 'opensearch'; readonly url: string; readonly indexPrefix?: string; readonly requestTimeoutMs?: number };
   readonly workers?: boolean;
   readonly taskQueue?: string;
   /** What fails behind the requests: an unexpected error, a delivery, the search index, a lost database connection or the
@@ -105,7 +105,11 @@ export async function startUnifiedServer(config: UnifiedServerConfig): Promise<U
     if (config.store && !directStore && 'postgres' in config.store) {
       const searchBackend =
         config.search?.backend === 'opensearch'
-          ? createOpenSearchBackend({ node: config.search.url, ...(config.search.indexPrefix ? { indexPrefix: config.search.indexPrefix } : {}) })
+          ? createOpenSearchBackend({
+              node: config.search.url,
+              requestTimeoutMs: config.search.requestTimeoutMs,
+              ...(config.search.indexPrefix ? { indexPrefix: config.search.indexPrefix } : {}),
+            })
           : undefined;
       const store = await createPostgresStore({
         connectionString: config.store.postgres.url,
@@ -116,7 +120,7 @@ export async function startUnifiedServer(config: UnifiedServerConfig): Promise<U
       });
       cleanups.push(() => store.close());
       // What a write could not index waits in the outbox; without another write nobody else would fetch it.
-      if (searchBackend) cleanups.push(every(PUMP_PAUSE_MS, () => store.syncSearch(), onError));
+      if (searchBackend) cleanups.push(every(PUMP_PAUSE_MS, (signal) => store.syncSearch(signal), onError));
       resolvedStore = store;
 
       const namespace = config.temporal.namespace ?? 'default';

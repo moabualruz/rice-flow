@@ -11,7 +11,7 @@ async function recordingStore(t, answer, options = {}) {
     release() {},
     async query(sql, values) {
       statements.push({ sql, values });
-      return { rows: sql.includes('rf_meta') ? [{ value: 'english' }] : (answer(sql, values) ?? []) };
+      return { rows: sql.includes('text_language') ? [{ value: 'english' }] : (answer(sql, values) ?? []) };
     },
   };
   const pool = { options: {}, connect: async () => client };
@@ -109,4 +109,63 @@ test('the outbox keeps refused versions and drains later rows before reporting f
     queue.map((r) => r.id),
     ['1'],
   );
+});
+
+test('a failed refresh is retried on an idle drain and after reopening', async (t) => {
+  let queued = true;
+  let attempts = 0;
+  let marker;
+  const search = {
+    ensure() {},
+    upsert() {},
+    remove() {},
+    refresh() {
+      if (++attempts <= 2) throw new Error('refresh failed');
+    },
+  };
+  const open = () =>
+    recordingStore(
+      t,
+      (sql, values) => {
+        if (sql.includes('rf_meta')) {
+          if (sql.startsWith('INSERT')) marker = values[0];
+          if (sql.startsWith('SELECT')) return marker ? [{ value: marker }] : [];
+          if (sql.startsWith('DELETE') && marker === values[0]) marker = undefined;
+        }
+        if (sql.startsWith('SELECT id,') && queued) return [{ id: '1', entity: 'variable', key: '1' }];
+        if (sql.startsWith('DELETE FROM')) queued = false;
+      },
+      { search },
+    );
+  const { store } = await open();
+  await assert.rejects(store.syncSearch(), /refresh failed/);
+  assert.equal(queued, false);
+  await assert.rejects(store.syncSearch(), /refresh failed/, 'idle drain lost the refresh');
+  const { store: reopened } = await open();
+  await reopened.syncSearch();
+  await reopened.syncSearch();
+  assert.equal(attempts, 3);
+  assert.equal(marker, undefined);
+});
+
+test('aborting a drain cancels indexing and keeps the batch pending', async (t) => {
+  const controller = new AbortController();
+  const search = {
+    ensure() {},
+    upsert() {},
+    remove(_, signal) {
+      controller.abort();
+      signal?.throwIfAborted();
+    },
+  };
+  const { store, statements } = await recordingStore(
+    t,
+    (sql, [after] = []) => {
+      if (sql.startsWith('SELECT id,') && after === '0') return [{ id: '1', entity: 'variable', key: '1' }];
+    },
+    { search, searchSync: 'manual' },
+  );
+  await assert.rejects(store.syncSearch(controller.signal), { name: 'AbortError' });
+  assert.ok(statements.some(({ sql }) => sql === 'ROLLBACK'));
+  assert.ok(!statements.some(({ sql }) => sql.startsWith('DELETE FROM')));
 });
