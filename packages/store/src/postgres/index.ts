@@ -80,6 +80,9 @@ export interface PostgresStoreOptions extends StoreOptions {
   readonly searchSync?: 'immediate' | 'manual';
   /** Indexing failures after a committed write (the rows stay in the outbox and the next sync retries them). */
   readonly onSearchError?: (error: unknown) => void;
+  /** An idle connection of a pool the store owns was lost, for example when the server restarted. The pool has already
+   * dropped it and the next query opens a new one. The caller listens on a pool it passes in. */
+  readonly onConnectionError?: (error: unknown) => void;
 }
 
 export interface PostgresCapabilities {
@@ -111,10 +114,24 @@ const RETRYABLE = new Set(['40001', '40P01', '23505']);
 const json = (value: unknown): string => JSON.stringify(value);
 
 export async function createPostgresStore(options: PostgresStoreOptions): Promise<PostgresStore> {
+  // Without a listener the lost connection of an idle client ends the process.
+  const owned = (config: pg.PoolConfig) => new pg.Pool(config).on('error', (error) => options.onConnectionError?.(error));
+  const pool = options.pool ?? owned({ connectionString: options.connectionString, max: 10 });
+  const base = pool.options as pg.PoolConfig;
+  // The pool hides its password from enumeration, so a spread alone leaves it out.
+  const keyPool = owned({ ...base, password: base.password, max: 2 });
+  try {
+    return await openStore(options, pool, keyPool);
+  } catch (error) {
+    await keyPool.end();
+    if (!options.pool) await pool.end();
+    throw error;
+  }
+}
+
+async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: pg.Pool): Promise<PostgresStore> {
   const S = checkIdentifier(options.schema ?? 'rice_flow', 'schema');
   const ownsPool = !options.pool;
-  const pool = options.pool ?? new pg.Pool({ connectionString: options.connectionString, max: 10 });
-  const keyPool = new pg.Pool({ ...(pool.options as pg.PoolConfig), max: 2 });
   const clock = options.clock ?? Date.now;
   const leaseMs = options.deliveryLeaseMs ?? DEFAULT_DELIVERY_LEASE_MS;
   const startBlock = options.startKeyBlockSize ?? DEFAULT_START_KEY_BLOCK;
