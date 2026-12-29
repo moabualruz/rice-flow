@@ -126,14 +126,17 @@ function registerFunctions() {
 // ---- Compile ---------------------------------------------------------------------------------------
 
 const FUNCTIONS_NAMESPACE = 'http://www.w3.org/2005/xpath-functions';
-const HOST_FUNCTIONS = 'current-dateTime|current-date|current-time|implicit-timezone|random-number-generator';
-const HOST_CALL = new RegExp(`(?<![\\w.:-])(?:fn:|Q\\{${FUNCTIONS_NAMESPACE.replaceAll('.', '\\.')}\\})?(${HOST_FUNCTIONS})\\s*(?:\\(\\s*\\)|(#\\s*0)(?!\\d))`, 'g');
+const nameIn = (names: string) => `(?<![\\w.:-])(?:fn:|Q\\{${FUNCTIONS_NAMESPACE.replaceAll('.', '\\.')}\\})?(${names})`;
+const CLOCK_CALL = new RegExp(`${nameIn('current-dateTime|current-date|current-time|implicit-timezone')}\\s*(?:\\(\\s*\\)|(#\\s*0)(?!\\d))`, 'g');
+const RANDOM_CALL = new RegExp(`(=>\\s*)?${nameIn('random-number-generator')}\\s*(\\(\\s*\\)|#\\s*0(?!\\d)|#\\s*1(?!\\d)|(?=\\())`, 'g');
+const SEEDED = 'random-number-generator($rf-seed)';
+// An empty seed means "any random numbers" in XPath, so it becomes the injected seed.
+const SEEDED_BY = '(function($rf-given as xs:anyAtomicType?) { random-number-generator(if (empty($rf-given)) then $rf-seed else $rf-given) })';
 const CLOCK_REPLACEMENT: Readonly<Record<string, string>> = {
   'current-dateTime': '($rf-now)',
   'current-date': 'xs:date($rf-now)',
   'current-time': 'xs:time($rf-now)',
   'implicit-timezone': "xs:dayTimeDuration('PT0S')",
-  'random-number-generator': 'random-number-generator($rf-seed)',
 };
 
 /** Rewrites the host clock and unseeded random functions to injected values, outside string literals. A comment becomes a space. */
@@ -142,7 +145,13 @@ export function deterministicSource(source: string): string {
   let code = '';
   let index = 0;
   const flush = () => {
-    out += code.replace(HOST_CALL, (_match, name: string, reference: string | undefined) => (reference ? `(function() { ${CLOCK_REPLACEMENT[name]} })` : CLOCK_REPLACEMENT[name]));
+    out += code
+      .replace(RANDOM_CALL, (_match, arrow: string | undefined, _name, form: string) => {
+        if (arrow) return `${arrow}${SEEDED_BY}${form}`;
+        if (form.startsWith('#')) return form.endsWith('0') ? `(function() { ${SEEDED} })` : SEEDED_BY;
+        return form === '' ? SEEDED_BY : SEEDED;
+      })
+      .replace(CLOCK_CALL, (_match, name: string, reference: string | undefined) => (reference ? `(function() { ${CLOCK_REPLACEMENT[name]} })` : CLOCK_REPLACEMENT[name]));
     code = '';
   };
   while (index < source.length) {
@@ -166,7 +175,8 @@ export function deterministicSource(source: string): string {
           if (depth === 0) break;
         } else end++;
       }
-      code += ' ';
+      // An unterminated comment stays, so that the parser reports it.
+      code += depth === 0 ? ' ' : source.slice(index);
       index = end;
     } else {
       code += char;
@@ -243,18 +253,43 @@ function resolvers(namespaces: Readonly<Record<string, string>>) {
       return { namespaceURI: BPMN_MODEL_NAMESPACE, localName };
     }
     const namespaceURI = prefix === '' || prefix === 'fn' ? FUNCTIONS_NAMESPACE : namespaceResolver(prefix);
-    // A form the rewrite does not know, such as a prefix of the model's own, must not reach the host clock.
-    if (namespaceURI === FUNCTIONS_NAMESPACE && arity === 0 && Object.hasOwn(CLOCK_REPLACEMENT, localName))
-      throw new Error(`${localName} can only be called as ${localName}() or fn:${localName}()`);
     return namespaceURI === null ? null : { namespaceURI, localName };
   };
   return { namespaceResolver, functionNameResolver };
 }
 
-/** Compiles an XPath expression; a syntax error is a `xpath.syntax` diagnostic. */
+/** The first function that would read the clock or the random numbers of the host: a form the rewrite does not know, or a lookup by name. */
+function hostFunction(node: TreeNode, namespaces: Readonly<Record<string, string>>): string | null {
+  const at = node.childNodes.findIndex((child) => child.localName === 'functionName' || child.localName === 'EQName');
+  if (at >= 0) {
+    const name = node.childNodes[at];
+    const localName = name.childNodes[0]?.data ?? '';
+    const attribute = (key: string) => name.attributes.find((entry) => entry.name === key)?.value;
+    const prefix = attribute('xqx:prefix');
+    const uri = prefix === undefined ? attribute('xqx:URI') : prefix === '' ? FUNCTIONS_NAMESPACE : (namespaces[prefix] ?? (prefix === 'fn' ? FUNCTIONS_NAMESPACE : undefined));
+    // The rewrite writes the name without a prefix and always with the injected seed.
+    const seeded = prefix === '' && text(node.childNodes[at + 1]).includes('rf-seed');
+    if (uri === FUNCTIONS_NAMESPACE && (localName === 'function-lookup' || Object.hasOwn(CLOCK_REPLACEMENT, localName) || (localName === 'random-number-generator' && !seeded)))
+      return localName;
+  }
+  for (const child of node.childNodes) {
+    const found = hostFunction(child, namespaces);
+    if (found !== null) return found;
+  }
+  return null;
+}
+const text = (node: TreeNode | undefined): string => (node === undefined ? '' : node.nodeType === 3 ? (node.data ?? '') : node.childNodes.map(text).join(''));
+
+/** Compiles an XPath expression; a syntax error is a `xpath.syntax` diagnostic, a function of the host `xpath.host-function`. */
 export function compileXPath(source: string, namespaces: Readonly<Record<string, string>> = {}, result: 'boolean' | 'value' = 'value'): XPathProgram | FeelDiagnostics {
   try {
     const tree = parseScript(deterministicSource(source), { language: fxEvaluate.XPATH_3_1_LANGUAGE }, treeFactory as never) as unknown as TreeNode;
+    const host = hostFunction(tree, namespaces);
+    if (host !== null) {
+      const message =
+        host === 'function-lookup' ? 'function-lookup is not supported: it can reach the clock of the host' : `${host} can only be called as ${host}() or fn:${host}()`;
+      return { kind: 'diagnostics', diagnostics: [{ code: 'xpath.host-function', message, from: 0, to: source.length }] };
+    }
     return { kind: 'xpath', source, namespaces: { ...namespaces }, result, ast: treeJson(tree), evaluator: XPATH_EVALUATOR_IDENTITY };
   } catch (cause) {
     return { kind: 'diagnostics', diagnostics: [{ code: 'xpath.syntax', message: String((cause as Error).message).split('\n')[0], from: 0, to: source.length }] };

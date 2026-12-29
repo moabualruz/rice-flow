@@ -94,7 +94,36 @@ test('no way of writing a clock function reaches the host clock', () => {
   assert.equal(value('let $today := current-date#0 return string($today())'), '2026-12-01Z');
   assert.equal(value('for $f in (current-dateTime#0, fn:current-dateTime # 0) return string($f())').join(), '2026-12-01T10:00:00Z,2026-12-01T10:00:00Z');
   assert.equal(value('let $r := random-number-generator#0 return $r()?number'), value('random-number-generator()?number'));
-  assert.throws(() => value('string(f:current-date())', { f: 'http://www.w3.org/2005/xpath-functions' }), /can only be called as/);
+  const F = 'http://www.w3.org/2005/xpath-functions';
+  const refused = (source, namespaces) => compileXPath(source, namespaces).diagnostics?.[0].code;
+  for (const call of ['f:current-date()', 'f:current-date#0', 'f:random-number-generator()', 'f:random-number-generator#0', "f:function-lookup(xs:QName('fn:current-date'), 0)"])
+    assert.equal(refused(call, { f: F }), 'xpath.host-function', call);
+  for (const name of ['', 'fn:', `Q{${F}}`])
+    for (const call of [
+      `${name}function-lookup(QName('${F}', 'current-date'), 0)()`,
+      `${name}function-lookup#2`,
+      `QName('${F}', 'current-date') => ${name}function-lookup(0)`,
+      `if (true()) then 1 else count((2, ${name}function-lookup(xs:QName('a'), 0)))`,
+    ])
+      assert.equal(refused(call), 'xpath.host-function', call);
+  assert.equal(refused("'function-lookup(1, 2)'"), undefined);
+  assert.equal(refused('random-number-generator(5)?number'), undefined);
+  assert.equal(refused("getDataObject('a')/function-lookup"), undefined);
+  assert.equal(refused('f:random-number-generator(5)', { f: F }), 'xpath.host-function');
+  const unseeded = value('random-number-generator()?number');
+  for (const call of [
+    "random-number-generator(getDataObject('none')/a)",
+    'random-number-generator(())',
+    'fn:random-number-generator (())',
+    '(() => random-number-generator())',
+    'random-number-generator#1(())',
+    'random-number-generator(?)(())',
+    '(let $f := random-number-generator#1 return $f(()))',
+  ])
+    assert.equal(value(`${call}?number`), unseeded, call);
+  assert.equal(value('(5 => random-number-generator())?number'), value('random-number-generator(5)?number'));
+  assert.notEqual(value('random-number-generator(5)?number'), unseeded);
+  assert.equal(refused('1 (: not closed'), 'xpath.syntax');
 });
 
 test('a selected element maps back to exactly the value it stands for', () => {
