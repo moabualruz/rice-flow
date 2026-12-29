@@ -1,6 +1,6 @@
 {
   "name": "@moabualruz/rice-flow-dmn",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Full DMN 1.5 evaluator for rice-flow (C2): the DRG, every boxed expression, all hit policies and aggregations, business knowledge models, decision services, item definitions and imports, over rice-flow-feel.",
   "license": "Apache-2.0",
   "type": "module",
@@ -29,7 +29,7 @@
   },
   "dependencies": {
     "@moabualruz/rice-flow-feel": "0.1.1",
-    "@moabualruz/rice-flow-interchange": "0.1.1",
+    "@moabualruz/rice-flow-interchange": "0.1.2",
     "@moabualruz/rice-flow-model": "0.2.0"
   },
   "devDependencies": {
