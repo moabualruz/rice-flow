@@ -1,2 +1,3 @@
 b627c0b1bf6d6e8153e405fa7f9e9e12d1ceca858d494a7e731deb4d5972d2f4  scripts/check-no-dashes.sh
+c6ca8fee0c56782b296e886a182bbe53dd37359395dbaab854f592de955e01f6  scripts/dep-updates.mjs
 08e3c7a82a6dc9c681bad66e55bf62cb055ecda45235ce0501a6bd5d3815cabe  scripts/npm-audit.sh
