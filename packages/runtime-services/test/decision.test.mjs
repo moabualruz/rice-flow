@@ -82,3 +82,39 @@ test('matched rule indexes keep the first duplicate and read rule ids linearly',
   );
   assert.ok(reads > 0 && reads <= size * 4, `${reads} id reads for ${size} rules`);
 });
+
+test('a late evaluation returns the first committed answer and keeps its version', async () => {
+  const evaluator = createDmnDecisionEvaluator();
+  const ready = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  let attempts = 0;
+  const h = makeHarness({
+    evaluator: {
+      async evaluate(input) {
+        const result = await evaluator.evaluate(input);
+        if (++attempts === 1) {
+          ready.resolve();
+          await resume.promise;
+        }
+        return result;
+      },
+    },
+  });
+  const rules = fixture('rules.dmn');
+  await h.deployments.deploy({ resources: [rules] });
+  const evaluate = () => h.decide({ ...request, variables: { amount: 150 } });
+  const late = evaluate();
+  await ready.promise;
+  await h.deployments.deploy({ resources: [{ ...rules, content: rules.content.replace('0.1', '0.2') }] });
+  const winner = await evaluate();
+  resume.resolve();
+  assert.equal(winner.output, 0.2);
+  assert.deepEqual(await late, winner);
+  assert.deepEqual(await evaluate(), winner);
+  assert.equal(attempts, 2);
+  const rows = await h.store.projections.search('decisionInstance', {});
+  assert.deepEqual(
+    rows.items.map((r) => [r.decisionDefinitionVersion, r.result]),
+    [[2, '0.2']],
+  );
+});

@@ -13,6 +13,9 @@ workflow sandbox.
   `allocateKeys` (half-open `[start, end)` blocks of signed 64-bit decimal keys, the bpmn-runtime `KeyBlock`, starting at
   partition 1 of the Camunda key layout). Variable previews keep at most 8191 UTF-16 units and end before a split
   surrogate pair. Truncated rows keep the complete serialized value in `fullValue`.
+  `commitDecision` stores the first answer, definition version and history together. `readClock` and `setClock` share a
+  revision across servers. `reserveStart` protects the definition until the first instance row replaces the reservation.
+  `drainDefinition` checks reservations and active or suspended instances in the primary store.
 - `JobTable`: idempotent insert, leased claims with long polling, complete, fail with retries and back-off, BPMN error,
   cancel, retry, timeout and priority updates, and pending outcomes the job broker acknowledges after the Temporal async
   completion call. Projection closes canceled jobs. Migration 7 stores a cancellation until a late insert arrives.
@@ -21,7 +24,9 @@ workflow sandbox.
   A task token carries exactly one outcome; later outcomes of a job wait for its next activity.
 - `CorrelationTable`: Zeebe publish semantics with a time to live buffer, at most one delivery per process, correlate,
   acknowledged deliveries with reject to re-route or re-buffer, message start uniqueness per correlation key, start
-  subscription replacement on redeploy, signal targets and lease based redelivery.
+  subscription replacement on redeploy, signal targets and lease based redelivery. A signal key fixes the target list for retries.
+  Repeating subscriptions reserve the first buffered message for acknowledgment. History deletion returns
+  `invalid-state` until `releaseStart` releases the key and reserves any waiting start.
 - `aggregate` (grouped counts with an exact distinct count, a latest date and fixed time buckets): every search backend
   implements it exactly (PostgreSQL `GROUP BY`, OpenSearch paged composite buckets, never approximate cardinality).
 - `jobEvent`: one row per job transition, written by the job table; the source of job statistics.

@@ -57,6 +57,7 @@ export interface ParentRef {
  * block), so the API allocates one block per instance and the workflow id is `pi-<keyBlock.start>`.
  */
 export interface WorkflowClock {
+  readonly revision?: number;
   readonly offsetMs?: number;
   readonly pinnedAtMs?: number | null;
 }
@@ -99,7 +100,7 @@ export interface CarriedState {
   readonly jobs: readonly JobRequest[];
   readonly children: readonly OpenChild[];
   readonly businessId?: string | null;
-  readonly clock?: { readonly offsetMs: number; readonly pinnedAtMs: number | null };
+  readonly clock?: { readonly revision?: number; readonly offsetMs: number; readonly pinnedAtMs: number | null };
 }
 
 export interface ProcessInstanceResult {
@@ -165,10 +166,7 @@ export interface UpdateUserTaskInput extends InputId {
   readonly userTaskKey: string;
   readonly changeset?: JsonObject;
 }
-export interface SetClockInput extends InputId {
-  readonly pinnedAtMs?: number | null;
-  readonly offsetMs?: number;
-}
+export type SetClockInput = InputId & WorkflowClock;
 export interface BroadcastSignalInput extends InputId {
   readonly name: string;
   readonly variables: Json;

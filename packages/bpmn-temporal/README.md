@@ -40,7 +40,8 @@ export const bpmnProcessInstance = createBpmnProcessInstance({ feel });
 - Timers are Temporal timers armed from the absolute time the reducer gives. Decisions run in the `rf.decision`
   activity, so the recorded result keeps replay independent of evaluator fixes. Projection records, opened and closed
   subscriptions go to the `rf.project` local activity once per loop turn with the store's apply context; buffered
-  messages an opened subscription drained come back from it and are applied as message events.
+  messages for interrupting catches come back as message events. Repeating catches use acknowledged deliveries.
+  A workflow keeps its latest clock revision across runs and passes it to children. Older revisions cannot undo a reset.
 - Call activities and large multi-instance bodies are child workflows started with `ParentClosePolicy.ABANDON`: the
   child reports its end with the `childFinished` signal to the parent's current run, which survives the parent's
   continue-as-new; BPMN cancellation of a child is an explicit cancel, and a parent that ends cancels the children still

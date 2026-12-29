@@ -4,6 +4,8 @@
 import type { BpmnIr } from '@moabualruz/rice-flow-bpmn';
 import type { ChildRequest, DecisionRequest, EngineOptions, JobRequest, Json, JsonObject, KeyBlock, ProjectionRecord, Subscription } from '@moabualruz/rice-flow-bpmn-runtime';
 
+import type { WorkflowClock } from './definitions.js';
+
 /** Camunda's default tenant id, used when an instance carries none. */
 export const DEFAULT_TENANT = '<default>';
 
@@ -135,6 +137,7 @@ export interface AllocateInstanceInput {
 
 /** A new instance's key block (`processInstanceKey` is `keyBlock.start`) and the definition version it runs. */
 export interface AllocatedInstance {
+  readonly clock?: WorkflowClock;
   readonly processInstanceKey: string;
   readonly keyBlock: KeyBlock;
   readonly processDefinitionVersion: number;
@@ -170,7 +173,7 @@ export type JuelBeanActivityResult = { readonly ok: true; readonly value: Json }
  * - `rf.loadDefinition` refuses an IR whose canonical hash differs from `irSha256`.
  * - `rf.job` completes asynchronously and is idempotent on `jobKey`: a rescheduled job (retry, continue-as-new) keeps
  *   its row and lease and rebinds only the task token.
- * - `rf.project` runs as a local activity and must never call back into the calling workflow.
+ * - `rf.project` runs as a local activity and must never wait for an update to the calling workflow.
  * - `rf.allocateKeys` returns a `{ start, end }` block; `rf.allocateInstance` a block whose `start` is the new
  *   instance key, with the definition version.
  */

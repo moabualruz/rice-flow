@@ -13,10 +13,11 @@ API servers and activity workers, never in the workflow sandbox.
   the JOB_NO_RETRIES incident. A disconnect releases only the activation made for that request.
 - `createMessageRouter`: `publish`, `correlate` (the new instance first in the response) and `broadcastSignal`; deliveries
   go through the `deliverMessage` Update or update-with-start of `pi-<key>`; a rejection re-routes or re-buffers; `sweep`
-  expires messages and redelivers deliveries whose lease ran out.
-- `createProjectionActivity` (`rf.project`): applies engine records, opens and closes subscriptions, returns drained
-  buffered messages to the workflow (never calling back into it), and releases a keyed message start when the instance
-  ends. A canceled job stays unavailable even when its registration reaches the broker later.
+  expires messages and redelivers deliveries whose lease ran out. A signal retry uses the original subscriptions and start events.
+- `createProjectionActivity` (`rf.project`): applies engine records, opens and closes subscriptions, returns buffered
+  messages for interrupting catches and releases keyed starts on completion. Repeating catches use background
+  deliveries so each acknowledgment can reserve the next buffered message. A canceled job stays
+  unavailable even when its registration reaches the broker later.
 - `createDeploymentService`: compiles BPMN (plain and Camunda 8), DMN and forms, versions them as Camunda does (unchanged
   content keeps its version and key), stores them all or nothing, and replaces start subscriptions and timer start
   Schedules of each changed process. `loadDefinition` serves `rf.loadDefinition` and refuses a hash mismatch.
@@ -25,8 +26,8 @@ API servers and activity workers, never in the workflow sandbox.
   and `rf.publishMessage` for an instance's own throws (a retried publish of the same message id is idempotent).
 - `createResourceService`: forms by key, the start form of a process and the form of a user task (linked forms only;
   embedded and external forms answer no form), generic resources (RPA scripts) with their content, and resource
-  deletion: forms, resources and decision requirements go at once; a process definition drains while instances run,
-  then goes, and the highest remaining version owns the start events again. `deleteHistory` waits for the batch
+  deletion: forms, resources and decision requirements go at once; a process definition drains while starts are reserved or instances run,
+  then goes. Repeated deletion checks for remaining users again. The highest active version owns the start events. `deleteHistory` waits for the batch
   operation service. The projection activity resolves a user task's form id to the deployed form key.
 - `createStatisticsService`: the Camunda statistics endpoints (element, wait state, per definition, per version,
   message subscription, incident and job statistics) over the store's exact grouped counts. Job statistics read a
@@ -38,7 +39,8 @@ API servers and activity workers, never in the workflow sandbox.
   waits need rows the store does not keep yet). Wait state totals count all matches before paging.
 - `createHistoryService`: sequence flow history includes every taken flow in ascending flow key order.
 - `createDecisionActivity` (`rf.decision`): evaluates through the injected DMN evaluator (C2) and writes decision
-  instance rows. For a repeated rule id, the matched rule index is the first position in the table.
+  instance rows. A retry returns the first committed result and keeps that version of the definition.
+  For a repeated rule id, the matched rule index is the first position in the table.
 - `createRuntimeServices` wires all of them; `./temporal` holds the Temporal ports (`createTemporalGateway`,
   `createTemporalCompletion`, `createTemporalSchedules`) and `createRuntimeActivities` for the worker. Wire names, Schedule ids and the timer start Schedule upsert come from
   rice-flow-bpmn-temporal.

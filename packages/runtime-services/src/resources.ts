@@ -4,10 +4,10 @@
 // Deletion follows Camunda 8.10: a form or generic resource is removed at once; a decision requirements definition is
 // removed with its decisions; a process definition stops starting (its start subscriptions and timer start Schedules
 // go) and, while instances still run, stays `DRAINING` until the last one ends, then is removed. A repeated deletion of a
-// draining definition is accepted and changes nothing. `deleteHistory` is the batch operation service's work (plan item
+// draining definition checks again for remaining users. `deleteHistory` is the batch operation service's work (plan item
 // 3): requested here, it is refused until that service lands.
 import type { BpmnIr } from '@moabualruz/rice-flow-bpmn';
-import { type EntityRow, type RiceFlowStore, type RowWrite, StoreError } from '@moabualruz/rice-flow-store';
+import { type RiceFlowStore, type RowWrite, StoreError } from '@moabualruz/rice-flow-store';
 import type { DeploymentService } from './deployment.js';
 import { type FormRef, resolveFormKey, startFormOf } from './forms.js';
 
@@ -65,12 +65,6 @@ export function createResourceService(options: { readonly store: RiceFlowStore; 
   const { store, deployments } = options;
   const row = async (entity: Parameters<RiceFlowStore['projections']['get']>[0], key: string) => (await store.projections.get(entity, key)) as Record<string, unknown> | undefined;
 
-  /** Instances that have not ended; a suspended one still needs its definition. */
-  async function openInstances(processDefinitionKey: string): Promise<number> {
-    const page = await store.projections.search('processInstance', { filter: { processDefinitionKey, state: { $in: ['ACTIVE', 'SUSPENDED'] } }, page: { limit: 1 } });
-    return page.page.totalItems;
-  }
-
   async function formFor(ref: FormRef | undefined, tenantId: string, deploymentKey: string | null): Promise<FormItem | undefined> {
     const key = await resolveFormKey(store, ref, tenantId, deploymentKey);
     if (!key) return undefined;
@@ -118,12 +112,7 @@ export function createResourceService(options: { readonly store: RiceFlowStore; 
       if (deleteOptions.deleteHistory) throw new StoreError('unsupported', 'history deletion needs the batch operation service');
       const definition = await row('processDefinition', resourceKey);
       if (definition) {
-        if (definition.state === 'DRAINING') return { resourceKey, batchOperation: null };
-        if ((await openInstances(resourceKey)) > 0) {
-          await store.projections.write([{ entity: 'processDefinition', row: { ...definition, state: 'DRAINING' } as EntityRow<'processDefinition'> }]);
-        } else {
-          await store.projections.write([{ entity: 'processDefinition', key: resourceKey, delete: true }]);
-        }
+        await store.projections.drainDefinition(resourceKey);
         // The definition stops starting: the highest remaining active version owns the start events again (or none).
         await deployments.reconcileStarts(String(definition.processDefinitionId), String(definition.tenantId));
         return { resourceKey, batchOperation: null };
@@ -146,9 +135,7 @@ export function createResourceService(options: { readonly store: RiceFlowStore; 
       return notFound('Resource', resourceKey);
     },
     async instanceEnded(processDefinitionKey) {
-      const definition = await row('processDefinition', processDefinitionKey);
-      if (definition?.state !== 'DRAINING') return;
-      if ((await openInstances(processDefinitionKey)) === 0) await store.projections.write([{ entity: 'processDefinition', key: processDefinitionKey, delete: true }]);
+      await store.projections.drainDefinition(processDefinitionKey, true);
     },
   };
 }

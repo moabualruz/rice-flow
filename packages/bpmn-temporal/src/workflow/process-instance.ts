@@ -258,6 +258,8 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     const children = new Map<string, OpenChild>((carried?.children ?? []).map((c) => [c.request.childKey, c]));
     // As a whole: null in the carried clock means that it was set back to real time.
     const clock = carried?.clock ?? input.clock;
+    let clockRevision = clock?.revision;
+    const clockState = () => ({ offsetMs: clockOffsetMs, pinnedAtMs, ...(clockRevision !== undefined ? { revision: clockRevision } : {}) });
     let clockOffsetMs = clock?.offsetMs ?? 0;
     let pinnedAtMs: number | null = clock?.pinnedAtMs ?? null;
     const nowMs = () => (pinnedAtMs !== null ? pinnedAtMs : Date.now() + clockOffsetMs);
@@ -511,6 +513,11 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       setClock,
       (u) =>
         submitLocal(u.inputId, () => {
+          // Histories without revisions retain the original update and timer behavior.
+          if (u.revision !== undefined) {
+            if (clockRevision !== undefined && u.revision <= clockRevision) return undefined;
+            clockRevision = u.revision;
+          }
           if (u.pinnedAtMs !== undefined) pinnedAtMs = u.pinnedAtMs;
           if (u.offsetMs !== undefined) clockOffsetMs = u.offsetMs;
           for (const key of [...scopes.keys()]) if (key.startsWith('timer:')) cancelScope(key);
@@ -646,7 +653,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
               tenantId,
               businessId,
               ...(prepared.options ? { options: prepared.options } : {}),
-              ...(pinnedAtMs !== null || clockOffsetMs !== 0 ? { clock: { offsetMs: clockOffsetMs, pinnedAtMs } } : {}),
+              ...(pinnedAtMs !== null || clockOffsetMs !== 0 || clockRevision !== undefined ? { clock: clockState() } : {}),
               ...(setSearchAttributes ? {} : { searchAttributes: false }),
               parent: { workflowId, processInstanceKey, childKey: request.childKey, elementInstanceKey: request.elementInstanceKey, rootProcessInstanceKey },
             };
@@ -971,7 +978,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       }),
       children: [...children.values()],
       businessId,
-      clock: { offsetMs: clockOffsetMs, pinnedAtMs },
+      clock: clockState(),
     });
 
     const wantsContinueAsNew = () => {

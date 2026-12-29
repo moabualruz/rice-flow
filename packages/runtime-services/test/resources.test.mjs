@@ -140,6 +140,11 @@ test('a process definition drains while instances run, then goes; the previous v
     context: { ...CONTEXT(v2.processDefinitionKey, 'order'), processDefinitionVersion: 2 },
   });
   assert.equal(await h.store.projections.get('processDefinition', v2.processDefinitionKey), undefined, 'the last instance ended: the definition is gone');
+  const started = h.calls.starts.at(-1).start.keyBlock.start;
+  await h.project({
+    records: ['activated', 'completed'].map((intent, i) => ({ processInstanceKey: started, key: started, valueType: 'processInstance', intent, sequence: i + 1 })),
+    context: CONTEXT(v1.processDefinitionKey, 'order'),
+  });
   await h.resources.deleteResource(v1.processDefinitionKey);
   assert.equal(await h.store.projections.get('processDefinition', v1.processDefinitionKey), undefined, 'no instance runs: removed at once');
   assert.equal(h.calls.schedules.size, 0);
@@ -183,4 +188,35 @@ test('content deployed again while its version is being deleted is a new version
   assert.equal(again.processDefinitionVersion, 2);
   await running(h, v1.processDefinitionKey, [[2, 'completed']]);
   assert.equal((await h.store.projections.get('processDefinition', again.processDefinitionKey))?.state, 'ACTIVE');
+});
+
+test('an allocated timer start keeps its definition until projection', async () => {
+  const h = makeHarness();
+  const { processDefinitionKey: definitionKey } = pick(await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] }), 'processDefinition')[0];
+  const { processInstanceKey: key } = await h.instances.allocateInstance({ definitionKey });
+  await h.resources.deleteResource(definitionKey);
+  assert.equal((await h.store.projections.get('processDefinition', definitionKey))?.state, 'DRAINING');
+  await h.project({
+    records: ['activated', 'completed'].map((intent, i) => ({ processInstanceKey: key, key, valueType: 'processInstance', intent, sequence: i + 1 })),
+    context: CONTEXT(definitionKey, 'order'),
+  });
+  assert.equal(await h.store.projections.get('processDefinition', definitionKey), undefined);
+});
+
+test('a timer cannot allocate a draining definition', async () => {
+  const h = makeHarness();
+  const { processDefinitionKey: definitionKey } = pick(await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] }), 'processDefinition')[0];
+  await running(h, definitionKey, [[1, 'activated']]);
+  await h.resources.deleteResource(definitionKey);
+  await assert.rejects(h.instances.allocateInstance({ definitionKey }), (e) => e.code === 'invalid-state');
+});
+
+test('repeating deletion reconciles a drain after a missed completion', async () => {
+  const h = makeHarness();
+  const { processDefinitionKey: key } = pick(await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] }), 'processDefinition')[0];
+  await running(h, key, [[1, 'activated']]);
+  await h.resources.deleteResource(key);
+  await h.store.projections.apply([{ processInstanceKey: '8100', key: '8100', valueType: 'processInstance', intent: 'completed', sequence: 2 }], CONTEXT(key, 'order'));
+  await h.resources.deleteResource(key);
+  assert.equal(Boolean(await h.store.projections.get('processDefinition', key)), false);
 });

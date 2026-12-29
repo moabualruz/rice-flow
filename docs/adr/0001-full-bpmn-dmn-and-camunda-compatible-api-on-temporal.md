@@ -135,7 +135,8 @@ FEEL runs inside the workflow (gateway conditions, IO mappings, timer expression
 and the evaluator identity is pinned in the IR, so upgrading the FEEL package is a new worker deployment version, never a
 change under a running instance. Business rule tasks and the `/v2/decision-definitions/evaluation` endpoint run DMN in an
 activity whose result is recorded in history: decision evaluation can be CPU heavy, belongs in a killable worker as the
-bounded engine already does, and a recorded result keeps replay independent of later evaluator fixes.
+bounded engine already does, and a recorded result keeps replay independent of later evaluator fixes. The first committed answer, definition
+version and history belong to one request. Later attempts return that same answer.
 
 ### 6. Jobs are Temporal activities completed asynchronously; native activities are a second path
 
@@ -156,11 +157,12 @@ workflow registers and removes subscriptions (name, key, element instance) throu
 holds subscriptions and buffered messages in one transactional store and serializes per `(name, correlationKey)`.
 Publishing either delivers to a subscriber through the acknowledged `deliverMessage` Update (a rejection puts the message
 back in the buffer) or buffers until the TTL expires; opening a subscription drains a matching buffered message in the same
-transaction. Message start events keep the `pi-<processInstanceKey>` workflow id: the router enforces Camunda's
+transaction. Repeating catches reserve that message for acknowledgment before taking the next one.
+Message start events keep the `pi-<processInstanceKey>` workflow id: the router enforces Camunda's
 one-active-instance-per-correlation-key rule with an active-key row written in the same store transaction that allocates the
-new key, then starts the instance with update-with-start so the start message is delivered atomically. BPMN signal broadcast reads the open signal subscriptions from the same store, signals
-each subscribed instance (a Temporal batch signal operation when the set is large), and starts every process with a
-matching signal start event. A single correlation workflow (the bpmn-lean-experiment population ingress) was considered
+new key. History deletion waits until the key has been released and any waiting start has been reserved.
+A retriable signal broadcast records both the open subscriptions and the matching start events before delivery. Retries
+reuse that selection. A single correlation workflow (the bpmn-lean-experiment population ingress) was considered
 and rejected: it serializes all correlation through one execution and its history limits, while the store already needs
 the subscription table for search.
 

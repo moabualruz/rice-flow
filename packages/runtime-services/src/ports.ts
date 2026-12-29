@@ -2,6 +2,7 @@
 // Wire names (workflow types, workflow ids, update and signal names, Schedule ids) come from the process instance
 // workflow package (rice-flow-bpmn-temporal, plan contract C8); nothing here repeats them.
 import type { EngineOptions, Json, JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
+import type { WorkflowClock } from '@moabualruz/rice-flow-bpmn-temporal';
 import type { KeyBlock } from '@moabualruz/rice-flow-store';
 
 export { PROCESS_INSTANCE_WORKFLOW, processInstanceWorkflowId, TIMER_START_WORKFLOW, timerStartScheduleId } from '@moabualruz/rice-flow-bpmn-temporal';
@@ -21,7 +22,7 @@ export interface StartInstance {
   readonly startInstructions?: readonly { readonly elementId: string }[];
   readonly businessId?: string | null;
   readonly options?: EngineOptions;
-  readonly clock?: { readonly offsetMs?: number; readonly pinnedAtMs?: number | null };
+  readonly clock?: WorkflowClock;
 }
 
 export interface MessageDelivery {

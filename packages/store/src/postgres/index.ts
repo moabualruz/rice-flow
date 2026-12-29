@@ -69,6 +69,7 @@ import {
   type RankedTextQuery,
   type RiceFlowStore,
   START_LEASE_MS,
+  START_RESERVATION_MS,
   type StoreOptions,
 } from '../store.js';
 import { checkIdentifier, type MigrationResult, migrate, type OptionalExtension } from './migrations.js';
@@ -456,7 +457,91 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
     return r.rows[0].timers as string[];
   }
 
+  async function operation(c: Client | pg.Pool, id: string) {
+    return (await c.query(`SELECT value FROM ${S}.rf_operation WHERE operation_id=$1`, [id])).rows[0]?.value;
+  }
+
+  async function reservedDefinition(c: Client | pg.Pool, instanceKey: string): Promise<string | undefined> {
+    return (await c.query(`SELECT definition_key FROM ${S}.rf_start_reservation WHERE instance_key = $1`, [instanceKey])).rows[0]?.definition_key;
+  }
+
   const projections: ProjectionStore = {
+    async reservedDefinition(instanceKey) {
+      live();
+      return reservedDefinition(pool, instanceKey);
+    },
+    async readClock() {
+      live();
+      return (await operation(pool, 'clock')) ?? { pinnedAtMs: null, revision: 0 };
+    },
+    async setClock(pinnedAtMs) {
+      live();
+      const result = await pool.query(
+        `INSERT INTO ${S}.rf_operation AS o (operation_id,value) VALUES ('clock',$1::jsonb)
+        ON CONFLICT (operation_id) DO UPDATE SET value=jsonb_set(EXCLUDED.value,'{revision}',to_jsonb((o.value->>'revision')::bigint+1))
+        RETURNING value`,
+        [json({ pinnedAtMs, revision: 1 })],
+      );
+      return result.rows[0].value;
+    },
+    async decision(key) {
+      live();
+      return operation(pool, `decision:${key}`);
+    },
+    async commitDecision(answer, rows) {
+      return tx(async (c) => {
+        const id = `decision:${answer.decisionEvaluationKey}`;
+        const inserted = await c.query(`INSERT INTO ${S}.rf_operation (operation_id,value) VALUES ($1,$2::jsonb) ON CONFLICT DO NOTHING`, [id, json(answer)]);
+        if (!inserted.rowCount) return operation(c, id);
+        for (const row of rows) {
+          validateRow('decisionInstance', row);
+          await putRow(c, 'decisionInstance', row);
+        }
+        return answer;
+      });
+    },
+    async reserveStart(definitionKey, instanceKey) {
+      await rawTx(async (c) => {
+        // Starts of one definition share the lock; only its removal waits for them.
+        const row = (await c.query(`SELECT data FROM ${S}.rf_entity WHERE entity = 'processDefinition' AND key = $1 FOR SHARE`, [definitionKey])).rows[0]?.data;
+        const prior = await reservedDefinition(c, instanceKey);
+        if (prior === definitionKey || (await getRow(c, 'processInstance', instanceKey))) return;
+        if (!row) throw new StoreError('not-found', 'process definition not found');
+        if (row.state !== 'ACTIVE') throw new StoreError('invalid-state', 'process definition is not active');
+        if (prior) throw new StoreError('conflict', 'instance already reserved');
+        await c.query(`INSERT INTO ${S}.rf_start_reservation(instance_key,definition_key,reserved_at) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, [
+          instanceKey,
+          definitionKey,
+          clock(),
+        ]);
+      });
+    },
+    async drainDefinition(key, onlyIfDraining) {
+      await tx(async (c) => {
+        await boundLocks(c);
+        const before = await getRow(c, 'processDefinition', key);
+        if (!before) return;
+        const group = versionGroup('processDefinition', before) as string;
+        await lockGroups(c, new Set([group]));
+        const row = await getRow(c, 'processDefinition', key, true);
+        if (!row || (onlyIfDraining && row.state !== 'DRAINING')) return;
+        // One snapshot sees either the reservation or the instance that replaced it.
+        const busy = await c.query(
+          `SELECT 1 FROM ${S}.rf_start_reservation WHERE definition_key=$1 AND reserved_at > $2
+          UNION ALL SELECT 1 FROM ${S}.rf_entity WHERE entity='processInstance' AND data->>'processDefinitionKey'=$1
+            AND data->>'state' IN ('ACTIVE','SUSPENDED') LIMIT 1`,
+          [key, clock() - START_RESERVATION_MS],
+        );
+        if (busy.rowCount) {
+          if (row.state === 'DRAINING') return;
+          await putRow(c, 'processDefinition', { ...row, state: 'DRAINING' });
+        } else {
+          await c.query(withOutbox(`DELETE FROM ${S}.rf_entity e WHERE entity='processDefinition' AND key=$1`), [key]);
+          await refreshLatest(c, group);
+        }
+        await queueStarts(c, row.processDefinitionId, row.tenantId);
+      });
+    },
     async apply(records: readonly ProjectionRecord[], context: ApplyContext) {
       return tx(async (c) => {
         const first = Array.isArray(records) ? records[0]?.processInstanceKey : undefined;
@@ -479,7 +564,10 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
           for (const row of r.rows) loaded.set(`${row.entity}\u0000${row.key}`, row.data);
         }
         const projection = project(plan.records, context, (entity, key) => loaded.get(`${entity}\u0000${key}`));
-        for (const { entity, row } of projection.rows) await putRow(c, entity, row as Record<string, unknown>);
+        for (const { entity, key, row } of projection.rows) {
+          await putRow(c, entity, row as Record<string, unknown>);
+          if (entity === 'processInstance') await c.query(`DELETE FROM ${S}.rf_start_reservation WHERE instance_key=$1`, [key]);
+        }
         for (const key of projection.canceledJobs) {
           await lockJob(c, key);
           const job = (await getRow(c, 'job', key, true)) as JobRow | undefined;
@@ -592,6 +680,13 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
       return tx(async (c) => {
         const pi = (await getRow(c, 'processInstance', processInstanceKey, true)) as Record<string, unknown> | undefined;
         if (pi?.state === 'ACTIVE' || pi?.state === 'SUSPENDED') throw new StoreError('invalid-state', `process instance ${processInstanceKey} is still active`);
+        if ((await c.query(`SELECT 1 FROM ${S}.rf_active_start WHERE process_instance_key=$1`, [processInstanceKey])).rowCount)
+          throw new StoreError('invalid-state', 'keyed start release is pending');
+        await c.query(
+          `DELETE FROM ${S}.rf_operation WHERE operation_id IN
+            (SELECT 'decision:' || (data->>'decisionEvaluationKey') FROM ${S}.rf_entity WHERE entity = 'decisionInstance' AND process_instance_key = $1)`,
+          [processInstanceKey],
+        );
         const deleted: { entity: string; key: string }[] = [];
         const jobEvents = await c.query(
           `DELETE FROM ${S}.rf_entity WHERE entity = 'jobEvent' AND data->>'jobKey' IN (SELECT key FROM ${S}.rf_entity WHERE entity = 'job' AND process_instance_key = $1) RETURNING entity, key`,
@@ -603,7 +698,6 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
         await c.query(`DELETE FROM ${S}.rf_delivery WHERE data->'target'->'subscription'->>'processInstanceKey' = $1 OR data->'target'->'keys'->>'start' = $1`, [
           processInstanceKey,
         ]);
-        await c.query(`DELETE FROM ${S}.rf_active_start WHERE process_instance_key = $1`, [processInstanceKey]);
         await c.query(`DELETE FROM ${S}.rf_watermark WHERE process_instance_key = $1`, [processInstanceKey]);
         const rows = await c.query(
           `DELETE FROM ${S}.rf_entity WHERE process_instance_key = $1 OR (entity = 'correlatedMessageSubscription' AND data->>'processInstanceKey' = $1) RETURNING entity, key`,
@@ -619,6 +713,7 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
     async deleteDecisionInstance(decisionEvaluationKey) {
       assertKey(decisionEvaluationKey, 'decisionEvaluationKey');
       return tx(async (c) => {
+        await c.query(`DELETE FROM ${S}.rf_operation WHERE operation_id = $1`, [`decision:${decisionEvaluationKey}`]);
         const rows = await c.query(`DELETE FROM ${S}.rf_entity WHERE entity = 'decisionInstance' AND data->>'decisionEvaluationKey' = $1 RETURNING key`, [decisionEvaluationKey]);
         if (external && rows.rows.length > 0) {
           await c.query(`INSERT INTO ${S}.rf_search_outbox (entity, key) SELECT 'decisionInstance', k FROM unnest($1::text[]) AS k`, [rows.rows.map((r) => r.key as string)]);
@@ -950,17 +1045,18 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
         let status: 'open' | 'closed' = 'open';
         if (sub.kind === 'message') {
           drained = await nextBuffered(c, sub, now);
-          if (drained) {
+          if (drained && isInterrupting(sub)) {
             await c.query(`INSERT INTO ${S}.rf_message_correlation (message_key, bpmn_process_id) VALUES ($1, $2)`, [drained.messageKey, sub.bpmnProcessId]);
             await recordCorrelation(c, drained, { kind: 'instance', subscription: sub }, now);
-            if (isInterrupting(sub)) status = 'closed';
+            status = 'closed';
           }
         }
         await c.query(
           `INSERT INTO ${S}.rf_subscription (id, kind, tenant_id, name, correlation_key, bpmn_process_id, status, data, drained) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb)`,
-          [sub.id, sub.kind, sub.tenantId, sub.name, sub.correlationKey ?? '', sub.bpmnProcessId, status, json(sub), drained ? json(drained) : null],
+          [sub.id, sub.kind, sub.tenantId, sub.name, sub.correlationKey ?? '', sub.bpmnProcessId, status, json(sub), status === 'closed' ? json(drained) : null],
         );
-        await setSubState(c, sub, drained ? 'CORRELATED' : 'CREATED', now);
+        await setSubState(c, sub, status === 'closed' ? 'CORRELATED' : 'CREATED', now);
+        if (drained && status === 'open') return deliver(c, drained, { kind: 'instance', subscription: sub }, now);
         return drained;
       });
     },
@@ -1071,14 +1167,24 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
         }
       });
     },
-    async signalTargets(name, tenantId) {
-      live();
-      const subs = await pool.query(`SELECT data FROM ${S}.rf_subscription WHERE kind = 'signal' AND status <> 'closed' AND name = $1 AND tenant_id = $2 ORDER BY id::numeric`, [
-        name,
-        tenantId,
-      ]);
-      const starts = await pool.query(`SELECT data FROM ${S}.rf_start WHERE kind = 'signal' AND name = $1 AND tenant_id = $2 ORDER BY bpmn_process_id, position`, [name, tenantId]);
-      return { subscriptions: subs.rows.map((r) => r.data), starts: starts.rows.map((r) => r.data) };
+    async signalTargets(name, tenantId, signalKey) {
+      return rawTx(async (c) => {
+        const id = `signal:${signalKey}`;
+        if (signalKey !== undefined) {
+          await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 17))', [`${S}:${id}`]);
+          const saved = await operation(c, id);
+          if (saved) return saved;
+        }
+        const result = await c.query(
+          `SELECT
+          ARRAY(SELECT data FROM ${S}.rf_subscription WHERE kind='signal' AND status<>'closed' AND name=$1 AND tenant_id=$2 ORDER BY id::numeric) AS subscriptions,
+          ARRAY(SELECT data FROM ${S}.rf_start WHERE kind='signal' AND name=$1 AND tenant_id=$2 ORDER BY bpmn_process_id, position) AS starts`,
+          [name, tenantId],
+        );
+        const targets = result.rows[0];
+        if (signalKey !== undefined) await c.query(`INSERT INTO ${S}.rf_operation (operation_id,value) VALUES ($1,$2::jsonb)`, [id, json(targets)]);
+        return targets;
+      });
     },
     async releaseStart(processInstanceKey) {
       assertKey(processInstanceKey, 'processInstanceKey');
@@ -1091,7 +1197,7 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
         );
         const names = [...new Set(starts.map((s) => s.name))].sort();
         for (const name of names) await lockPartition(c, tenantId, name, correlationKey);
-        await c.query(`DELETE FROM ${S}.rf_active_start WHERE process_instance_key = $1`, [processInstanceKey]);
+        if (!(await c.query(`DELETE FROM ${S}.rf_active_start WHERE process_instance_key = $1`, [processInstanceKey])).rowCount) return undefined;
         if (names.length === 0) return undefined;
         const now = clock();
         const r = await c.query(

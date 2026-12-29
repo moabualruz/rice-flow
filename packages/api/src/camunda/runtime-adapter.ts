@@ -2,9 +2,7 @@
 // instance starts and cancellation, suspension, business ids, user tasks, jobs, messages, signals, variables, incidents,
 // decisions, clock pinning and definition XML. Reads that decide a rejection (does the instance exist, is it active) go to
 // the projection store, which the workflow keeps current; commands go to Temporal (updates and signals) or services.
-//
-// Not backed yet, and refused with 501 until the store supports them: process instance history deletion. Every refusal
-// names the missing piece.
+
 import { randomUUID } from 'node:crypto';
 import { adHocProblems, type MigrationPlan, migrationProblems, modificationProblems } from '@moabualruz/rice-flow-bpmn-runtime';
 import {
@@ -26,6 +24,7 @@ import {
   type JsonObject as TemporalJsonObject,
   unassignUserTask as unassignUserTaskDef,
   updateUserTask as updateUserTaskDef,
+  type WorkflowClock,
 } from '@moabualruz/rice-flow-bpmn-temporal';
 import {
   createConditionalEvaluationService,
@@ -36,7 +35,7 @@ import {
   NotCorrelatedError,
   type ProcessInstanceGateway,
 } from '@moabualruz/rice-flow-runtime-services';
-import { isStoreError, type RiceFlowStore } from '@moabualruz/rice-flow-store';
+import { isStoreError, type RiceFlowStore, type SharedClock } from '@moabualruz/rice-flow-store';
 import { type Client, WorkflowNotFoundError } from '@temporalio/client';
 import { GatewayError, GrpcCode, internal } from '../errors.js';
 import { runBatchOperation } from './batch.js';
@@ -77,7 +76,7 @@ export interface RuntimeServicesHandle {
       readonly tenantId?: string;
       readonly processDefinitionKey?: string;
       readonly now?: string;
-      readonly clock?: { readonly offsetMs?: number; readonly pinnedAtMs?: number | null };
+      readonly clock?: WorkflowClock;
     }): Promise<EvaluateConditionalsResponse>;
   };
 }
@@ -111,8 +110,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
   const handle = (processInstanceKey: string) => client.workflow.getHandle(processInstanceWorkflowId(processInstanceKey));
   const inputId = () => randomUUID();
   const conditionals = services.conditionals ?? createConditionalEvaluationService({ store, gateway, ...(options.keyBlockSize ? { keyBlockSize: options.keyBlockSize } : {}) });
-  let pinnedClockMs: number | null = null;
-  const clockNow = () => (pinnedClockMs !== null ? new Date(pinnedClockMs) : (options.now?.() ?? new Date()));
+  const clockNow = ({ pinnedAtMs }: SharedClock) => (pinnedAtMs !== null ? new Date(pinnedAtMs) : (options.now?.() ?? new Date()));
   const isLiveWorkflow = (wf: unknown): boolean => typeof (wf as { describe?: unknown })?.describe === 'function';
   const waitForProjection = async (processInstanceKey: string, ready: (row: Row | undefined) => boolean): Promise<void> => {
     if (!isLiveWorkflow(handle(processInstanceKey))) return;
@@ -125,13 +123,13 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
       await new Promise((resolve) => setTimeout(resolve, 15));
     }
   };
-  const broadcastClock = async (pinnedAtMs: number | null) => {
+  const broadcastClock = async ({ pinnedAtMs, revision }: SharedClock) => {
     const active = await collectMatches(projections, 'processInstance', { state: 'ACTIVE' });
     const suspended = await collectMatches(projections, 'processInstance', { state: 'SUSPENDED' });
     for (const item of active.concat(suspended)) {
       const key = String(item.processInstanceKey);
       try {
-        await handle(key).executeUpdate(setClockDef, { args: [{ inputId: inputId(), pinnedAtMs, ...(pinnedAtMs === null ? { offsetMs: 0 } : {}) }] });
+        await handle(key).executeUpdate(setClockDef, { args: [{ inputId: inputId(), revision, pinnedAtMs, ...(pinnedAtMs === null ? { offsetMs: 0 } : {}) }] });
       } catch (error) {
         // It ended in the meantime and needs no clock; the others still do.
         if (!(error instanceof WorkflowNotFoundError)) throw error;
@@ -241,6 +239,19 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
       }
       const keyBlock = await projections.allocateKeys(blockSize);
       const processInstanceKey = keyBlock.start;
+      const clock = await projections.readClock();
+      try {
+        await projections.reserveStart(String(definition.processDefinitionKey), processInstanceKey);
+      } catch (error) {
+        if (isStoreError(error, 'not-found')) throw new CamundaRejection('CREATE', 'NOT_FOUND', reasons.processDefinitionKeyNotFound(String(definition.processDefinitionKey)));
+        if (isStoreError(error, 'invalid-state'))
+          throw new CamundaRejection(
+            'CREATE',
+            'INVALID_STATE',
+            reasons.createOnDraining(String(definition.processDefinitionId), Number(definition.version), String(definition.processDefinitionKey)),
+          );
+        throw error;
+      }
       const options = (definition.options as EngineOptions | null | undefined) ?? undefined;
       await gateway.startInstance({
         definitionKey: String(definition.processDefinitionKey),
@@ -253,7 +264,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
         ...(request.startInstructions?.length ? { startInstructions: request.startInstructions } : {}),
         ...(request.businessId !== undefined ? { businessId: request.businessId } : {}),
         ...(options ? { options } : {}),
-        ...(pinnedClockMs !== null ? { clock: { pinnedAtMs: pinnedClockMs } } : {}),
+        ...(clock.revision ? { clock } : {}),
       });
       let variables: Readonly<Record<string, unknown>> = {};
       if (request.awaitCompletion) {
@@ -301,7 +312,12 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
       const row = await get('processInstance', processInstanceKey);
       if (!inScope(row, scope)) return;
       if (row.state === 'ACTIVE' || row.state === 'SUSPENDED') throw new CamundaRejection('DELETE', 'INVALID_STATE', reasons.deleteStillActive(processInstanceKey));
-      await projections.deleteProcessInstance(processInstanceKey);
+      try {
+        await projections.deleteProcessInstance(processInstanceKey);
+      } catch (error) {
+        if (isStoreError(error, 'invalid-state')) throw new CamundaRejection('DELETE', 'INVALID_STATE', error.message);
+        throw error;
+      }
     },
     async assignBusinessId(processInstanceKey, businessId, scope) {
       const row = await get('processInstance', processInstanceKey);
@@ -460,12 +476,13 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
 
     async evaluateConditionals(request) {
       try {
+        const clock = await projections.readClock();
         return await conditionals.evaluate({
           variables: request.variables as never,
           tenantId: request.tenantId,
           ...(request.processDefinitionKey !== undefined ? { processDefinitionKey: request.processDefinitionKey } : {}),
-          now: clockNow().toISOString(),
-          ...(pinnedClockMs !== null ? { clock: { pinnedAtMs: pinnedClockMs } } : {}),
+          now: clockNow(clock).toISOString(),
+          ...(clock.revision ? { clock } : {}),
         });
       } catch (error) {
         if (isStoreError(error, 'not-found')) {
@@ -537,7 +554,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
         decisionId: String(definition.decisionDefinitionId),
         decisionDefinitionKey: String(definition.decisionDefinitionKey),
         variables: request.variables as JsonObject,
-        now: clockNow().toISOString(),
+        now: clockNow(await projections.readClock()).toISOString(),
       });
       const instances = await collectMatches(projections, 'decisionInstance', { decisionEvaluationKey: result.decisionEvaluationKey }, undefined, [
         { field: 'decisionEvaluationInstanceKey', order: 'ASC' },
@@ -617,19 +634,18 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
     },
 
     async pinClock(timestamp) {
-      pinnedClockMs = timestamp;
-      await broadcastClock(timestamp);
+      await broadcastClock(await projections.setClock(timestamp));
     },
     async resetClock() {
-      pinnedClockMs = null;
-      await broadcastClock(null);
+      await broadcastClock(await projections.setClock(null));
     },
 
     async createBatchOperation(request, scope, actor) {
+      const clock = await projections.readClock();
       return runBatchOperation(
         {
           projections,
-          now: clockNow,
+          now: () => clockNow(clock),
           cancelProcessInstance: (key, s) => runtime.cancelProcessInstance(key, s),
           deleteProcessInstance: (key, s) => runtime.deleteProcessInstance(key, s),
           migrateProcessInstance: (key, req, s) => runtime.migrateProcessInstance(key, req, s),

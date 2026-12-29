@@ -196,6 +196,14 @@ export const MIGRATIONS: readonly Migration[] = [
     name: 'job-cancellation',
     sql: (S) => `CREATE TABLE ${S}.rf_job_cancellation (job_key text PRIMARY KEY);`,
   },
+  {
+    version: 8,
+    name: 'start-reservations',
+    sql: (S) => `CREATE TABLE ${S}.rf_start_reservation (instance_key text PRIMARY KEY, definition_key text NOT NULL, reserved_at bigint NOT NULL);
+      CREATE INDEX rf_reserved_definition ON ${S}.rf_start_reservation (definition_key);
+      CREATE INDEX rf_open_definition ON ${S}.rf_entity ((data->>'processDefinitionKey'))
+        WHERE entity = 'processInstance' AND data->>'state' IN ('ACTIVE','SUSPENDED');`,
+  },
 ];
 
 async function extensionState(client: PoolClient, name: string): Promise<{ installed: boolean; available: boolean; schema: string | null }> {

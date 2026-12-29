@@ -9,6 +9,14 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 - `bpmn-temporal`: competing claims without override have one winner. Only one completion succeeds per user task.
 - `runtime-services`: a disconnected worker releases only its own activation.
 - `api`: direct and batch job updates apply retries, timeout and priority together for each job.
+- Decision retries return the first saved result and keep its definition version and history.
+- Accepted starts keep their definition until the instance takes over. Draining definitions refuse new starts (migration 8).
+- History deletion is refused until the instance releases its message start key.
+- A retried signal reaches only the subscriptions and start events selected by the first broadcast.
+- Repeating subscriptions take buffered messages in order, including messages sent before the subscription opened.
+- Clock pins and resets apply across servers. Workflows ignore older clock revisions.
+- Definition deletion checks the primary store again on completion and repeated deletion.
+
 - `runtime-services`: a failed handover waits for the next pass. Other jobs still reach their workflows in this pass.
 - `runtime-services`: effective variables include local values past the first 10,000 rows. Wait state searches read
   related rows in batches and count every match. Sequence flow history lists every taken flow in key order.
