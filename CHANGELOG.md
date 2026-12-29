@@ -17,6 +17,10 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 - `runtime-services`: a definition that is deleted stays until its suspended instances have ended too. Before, it was removed and they could not go on.
 - `runtime-services`: content that is deployed again while its version is being deleted becomes a new version. Before, it went with the old one.
 - `runtime-services`: a call activity starts no definition that is being deleted; it takes the latest active version.
+- `api`: a login server that does not deliver its keys is `503`. Before, every token was answered with `401 invalid token`.
+- `api`: `startUnifiedServer` reports what fails behind the requests (`onError`, by default on the error output): an unexpected error, a delivery, the
+  search index, a lost database connection, a stopped Temporal worker. Before, all of it was silent.
+- `api`: `startUnifiedServer` indexes what a failed write to OpenSearch left behind, and its rounds no longer pile up when Temporal is slow.
 
 ## 0.1.3
 

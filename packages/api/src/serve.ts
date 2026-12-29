@@ -14,6 +14,7 @@ import { type AuthConfig, type Authenticator, createAuthenticator } from './auth
 import { temporalClusterInfo } from './camunda/cluster.js';
 import { camundaModule } from './camunda/module.js';
 import { createCamundaRuntimeAdapter, type RuntimeServicesHandle } from './camunda/runtime-adapter.js';
+import { every } from './every.js';
 import { createGateway, type Gateway, type GatewayModule } from './gateway.js';
 import type { NamespaceMapper, NamespaceMappingConfig } from './namespaces.js';
 import { type RiceFlowModuleOptions, riceFlowModule } from './rice-flow.js';
@@ -49,6 +50,9 @@ export interface UnifiedServerConfig {
   readonly search?: { readonly backend: 'postgres' } | { readonly backend: 'opensearch'; readonly url: string; readonly indexPrefix?: string };
   readonly workers?: boolean;
   readonly taskQueue?: string;
+  /** What fails behind the requests: an unexpected error, a delivery, the search index, a lost database connection or the
+   * Temporal worker. Each is tried again except the worker, which stays stopped. Defaults to `console.error`. */
+  readonly onError?: (error: unknown) => void;
 }
 
 export interface UnifiedServer {
@@ -59,6 +63,7 @@ export interface UnifiedServer {
 }
 
 const DEFAULT_TASK_QUEUE = 'rice-flow-bpmn';
+const PUMP_PAUSE_MS = 500;
 
 function resolveWorkflowsPath(): string {
   const jsPath = fileURLToPath(new URL('./temporal/workflows.js', import.meta.url));
@@ -84,6 +89,7 @@ async function ensureSearchAttributes(connection: Connection, namespace: string)
 
 export async function startUnifiedServer(config: UnifiedServerConfig): Promise<UnifiedServer> {
   const authenticator = typeof (config.auth as Authenticator).authenticate === 'function' ? (config.auth as Authenticator) : createAuthenticator(config.auth as AuthConfig);
+  const onError = config.onError ?? ((error: unknown) => console.error('rice-flow:', error));
   const cleanups: (() => Promise<void>)[] = [];
   const runCleanups = async () => {
     for (let i = cleanups.length - 1; i >= 0; i -= 1) {
@@ -105,8 +111,12 @@ export async function startUnifiedServer(config: UnifiedServerConfig): Promise<U
         connectionString: config.store.postgres.url,
         ...(config.store.postgres.schema ? { schema: config.store.postgres.schema } : {}),
         ...(searchBackend ? { search: searchBackend } : {}),
+        onSearchError: onError,
+        onConnectionError: onError,
       });
       cleanups.push(() => store.close());
+      // What a write could not index waits in the outbox; without another write nobody else would fetch it.
+      if (searchBackend) cleanups.push(every(PUMP_PAUSE_MS, () => store.syncSearch(), onError));
       resolvedStore = store;
 
       const namespace = config.temporal.namespace ?? 'default';
@@ -126,6 +136,7 @@ export async function startUnifiedServer(config: UnifiedServerConfig): Promise<U
         bpmn: createBpmnCompiler(bpmnCompilerLanguages()),
         dmn: createDmnReader(),
         evaluator: createDmnDecisionEvaluator(),
+        onError,
       });
       if (!(config.modules ?? []).some((m) => m.name === 'camunda')) {
         const runtime = createCamundaRuntimeAdapter({ store, services: services as unknown as RuntimeServicesHandle, gateway: gatewayPort, client });
@@ -148,17 +159,13 @@ export async function startUnifiedServer(config: UnifiedServerConfig): Promise<U
           workflowsPath: resolveWorkflowsPath(),
           activities: createRuntimeActivities(services),
         });
-        const running = worker.run().catch(() => undefined);
-        const pumpTimer = setInterval(() => {
-          void services.jobs.pumpOutcomes().catch(() => undefined);
-          void services.router.sweep().catch(() => undefined);
-        }, 500);
-        pumpTimer.unref();
+        const running = worker.run().catch((error) => onError(new Error('the Temporal worker stopped; no process instance goes on in this server', { cause: error })));
         cleanups.push(async () => {
-          clearInterval(pumpTimer);
-          worker.shutdown();
+          if (worker.getState() === 'RUNNING') worker.shutdown();
           await running;
         });
+        cleanups.push(every(PUMP_PAUSE_MS, () => services.jobs.pumpOutcomes(), onError));
+        cleanups.push(every(PUMP_PAUSE_MS, () => services.router.sweep(), onError));
       }
     }
     const riceFlow =
@@ -174,6 +181,7 @@ export async function startUnifiedServer(config: UnifiedServerConfig): Promise<U
       auth: authenticator,
       ...(config.namespaces ? { namespaces: config.namespaces } : {}),
       modules,
+      onError,
     });
     const proxy = createTemporalGrpcProxy({ ...config.temporal.grpc, authenticator });
     const host = config.listen?.host ?? '127.0.0.1';

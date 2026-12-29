@@ -34,6 +34,8 @@ export interface GatewayConfig {
   readonly namespaces?: NamespaceMappingConfig | NamespaceMapper;
   readonly modules?: readonly GatewayModule[];
   readonly version?: string;
+  /** An error no module turned into an answer; the caller only learns "internal gateway error". */
+  readonly onError?: (error: unknown) => void;
 }
 
 export interface ListenOptions {
@@ -109,6 +111,7 @@ export function createGateway(config: GatewayConfig): Gateway {
       if (result) writeResult(res, result);
     } catch (error) {
       const gatewayError = toGatewayError(error);
+      if (gatewayError !== error) config.onError?.(error);
       if (res.headersSent) {
         res.destroy();
         return;
