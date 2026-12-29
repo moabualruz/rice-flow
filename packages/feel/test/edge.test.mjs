@@ -215,6 +215,14 @@ test('runtime errors evaluate to null with a coded warning; syntax errors are co
   assert.ok(feel.isDiagnostics(evaluator.compileExpression('{a: }', [])));
 });
 
+test('a warning names the values as FEEL writes them', () => {
+  const messages = (source, variables) => run(source, variables).warnings.map((warning) => warning.message);
+  assert.deepEqual(messages('1.50 * x', { x: null }), ["Can't * '1.5' and 'null'"]);
+  assert.deepEqual(messages('date("2026-12-29") + 1'), ["Can't + '2026-12-29' and '1'"]);
+  assert.deepEqual(messages('duration("P1D") < [1..5)'), ["Cannot compare 'P1D' < '[1..5)'"]);
+  assert.deepEqual(messages('x - 1', { x: 'a $& b' }), [`Can't - '"a $& b"' and '1'`]);
+});
+
 test('limits abort evaluation with a failure instead of running away', () => {
   const tight = { limits: { maxSteps: 1000, maxListLength: 100, maxDepth: 50 } };
   assert.equal(run('for i in 1..100000 return i', {}, tight).failure.code, 'feel.limit.length');

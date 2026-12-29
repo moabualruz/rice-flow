@@ -1,6 +1,6 @@
 import { SyntaxNodeRef, SyntaxNode, Tree } from '@lezer/common';
 
-import { builtins, setRegexBudget } from './builtins.js';
+import { builtins, setRegexBudget, toString } from './builtins.js';
 
 import {
   equals,
@@ -163,7 +163,8 @@ export type RunOptions = {
 function formatDetails(template: string, values: Record<string, any>) {
 
   return Object.keys(values).reduce((message, key) => {
-    return message.replace(`{${key}}`, `'${ formatValue(values[key]) }'`);
+    // rice-flow: a function, because a value may hold "$&", which replace() reads as an instruction
+    return message.replace(`{${key}}`, () => `'${ formatValue(values[key]) }'`);
   }, template);
 }
 
@@ -2005,7 +2006,8 @@ function formatValue(value: any) {
     return 'null';
   }
 
-  return String(value);
+  // rice-flow: numbers, ranges, dates and durations as FEEL writes them
+  return toString(value);
 }
 
 export { Num, Decimal, FeelRange, NUMBER_ONLY };
