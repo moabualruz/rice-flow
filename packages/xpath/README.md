@@ -24,6 +24,7 @@ Alternatives considered:
   - An object has one child element per key.
   - An array has one `item` child per member.
   - `null` is an empty element.
+  - A key that is no XML name, such as `first name`, becomes an element named `value`.
   - `getDataObject('order')/total` therefore navigates JSON, and the effective boolean value of `getDataObject('x')` is
     true whenever `x` exists, as in XPath 1.0.
 - **Extension functions:** all nine functions of Tables 10.65 to 10.68 are registered in the BPMN model namespace:
@@ -35,12 +36,13 @@ Alternatives considered:
     unknown name is the empty node set, which is the specification's error value.
 - **Result:** the compiler marks each program `boolean` (conditions, read as their effective boolean value) or `value`
   (mappings, timers). A value maps back to JSON: an empty sequence is `null`, one item is that item, several are an
-  array, and nodes map back through the binding.
+  array. An element maps back to exactly the JSON value it stands for: a number stays a number, `null` stays `null`.
 - **Determinism:**
   - `current-dateTime()`, `current-date()` and `current-time()` read the injected workflow time, and the implicit
-    timezone is UTC. A source rewrite outside string literals and comments enforces this, so evaluation never reads the
-    host clock.
-  - `random-number-generator()` without an argument uses an injected seed.
+    timezone is UTC. A source rewrite outside string literals enforces this, also for `current-date#0`. A form it does
+    not know, such as a prefix of the model's own, and `function-lookup` are a `xpath.host-function` diagnostic, so
+    evaluation never reads the host clock.
+  - `random-number-generator()` without an argument or with an empty one uses an injected seed.
 - **Identity:** `XPATH_EVALUATOR_IDENTITY` pins this package, the two adopted versions, the binding and the clock rule.
   It is recorded in each program and in `BpmnIr.evaluators.xpath`.
 

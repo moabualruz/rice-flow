@@ -204,6 +204,14 @@ test('unary tests: wildcard, negation, comparisons, intervals, lists and ? expre
   assert.equal(unary('null', null), true);
 });
 
+test('a ? condition that cannot be decided does not match a missing value', () => {
+  for (const source of ['? > 3', '? > 3 and ? < 6', 'starts with(?, "x")', 'not(? > 3)', 'not(starts with(?, "x"))', '? > 3, ? < 2'])
+    assert.equal(unary(source, null), null, source);
+  assert.equal(unary('? = null', null), true);
+  assert.equal(unary('? > 3, null', null), true);
+  assert.equal(unary('? > 3, "x"', 'x'), true);
+});
+
 test('runtime errors evaluate to null with a coded warning; syntax errors are coded diagnostics', () => {
   const r = run('"a" + 1');
   assert.equal(r.value, null);

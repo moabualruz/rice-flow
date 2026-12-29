@@ -5,7 +5,8 @@
 //
 // Data binding (BPMN 2.0.2 section 10.4.1): a Data Object, Data Input, Data Output or Property is manifested as a node set
 // with one element node named after it. A JSON value maps to that element: a scalar is its text, an object has one child
-// element per key, an array has one `item` child per member, null is an empty element. So `getDataObject('order')/total`
+// element per key, an array has one `item` child per member, null is an empty element. A selected element maps back to
+// exactly the value it was made from. So `getDataObject('order')/total`
 // navigates a JSON object, and the effective boolean value of `getDataObject('x')` is true whenever x exists, as in XPath 1.0.
 
 import type { IrXPathProgram, XPathCompiler } from '@moabualruz/rice-flow-bpmn';
@@ -22,7 +23,7 @@ export const XPATH_1_LANGUAGE = 'http://www.w3.org/1999/XPath';
 const fontoxpath: typeof fontoxpathModule = (fontoxpathModule as unknown as { default?: typeof fontoxpathModule }).default ?? fontoxpathModule;
 const { evaluateXPath: fxEvaluate, evaluateXPathToBoolean: fxEvaluateToBoolean, parseScript, registerCustomXPathFunction } = fontoxpath;
 
-const IMPLEMENTATION = 'rice-flow-xpath/0.1.0;fontoxpath/3.34.0;slimdom/4.3.5;binding/1;clock/1';
+const IMPLEMENTATION = 'rice-flow-xpath/0.1.0;fontoxpath/3.34.0;slimdom/4.3.5;binding/2;clock/2';
 
 /** Identity of this evaluator; pinned in every compiled program and in the IR. */
 export const XPATH_EVALUATOR_IDENTITY: EvaluatorIdentity = { id: 'rice-flow-xpath', version: '0.1.0', implementationDigest: sha256Hex(IMPLEMENTATION) };
@@ -60,8 +61,17 @@ export type BpmnXPathFunction = keyof typeof BPMN_XPATH_FUNCTIONS;
 
 // ---- Data binding --------------------------------------------------------------------------------
 
+// An XML 1.0 name without a colon, so that a key in any script can be a path step.
+const NAME_START =
+  'A-Z_a-z\\u{C0}-\\u{D6}\\u{D8}-\\u{F6}\\u{F8}-\\u{2FF}\\u{370}-\\u{37D}\\u{37F}-\\u{1FFF}\\u{200C}\\u{200D}\\u{2070}-\\u{218F}\\u{2C00}-\\u{2FEF}\\u{3001}-\\u{D7FF}\\u{F900}-\\u{FDCF}\\u{FDF0}-\\u{FFFD}\\u{10000}-\\u{EFFFF}';
+const XML_NAME = new RegExp(`^[${NAME_START}][${NAME_START}\\-.0-9\\u{B7}\\u{300}-\\u{36F}\\u{203F}\\u{2040}]*$`, 'u');
+
+// The JSON value each bound element stands for, so that a selected element maps back to exactly that value.
+const boundValues = new WeakMap<Node, Json>();
+
 function toElement(xmlDocument: Document, name: string, value: Json): Element {
-  const element = xmlDocument.createElementNS(null, /^[A-Za-z_][\w.-]*$/.test(name) ? name : 'value');
+  const element = xmlDocument.createElementNS(null, XML_NAME.test(name) ? name : 'value');
+  boundValues.set(element, value);
   if (value === null) return element;
   if (Array.isArray(value)) {
     for (const member of value) element.appendChild(toElement(xmlDocument, 'item', member));
@@ -72,6 +82,8 @@ function toElement(xmlDocument: Document, name: string, value: Json): Element {
 }
 
 function fromNode(node: Node): Json {
+  const bound = boundValues.get(node);
+  if (bound !== undefined) return bound;
   const children = Array.from(node.childNodes);
   const elements = children.filter((child): child is Element => child.nodeType === 1);
   if (elements.length === 0) return node.textContent ?? '';
@@ -113,7 +125,13 @@ function registerFunctions() {
 
 // ---- Compile ---------------------------------------------------------------------------------------
 
-const CLOCK = /(?:\bfn:)?\b(current-dateTime|current-date|current-time|implicit-timezone)\s*\(\s*\)|(?:\bfn:)?\brandom-number-generator\s*\(\s*\)/g;
+const FUNCTIONS_NAMESPACE = 'http://www.w3.org/2005/xpath-functions';
+const nameIn = (names: string) => `(?<![\\w.:-])(?:fn:|Q\\{${FUNCTIONS_NAMESPACE.replaceAll('.', '\\.')}\\})?(${names})`;
+const CLOCK_CALL = new RegExp(`${nameIn('current-dateTime|current-date|current-time|implicit-timezone')}\\s*(?:\\(\\s*\\)|(#\\s*0)(?!\\d))`, 'g');
+const RANDOM_CALL = new RegExp(`(=>\\s*)?${nameIn('random-number-generator')}\\s*(\\(\\s*\\)|#\\s*0(?!\\d)|#\\s*1(?!\\d)|(?=\\())`, 'g');
+const SEEDED = 'random-number-generator($rf-seed)';
+// An empty seed means "any random numbers" in XPath, so it becomes the injected seed.
+const SEEDED_BY = '(function($rf-given as xs:anyAtomicType?) { random-number-generator(if (empty($rf-given)) then $rf-seed else $rf-given) })';
 const CLOCK_REPLACEMENT: Readonly<Record<string, string>> = {
   'current-dateTime': '($rf-now)',
   'current-date': 'xs:date($rf-now)',
@@ -121,13 +139,19 @@ const CLOCK_REPLACEMENT: Readonly<Record<string, string>> = {
   'implicit-timezone': "xs:dayTimeDuration('PT0S')",
 };
 
-/** Rewrites the host clock and unseeded random functions to injected values, outside string literals and comments. */
+/** Rewrites the host clock and unseeded random functions to injected values, outside string literals. A comment becomes a space. */
 export function deterministicSource(source: string): string {
   let out = '';
   let code = '';
   let index = 0;
   const flush = () => {
-    out += code.replace(CLOCK, (_match, clock: string | undefined) => (clock ? CLOCK_REPLACEMENT[clock] : 'random-number-generator($rf-seed)'));
+    out += code
+      .replace(RANDOM_CALL, (_match, arrow: string | undefined, _name, form: string) => {
+        if (arrow) return `${arrow}${SEEDED_BY}${form}`;
+        if (form.startsWith('#')) return form.endsWith('0') ? `(function() { ${SEEDED} })` : SEEDED_BY;
+        return form === '' ? SEEDED_BY : SEEDED;
+      })
+      .replace(CLOCK_CALL, (_match, name: string, reference: string | undefined) => (reference ? `(function() { ${CLOCK_REPLACEMENT[name]} })` : CLOCK_REPLACEMENT[name]));
     code = '';
   };
   while (index < source.length) {
@@ -139,7 +163,6 @@ export function deterministicSource(source: string): string {
       out += source.slice(index, end + 1);
       index = end + 1;
     } else if (char === '(' && source[index + 1] === ':') {
-      flush();
       let depth = 0;
       let end = index;
       while (end < source.length) {
@@ -152,7 +175,8 @@ export function deterministicSource(source: string): string {
           if (depth === 0) break;
         } else end++;
       }
-      out += source.slice(index, end);
+      // An unterminated comment stays, so that the parser reports it.
+      code += depth === 0 ? ' ' : source.slice(index);
       index = end;
     } else {
       code += char;
@@ -228,17 +252,44 @@ function resolvers(namespaces: Readonly<Record<string, string>>) {
     if (prefix === '' && Object.hasOwn(BPMN_XPATH_FUNCTIONS, localName) && (BPMN_XPATH_FUNCTIONS[localName as BpmnXPathFunction] as readonly number[]).includes(arity)) {
       return { namespaceURI: BPMN_MODEL_NAMESPACE, localName };
     }
-    if (prefix === '') return { namespaceURI: 'http://www.w3.org/2005/xpath-functions', localName };
-    const namespaceURI = namespaceResolver(prefix);
+    const namespaceURI = prefix === '' || prefix === 'fn' ? FUNCTIONS_NAMESPACE : namespaceResolver(prefix);
     return namespaceURI === null ? null : { namespaceURI, localName };
   };
   return { namespaceResolver, functionNameResolver };
 }
 
-/** Compiles an XPath expression; a syntax error is a `xpath.syntax` diagnostic. */
+/** The first function that would read the clock or the random numbers of the host: a form the rewrite does not know, or a lookup by name. */
+function hostFunction(node: TreeNode, namespaces: Readonly<Record<string, string>>): string | null {
+  const at = node.childNodes.findIndex((child) => child.localName === 'functionName' || child.localName === 'EQName');
+  if (at >= 0) {
+    const name = node.childNodes[at];
+    const localName = name.childNodes[0]?.data ?? '';
+    const attribute = (key: string) => name.attributes.find((entry) => entry.name === key)?.value;
+    const prefix = attribute('xqx:prefix');
+    const uri = prefix === undefined ? attribute('xqx:URI') : prefix === '' || prefix === 'fn' ? FUNCTIONS_NAMESPACE : namespaces[prefix];
+    // The rewrite writes the name without a prefix and always with the injected seed.
+    const seeded = prefix === '' && text(node.childNodes[at + 1]).includes('rf-seed');
+    if (uri === FUNCTIONS_NAMESPACE && (localName === 'function-lookup' || Object.hasOwn(CLOCK_REPLACEMENT, localName) || (localName === 'random-number-generator' && !seeded)))
+      return localName;
+  }
+  for (const child of node.childNodes) {
+    const found = hostFunction(child, namespaces);
+    if (found !== null) return found;
+  }
+  return null;
+}
+const text = (node: TreeNode | undefined): string => (node === undefined ? '' : node.nodeType === 3 ? (node.data ?? '') : node.childNodes.map(text).join(''));
+
+/** Compiles an XPath expression; a syntax error is a `xpath.syntax` diagnostic, a function of the host `xpath.host-function`. */
 export function compileXPath(source: string, namespaces: Readonly<Record<string, string>> = {}, result: 'boolean' | 'value' = 'value'): XPathProgram | FeelDiagnostics {
   try {
     const tree = parseScript(deterministicSource(source), { language: fxEvaluate.XPATH_3_1_LANGUAGE }, treeFactory as never) as unknown as TreeNode;
+    const host = hostFunction(tree, namespaces);
+    if (host !== null) {
+      const message =
+        host === 'function-lookup' ? 'function-lookup is not supported: it can reach the clock of the host' : `${host} can only be called as ${host}() or fn:${host}()`;
+      return { kind: 'diagnostics', diagnostics: [{ code: 'xpath.host-function', message, from: 0, to: source.length }] };
+    }
     return { kind: 'xpath', source, namespaces: { ...namespaces }, result, ast: treeJson(tree), evaluator: XPATH_EVALUATOR_IDENTITY };
   } catch (cause) {
     return { kind: 'diagnostics', diagnostics: [{ code: 'xpath.syntax', message: String((cause as Error).message).split('\n')[0], from: 0, to: source.length }] };
@@ -263,6 +314,7 @@ function toJson(value: unknown): Json {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (value instanceof Map) return Object.fromEntries([...value.entries()].map(([key, member]) => [String(key), toJson(member)]));
   if (typeof value === 'object' && typeof (value as { nodeType?: unknown }).nodeType === 'number') return fromNode(value as Node);
+  if (Object.getPrototypeOf(value) === Object.prototype) return Object.fromEntries(Object.entries(value).map(([key, member]) => [key, toJson(member)]));
   return String(value);
 }
 
