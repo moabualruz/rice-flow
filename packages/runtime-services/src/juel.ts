@@ -89,12 +89,15 @@ export function createJuelResolver(beans: JuelBeanMap, fallback?: JuelResolver):
   return fallback ? withFallbackResolver(primary, fallback) : primary;
 }
 
+function processKey(tenantId: string | undefined, processId: string): string {
+  return JSON.stringify(['process', tenantId ?? '', processId]);
+}
+
 function scopeKeys(scope: JuelBeanScope | undefined): string[] {
   const keys = ['global'];
   if (!scope) return keys;
   if (scope.tenantId) keys.push(`tenant:${scope.tenantId}`);
-  if (scope.tenantId && scope.processDefinitionId) keys.push(`process:${scope.tenantId}:${scope.processDefinitionId}`);
-  else if (scope.processDefinitionId) keys.push(`process::${scope.processDefinitionId}`);
+  if (scope.processDefinitionId) keys.push(processKey(scope.tenantId, scope.processDefinitionId));
   if (scope.deploymentKey) keys.push(`deployment:${scope.deploymentKey}`);
   if (scope.processDefinitionKey) keys.push(`definition:${scope.processDefinitionKey}`);
   return keys;
@@ -104,7 +107,7 @@ function registrationKey(scope: JuelBeanScope | undefined): string {
   if (!scope) return 'global';
   if (scope.processDefinitionKey) return `definition:${scope.processDefinitionKey}`;
   if (scope.deploymentKey) return `deployment:${scope.deploymentKey}`;
-  if (scope.processDefinitionId) return `process:${scope.tenantId ?? ''}:${scope.processDefinitionId}`;
+  if (scope.processDefinitionId) return processKey(scope.tenantId, scope.processDefinitionId);
   if (scope.tenantId) return `tenant:${scope.tenantId}`;
   return 'global';
 }

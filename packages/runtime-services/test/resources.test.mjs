@@ -36,6 +36,23 @@ test('generic resources deploy, version and read back in the Camunda shape', asy
   await assert.rejects(h.deployments.deploy({ resources: [{ name: 'notes.txt', content: 'x' }] }), (e) => e.diagnostics.some((d) => d.code === 'deploy.unsupported-resource'));
 });
 
+test('resource search matches every deployment that includes the same key', async () => {
+  const h = makeHarness();
+  const resources = [fixture('invoice-bot.rpa')];
+  const first = await h.deployments.deploy({ resources });
+  const second = await h.deployments.deploy({ resources });
+  await h.deployments.deploy({ resources: [{ ...resources[0], content: `${resources[0].content} ` }] });
+  const keys = async (filter, tenantIds) => (await h.store.projections.search('resource', { filter }, { tenantIds })).items.map((item) => item.resourceKey);
+  const key = first.deployments[0].resource.resourceKey;
+  assert.deepEqual(await keys({ deploymentKey: first.deploymentKey }), [key]);
+  assert.deepEqual(await keys({ deploymentKey: second.deploymentKey }), [key]);
+  assert.deepEqual(await keys({ deploymentKey: { $in: [second.deploymentKey] } }), [key]);
+  assert.deepEqual(await keys({ deploymentKey: second.deploymentKey, version: 2 }), []);
+  assert.deepEqual(await keys({ deploymentKey: second.deploymentKey }, ['other']), []);
+  assert.ok(!(await keys({ deploymentKey: { $neq: second.deploymentKey } })).includes(key));
+  assert.deepEqual(await keys({ deploymentKey: { $eq: second.deploymentKey, $neq: first.deploymentKey } }), []);
+});
+
 test('a process links its start form; a user task resolves its form id to the deployed key', async () => {
   const h = makeHarness();
   const result = await h.deployments.deploy({ resources: [fixture('approval.bpmn'), fixture('approve.form')] });

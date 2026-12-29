@@ -26,6 +26,7 @@ import {
 } from '../core/correlation.js';
 import { checkClaimArgs, checkJobMigration, claimJob, eventKindOf, isClaimable, iso, jobEvent, migrateJob, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
 import { project, rowsNeeded } from '../core/project.js';
+import { resourceSearch } from '../core/resource-search.js';
 import type {
   CorrelateResult,
   CorrelationTable,
@@ -525,7 +526,8 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
     },
     async search(entity, query, compileOptions) {
       live();
-      const normalized = compileCamundaQuery(entity, query, compileOptions);
+      const compiled = compileCamundaQuery(entity, query, compileOptions);
+      const normalized = entity === 'resource' ? await resourceSearch(projections, compiled, compileOptions?.tenantIds) : compiled;
       return formatCamundaPage(entity, normalized, await reader.search(entity, normalized));
     },
     query: (entity, query) => reader.search(entity, query),

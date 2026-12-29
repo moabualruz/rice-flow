@@ -51,6 +51,7 @@ export interface PlannedRowWrite {
 
 export function planRowWrites(writes: readonly RowWrite[]): PlannedRowWrite[] {
   if (!Array.isArray(writes)) throw new StoreError('invalid-record', 'write takes an array of row writes');
+  const versions = new Map<string, string>();
   return writes.map((w) => {
     if (w === null || typeof w !== 'object' || !(WRITABLE_ENTITIES as readonly string[]).includes(w.entity)) {
       throw new StoreError('invalid-record', `rows of ${String((w as { entity?: unknown })?.entity)} are not written directly`);
@@ -60,7 +61,16 @@ export function planRowWrites(writes: readonly RowWrite[]): PlannedRowWrite[] {
       return { write: w, key: w.key };
     }
     validateRow(w.entity, w.row);
-    return { write: w, key: rowKey(w.entity, w.row) };
+    const key = rowKey(w.entity, w.row);
+    const row = w.row as Record<string, unknown>;
+    const group = versionGroup(w.entity, row);
+    if (group !== undefined) {
+      const version = JSON.stringify([group, row.version]);
+      const prior = versions.get(version);
+      if (prior !== undefined && prior !== key) throw new StoreError('conflict', `${w.entity} version ${String(row.version)} has two keys in one batch`);
+      versions.set(version, key);
+    }
+    return { write: w, key };
   });
 }
 

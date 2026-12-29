@@ -255,12 +255,12 @@ test('update-with-start of a message start event: the message is the start and t
   );
   const startWorkflowOperation = new WithStartWorkflowOperation(workflowType, { ...options, workflowIdConflictPolicy: 'USE_EXISTING' });
   const ack = await h.client.workflow.executeUpdateWithStart(deliverMessage, {
-    args: [{ inputId: 'delivery-1', subscriptionId: 'start-subscription', messageKey: 'm-1', variables: { order: 42 } }],
+    args: [{ inputId: 'delivery-1', subscriptionId: 'start-subscription', messageKey: 'm-1', variables: { order: 42, ['__proto__']: 'value' } }],
     startWorkflowOperation,
   });
   assert.equal(ack.accepted, true);
   const handle = await startWorkflowOperation.workflowHandle();
-  assert.deepEqual(await handle.query(variablesQuery), { order: 42 });
+  assert.deepEqual(await handle.query(variablesQuery), { order: 42, ['__proto__']: 'value' });
   await handle.signal(cancel, { inputId: 'stop' });
   await handle.result();
 });

@@ -377,10 +377,18 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
         }
       }
       const ids = new Map<string, string>();
-      for (const { resource, process } of processes) {
-        const seen = ids.get(`p:${process.bpmnProcessId}`);
-        if (seen) diagnostics.push({ resource, code: 'deploy.duplicate-process', message: `process ${process.bpmnProcessId} is also defined in ${seen}` });
-        ids.set(`p:${process.bpmnProcessId}`, resource);
+      function checkId(kind: string, id: string, resource: string) {
+        const key = `${kind}:${id}`;
+        const seen = ids.get(key);
+        if (seen !== undefined) diagnostics.push({ resource, code: `deploy.duplicate-${kind}`, message: `${kind} ${id} is also defined in ${seen}` });
+        else ids.set(key, resource);
+      }
+      for (const { resource, process } of processes) checkId('process', process.bpmnProcessId, resource);
+      for (const { resource, form } of forms) checkId('form', form.id, resource.name);
+      for (const { resource, generic } of generics) checkId('resource', generic.id, resource.name);
+      for (const { resource, drg } of drgs) {
+        checkId('decision-requirements', drg.decisionRequirementsId, resource.name);
+        for (const decision of drg.decisions) checkId('decision', decision.decisionDefinitionId, resource.name);
       }
       if (diagnostics.length > 0) throw new DeploymentError(diagnostics);
 

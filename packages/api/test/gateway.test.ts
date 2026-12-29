@@ -168,6 +168,16 @@ describe('namespace mapping', () => {
     assert.equal(mapper.tenantForNamespace('default'), '<default>');
     assert.equal(mapper.tenantForNamespace('unrelated'), undefined);
   });
+  test('generated namespaces cannot take the default or an explicit namespace', () => {
+    const defaults = createNamespaceMapper();
+    assert.throws(() => defaults.namespaceForTenant('default'), { status: 400, message: /namespace default.*<default>/ });
+    assert.equal(defaults.namespaceForTenant(undefined), 'default');
+    assert.equal(defaults.tenantForNamespace('default'), '<default>');
+    const custom = createNamespaceMapper({ tenants: { acme: 't-beta' }, prefix: 't-' });
+    assert.throws(() => custom.authorizeTenant(admin, 'beta'), { status: 400, message: /namespace t-beta.*acme/ });
+    assert.equal(custom.namespaceForTenant('acme'), 't-beta');
+    assert.equal(custom.tenantForNamespace('t-beta'), 'acme');
+  });
   test('tenant access is checked', () => {
     assert.equal(mapper.authorizeTenant(reader, undefined), 'default');
     assert.throws(() => mapper.authorizeTenant(reader, 'acme'), { status: 403 });

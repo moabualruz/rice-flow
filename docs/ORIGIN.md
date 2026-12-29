@@ -67,6 +67,8 @@ where each bound came from; replacing them with rice-flow sources is open work.
 
 ## Integration changes
 
+- Timer start schedule ids escape `%` and `:` inside each part. Other ids and workflow replay stay unchanged.
+
 - The profile format takes `ProfileConventions` (format name, owner id shape, bound origins), so a consumer profile
   keeps its own vocabulary; the AirFVR profile checks and generates unchanged through its conventions fixture.
 - The generator matches schema hints by their `schema/model/<file>` suffix, takes `--conventions` and `--out`, and

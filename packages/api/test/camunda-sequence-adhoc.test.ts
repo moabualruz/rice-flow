@@ -318,7 +318,10 @@ describe('Camunda 8.10 sequence flows and ad-hoc activity activation', () => {
     const app = await setup();
     try {
       const ok = await app.req('POST', `/v2/element-instances/ad-hoc-activities/${adHocElementKey}/activation`, {
-        elements: [{ elementId: 't1', variables: { a: 1 } }, { elementId: 't2' }],
+        elements: [
+          { elementId: 't1', variables: { a: 1, constructor: 'builder' } },
+          { elementId: 't2', variables: { ['__proto__']: 2 } },
+        ],
         cancelRemainingInstances: false,
       });
       assert.equal(ok.status, 204);
@@ -330,7 +333,7 @@ describe('Camunda 8.10 sequence flows and ad-hoc activity activation', () => {
       const args = app.updates[0]?.args as { elementInstanceKey?: string; elements?: string[]; variables?: Record<string, unknown> } | undefined;
       assert.equal(args?.elementInstanceKey, adHocElementKey);
       assert.deepEqual(args?.elements, ['t1', 't2']);
-      assert.deepEqual(args?.variables, { a: 1 });
+      assert.deepEqual(args?.variables, { a: 1, constructor: 'builder', ['__proto__']: 2 });
 
       const unknownElement = await app.req('POST', `/v2/element-instances/ad-hoc-activities/${adHocElementKey}/activation`, {
         elements: [{ elementId: 'nope' }],

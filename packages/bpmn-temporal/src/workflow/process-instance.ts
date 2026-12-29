@@ -748,6 +748,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
                   requestId: command.request.requestId,
                   tenantId,
                   decisionId: command.request.decisionId,
+                  ...(command.request.binding.mode === 'deployment' ? { binding: { mode: 'deployment' as const } } : {}),
                   variables: command.request.variables,
                   now: new Date(nowMs()).toISOString(),
                   processInstanceKey,
@@ -812,7 +813,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       let event = item.event!;
       if (event.type === 'start') {
         // Start messages that arrived before the start ran: merge their variables without draining until step() succeeds.
-        const variables = Object.assign({}, isObjectJson(event.variables) ? event.variables : {}, ...startMessages.map((m) => m.variables));
+        const variables = Object.assign(Object.create(null) as JsonObject, isObjectJson(event.variables) ? event.variables : {}, ...startMessages.map((m) => m.variables));
         event = { ...event, variables };
         // A start that waited for keys runs on the refill. The instance keeps the key it was given.
         if (refill > 0) event = { ...event, processInstanceKey, key: { start: engine.keys.next, end: engine.keys.end } };

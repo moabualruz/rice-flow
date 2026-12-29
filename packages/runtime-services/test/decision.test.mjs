@@ -5,6 +5,15 @@ import { fixture, makeHarness, T0 } from './support.mjs';
 
 const request = { requestId: 'req', tenantId: '<default>', decisionId: 'discount', now: new Date(T0).toISOString() };
 
+test('decision history keeps an input supplied by a decision named __proto__', async () => {
+  const decisionRequirementsXml = fixture('rules.dmn')
+    .content.replace('<decision id="discount"', '<decision id="base" name="__proto__"><literalExpression><text>150</text></literalExpression></decision><decision id="discount"')
+    .replace('<decisionTable ', '<informationRequirement><requiredDecision href="#base"/></informationRequirement><decisionTable ')
+    .replace('<text>amount</text>', '<text>__proto__</text>');
+  const result = await createDmnDecisionEvaluator().evaluate({ ...request, decisionRequirementsXml, input: {} });
+  assert.equal(result.decisions.find((d) => d.id === 'discount').inputs[0].inputValue, '150');
+});
+
 test('a deployed decision ID wins over another decision name', async () => {
   const h = makeHarness({ evaluator: createDmnDecisionEvaluator() });
   const content = `<definitions xmlns="https://www.omg.org/spec/DMN/20230324/MODEL/" id="pricing" name="Pricing" namespace="urn:pricing">

@@ -22,6 +22,7 @@ import {
 } from '../core/correlation.js';
 import { checkClaimArgs, checkJobMigration, claimJob, eventKindOf, isClaimable, jobEvent, migrateJob, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
 import { project, rowsNeeded } from '../core/project.js';
+import { resourceSearch } from '../core/resource-search.js';
 import type { CorrelationTable, Delivery, DeliveryTarget, MessageInput, MessageRow, PublishResult, StartSubscription, Subscription, SweepResult } from '../correlation.js';
 import { ENTITY_NAMES, type Entity, type EntityRow } from '../entities.js';
 import { StoreError } from '../errors.js';
@@ -192,7 +193,8 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
     },
     async search(entity, query, compileOptions) {
       live();
-      const normalized = compileCamundaQuery(entity, query, compileOptions);
+      const compiled = compileCamundaQuery(entity, query, compileOptions);
+      const normalized = entity === 'resource' ? await resourceSearch(projections, compiled, compileOptions?.tenantIds) : compiled;
       return formatCamundaPage(entity, normalized, await search.search(entity, normalized));
     },
     async query(entity, query) {

@@ -5,6 +5,7 @@
 // resolve to nothing, which the API answers as "no form" (204).
 import type { BpmnIr } from '@moabualruz/rice-flow-bpmn';
 import { type RiceFlowStore, searchAll } from '@moabualruz/rice-flow-store';
+import { deploymentMembers } from './membership.js';
 
 export interface FormRef {
   readonly kind: 'formId' | 'formKey' | 'externalReference';
@@ -46,6 +47,14 @@ export async function resolveFormKey(store: RiceFlowStore, ref: FormRef | undefi
   if (ref.kind !== 'formId') return undefined;
   const binding = ref.binding ?? { mode: 'latest' };
   if (binding.mode === 'latest') return (await store.projections.latestVersion('form', ref.value, tenantId))?.formKey;
+  if (binding.mode === 'deployment') {
+    const members = await deploymentMembers(store, tenantId, deploymentKey);
+    if (members) {
+      const key = members.find((m) => m.form?.formId === ref.value)?.form?.formKey;
+      const form = key && (await store.projections.get('form', key));
+      return form && form.tenantId === tenantId && form.formId === ref.value ? form.formKey : undefined;
+    }
+  }
   const filter: Record<string, unknown> = { formId: ref.value, tenantId };
   if (binding.mode === 'version') filter.version = binding.version;
   for await (const item of searchAll(store.projections, 'form', { filter, sort: [{ field: 'version', order: 'DESC' }], pageSize: 1000 })) {

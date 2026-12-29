@@ -15,6 +15,7 @@ import {
   processInstanceStartOptions,
   processInstanceWorkflowId,
   TIMER_START_WORKFLOW,
+  timerStartEvent,
   timerStartScheduleId,
   upsertTimerStartSchedule,
 } from '@moabualruz/rice-flow-bpmn-temporal';
@@ -137,7 +138,10 @@ export function createTemporalSchedules(options: TemporalOptions): TimerSchedule
     async list(ref) {
       const p = prefix(ref);
       const out: string[] = [];
-      for await (const s of client.schedule.list()) if (s.scheduleId.startsWith(p)) out.push(s.scheduleId.slice(p.length));
+      for await (const s of client.schedule.list()) {
+        const event = timerStartEvent(s.scheduleId, p);
+        if (event !== undefined) out.push(event);
+      }
       return out;
     },
   };

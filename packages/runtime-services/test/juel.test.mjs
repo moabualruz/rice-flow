@@ -318,3 +318,15 @@ test('Camunda 7 bean models (sampleBean and jobAnnouncementService) complete whe
   const jobAnnResult = runToEnd(jobAnnIr, d2.deployments[0].processDefinition.processDefinitionKey, { jobAnnouncementId: 7, approved: true });
   assert.equal(jobAnnResult.status, 'completed', JSON.stringify(jobAnnResult));
 });
+
+test('process bean scope keeps tenant and process names separate', () => {
+  const { juel } = makeHarness();
+  const a = { tenantId: 'north:eu', processDefinitionId: 'order' };
+  const b = { tenantId: 'north', processDefinitionId: 'eu:order' };
+  const first = bean('first');
+  const second = bean('second');
+  juel.register({ pricing: first }, a);
+  juel.register({ pricing: second }, b);
+  assert.equal(juel.beans(a).pricing, first);
+  assert.equal(juel.beans(b).pricing, second);
+});

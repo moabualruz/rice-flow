@@ -188,3 +188,29 @@ test('decision names still take precedence for name lookups', async () => {
   );
   assert.equal(literal(dmn.evaluateDecision(compiled, 'discount', context([]), env).outputs.discount), '90');
 });
+
+test('a namespace fragment survives named type resolution and constraint checks', async () => {
+  const xml = model(`<itemDefinition name="Money"><typeRef>number</typeRef><allowedValues><text>&gt; 0</text></allowedValues></itemDefinition>
+    <decision id="d" name="D"><variable name="D" typeRef="Money"/><literalExpression><text>42</text></literalExpression></decision>`).replace(NS, `${NS}#finance`);
+  const result = dmn.evaluateDecision(await compile(xml), 'D', context([]), env);
+  assert.equal(literal(result.outputs.D), '42');
+  assert.deepEqual(result.decisions[0].errors, []);
+  const invalid = dmn.evaluateDecision(await compile(xml.replace('42', '-1')), 'D', context([]), env);
+  assert.match(invalid.decisions[0].errors.join(), /does not conform to Money/);
+});
+
+test('a dotted item name and a component path are independent in either declaration order', async () => {
+  const customer = '<itemDefinition name="Customer"><itemComponent name="code"><typeRef>string</typeRef></itemComponent></itemDefinition>';
+  const code = '<itemDefinition name="Customer.code"><typeRef>number</typeRef></itemDefinition>';
+  for (const items of [customer + code, code + customer]) {
+    const compiled = await compile(
+      model(`${items}
+      <decision id="d" name="D"><variable name="D" typeRef="Customer"/><literalExpression><text>{code: "A12"}</text></literalExpression></decision>
+      <decision id="n" name="N"><variable name="N" typeRef="Customer.code"/><literalExpression><text>42</text></literalExpression></decision>`),
+    );
+    const result = dmn.evaluateDecision(compiled, 'D', context([]), env);
+    assert.deepEqual(result.decisions[0].errors, []);
+    assert.equal(result.outputs.D.entries.get('code'), 'A12');
+    assert.equal(literal(dmn.evaluateDecision(compiled, 'N', context([]), env).outputs.N), '42');
+  }
+});

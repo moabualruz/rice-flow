@@ -4,6 +4,7 @@
 import type { EngineOptions } from '@moabualruz/rice-flow-bpmn-runtime';
 import type { AllocateInstanceInput, BroadcastInput, PrepareChildInput } from '@moabualruz/rice-flow-bpmn-temporal';
 import { type KeyBlock, type RiceFlowStore, StoreError, searchAll } from '@moabualruz/rice-flow-store';
+import { deploymentMembers } from './membership.js';
 import { DEFAULT_TENANT, DuplicateMessageError, type MessageRouter } from './messages.js';
 
 /** Keys handed to a new instance; the reducer asks for more through `rf.allocateKeys` when they run low. */
@@ -42,6 +43,15 @@ export function createInstanceActivities(options: { readonly store: RiceFlowStor
 
   async function resolveCalled(bpmnProcessId: string, tenantId: string, binding: Binding, parentDeploymentKey: unknown): Promise<Record<string, unknown>> {
     // Like the API: a definition that is being deleted starts nothing.
+    if (binding.mode === 'deployment') {
+      const members = await deploymentMembers(store, tenantId, parentDeploymentKey);
+      if (members) {
+        const key = members.find((m) => m.processDefinition?.processDefinitionId === bpmnProcessId)?.processDefinition?.processDefinitionKey;
+        const row = key && (await definitionRow(key));
+        if (row && row.state === 'ACTIVE' && row.tenantId === tenantId && row.processDefinitionId === bpmnProcessId) return row;
+        throw new StoreError('not-found', `no process ${bpmnProcessId} matches the deployment binding`);
+      }
+    }
     const filter: Record<string, unknown> = { processDefinitionId: bpmnProcessId, tenantId, state: 'ACTIVE' };
     if (binding.mode === 'version') filter.version = binding.version;
     if (binding.mode === 'versionTag') filter.versionTag = binding.versionTag;

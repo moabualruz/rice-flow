@@ -317,6 +317,18 @@ export function runContract(name, factory) {
       assert.equal((await store.projections.get('userTask', '41')).state, 'COMPLETED');
     });
 
+    withStore('two keys for the same version in one batch reject the entire batch', async (store) => {
+      await rejectsCode(
+        store.projections.write([
+          { entity: 'processDefinition', row: pdef('1', 'a', 1) },
+          { entity: 'processDefinition', row: pdef('2', 'a', 1) },
+        ]),
+        'conflict',
+      );
+      assert.equal(await store.projections.get('processDefinition', '1'), undefined);
+      assert.equal(await store.projections.get('processDefinition', '2'), undefined);
+    });
+
     withStore('definition versions are unique per id and tenant, and the latest flag follows the highest version', async (store) => {
       await store.projections.write([{ entity: 'processDefinition', row: pdef('1', 'a', 1) }]);
       assert.equal((await store.projections.get('processDefinition', '1')).latest, true);

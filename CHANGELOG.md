@@ -6,6 +6,20 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 
 The store gets migration 4 (`pending-start-registrations`), a new table; old rows stay as they are.
 
+- `bpmn-temporal`, `runtime-services`: timer cleanup leaves other processes' schedules alone. Only `:` and `%` in a name change its schedule id.
+  A schedule that was made before under such a name stays: delete it by hand before the process is deployed again, or it starts twice.
+- `bpmn-runtime`, `bpmn-temporal`, `api`: variables named `constructor`, `toString` or `__proto__` keep their keys and values across steps.
+  Known: a context that a FEEL or JUEL expression returns still loses an entry named `__proto__`.
+- `runtime-services`, `store`: a deployment refuses duplicate form, resource and decision ids and names both files. The memory store refuses
+  two keys for the same version in one write.
+- `runtime-services`: a colon in a tenant or process id no longer gives another process its JUEL beans.
+- `runtime-services`, `store`, `bpmn-temporal`: a deployment finds the forms, resources, called processes and decisions it included even when
+  it reused their keys. A decision with the binding `deployment` that its deployment does not include is an incident now; before, the latest version
+  was used without a word.
+- `dmn`: a namespace can contain `#`. A type named `Customer.code` no longer replaces the type of the field `code` of `Customer`.
+- `api`: a tenant cannot take a namespace already mapped to another tenant, including the default namespace.
+- `api`: multipart deployments keep filenames with escaped quotes and split files only at complete delimiter lines.
+- `decision-engine`, `runtime-services`: the tests find their child script and workflows in a checkout with spaces or `#` in its path.
 - `runtime-services`: a message start that is repeated after its process ended does not run the process again.
 - `runtime-services`, `store`: an older deployment that finishes late no longer takes back the start events of a newer one, and a registration of
   start events that was interrupted is finished by the server.

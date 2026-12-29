@@ -41,8 +41,9 @@ export interface DecisionActivityInput {
   readonly requestId: string;
   readonly tenantId: string;
   readonly decisionId: string;
-  /** A pinned decision definition key; omitted for the latest version. */
+  /** A pinned definition takes precedence over the deployment binding. Otherwise the latest version is used. */
   readonly decisionDefinitionKey?: string;
+  readonly binding?: { readonly mode: 'deployment' };
   readonly variables: JsonObject;
   readonly now: string;
   readonly processInstanceKey?: string | null;

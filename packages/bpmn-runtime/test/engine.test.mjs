@@ -97,6 +97,52 @@ test('setVariables propagates to the defining scope, or writes locally when aske
   assert.equal(visibleVariables(state, wKey).a, 9);
 });
 
+test('prototype names are variables with stable keys across steps and scope propagation', () => {
+  const variables = { constructor: 'builder', amount: 42, ['__proto__']: { x: 1 }, toString: 'text' };
+  const ir = process({ elements: [start('s'), serviceTask('w', 'w', { io: io({ inputs: { local: '1' } }) }), end('e')], flows: chain('s', 'w', 'e') });
+  const first = step(ir, initialState(), { type: 'start', variables, key: DEFAULT_KEY }, env);
+  const job = first.commands.find((c) => c.type === 'scheduleJob').job;
+  assert.deepEqual(job.variables, { ...variables, local: 1 });
+  assert.deepEqual(Object.keys(job.variables), [...Object.keys(variables), 'local']);
+  const records = (result) =>
+    result.commands
+      .filter((c) => c.type === 'project')
+      .flatMap((c) => c.records)
+      .filter((r) => r.valueType === 'variable' && r.scopeKey === PI);
+  const created = records(first);
+  assert.deepEqual(
+    created.map((r) => r.value.name),
+    Object.keys(variables),
+  );
+  assert.ok(created.every((r) => r.intent === 'created' && BigInt(r.key) > 0n));
+  assert.equal(new Set(created.map((r) => r.key)).size, created.length);
+  const changed = { constructor: 'other', amount: 7, ['__proto__']: null, toString: 'new' };
+  const next = step(ir, first.state, { type: 'setVariables', scopeKey: job.elementInstanceKey, variables: changed }, env);
+  assert.deepEqual(
+    records(next).map((r) => [r.intent, r.key]),
+    created.map((r) => ['updated', r.key]),
+  );
+  assert.deepEqual(visibleVariables(first.state), variables);
+  assert.deepEqual(visibleVariables(next.state), changed);
+  const local = step(ir, next.state, { type: 'setVariables', scopeKey: job.elementInstanceKey, variables, local: true }, env);
+  assert.deepEqual(visibleVariables(local.state, job.elementInstanceKey), { ...variables, local: 1 });
+  assert.deepEqual(visibleVariables(local.state), changed);
+});
+
+test('data objects and dotted mappings keep prototype names as own values', () => {
+  const mapping = io({ inputs: { '__proto__.next': '2' }, outputs: { ['__proto__']: '3' } });
+  const ir = process({
+    elements: [start('s'), serviceTask('w', 'w', { io: mapping }), end('e')],
+    flows: chain('s', 'w', 'e'),
+    dataObjects: [{ id: 'd', variable: 'constructor', isCollection: true }],
+  });
+  const first = step(ir, initialState(), { type: 'start', variables: {}, key: DEFAULT_KEY }, env);
+  const job = first.commands.find((c) => c.type === 'scheduleJob').job;
+  assert.deepEqual(job.variables, { constructor: [], ['__proto__']: { next: 2 } });
+  const done = step(ir, first.state, { type: 'jobCompleted', jobKey: job.jobKey, payload: {} }, env);
+  assert.deepEqual(done.commands.find((c) => c.type === 'complete').variables, { constructor: [], ['__proto__']: 3 });
+});
+
 test('data objects of a scope become variables of that scope, keeping a value the start supplies', () => {
   const ir = process({
     elements: [start('s'), end('e')],

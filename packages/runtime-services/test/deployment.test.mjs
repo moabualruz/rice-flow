@@ -308,3 +308,22 @@ test('a lagging schedule list cannot hide a previous timer on redeployment', asy
     ['hourly'],
   );
 });
+
+for (const [name, id, change] of [
+  ['approve.form', 'approve', (text) => text.replace('[]', '[{"type":"text"}]')],
+  ['invoice-bot.rpa', 'invoice-bot', (text) => text.replace('Invoice bot', 'New bot')],
+  ['rules.dmn', 'discount', (text) => text.replace('id="pricing"', 'id="other"')],
+  ['rules.dmn', 'pricing', (text) => text.replace('id="discount"', 'id="other"')],
+]) {
+  test(`duplicate id ${id} names both files before the deployment allocates keys`, async (t) => {
+    const h = makeHarness();
+    const allocate = t.mock.method(h.store.projections, 'allocateKeys');
+    const first = fixture(name);
+    const other = { name: `other-${name}`, content: change(first.content) };
+    await assert.rejects(
+      h.deployments.deploy({ resources: [first, other] }),
+      (error) => error instanceof DeploymentError && error.diagnostics.some((d) => d.resource === other.name && d.message.includes(name) && d.message.includes(id)),
+    );
+    assert.equal(allocate.mock.callCount(), 0);
+  });
+}
