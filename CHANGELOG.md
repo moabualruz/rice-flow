@@ -2,14 +2,14 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
-## Not released
+## 0.1.5
 
-- `camunda`: fixed text starting with `=` stays fixed in Camunda 8 FEEL attributes.
-- `camunda`: repeated event definitions keep their own values. Reading reports what cannot fit in the fragment.
-- `camunda`: Camunda 7 listeners keep their implementation kind, even for dotted delegate names.
-- `camunda`: Camunda 8 export reports which variable mapping loses local scope.
-- `camunda`: Camunda 7 delegate fields keep literal text and expressions distinct.
-- `camunda`: Camunda 7 listeners keep fields named `script` and `resource`.
+`interchange` is 0.1.1; `camunda` is 0.1.2; `dmn` and `store` are 0.1.3; `runtime-services` and `api` are 0.1.4. All others stay as they are in 0.1.4.
+
+Replace the six together. A server with more than 1000 rows of one kind needs this version; so does everybody who converts models between Camunda 7
+and 8. A model that was converted before and has one of the cases below should be converted again from its original.
+
+Known: the two faults named in 0.1.4 are still open.
 
 - `api`: whatever reads the rows of an instance or a server reads all of them. Before, only the first 1000 counted: a migration plan without a mapping
   for a later element was valid, later incidents stayed open although the answer was 200, and a pinned clock did not reach every instance. A decision
@@ -18,6 +18,13 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 - `api`: tags at the start of an instance are refused with 501. Before, they were answered but stored nowhere.
 - `runtime-services`: a called process and a form bound to a deployment are found behind 1000 newer versions.
 - `store`: `searchAll` reads every row a filter finds.
+- `camunda`: fixed text starting with `=` stays fixed in Camunda 8 FEEL attributes.
+- `camunda`: repeated event definitions keep their own values. Reading reports what cannot fit in the fragment.
+- `camunda`: Camunda 7 listeners keep their implementation kind, even for dotted delegate names.
+- `camunda`: Camunda 8 export reports which variable mapping loses local scope.
+- `camunda`: Camunda 7 delegate fields keep literal text and expressions distinct.
+- `camunda`: Camunda 7 listeners keep fields named `script` and `resource`.
+- `interchange`, `camunda`, `api`: small versions of the base libraries (`bpmn-moddle` 10.4.0, `dmn-moddle` 12.3.0, `jose` 6.3.1).
 
 ## 0.1.4
 
