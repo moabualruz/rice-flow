@@ -10,7 +10,7 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 - `bpmn-runtime`: an inclusive join in a loop no longer waits forever beside a parallel branch. The join follows the whole rule of BPMN 2.0.2 now: it
   does not wait for a token that can also reach a flow which has already delivered. The complex gateway follows the same rule. A token that can still
   choose between both flows therefore no longer holds the join back; it starts the gateway again when it arrives.
-- `bpmn-runtime`: a timer date with a zone name, such as `2026-06-01T10:00:00@Europe/Berlin`, fires in that zone. Before, it was read as UTC. A date with a
+- `bpmn-runtime`: a timer date with a zone name, such as `2026-06-01T10:00:00@Europe/Berlin`, fires in that zone, also as the start of a cycle. Before, it was read as UTC. A date with a
   space instead of `T` is UTC on every server; before, it was in the time zone of the server.
 - `bpmn-runtime`: a timer date that does not exist (30 February), a duration beyond the year 9999 and an endless cycle without a pause (`R/PT0S`) raise an
   incident. Before, the date moved to March, the duration stopped the engine with an error and the cycle ran without end.

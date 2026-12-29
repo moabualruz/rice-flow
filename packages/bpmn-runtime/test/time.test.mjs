@@ -62,3 +62,10 @@ test('an endless cycle needs a pause', () => {
     assert.equal(at('cycle', text), `timer cycle '${text}' repeats without end and without a pause`);
   assert.equal(at('cycle', 'R3/PT0S'), NOW);
 });
+
+test('the start of a cycle may name a zone', () => {
+  assert.equal(at('cycle', 'R/2026-06-01T10:00:00@Europe/Berlin/P1D'), '2026-06-01T08:00:00.000Z');
+  assert.equal(at('cycle', 'R2/2026-06-01T10:00:00@America/Argentina/Salta/PT1H'), '2026-06-01T13:00:00.000Z');
+  assert.equal(at('cycle', 'R/P1D/2026-06-01'), "invalid timer cycle period '2026-06-01'");
+  for (const text of ['R', 'R/', 'R//P1D', '3/P1D', 'R/P1D/']) assert.match(at('cycle', text), /^(unsupported timer cycle|invalid timer cycle)/, text);
+});

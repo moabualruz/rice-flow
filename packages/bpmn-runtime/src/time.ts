@@ -95,21 +95,21 @@ export function scheduleTimer(type: 'date' | 'duration' | 'cycle', value: Json, 
     if (at === undefined) return { ok: false, message: `cron cycle '${value}' never fires` };
     return { ok: true, schedule: { at: iso(at), cycle: { remaining: -1, period: value.trim() } } };
   }
-  const parts = value.trim().split('/');
-  const repeat = /^R(\d*)$/.exec(parts[0] ?? '');
-  if (!repeat || parts.length < 2 || parts.length > 3) return { ok: false, message: `unsupported timer cycle '${value}' (expected R[n]/[start/]duration or a cron expression)` };
+  // The start may name a zone such as `@Europe/Berlin`, so only the first and the last slash separate.
+  const repeat = /^R(\d*)\/(?:(.+)\/)?([^/]*)$/.exec(value.trim());
+  if (!repeat) return { ok: false, message: `unsupported timer cycle '${value}' (expected R[n]/[start/]duration or a cron expression)` };
   const count = repeat[1] === '' ? -1 : Number(repeat[1]);
   if (count === 0) return { ok: false, message: `timer cycle '${value}' repeats zero times` };
-  const periodText = parts[parts.length - 1] as string;
+  const [, , startText, periodText = ''] = repeat;
   const period = parseDuration(periodText);
   if (!period) return { ok: false, message: `invalid timer cycle period '${periodText}'` };
   const first = addDuration(nowMs, period);
   if (!inCalendar(first)) return { ok: false, message: `timer cycle '${value}' leaves the calendar` };
   if (count === -1 && first <= nowMs) return { ok: false, message: `timer cycle '${value}' repeats without end and without a pause` };
   const remaining = count === -1 ? -1 : count - 1;
-  if (parts.length === 3) {
-    const start = parseInstant(parts[1] as string);
-    if (start === undefined) return { ok: false, message: `invalid timer cycle start '${parts[1]}'` };
+  if (startText !== undefined) {
+    const start = parseInstant(startText);
+    if (start === undefined) return { ok: false, message: `invalid timer cycle start '${startText}'` };
     return { ok: true, schedule: { at: iso(start), cycle: { remaining, period: periodText } } };
   }
   return { ok: true, schedule: { at: iso(first), cycle: { remaining, period: periodText } } };
