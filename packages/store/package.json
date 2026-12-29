@@ -1,6 +1,6 @@
 {
   "name": "@moabualruz/rice-flow-store",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Projection, search, key allocation, job and message correlation store for the rice-flow standards engines, with in-memory, PostgreSQL and OpenSearch backends.",
   "license": "Apache-2.0",
   "type": "module",
@@ -46,7 +46,7 @@
     "access": "restricted"
   },
   "dependencies": {
-    "@moabualruz/rice-flow-bpmn-runtime": "0.1.0",
+    "@moabualruz/rice-flow-bpmn-runtime": "0.1.1",
     "pg": "8.23.1"
   },
   "devDependencies": {

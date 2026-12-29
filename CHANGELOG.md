@@ -2,7 +2,12 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
-## Unreleased
+## 0.1.3
+
+`feel`, `xpath`, `bpmn-runtime`, `bpmn`, `camunda` and `store` are 0.1.1; `dmn`, `bpmn-temporal`, `runtime-services` and `api` are 0.1.2. `bpmn`, `camunda`,
+`store`, `dmn`, `bpmn-temporal`, `runtime-services` and `api` have no change of their own; they use the new packages. All others stay as they are.
+
+The versions before have these faults, so every worker should move to this one. A running workflow stays on its worker version until it continues as new.
 
 - `feel`: a warning names a number, a date, a duration or a range as FEEL writes it. Before, a number was `[object Object]`.
 - `feel`: a rule condition with `?` that cannot be decided, such as `? > 3` or `starts with(?, "x")` without an input, matches no rule. Before, its
@@ -10,8 +15,8 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 - `bpmn-runtime`: an inclusive join in a loop no longer waits forever beside a parallel branch. The join follows the whole rule of BPMN 2.0.2 now: it
   does not wait for a token that can also reach a flow which has already delivered. The complex gateway follows the same rule. A token that can still
   choose between both flows therefore no longer holds the join back; it starts the gateway again when it arrives.
-- `bpmn-runtime`: a timer date with a zone name, such as `2026-06-01T10:00:00@Europe/Berlin`, fires in that zone, also as the start of a cycle. Before, it was read as UTC. A date with a
-  space instead of `T` is UTC on every server; before, it was in the time zone of the server.
+- `bpmn-runtime`: a timer date with a zone name, such as `2026-06-01T10:00:00@Europe/Berlin`, fires in that zone, also as the start of a cycle. Before, it was read
+  as UTC. A date with a space instead of `T` is UTC on every server; before, it was in the time zone of the server.
 - `bpmn-runtime`: a timer date that does not exist (30 February), a duration beyond the year 9999 and an endless cycle without a pause (`R/PT0S`) raise an
   incident. Before, the date moved to March, the duration stopped the engine with an error and the cycle ran without end.
 - `xpath`: a data object that an expression selects keeps its value. Before, a number or `true` came back as text, `null` and an empty list as `""`,
