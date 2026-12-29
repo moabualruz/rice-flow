@@ -1,6 +1,6 @@
 {
   "name": "@moabualruz/rice-flow-bpmn",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Compiled BPMN 2.0 intermediate representation (rice-flow.bpmn-ir/1): types, JSON Schema, portable validator, canonical hash and the compiler from bpmn-moddle trees.",
   "license": "Apache-2.0",
   "type": "module",
@@ -32,7 +32,7 @@
     "postpack": "node ../../scripts/publish.mjs notices remove"
   },
   "dependencies": {
-    "@moabualruz/rice-flow-feel": "0.1.0",
+    "@moabualruz/rice-flow-feel": "0.1.1",
     "@moabualruz/rice-flow-juel": "0.1.0",
     "@moabualruz/rice-flow-model": "0.2.0"
   },

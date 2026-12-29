@@ -23,10 +23,10 @@ export const XPATH_1_LANGUAGE = 'http://www.w3.org/1999/XPath';
 const fontoxpath: typeof fontoxpathModule = (fontoxpathModule as unknown as { default?: typeof fontoxpathModule }).default ?? fontoxpathModule;
 const { evaluateXPath: fxEvaluate, evaluateXPathToBoolean: fxEvaluateToBoolean, parseScript, registerCustomXPathFunction } = fontoxpath;
 
-const IMPLEMENTATION = 'rice-flow-xpath/0.1.0;fontoxpath/3.34.0;slimdom/4.3.5;binding/2;clock/2';
+const IMPLEMENTATION = 'rice-flow-xpath/0.1.1;fontoxpath/3.34.0;slimdom/4.3.5;binding/2;clock/2';
 
 /** Identity of this evaluator; pinned in every compiled program and in the IR. */
-export const XPATH_EVALUATOR_IDENTITY: EvaluatorIdentity = { id: 'rice-flow-xpath', version: '0.1.0', implementationDigest: sha256Hex(IMPLEMENTATION) };
+export const XPATH_EVALUATOR_IDENTITY: EvaluatorIdentity = { id: 'rice-flow-xpath', version: '0.1.1', implementationDigest: sha256Hex(IMPLEMENTATION) };
 
 /** A compiled XPath expression: the IR program type (`rice-flow-bpmn`). */
 export type XPathProgram = IrXPathProgram;

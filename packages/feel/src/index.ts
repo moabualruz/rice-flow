@@ -3,6 +3,7 @@
 export {
   formatDate,
   formatDateTime,
+  instantNs,
   makeDate,
   makeDateTime,
   makeTime,
