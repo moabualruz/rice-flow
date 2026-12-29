@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
+import { boundedPackages } from './coexistence.mjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const source = read('.github/workflows/weekly-updates.yml');
@@ -57,5 +58,16 @@ test('the copied tools are the ones that rice-agent vendor recorded', () => {
       sum,
       file,
     );
+  }
+});
+
+test('a version that is recorded or pinned byte for byte never comes with the weekly ones', () => {
+  const alone = Object.keys(JSON.parse(read('package.json')).depUpdates.alone);
+  const recorded = boundedPackages.flatMap((pkg) => Object.keys(JSON.parse(read(`packages/${pkg}/package.json`)).dependencies ?? {}));
+  const pinned = [...read('packages/decision-engine/test/compatibility.test.mjs').matchAll(/^ {2}'?(@?[\w./-]+)'?: \[/gm)].map((m) => m[1]);
+  assert.ok(recorded.length > 0 && pinned.length > 0);
+  for (const name of [...recorded, ...pinned]) {
+    if (name.startsWith('@moabualruz/')) continue;
+    assert.ok(alone.includes(name) || alone.includes(`${name.split('/')[0]}/*`), name);
   }
 });
