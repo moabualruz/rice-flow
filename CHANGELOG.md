@@ -2,6 +2,22 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
+## Unreleased
+
+- `store`: a restart of PostgreSQL no longer ends the process. An idle connection that was lost is replaced by the next query; `onConnectionError` reports it.
+- `store`: a pool that was given host, user and password one by one works. Before, the store could not allocate a key with it.
+- `store`: a document stays in the outbox until OpenSearch confirmed it. Before, an answer of a proxy or a missing index counted as indexed, and the
+  document was never found.
+- `store`: a store that cannot open closes its connections.
+- `runtime-services`: a message for an instance whose workflow was terminated goes to the next subscription or back to the buffer, and a signal reaches
+  the other instances. Before, the message was carried again and again and the signal failed for everyone.
+- `runtime-services`: a message whose answer got lost counts as delivered when it is carried again, also after it ended its instance.
+- `runtime-services`: a message throw event that is tried again publishes its message once. Before, a message without a correlation key started a second
+  instance.
+- `runtime-services`: a definition that is deleted stays until its suspended instances have ended too. Before, it was removed and they could not go on.
+- `runtime-services`: content that is deployed again while its version is being deleted becomes a new version. Before, it went with the old one.
+- `runtime-services`: a call activity starts no definition that is being deleted; it takes the latest active version.
+
 ## 0.1.3
 
 `feel`, `xpath`, `bpmn-runtime`, `bpmn`, `camunda` and `store` are 0.1.1; `dmn`, `bpmn-temporal`, `runtime-services` and `api` are 0.1.2. `bpmn`, `camunda`,

@@ -20,7 +20,14 @@ import {
 } from '@moabualruz/rice-flow-bpmn-temporal';
 import type { KeyBlock } from '@moabualruz/rice-flow-store';
 import { CompleteAsyncError, Context } from '@temporalio/activity';
-import { ActivityNotFoundError, type Client, ScheduleNotFoundError, WorkflowExecutionAlreadyStartedError, WorkflowUpdateFailedError } from '@temporalio/client';
+import {
+  ActivityNotFoundError,
+  type Client,
+  ScheduleNotFoundError,
+  WorkflowExecutionAlreadyStartedError,
+  WorkflowNotFoundError,
+  WorkflowUpdateFailedError,
+} from '@temporalio/client';
 import type { AllocatedInstanceResult, PreparedChildResult } from './activities.js';
 import type { DecisionActivityInput, DecisionActivityResult } from './decision.js';
 import type { DeploymentService } from './deployment.js';
@@ -64,11 +71,12 @@ export function createTemporalGateway(options: TemporalOptions): ProcessInstance
   return {
     async deliverMessage(processInstanceKey, delivery) {
       try {
-        await client.workflow.getHandle(processInstanceWorkflowId(processInstanceKey)).executeUpdate(deliverMessage, { args: [updateInput(delivery)] });
+        // The id lets the server answer a repeated delivery with the first result, also after the message ended the instance.
+        await client.workflow.getHandle(processInstanceWorkflowId(processInstanceKey)).executeUpdate(deliverMessage, { args: [updateInput(delivery)], updateId: delivery.inputId });
         return 'accepted';
       } catch (error) {
-        // The update validator refuses a closed subscription.
-        if (error instanceof WorkflowUpdateFailedError) return 'rejected';
+        // The update validator refuses a closed subscription; an instance that ended without this message has none open.
+        if (error instanceof WorkflowUpdateFailedError || error instanceof WorkflowNotFoundError) return 'rejected';
         throw error;
       }
     },
@@ -80,9 +88,14 @@ export function createTemporalGateway(options: TemporalOptions): ProcessInstance
       }
     },
     async signal(processInstanceKey, input) {
-      await client.workflow
-        .getHandle(processInstanceWorkflowId(processInstanceKey))
-        .signal(broadcastSignal, { inputId: input.inputId, name: input.name, variables: input.variables });
+      try {
+        await client.workflow
+          .getHandle(processInstanceWorkflowId(processInstanceKey))
+          .signal(broadcastSignal, { inputId: input.inputId, name: input.name, variables: input.variables });
+      } catch (error) {
+        // An instance that has ended waits for no signal; the others still get theirs.
+        if (!(error instanceof WorkflowNotFoundError)) throw error;
+      }
     },
   };
 }

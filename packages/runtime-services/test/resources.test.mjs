@@ -127,3 +127,43 @@ test('a process definition drains while instances run, then goes; the previous v
   assert.equal(await h.store.projections.get('processDefinition', v1.processDefinitionKey), undefined, 'no instance runs: removed at once');
   assert.equal(h.calls.schedules.size, 0);
 });
+
+const running = (h, key, records) =>
+  h.project({
+    records: records.map(([sequence, intent]) => ({
+      processInstanceKey: '8100',
+      sequence,
+      valueType: 'processInstance',
+      intent,
+      key: '8100',
+      ...(intent === 'activated' ? { value: { bpmnProcessId: 'order' } } : {}),
+    })),
+    context: CONTEXT(key, 'order'),
+  });
+
+test('a definition stays while its only instance is suspended', async () => {
+  const h = makeHarness();
+  const v1 = pick(await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] }), 'processDefinition')[0];
+  await running(h, v1.processDefinitionKey, [
+    [1, 'activated'],
+    [2, 'suspended'],
+  ]);
+  await h.resources.deleteResource(v1.processDefinitionKey);
+  assert.equal((await h.store.projections.get('processDefinition', v1.processDefinitionKey))?.state, 'DRAINING');
+  await running(h, v1.processDefinitionKey, [
+    [3, 'resumed'],
+    [4, 'completed'],
+  ]);
+  assert.equal(await h.store.projections.get('processDefinition', v1.processDefinitionKey), undefined);
+});
+
+test('content deployed again while its version is being deleted is a new version that stays', async () => {
+  const h = makeHarness();
+  const v1 = pick(await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] }), 'processDefinition')[0];
+  await running(h, v1.processDefinitionKey, [[1, 'activated']]);
+  await h.resources.deleteResource(v1.processDefinitionKey);
+  const again = pick(await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] }), 'processDefinition')[0];
+  assert.equal(again.processDefinitionVersion, 2);
+  await running(h, v1.processDefinitionKey, [[2, 'completed']]);
+  assert.equal((await h.store.projections.get('processDefinition', again.processDefinitionKey))?.state, 'ACTIVE');
+});

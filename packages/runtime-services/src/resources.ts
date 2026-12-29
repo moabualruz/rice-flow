@@ -65,8 +65,9 @@ export function createResourceService(options: { readonly store: RiceFlowStore; 
   const { store, deployments } = options;
   const row = async (entity: Parameters<RiceFlowStore['projections']['get']>[0], key: string) => (await store.projections.get(entity, key)) as Record<string, unknown> | undefined;
 
-  async function activeInstances(processDefinitionKey: string): Promise<number> {
-    const page = await store.projections.search('processInstance', { filter: { processDefinitionKey, state: 'ACTIVE' }, page: { limit: 1 } });
+  /** Instances that have not ended; a suspended one still needs its definition. */
+  async function openInstances(processDefinitionKey: string): Promise<number> {
+    const page = await store.projections.search('processInstance', { filter: { processDefinitionKey, state: { $in: ['ACTIVE', 'SUSPENDED'] } }, page: { limit: 1 } });
     return page.page.totalItems;
   }
 
@@ -118,7 +119,7 @@ export function createResourceService(options: { readonly store: RiceFlowStore; 
       const definition = await row('processDefinition', resourceKey);
       if (definition) {
         if (definition.state === 'DRAINING') return { resourceKey, batchOperation: null };
-        if ((await activeInstances(resourceKey)) > 0) {
+        if ((await openInstances(resourceKey)) > 0) {
           await store.projections.write([{ entity: 'processDefinition', row: { ...definition, state: 'DRAINING' } as EntityRow<'processDefinition'> }]);
         } else {
           await store.projections.write([{ entity: 'processDefinition', key: resourceKey, delete: true }]);
@@ -147,7 +148,7 @@ export function createResourceService(options: { readonly store: RiceFlowStore; 
     async instanceEnded(processDefinitionKey) {
       const definition = await row('processDefinition', processDefinitionKey);
       if (definition?.state !== 'DRAINING') return;
-      if ((await activeInstances(processDefinitionKey)) === 0) await store.projections.write([{ entity: 'processDefinition', key: processDefinitionKey, delete: true }]);
+      if ((await openInstances(processDefinitionKey)) === 0) await store.projections.write([{ entity: 'processDefinition', key: processDefinitionKey, delete: true }]);
     },
   };
 }

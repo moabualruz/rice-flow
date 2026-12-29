@@ -184,6 +184,11 @@ function condition(entity: Entity, field: string, cond: Condition): Json[] {
   return out;
 }
 
+interface BulkResult {
+  readonly status: number;
+  readonly error?: unknown;
+}
+
 export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchBackend {
   const base = options.node.replace(/\/+$/, '');
   const prefix = options.indexPrefix ?? 'rice-flow';
@@ -221,12 +226,19 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
     return r.json;
   }
 
-  /** Send bulk actions; a version conflict (a newer write already indexed) and a missing delete target are success. */
-  async function bulk(lines: readonly string[]): Promise<void> {
+  /** Send `actions` bulk actions; a version conflict (a newer write already indexed) and a missing delete target are
+   * success. The caller forgets what was sent, so an answer that does not account for every action is a failure. */
+  async function bulk(lines: readonly string[], actions: number): Promise<void> {
     const r = await call('POST', '/_bulk', `${lines.join('\n')}\n`, true);
     if (r.status >= 400) throw new StoreError('unavailable', `OpenSearch bulk failed: ${r.status}`);
-    const items = (r.json.items as Record<string, { status: number; error?: unknown }>[] | undefined) ?? [];
-    const failed = items.map((i) => Object.values(i)[0]).filter((i) => i.status >= 400 && i.status !== 409 && i.status !== 404);
+    const items = r.json.items as { index?: BulkResult; delete?: BulkResult }[] | undefined;
+    if (!Array.isArray(items) || items.length !== actions) throw new StoreError('unavailable', 'OpenSearch bulk failed: the answer does not account for every document');
+    const failed = items
+      .filter((i) => {
+        const status = i.index?.status ?? i.delete?.status ?? 500;
+        return status >= 400 && status !== 409 && !(i.delete && status === 404);
+      })
+      .map((i) => i.index ?? i.delete ?? i);
     if (failed.length > 0) throw new StoreError('unavailable', `OpenSearch bulk failed: ${JSON.stringify(failed[0]).slice(0, 300)}`);
   }
 
@@ -460,7 +472,7 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
         const versioned = version === undefined ? {} : { version, version_type: 'external' };
         lines.push(JSON.stringify({ index: { _index: index(entity), _id: key, ...versioned } }), JSON.stringify(document(entity, row)));
       }
-      await bulk(lines);
+      await bulk(lines, rows.length);
     },
     async remove(refs) {
       if (refs.length === 0) return;
@@ -468,6 +480,7 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
         refs.map(([entity, key, version]) =>
           JSON.stringify({ delete: { _index: index(entity), _id: key, ...(version === undefined ? {} : { version, version_type: 'external' }) } }),
         ),
+        refs.length,
       );
     },
     async refresh() {
