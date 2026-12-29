@@ -1,6 +1,6 @@
 {
   "name": "@moabualruz/rice-flow-interchange",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Standards XML interchange for rice-flow: DMN 1.3, 1.4 and 1.5 read and write to a typed model over moddle and dmn-moddle; BPMN 2.0 read and write over bpmn-moddle with the MIWG round trip gate.",
   "license": "Apache-2.0",
   "type": "module",

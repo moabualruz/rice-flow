@@ -1,6 +1,6 @@
 {
   "name": "@moabualruz/rice-flow-camunda",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Camunda 7 and Camunda 8 BPMN ingest to the rice-flow BPMN IR and export back, with JUEL to FEEL translation and deployment bundle formats.",
   "license": "Apache-2.0",
   "type": "module",
