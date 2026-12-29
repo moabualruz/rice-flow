@@ -20,6 +20,12 @@ export function createDmnEvaluator(feel: FeelEvaluator = createFeelEvaluator()):
       const value = run.decision(ref);
       return run.result({ [decision]: value });
     },
+    evaluateDecisionById(model, id, input, env) {
+      const run = runFor(model, input, env);
+      const ref = { namespace: model.namespace, id };
+      if (run.element(ref)?.kind !== 'decision') return unknown('decision', id);
+      return run.result({ [id]: run.decision(ref) });
+    },
     evaluateService(model, service, input, env) {
       const run = runFor(model, input, env);
       const ref = run.lookup(service, ['decisionService']);

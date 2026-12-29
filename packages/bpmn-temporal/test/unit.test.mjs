@@ -48,6 +48,7 @@ test('start options carry the Rf search attributes within the self-hosted Keywor
     { taskQueue: 'q', bpmnProcessId: 'order' },
   );
   assert.equal(options.workflowId, 'pi-7');
+  assert.equal(options.workflowIdReusePolicy, 'REJECT_DUPLICATE');
   assert.deepEqual(options.searchAttributes, { RfProcessDefinitionKey: ['3'], RfBpmnProcessId: ['order'], RfTenantId: ['t1'] });
 });
 
@@ -135,4 +136,58 @@ test('deployment JUEL bean registry layers deployment, process and default beans
   const missing = eval2.evaluate(ir('${unknownBean.v}'), { variables: {}, now: '2026-01-01T00:00:00Z' });
   assert.equal(missing.ok, false);
   assert.match(missing.message, /juel\.unknown-identifier/);
+});
+
+test('an overdue start fires once and a finite cycle keeps its anchor and remaining count on retry', async () => {
+  const { ScheduleAlreadyRunning, ScheduleNotFoundError, WorkflowExecutionAlreadyStartedError } = await import('@temporalio/client');
+  const { upsertTimerStartSchedule } = await import('../dist/index.js');
+  const base = { definitionKey: '5', irSha256: 'h', processDefinitionVersion: 1, bpmnProcessId: 'order', startEvent: 'tick', taskQueue: 'q' };
+  let current;
+  let completed;
+  let fires = 0;
+  const client = {
+    schedule: {
+      async create(options) {
+        if (current) throw new ScheduleAlreadyRunning('exists', options.scheduleId);
+        current = options;
+        if (options.state.triggerImmediately) fires++;
+      },
+      getHandle(id) {
+        return {
+          async describe() {
+            if (!current) throw new ScheduleNotFoundError('missing', id);
+            return current;
+          },
+          async update(change) {
+            current = change(current);
+          },
+          async trigger() {
+            fires++;
+          },
+        };
+      },
+    },
+    workflow: {
+      async start(type, options) {
+        assert.equal(options.workflowIdReusePolicy, 'REJECT_DUPLICATE');
+        assert.ok(options.workflowId.includes(base.definitionKey));
+        if (completed === options.workflowId) throw new WorkflowExecutionAlreadyStartedError('duplicate', options.workflowId, type);
+        completed = options.workflowId;
+        fires++;
+        throw new Error('lost response');
+      },
+    },
+  };
+  const overdue = { ...base, timer: { timeDate: '2025-01-01T00:00:00Z' } };
+  await assert.rejects(upsertTimerStartSchedule(client, overdue), /lost response/);
+  await upsertTimerStartSchedule(client, overdue);
+  await upsertTimerStartSchedule(client, overdue);
+  const finite = { ...base, timer: { timeCycle: 'R3/PT1H' } };
+  await upsertTimerStartSchedule(client, finite);
+  current.state.remainingActions = 1;
+  const spec = current.spec;
+  await upsertTimerStartSchedule(client, finite);
+  assert.equal(current.state.remainingActions, 1);
+  assert.equal(current.spec, spec);
+  assert.equal(fires, 1);
 });

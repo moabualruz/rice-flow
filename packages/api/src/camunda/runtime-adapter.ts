@@ -449,6 +449,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
           throw new CamundaRejection('EVALUATE', 'NOT_FOUND', reasons.conditionalProcessNotFound(request.processDefinitionKey ?? ''));
         }
         if (isStoreError(error, 'invalid-state')) throw new CamundaRejection('EVALUATE', 'INVALID_STATE', error.message);
+        if (isStoreError(error, 'invalid-argument')) throw new CamundaRejection('EVALUATE', 'INVALID_ARGUMENT', error.message);
         throw error;
       }
     },

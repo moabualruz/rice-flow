@@ -132,7 +132,7 @@ export function createDmnDecisionEvaluator(feel: FeelEvaluator = createFeelEvalu
       }
       const instant = parseDateTime(now);
       if (!instant) throw new StoreError('invalid-argument', `invalid DMN evaluation timestamp: ${now}`);
-      const evaluated = dmn.evaluateDecision(compiled, decisionId, fromJson(input) as FeelContext, { now: instant, limits: DEFAULT_LIMITS });
+      const evaluated = dmn.evaluateDecisionById(compiled, decisionId, fromJson(input) as FeelContext, { now: instant, limits: DEFAULT_LIMITS });
       const model = compiled.models[compiled.namespace];
       const tables = rawTablesById(definitions);
       const traceIdMap = new Map<string, string>();
@@ -153,9 +153,10 @@ export function createDmnDecisionEvaluator(feel: FeelEvaluator = createFeelEvalu
           inputValue: JSON.stringify(evalFeelJson(feel, clause.inputExpression?.text, scopeVars, instant)),
         }));
         const rules = logic?.kind === 'decisionTable' ? logic.rules : [];
-        const matchedRules = trace.matchedRules.map((ruleId) => {
+        const matchedRules = trace.matchedRules.map((ruleId, matchIndex) => {
           const index = rules.findIndex((r) => r.id === ruleId);
           const ruleIndex = index >= 0 ? index + 1 : 0;
+          if (rawTable?.hitPolicy === 'FIRST' && matchIndex > 0) return { ruleId, ruleIndex, evaluatedOutputs: [] };
           const rawRule = index >= 0 ? rawTable?.rules[index] : undefined;
           const evaluatedOutputs = (rawTable?.outputs ?? []).map((outClause, outIndex) => ({
             outputId: outClause.id ?? `output-${outIndex + 1}`,

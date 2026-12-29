@@ -3,11 +3,11 @@
 // `processDefinitionKey`) against the supplied variables and starts one process instance per matching start event.
 
 import type { BpmnIr, IrEventDefinition } from '@moabualruz/rice-flow-bpmn';
-import type { EngineOptions, ExpressionEvaluator, JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
+import type { EngineOptions, ExpressionEvaluator, ExpressionResult, JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
 import { bpmnExpressionEvaluator, DEFAULT_TENANT, withJuelResolver } from '@moabualruz/rice-flow-bpmn-temporal';
 import { type RiceFlowStore, StoreError } from '@moabualruz/rice-flow-store';
 import type { JuelBeanService } from './juel.js';
-import type { ProcessInstanceGateway } from './ports.js';
+import type { ProcessInstanceGateway, StartInstance } from './ports.js';
 
 export interface EvaluateConditionalsRequest {
   readonly variables: JsonObject;
@@ -63,6 +63,13 @@ function rootConditionalStarts(ir: BpmnIr): readonly ConditionalStart[] {
   return out;
 }
 
+const diagnostics = (verdict: Extract<ExpressionResult, { ok: true }>) => verdict.warnings?.map((w) => `${w.code}: ${w.message}`).join('; ');
+
+/** One request asks the conditions of every process. A condition on a variable that the request does not carry is not met, it is no error. */
+function namesMissingVariable(verdict: ExpressionResult): boolean {
+  return verdict.ok ? !!verdict.warnings?.some((w) => w.code === 'feel.no-variable-found') : verdict.message.includes('juel.unknown-identifier:');
+}
+
 export function createConditionalEvaluationService(options: ConditionalEvaluationServiceOptions): ConditionalEvaluationService {
   const { store, gateway } = options;
   const baseEvaluator = options.evaluator ?? bpmnExpressionEvaluator();
@@ -109,6 +116,7 @@ export function createConditionalEvaluationService(options: ConditionalEvaluatio
       const candidates = await candidateDefinitions(tenantId, request.processDefinitionKey);
       const conditionalEvaluationKey = (await store.projections.allocateKeys(1, request.operationId ? `${request.operationId}/conditional` : undefined)).start;
       const processInstances: EvaluatedConditionalInstance[] = [];
+      const matches: Omit<StartInstance, 'keyBlock'>[] = [];
 
       for (const row of candidates) {
         const ir = row.ir as BpmnIr | undefined;
@@ -134,26 +142,34 @@ export function createConditionalEvaluationService(options: ConditionalEvaluatio
           if (!start.def.condition) continue;
           if (start.def.variableNames?.length && !start.def.variableNames.some((name) => Object.hasOwn(request.variables, name))) continue;
           const verdict = evaluator.evaluate(start.def.condition, { variables: request.variables, now });
-          if (!verdict.ok || verdict.value !== true) continue;
-
-          const keyBlock = await store.projections.allocateKeys(
-            keyBlockSize,
-            request.operationId ? `conditional-start/${conditionalEvaluationKey}/${definitionKey}/${start.elementId}` : undefined,
-          );
-          await gateway.startInstance({
+          if (namesMissingVariable(verdict) && !(verdict.ok && verdict.value === true)) continue;
+          const problem = verdict.ok ? diagnostics(verdict) : verdict.message;
+          if (!verdict.ok || (problem && verdict.value !== true)) {
+            throw new StoreError('invalid-argument', `Process definition ${definitionKey}, conditional start '${start.elementId}': ${problem}`);
+          }
+          if (verdict.value !== true) continue;
+          matches.push({
             definitionKey,
             processDefinitionVersion: Number(row.version),
             irSha256: String(row.irSha256),
             bpmnProcessId: String(row.processDefinitionId),
             tenantId,
-            keyBlock,
             variables: request.variables,
             startEvent: start.elementId,
             ...(opts ? { options: opts } : {}),
             ...(request.clock ? { clock: request.clock } : {}),
           });
-          processInstances.push({ processDefinitionKey: definitionKey, processInstanceKey: keyBlock.start });
         }
+      }
+
+      // Validate every condition before starting the first matching instance.
+      for (const match of matches) {
+        const keyBlock = await store.projections.allocateKeys(
+          keyBlockSize,
+          request.operationId ? `conditional-start/${conditionalEvaluationKey}/${match.definitionKey}/${match.startEvent}` : undefined,
+        );
+        await gateway.startInstance({ ...match, keyBlock });
+        processInstances.push({ processDefinitionKey: match.definitionKey, processInstanceKey: keyBlock.start });
       }
 
       return { conditionalEvaluationKey, tenantId, processInstances };

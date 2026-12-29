@@ -2,7 +2,9 @@
 // correlate and signal broadcast.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DuplicateMessageError, NotCorrelatedError } from '../src/messages.ts';
+import { WorkflowExecutionAlreadyStartedError } from '@temporalio/client';
+import { createMessageRouter, DuplicateMessageError, NotCorrelatedError } from '../src/messages.ts';
+import { createTemporalGateway } from '../src/temporal.ts';
 import { fixture, flush, makeHarness } from './support.mjs';
 
 const CONTEXT = { at: '2026-01-01T00:00:00.000Z', tenantId: '<default>', processDefinitionKey: '100', processDefinitionId: 'wait', processDefinitionVersion: 1 };
@@ -143,6 +145,27 @@ test('message start: one instance per correlation key while it is active; a buff
   assert.ok(second.messageKey);
 });
 
+test('a sweep after a lost start response cannot repeat a completed message start', async () => {
+  const h = makeHarness();
+  await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] });
+  const completed = [];
+  const workflow = {
+    async start(type, { workflowId, workflowIdReusePolicy }) {
+      if (completed.includes(workflowId) && workflowIdReusePolicy === 'REJECT_DUPLICATE') throw new WorkflowExecutionAlreadyStartedError('duplicate', workflowId, type);
+      completed.push(workflowId);
+      if (completed.length === 1) throw new Error('lost response');
+    },
+  };
+  const gateway = createTemporalGateway({ client: { workflow }, taskQueue: 'q' });
+  const router = createMessageRouter({ store: h.store, gateway, starts: h.deployments });
+  await router.publish({ name: 'paid', correlationKey: 'o-1' });
+  h.clock.advance(30_000);
+  assert.equal((await router.sweep()).redelivered, 1);
+  assert.equal(completed.length, 1);
+  h.clock.advance(30_000);
+  assert.equal((await router.sweep()).redelivered, 0);
+});
+
 test('correlate answers the new instance first and never buffers', async () => {
   const h = makeHarness();
   await assert.rejects(h.router.correlate({ name: 'paid', correlationKey: 'o-1' }), (e) => e instanceof NotCorrelatedError);
@@ -151,6 +174,28 @@ test('correlate answers the new instance first and never buffers', async () => {
   const result = await h.router.correlate({ name: 'paid', correlationKey: 'o-1' });
   assert.equal(result.processInstanceKey, h.calls.starts[0].start.keyBlock.start);
   assert.equal(h.calls.deliveries[0].processInstanceKey, '5060');
+});
+
+test('correlate reports acceptance by another process when the oldest subscription closes', async () => {
+  const h = makeHarness({ reject: (pik) => pik === '5060' });
+  await open(h, sub('2060', '5060'));
+  await open(h, sub('2062', '5062', { bpmnProcessId: 'other' }));
+  await assert.doesNotReject(async () => {
+    const result = await h.router.correlate({ name: 'paid', correlationKey: 'o-1' });
+    assert.equal(result.processInstanceKey, '5062');
+  });
+});
+
+test('correlate propagates a transport failure when the only other target refused', async () => {
+  const h = makeHarness({
+    reject: () => true,
+    transport: (pik) => {
+      if (pik === '5062') throw new Error('lost response');
+    },
+  });
+  await open(h, sub('2060', '5060'));
+  await open(h, sub('2062', '5062', { bpmnProcessId: 'other' }));
+  await assert.rejects(h.router.correlate({ name: 'paid', correlationKey: 'o-1' }), /lost response/);
 });
 
 test('a signal broadcast reaches every subscribed instance', async () => {

@@ -192,3 +192,11 @@ test('conversion moves expression language, type language and DMN import type UR
   assert.equal(back.definitions.imports[0].importType, DMN_NAMESPACES['1.3'].model);
   assert.equal(back.definitions.drgElements[0].decisionLogic.expressionLanguage, DMN_NAMESPACES['1.3'].feel);
 });
+
+test('mixed extension content retains the position of each child', async () => {
+  const meta = '<v:meta>before<v:child/>between &amp; more<v:child>inner<v:item/>tail</v:child>after</v:meta>';
+  const xml = doc(DMN_NAMESPACES['1.5'].model, `<extensionElements>${meta}</extensionElements>`, 'xmlns:v="urn:vendor"');
+  const { definitions } = await parseDmn(xml);
+  const written = await writeDmn(definitions);
+  assert.equal(written.match(/<v:meta>.*<\/v:meta>/s)?.[0], meta);
+});

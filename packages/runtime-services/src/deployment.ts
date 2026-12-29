@@ -9,6 +9,7 @@
 // row is written.
 import type { BpmnIr, IrEventDefinition, IrExpression } from '@moabualruz/rice-flow-bpmn';
 import type { EngineOptions } from '@moabualruz/rice-flow-bpmn-runtime';
+import { timerStartSpec } from '@moabualruz/rice-flow-bpmn-temporal';
 import { type EntityRow, isStoreError, type RiceFlowStore, type RowWrite, type StartSubscription, StoreError } from '@moabualruz/rice-flow-store';
 import type { JuelBeanMap, JuelBeanService } from './juel.js';
 import { DEFAULT_TENANT, type StartResolver } from './messages.js';
@@ -118,6 +119,8 @@ export interface DeploymentService extends StartResolver {
   deploy(request: DeployRequest): Promise<DeploymentResult>;
   /** Re-register the start events of the highest remaining active version of a process (after a deletion). */
   reconcileStarts(bpmnProcessId: string, tenantId: string): Promise<void>;
+  /** Repair start registrations left by failed or interrupted deployments. */
+  retryPendingStarts(): Promise<void>;
   /** The IR of a deployed definition, for `rf.loadDefinition`; refuses a hash mismatch. */
   loadDefinition(definitionKey: string, irSha256: string): Promise<BpmnIr>;
 }
@@ -163,7 +166,15 @@ export function startEvents(ir: BpmnIr, resource: string, diagnostics: Diagnosti
         const value = literal(def.timer.value);
         if (value === undefined || def.timer.kind === 'duration') {
           diagnostics.push({ resource, code: 'deploy.timer-start', message: 'a timer start event needs a static date or cycle', element: element.id });
-        } else out.timer.push({ elementId: element.id, timer: def.timer.kind === 'date' ? { timeDate: value } : { timeCycle: value } });
+        } else {
+          const timer = def.timer.kind === 'date' ? { timeDate: value } : { timeCycle: value };
+          try {
+            timerStartSpec(timer);
+            out.timer.push({ elementId: element.id, timer });
+          } catch (error) {
+            diagnostics.push({ resource, code: 'deploy.timer-start', message: (error as Error).message, element: element.id });
+          }
+        }
       }
     }
   }
@@ -222,7 +233,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
   }
 
   /** Make the store's start subscriptions and Temporal's timer Schedules of a process those of `target` (none: clear). */
-  async function applyStarts(tenantId: string, bpmnProcessId: string, target: StartTarget | undefined): Promise<void> {
+  async function applyStarts(tenantId: string, bpmnProcessId: string, target: StartTarget | undefined, owner: string): Promise<string[]> {
     const subscriptions: StartSubscription[] = [];
     const starts = target?.starts ?? { message: [], signal: [], timer: [] };
     for (const [kind, list] of [
@@ -241,13 +252,19 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
         });
       }
     }
-    await store.correlation.replaceStartSubscriptions(bpmnProcessId, tenantId, subscriptions);
+    await store.correlation.replaceStartSubscriptions(bpmnProcessId, tenantId, subscriptions, owner);
     const keep = new Set(starts.timer.map((t) => t.elementId));
-    for (const startEvent of await schedules.list({ tenantId, bpmnProcessId })) {
-      if (!keep.has(startEvent)) await schedules.remove({ tenantId, bpmnProcessId, startEvent });
+    // The schedule list is eventually consistent. Include every id we could have installed.
+    const known = await store.projections.renewStarts(bpmnProcessId, tenantId, owner, [...keep]);
+    for (const startEvent of new Set([...known, ...(await schedules.list({ tenantId, bpmnProcessId }))])) {
+      if (!keep.has(startEvent)) {
+        await store.projections.renewStarts(bpmnProcessId, tenantId, owner);
+        await schedules.remove({ tenantId, bpmnProcessId, startEvent });
+      }
     }
-    if (!target) return;
+    if (!target) return [];
     for (const t of starts.timer) {
+      await store.projections.renewStarts(bpmnProcessId, tenantId, owner);
       await schedules.upsert({
         tenantId,
         bpmnProcessId,
@@ -259,28 +276,46 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
         ...(target.options ? { options: target.options } : {}),
       });
     }
+    return [...keep];
   }
 
-  /** After a version left (deleted or draining): the highest remaining active version owns the start events again. */
-  async function reconcileStarts(bpmnProcessId: string, tenantId: string): Promise<void> {
-    const versions = await store.projections.search('processDefinition', {
-      filter: { processDefinitionId: bpmnProcessId, tenantId, state: 'ACTIVE' },
-      sort: [{ field: 'version', order: 'DESC' }],
-      page: { limit: 1 },
-    });
-    const top = versions.items[0] as Record<string, unknown> | undefined;
-    const row = top ? ((await store.projections.get('processDefinition', String(top.processDefinitionKey))) as Record<string, unknown> | undefined) : undefined;
-    const ir = row?.ir as BpmnIr | undefined;
-    if (!row || !ir) return applyStarts(tenantId, bpmnProcessId, undefined);
-    const ignored: Diagnostic[] = [];
+  async function currentStarts(bpmnProcessId: string, tenantId: string): Promise<StartTarget | undefined> {
+    const row = (await store.projections.latestVersion('processDefinition', bpmnProcessId, tenantId, true)) as Record<string, unknown> | undefined;
+    if (!row) return undefined;
+    const ir = row.ir as BpmnIr;
+    if (!ir) throw new StoreError('invalid-state', 'active definition is missing its IR');
+    const diagnostics: Diagnostic[] = [];
+    const starts = startEvents(ir, String(row.resourceName), diagnostics);
+    if (diagnostics.length) throw new DeploymentError(diagnostics);
     const options = (row.options as EngineOptions | null | undefined) ?? undefined;
-    await applyStarts(tenantId, bpmnProcessId, {
+    return {
       definitionKey: String(row.processDefinitionKey),
       irSha256: ir.sha256,
       version: Number(row.version),
-      starts: startEvents(ir, '', ignored),
+      starts,
       ...(options ? { options } : {}),
-    });
+    };
+  }
+
+  async function reconcileStarts(bpmnProcessId: string, tenantId: string): Promise<void> {
+    const { projections } = store;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const owner = await projections.claimStarts(bpmnProcessId, tenantId);
+      if (!owner) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        continue;
+      }
+      let installed: string[];
+      try {
+        installed = await applyStarts(tenantId, bpmnProcessId, await currentStarts(bpmnProcessId, tenantId), owner);
+      } catch (error) {
+        await projections.finishStarts(bpmnProcessId, tenantId, owner);
+        if (isStoreError(error, 'conflict')) continue;
+        throw error;
+      }
+      if (await projections.finishStarts(bpmnProcessId, tenantId, owner, installed)) return;
+    }
+    throw new StoreError('unavailable', 'start registration busy');
   }
 
   return {
@@ -307,7 +342,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
       }
 
       // Compile everything first.
-      const processes: { resource: string; process: CompiledProcess; starts: StartEvents }[] = [];
+      const processes: { resource: string; process: CompiledProcess }[] = [];
       const drgs: { resource: DeploymentResource; drg: CompiledDecisionRequirements }[] = [];
       const forms: { resource: DeploymentResource; form: FormJson }[] = [];
       const generics: { resource: DeploymentResource; generic: GenericResource }[] = [];
@@ -319,7 +354,10 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
           if (compiled.processes.length === 0 && compiled.diagnostics.length === 0) {
             diagnostics.push({ resource: resource.name, code: 'deploy.no-executable-process', message: 'the resource has no executable process' });
           }
-          for (const process of compiled.processes) processes.push({ resource: resource.name, process, starts: startEvents(process.ir, resource.name, diagnostics) });
+          for (const process of compiled.processes) {
+            startEvents(process.ir, resource.name, diagnostics);
+            processes.push({ resource: resource.name, process });
+          }
         } else if (kind === 'dmn') {
           if (!options.dmn) {
             diagnostics.push({ resource: resource.name, code: 'deploy.dmn-unavailable', message: 'no DMN reader is configured' });
@@ -353,9 +391,8 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
         const writes: RowWrite[] = [];
         const metadata: DeploymentMetadata[] = [];
         const empty = { processDefinition: null, decisionDefinition: null, decisionRequirements: null, form: null, resource: null } as const;
-        const startChanges: { bpmnProcessId: string; definitionKey: string; irSha256: string; version: number; starts: StartEvents; options?: EngineOptions }[] = [];
 
-        for (const { resource, process, starts } of processes) {
+        for (const { resource, process } of processes) {
           const current = await latest('processDefinition', process.bpmnProcessId, tenantId);
           const currentFull = current;
           const currentMode = (currentFull?.options as EngineOptions | null | undefined)?.terminateEndEvent ?? 'complete';
@@ -390,14 +427,6 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
               },
             });
           }
-          startChanges.push({
-            bpmnProcessId: process.bpmnProcessId,
-            definitionKey: key,
-            irSha256: process.ir.sha256,
-            version,
-            starts,
-            ...(deployedOptions ? { options: deployedOptions } : {}),
-          });
           metadata.push({
             ...empty,
             processDefinition: { processDefinitionId: process.bpmnProcessId, processDefinitionVersion: version, resourceName: resource, tenantId, processDefinitionKey: key },
@@ -510,7 +539,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
         const result: DeploymentResult = { deploymentKey, tenantId, deployments: metadata };
         writes.push({ entity: 'deployment', row: { deploymentKey, tenantId, deployments: metadata as unknown as EntityRow<'deployment'>['deployments'] } });
         await store.projections.write(writes);
-        return { result, startChanges };
+        return result;
       };
       let written: Awaited<ReturnType<typeof versionAndWrite>> | undefined;
       for (let attempt = 0; !written; attempt++) {
@@ -520,11 +549,11 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
           if (attempt >= 4 || !isStoreError(error, 'conflict')) throw error;
         }
       }
-      const { result, startChanges } = written;
+      const result = written;
 
       // Start events of every deployed process, also an unchanged one (a retried deployment repairs registrations a failed
       // attempt left behind). Every step is idempotent.
-      for (const change of startChanges) await applyStarts(tenantId, change.bpmnProcessId, change);
+      for (const { process } of processes) await reconcileStarts(process.bpmnProcessId, tenantId);
       if (request.beans && options.beans) {
         options.beans.register(request.beans, { tenantId, deploymentKey: result.deploymentKey });
         for (const item of result.deployments) {
@@ -543,6 +572,17 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
       return ir;
     },
     reconcileStarts,
+    async retryPendingStarts() {
+      const errors = [];
+      for (const { tenantId, bpmnProcessId } of await store.projections.pendingStarts()) {
+        try {
+          await reconcileStarts(bpmnProcessId, tenantId);
+        } catch (error) {
+          errors.push(error);
+        }
+      }
+      if (errors.length) throw new AggregateError(errors, 'start registration failed');
+    },
     async definition(processDefinitionKey) {
       const row = (await store.projections.get('processDefinition', processDefinitionKey)) as Record<string, unknown> | undefined;
       if (!row || typeof row.irSha256 !== 'string') return undefined;

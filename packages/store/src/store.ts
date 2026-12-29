@@ -43,7 +43,15 @@ export interface ProjectionStore {
     entity: E,
     id: string,
     tenantId: string,
+    activeOnly?: boolean,
   ): Promise<EntityRow<E> | undefined>;
+  /** Changes to a process definition queue its starts in the same transaction. A short lease serializes
+   * reconciliation across servers without holding a database transaction over schedule calls. */
+  pendingStarts(): Promise<{ bpmnProcessId: string; tenantId: string }[]>;
+  claimStarts(bpmnProcessId: string, tenantId: string): Promise<string | undefined>;
+  /** Remember possible schedule ids before creating them. Only a successful finish can discard retired ids. */
+  renewStarts(bpmnProcessId: string, tenantId: string, owner: string, timers?: readonly string[]): Promise<readonly string[]>;
+  finishStarts(bpmnProcessId: string, tenantId: string, owner: string, installed?: readonly string[]): Promise<boolean>;
   /** A fresh key block; with `operationId`, the same block for every call with that id (a retried activity). */
   allocateKeys(count: number, operationId?: string): Promise<KeyBlock>;
   /** Delete every row of a completed or terminated process instance; refuses ACTIVE (`invalid-state`), idempotent when absent. */
@@ -70,6 +78,7 @@ export interface StoreOptions {
   readonly claimPollMs?: number;
 }
 
+export const START_LEASE_MS = 30_000;
 export const DEFAULT_DELIVERY_LEASE_MS = 30_000;
 export const DEFAULT_START_KEY_BLOCK = 1000;
 export const DEFAULT_CLAIM_POLL_MS = 100;

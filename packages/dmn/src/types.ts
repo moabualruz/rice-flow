@@ -53,6 +53,8 @@ export interface DmnEvaluator {
   readonly identity: EvaluatorIdentity;
   compile(defs: DmnDefinitions, imports: readonly DmnDefinitions[]): CompiledDmn | DmnDiagnostics;
   evaluateDecision(model: CompiledDmn, decision: string, input: FeelContext, env: DmnEnvironment): DmnResult;
+  /** Select a decision of the main model by XML id and key its output by that id. */
+  evaluateDecisionById(model: CompiledDmn, id: string, input: FeelContext, env: DmnEnvironment): DmnResult;
   evaluateService(model: CompiledDmn, service: string, input: FeelContext, env: DmnEnvironment): DmnResult;
   /** Invokes a business knowledge model with its parameters bound from `input` by name. */
   evaluateBkm(model: CompiledDmn, bkm: string, input: FeelContext, env: DmnEnvironment): DmnResult;

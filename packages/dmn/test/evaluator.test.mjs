@@ -173,3 +173,18 @@ test('unreadable names every expression a deployment should refuse', async () =>
   assert.equal(found[0].message, 'decision Grade: decision table: unknown hit policy BEST');
   assert.match(found[1].message, /^decision Text: feel\./);
 });
+
+test('FIRST records later matches without validating their unused outputs', async () => {
+  const { value, trace } = await grade('FIRST', undefined, [RULES[0], ['-', '"D"']], 95);
+  assert.equal(value, '"A"');
+  assert.deepEqual(trace.errors, []);
+  assert.deepEqual(trace.matchedRules, ['r1', 'r2']);
+});
+
+test('decision names still take precedence for name lookups', async () => {
+  const compiled = await compile(
+    model(`<decision id="discount" name="Standard"><literalExpression><text>10</text></literalExpression></decision>
+    <decision id="special" name="discount"><literalExpression><text>90</text></literalExpression></decision>`),
+  );
+  assert.equal(literal(dmn.evaluateDecision(compiled, 'discount', context([]), env).outputs.discount), '90');
+});

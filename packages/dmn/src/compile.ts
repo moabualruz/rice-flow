@@ -9,7 +9,7 @@ import { parseTypeRef } from './typeref.js';
 import type { CompiledDmn, CompiledElement, CompiledExpression, CompiledModel, CompiledType, DmnDiagnostic, DmnDiagnostics, ElementRef } from './types.js';
 
 /** Problems that make a model unevaluable; the others surface as evaluation errors of the element concerned. */
-const FATAL = new Set(['dmn.missing-import', 'dmn.unknown-reference']);
+const FATAL = new Set(['dmn.missing-import', 'dmn.unknown-reference', 'dmn.rule-arity']);
 
 const HIT_POLICIES: ReadonlySet<string> = new Set(['UNIQUE', 'FIRST', 'PRIORITY', 'ANY', 'COLLECT', 'RULE ORDER', 'OUTPUT ORDER']);
 const AGGREGATIONS: ReadonlySet<string> = new Set(['SUM', 'COUNT', 'MIN', 'MAX']);
@@ -355,6 +355,16 @@ class ModelCompiler {
 
   /** A table that cannot be read completely decides nothing: it is null with an error, never an answer of its readable part. */
   private decisionTable(table: DmnDecisionTable, names: readonly string[]): CompiledExpression {
+    for (const [index, rule] of table.rules.entries()) {
+      if (rule.inputEntries.length !== table.inputs.length || rule.outputEntries.length !== table.outputs.length) {
+        const id = rule.id ?? String(index + 1);
+        this.problem(
+          'dmn.rule-arity',
+          `rule ${id} requires ${table.inputs.length} input and ${table.outputs.length} output entries, found ${rule.inputEntries.length} and ${rule.outputEntries.length}`,
+          id,
+        );
+      }
+    }
     const typed = table.typeRef === undefined ? {} : { typeRef: table.typeRef };
     const failed = (reason: string): CompiledExpression => ({ kind: 'literal', ...typed, error: `decision table: ${reason}` });
     // A model from a file can carry any text here, whatever the types say.

@@ -11,8 +11,8 @@ import {
   type JuelBeanActivityInput,
   type JuelBeanActivityResult,
   type LoadDefinitionInput,
-  PROCESS_INSTANCE_WORKFLOW,
   type PrepareChildInput,
+  processInstanceStartOptions,
   processInstanceWorkflowId,
   TIMER_START_WORKFLOW,
   timerStartScheduleId,
@@ -60,12 +60,6 @@ export function processInstanceInput(start: StartInstance) {
 
 export function createTemporalGateway(options: TemporalOptions): ProcessInstanceGateway {
   const { client, taskQueue } = options;
-  const startOptions = (start: StartInstance) => ({
-    workflowId: processInstanceWorkflowId(start.keyBlock.start),
-    taskQueue,
-    args: [processInstanceInput(start)] as const,
-    searchAttributes: { RfProcessDefinitionKey: [start.definitionKey], RfBpmnProcessId: [start.bpmnProcessId], RfTenantId: [start.tenantId] },
-  });
   const updateInput = (m: MessageDelivery) => ({ inputId: m.inputId, subscriptionId: m.subscriptionId, messageKey: m.messageKey, variables: m.variables });
 
   return {
@@ -82,7 +76,8 @@ export function createTemporalGateway(options: TemporalOptions): ProcessInstance
     },
     async startInstance(start) {
       try {
-        await client.workflow.start(PROCESS_INSTANCE_WORKFLOW, startOptions(start));
+        const { workflowType, ...options } = processInstanceStartOptions(processInstanceInput(start), { taskQueue, bpmnProcessId: start.bpmnProcessId });
+        await client.workflow.start(workflowType, options);
       } catch (error) {
         if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;
       }

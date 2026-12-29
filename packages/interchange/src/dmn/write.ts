@@ -43,7 +43,15 @@ const escapeAttribute = (value: string): string => escapeText(value).replaceAll(
 function serializeForeign(el: XmlForeignElement, prefixes: Prefixes): string {
   const attributes = el.attributes.map((a) => ` ${prefixes.qname(a.namespace, a.name)}="${escapeAttribute(a.value)}"`).join('');
   const name = prefixes.qname(el.namespace, el.name);
-  const content = (el.text === undefined ? '' : escapeText(el.text)) + el.children.map((c) => serializeForeign(c, prefixes)).join('');
+  const text = el.text ?? '';
+  let content = '';
+  let start = 0;
+  for (const [index, child] of el.children.entries()) {
+    const end = el.childOffsets?.[index] ?? text.length;
+    content += escapeText(text.slice(start, end)) + serializeForeign(child, prefixes);
+    start = end;
+  }
+  content += escapeText(text.slice(start));
   return content === '' ? `<${name}${attributes}/>` : `<${name}${attributes}>${content}</${name}>`;
 }
 
