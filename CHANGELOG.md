@@ -2,6 +2,16 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
+## Not released
+
+- `api`: whatever reads the rows of an instance or a server reads all of them. Before, only the first 1000 counted: a migration plan without a mapping
+  for a later element was valid, later incidents stayed open although the answer was 200, and a pinned clock did not reach every instance. A decision
+  instance that cannot be loaded is an error now; before, the answer was only shorter.
+- `api`: `requestTimeout` ends the wait of `awaitCompletion` with 504. The instance goes on. Before, it was ignored.
+- `api`: tags at the start of an instance are refused with 501. Before, they were answered but stored nowhere.
+- `runtime-services`: a called process and a form bound to a deployment are found behind 1000 newer versions.
+- `store`: `searchAll` reads every row a filter finds.
+
 ## 0.1.4
 
 `store` is 0.1.2; `runtime-services` and `api` are 0.1.3. All others stay as they are in 0.1.3.

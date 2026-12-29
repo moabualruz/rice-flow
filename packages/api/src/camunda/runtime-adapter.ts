@@ -37,9 +37,10 @@ import {
   type ProcessInstanceGateway,
 } from '@moabualruz/rice-flow-runtime-services';
 import { isStoreError, type RiceFlowStore } from '@moabualruz/rice-flow-store';
-import type { Client } from '@temporalio/client';
-import { GatewayError, GrpcCode } from '../errors.js';
+import { type Client, WorkflowNotFoundError } from '@temporalio/client';
+import { GatewayError, GrpcCode, internal } from '../errors.js';
 import { runBatchOperation } from './batch.js';
+import { collectMatches } from './collect-matches.js';
 import { CamundaRejection, type CamundaRuntime, reasons, type TenantScope } from './runtime.js';
 
 type JsonObject = { [key: string]: unknown };
@@ -125,11 +126,15 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
     }
   };
   const broadcastClock = async (pinnedAtMs: number | null) => {
-    for (const state of ['ACTIVE', 'SUSPENDED'] as const) {
-      const page = await projections.search('processInstance', { filter: { state }, page: { limit: 1000 } });
-      for (const item of page.items) {
-        const key = String(item.processInstanceKey);
+    const active = await collectMatches(projections, 'processInstance', { state: 'ACTIVE' });
+    const suspended = await collectMatches(projections, 'processInstance', { state: 'SUSPENDED' });
+    for (const item of active.concat(suspended)) {
+      const key = String(item.processInstanceKey);
+      try {
         await handle(key).executeUpdate(setClockDef, { args: [{ inputId: inputId(), pinnedAtMs, ...(pinnedAtMs === null ? { offsetMs: 0 } : {}) }] });
+      } catch (error) {
+        // It ended in the meantime and needs no clock; the others still do.
+        if (!(error instanceof WorkflowNotFoundError)) throw error;
       }
     }
   };
@@ -166,8 +171,8 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
   };
 
   const resolveInstanceIncidents = async (processInstanceKey: string, scope: TenantScope) => {
-    const incidents = await projections.search('incident', { filter: { processInstanceKey, state: 'ACTIVE' }, page: { limit: 1000 } }, scope ? { tenantIds: scope } : {});
-    for (const incident of incidents.items) {
+    const incidents = await collectMatches(projections, 'incident', { processInstanceKey, state: 'ACTIVE' }, scope);
+    for (const incident of incidents) {
       await handle(processInstanceKey).executeUpdate(resolveIncidentDef, { args: [{ inputId: inputId(), incidentKey: String(incident.incidentKey) }] });
     }
   };
@@ -189,6 +194,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
     },
 
     async createProcessInstance(request) {
+      if (request.tags?.length) throw notSupported('Process instance tags', 'the engine does not store tags');
       const definition = request.processDefinitionKey
         ? await get('processDefinition', request.processDefinitionKey)
         : await latestDefinition(request.processDefinitionId as string, request.tenantId, request.processDefinitionVersion);
@@ -226,7 +232,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
       });
       let variables: Readonly<Record<string, unknown>> = {};
       if (request.awaitCompletion) {
-        const result = (await handle(processInstanceKey).result()) as { variables?: Record<string, unknown> };
+        const result = (await waitForCompletion(handle(processInstanceKey).result(), processInstanceKey, request.requestTimeout)) as { variables?: Record<string, unknown> };
         const all = result.variables ?? {};
         variables = request.fetchVariables?.length ? Object.fromEntries(Object.entries(all).filter(([name]) => request.fetchVariables?.includes(name))) : all;
       } else {
@@ -239,7 +245,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
         variables,
         processDefinitionKey: String(definition.processDefinitionKey),
         processInstanceKey,
-        tags: request.tags ?? [],
+        tags: [],
         businessId: request.businessId ?? null,
       };
     },
@@ -506,13 +512,17 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
         variables: request.variables as JsonObject,
         now: clockNow().toISOString(),
       });
-      const instances = await projections.search('decisionInstance', {
-        filter: { decisionEvaluationKey: result.decisionEvaluationKey },
-        sort: [{ field: 'decisionEvaluationInstanceKey', order: 'ASC' }],
-        page: { limit: 1000 },
-      });
-      const rows = await Promise.all(instances.items.map((item) => get('decisionInstance', String(item.decisionEvaluationInstanceKey))));
-      const evaluated = rows.filter((row): row is Row => row !== undefined);
+      const instances = await collectMatches(projections, 'decisionInstance', { decisionEvaluationKey: result.decisionEvaluationKey }, undefined, [
+        { field: 'decisionEvaluationInstanceKey', order: 'ASC' },
+      ]);
+      const evaluated = await Promise.all(
+        instances.map(async (item) => {
+          const key = String(item.decisionEvaluationInstanceKey);
+          const row = await get('decisionInstance', key);
+          if (!row) throw internal(`Could not load decision instance ${key}.`);
+          return row;
+        }),
+      );
       const output = JSON.stringify(result.output ?? null);
       return {
         decisionDefinitionId: String(definition.decisionDefinitionId),
@@ -609,4 +619,30 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
     },
   };
   return runtime;
+}
+
+/** A longer timer fires at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+async function waitForCompletion(result: Promise<unknown>, processInstanceKey: string, timeout = 0): Promise<unknown> {
+  if (timeout <= 0) return result;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new GatewayError({
+            grpcCode: GrpcCode.DEADLINE_EXCEEDED,
+            title: 'Gateway Timeout',
+            detail: `Timed out waiting for process instance ${processInstanceKey} to complete.`,
+          }),
+        ),
+      Math.min(timeout, MAX_TIMER_MS),
+    );
+  });
+  try {
+    return await Promise.race([result, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
