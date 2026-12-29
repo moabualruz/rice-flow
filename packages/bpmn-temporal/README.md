@@ -48,7 +48,10 @@ export const bpmnProcessInstance = createBpmnProcessInstance({ feel });
   sends nothing, so a parent that continued as new since starting it keeps waiting; operators resolve that by
   cancelling the parent or by modification.
 - A `migrate` Update loads and hash-checks the target IR; once the reducer accepted the plan the loop interprets the
-  target and continues as new on the target definition.
+  target and continues as new on the target definition. Open jobs keep their keys and carry the target element
+  and process ids so the broker can bind the next activity token.
+- The loop checks each queued user task command again before applying it. A closed task returns `UserTaskNotOpen`.
+  A claim that disallows replacement returns `UserTaskAlreadyAssigned` if another claim won.
 - An effect with no failure event in contract C4 (`rf.decision`, `rf.publishMessage`, `rf.broadcastSignal`) retries
   under the default activity policy; a non-retryable failure fails the workflow instead of being dropped. Before an
   instance closes, those in-flight effects finish.

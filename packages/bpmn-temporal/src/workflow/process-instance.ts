@@ -41,6 +41,7 @@ import {
   isCancellation,
   makeContinueAsNewFunc,
   ParentClosePolicy,
+  patched,
   proxyActivities,
   proxyLocalActivities,
   setHandler,
@@ -61,6 +62,7 @@ import {
   activateElements,
   assignBusinessId,
   assignUserTask,
+  BPMN_PATCH_IDS,
   broadcastSignal,
   type CarriedState,
   cancel,
@@ -373,10 +375,16 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         },
       },
     );
+    const checkUserTask = (key: string, allowOverride = true) => {
+      const instanceKey = engine.userTasks[key];
+      if (instanceKey === undefined) throw ApplicationFailure.nonRetryable(`user task ${key} is not open`, 'UserTaskNotOpen');
+      const assignee = engine.instances[instanceKey]?.attrs?.assignee;
+      if (!allowOverride && assignee !== undefined && assignee !== null) throw ApplicationFailure.nonRetryable(`user task ${key} is already assigned`, 'UserTaskAlreadyAssigned');
+    };
     setHandler(completeUserTask, (u) => submit({ type: 'userTaskCompleted', inputId: u.inputId, userTaskKey: u.userTaskKey, variables: u.variables }), {
       validator: (u) => {
         refuseWhenFinished();
-        if (!known(u.inputId) && engine.userTasks[u.userTaskKey] === undefined) throw ApplicationFailure.nonRetryable(`user task ${u.userTaskKey} is not open`, 'UserTaskNotOpen');
+        if (!known(u.inputId)) checkUserTask(u.userTaskKey);
       },
     });
     setHandler(setVariables, (u) => submit({ type: 'setVariables', inputId: u.inputId, scopeKey: u.scopeKey, variables: u.variables, ...(u.local ? { local: true } : {}) }), {
@@ -479,19 +487,14 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       {
         validator: (u) => {
           refuseWhenFinished();
-          if (known(u.inputId)) return;
-          const instanceKey = engine.userTasks[u.userTaskKey];
-          if (instanceKey === undefined) throw ApplicationFailure.nonRetryable(`user task ${u.userTaskKey} is not open`, 'UserTaskNotOpen');
-          if (u.allowOverride === false && engine.instances[instanceKey]?.attrs?.assignee !== undefined && engine.instances[instanceKey]?.attrs?.assignee !== null) {
-            throw ApplicationFailure.nonRetryable(`user task ${u.userTaskKey} is already assigned`, 'UserTaskAlreadyAssigned');
-          }
+          if (!known(u.inputId)) checkUserTask(u.userTaskKey, u.allowOverride);
         },
       },
     );
     setHandler(unassignUserTask, (u) => submit({ type: 'unassignUserTask', inputId: u.inputId, userTaskKey: u.userTaskKey }), {
       validator: (u) => {
         refuseWhenFinished();
-        if (!known(u.inputId) && engine.userTasks[u.userTaskKey] === undefined) throw ApplicationFailure.nonRetryable(`user task ${u.userTaskKey} is not open`, 'UserTaskNotOpen');
+        if (!known(u.inputId)) checkUserTask(u.userTaskKey);
       },
     });
     setHandler(
@@ -500,8 +503,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       {
         validator: (u) => {
           refuseWhenFinished();
-          if (!known(u.inputId) && engine.userTasks[u.userTaskKey] === undefined)
-            throw ApplicationFailure.nonRetryable(`user task ${u.userTaskKey} is not open`, 'UserTaskNotOpen');
+          if (!known(u.inputId)) checkUserTask(u.userTaskKey);
         },
       },
     );
@@ -821,6 +823,14 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         if (refill > 0) event = { ...event, processInstanceKey, key: { start: engine.keys.next, end: engine.keys.end } };
       }
       if (event.inputId && seen(event.inputId)) return 'applied';
+      if ('userTaskKey' in event && patched(BPMN_PATCH_IDS.queuedUserTasks)) {
+        try {
+          checkUserTask(event.userTaskKey, event.type === 'assignUserTask' ? event.allowOverride : true);
+        } catch (error) {
+          reject(item, error);
+          return 'rejected';
+        }
+      }
       if (event.type === 'suspend' && engine.suspended) {
         reject(item, ApplicationFailure.nonRetryable('the process instance is already suspended', 'AlreadySuspended'));
         return 'rejected';
@@ -953,7 +963,12 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     const carry = (): CarriedState => ({
       engine,
       runs,
-      jobs: [...openJobs.values()],
+      jobs: [...openJobs.values()].map((job) => {
+        if (!rebase || !patched(BPMN_PATCH_IDS.migratedJobs)) return job;
+        const owner = engine.instances[engine.jobs[job.jobKey]];
+        if (!owner) return job;
+        return { ...job, elementInstanceKey: owner.key, elementId: owner.elementId, bpmnProcessId: ir!.bpmnProcessId };
+      }),
       children: [...children.values()],
       businessId,
       clock: { offsetMs: clockOffsetMs, pinnedAtMs },

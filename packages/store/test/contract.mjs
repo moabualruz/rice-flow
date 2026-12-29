@@ -889,6 +889,44 @@ export function runContract(name, factory) {
   });
 
   describe(`${name}: jobs`, () => {
+    withStore('projected cancellation closes registered and late jobs', async (store) => {
+      await store.jobs.insert(job('10'));
+      const records = ['10', '20'].map((key, i) => rec('job', 'canceled', key, i + 1, {}, '1000'));
+      await store.projections.apply(records, CONTEXT);
+      assert.equal((await store.jobs.get('10')).state, 'CANCELED');
+      assert.equal((await store.jobs.insert(job('20'))).state, 'CANCELED');
+      await store.projections.apply(records, CONTEXT);
+      await store.jobs.insert(job('20', { taskToken: 'next' }));
+      assert.deepEqual(await store.jobs.claim('pay', 'worker', 2, 1000, 0), []);
+      await rejectsCode(store.jobs.resolve('10', { kind: 'complete' }), 'not-found');
+    });
+
+    withStore('disconnect cleanup belongs to one activation even without leasing', async (store, clock) => {
+      await store.jobs.insert(job('20'));
+      const [first] = await store.jobs.claim('pay', 'worker', 1, 10, 0);
+      clock.advance(10);
+      const [second] = await store.jobs.claim('pay', 'worker', 1, 30000, 0);
+      assert.notEqual(first.activationId, second.activationId);
+      await rejectsCode(store.jobs.resolve('20', { kind: 'release', activationId: first.activationId }), 'invalid-state');
+      assert.deepEqual(await store.jobs.get('20'), second);
+      await store.jobs.resolve('20', { kind: 'release', activationId: second.activationId });
+      assert.equal((await store.jobs.claim('pay', 'next', 1, 1000, 0)).length, 1);
+    });
+
+    withStore('a job changeset commits all fields or none', async (store, clock) => {
+      await store.jobs.insert(job('10'));
+      const failed = await store.jobs.resolve('10', { kind: 'fail', retries: 0 });
+      const update = { kind: 'update', retries: 2, timeout: 100, priority: 25 };
+      await rejectsCode(store.jobs.resolve('10', update), 'invalid-state');
+      assert.deepEqual(await store.jobs.get('10'), failed);
+      await store.jobs.resolve('10', { kind: 'updateRetries', retries: 1 });
+      const [active] = await store.jobs.claim('pay', 'worker', 1, 30000, 0);
+      await rejectsCode(store.jobs.resolve('10', { ...update, priority: 2147483648 }), 'invalid-argument');
+      assert.deepEqual(await store.jobs.get('10'), active);
+      const row = await store.jobs.resolve('10', update);
+      assert.deepEqual([row.retries, row.deadline, row.priority], [2, iso(clock.now() + 100), 25]);
+    });
+
     withStore('insert is idempotent, refreshes the task token and refuses a different job under the key', async (store) => {
       const first = await store.jobs.insert(job('10'));
       assert.equal(first.state, 'CREATED');

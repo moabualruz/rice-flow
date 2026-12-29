@@ -58,6 +58,10 @@ not read.
 - **Tenancy:** searches and GETs are limited to the principal's tenants (an empty list sees nothing); key-addressed
   commands pass a `TenantScope` to the runtime, which must refuse an entity outside it exactly as a missing one; XML reads
   check the definition row's tenant first; job activation long polls abort when the client disconnects.
+- A disconnect releases only the caller's activation. Direct and batch updates apply all requested fields together
+  per job. If a timeout is requested without an active lease, the whole update fails.
+- Queued task commands check the task again as they run. A closed task returns `NOT_FOUND`. A claim with
+  `allowOverride: false` on an assigned task returns `INVALID_STATE`.
 - **Value rules the engine must produce** (recorded, not rendered by the API): `elementName` falls back to the element id;
   activated job variables come back sorted by name; create returns `variables: {}` unless awaiting completion; job and
   subscription rows use empty strings, not null, for absent texts; date sort cursors encode the ISO string. Instance

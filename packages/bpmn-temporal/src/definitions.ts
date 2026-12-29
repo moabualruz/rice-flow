@@ -36,7 +36,10 @@ export type SearchAttributeName = (typeof SEARCH_ATTRIBUTES)[number];
  * exists only for an emergency fix to a live build, and each one lives here so ids stay unique and under the prefix.
  */
 export const PATCH_ID_PREFIX = 'rice-flow.bpmn.';
-export const BPMN_PATCH_IDS: Readonly<Record<string, string>> = Object.freeze({});
+export const BPMN_PATCH_IDS: Readonly<Record<string, string>> = Object.freeze({
+  migratedJobs: `${PATCH_ID_PREFIX}migrated-jobs`,
+  queuedUserTasks: `${PATCH_ID_PREFIX}queued-user-tasks`,
+});
 
 export interface ParentRef {
   readonly workflowId: string;

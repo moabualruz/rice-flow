@@ -8,7 +8,7 @@
 // - Row writes for entities no workflow projects: definitions, decision requirements, forms, deployments (the deployment
 //   service) and decision instances (the decision activity). Idempotent by key.
 //
-// Jobs and message subscriptions are written by the job and correlation tables only.
+// Projection closes canceled jobs, including jobs that register later. The broker owns other job writes.
 import type { EntityRow } from './entities.js';
 
 export type { ProjectionRecord } from '@moabualruz/rice-flow-bpmn-runtime';
@@ -36,7 +36,7 @@ export interface ApplyResult {
   readonly applied: number;
   /** Records at or below their instance's high-water mark, skipped. */
   readonly skipped: number;
-  /** Applied records whose entity another table owns (jobs, subscriptions, timers). */
+  /** Records that only advance the mark, including job records other than cancellations. */
   readonly ignored: number;
   /** Applied records with a (valueType, intent) pair this store does not know. */
   readonly unknown: number;

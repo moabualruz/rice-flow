@@ -139,6 +139,31 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
     }
   };
 
+  // The task can close or acquire an assignee between the projection read and the workflow update.
+  const taskCall = async (
+    action: 'assign' | 'update' | 'complete',
+    key: string,
+    scope: TenantScope,
+    run: (wf: ReturnType<typeof handle>) => Promise<unknown>,
+    allowOverride = true,
+  ) => {
+    const missing = () => new CamundaRejection(action.toUpperCase(), 'NOT_FOUND', reasons.userTaskNotFound(action, key));
+    const assigned = () => new CamundaRejection('ASSIGN', 'INVALID_STATE', `Expected to assign user task with key '${key}', but it is already assigned`);
+    const task = await get('userTask', key);
+    if (!inScope(task, scope) || task.state !== 'CREATED') throw missing();
+    if (!allowOverride && task.assignee !== null && task.assignee !== undefined) throw assigned();
+    try {
+      await run(handle(String(task.processInstanceKey)));
+    } catch (error) {
+      const cause = error instanceof Error ? error.cause : undefined;
+      if (cause && typeof cause === 'object' && 'type' in cause) {
+        if (cause.type === 'UserTaskNotOpen') throw missing();
+        if (cause.type === 'UserTaskAlreadyAssigned') throw assigned();
+      }
+      throw error;
+    }
+  };
+
   /** Store errors of the job table as Camunda rejections. */
   const jobCall = async (command: string, action: 'complete' | 'fail' | 'update' | 'error', jobKey: string, run: () => Promise<void>) => {
     try {
@@ -409,9 +434,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
     async updateJob(jobKey, changeset, scope) {
       await jobInScope('UPDATE', 'update', jobKey, scope);
       await jobCall('UPDATE', 'update', jobKey, async () => {
-        if (changeset.retries !== undefined) await store.jobs.resolve(jobKey, { kind: 'updateRetries', retries: changeset.retries });
-        if (changeset.timeout !== undefined) await store.jobs.resolve(jobKey, { kind: 'updateTimeout', timeoutMs: changeset.timeout });
-        if (changeset.priority !== undefined) await store.jobs.resolve(jobKey, { kind: 'updatePriority', priority: changeset.priority });
+        await store.jobs.resolve(jobKey, { ...changeset, kind: 'update' });
       });
     },
 
@@ -455,34 +478,37 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
     },
 
     async assignUserTask(userTaskKey, request, scope) {
-      const task = await get('userTask', userTaskKey);
-      if (!inScope(task, scope) || task.state !== 'CREATED') throw new CamundaRejection('ASSIGN', 'NOT_FOUND', reasons.userTaskNotFound('assign', userTaskKey));
-      if (request.allowOverride === false && task.assignee !== null && task.assignee !== undefined)
-        throw new CamundaRejection('ASSIGN', 'INVALID_STATE', `Expected to assign user task with key '${userTaskKey}', but it is already assigned`);
-      await handle(String(task.processInstanceKey)).executeUpdate(assignUserTaskDef, {
-        args: [{ inputId: inputId(), userTaskKey, assignee: request.assignee, ...(request.allowOverride !== undefined ? { allowOverride: request.allowOverride } : {}) }],
-      });
+      await taskCall(
+        'assign',
+        userTaskKey,
+        scope,
+        (wf) =>
+          wf.executeUpdate(assignUserTaskDef, {
+            args: [{ inputId: inputId(), userTaskKey, assignee: request.assignee, ...(request.allowOverride !== undefined ? { allowOverride: request.allowOverride } : {}) }],
+          }),
+        request.allowOverride,
+      );
     },
     async unassignUserTask(userTaskKey, scope) {
-      const task = await get('userTask', userTaskKey);
-      if (!inScope(task, scope) || task.state !== 'CREATED') throw new CamundaRejection('ASSIGN', 'NOT_FOUND', reasons.userTaskNotFound('assign', userTaskKey));
-      await handle(String(task.processInstanceKey)).executeUpdate(unassignUserTaskDef, {
-        args: [{ inputId: inputId(), userTaskKey }],
-      });
+      await taskCall('assign', userTaskKey, scope, (wf) =>
+        wf.executeUpdate(unassignUserTaskDef, {
+          args: [{ inputId: inputId(), userTaskKey }],
+        }),
+      );
     },
     async updateUserTask(userTaskKey, request, scope) {
-      const task = await get('userTask', userTaskKey);
-      if (!inScope(task, scope) || task.state !== 'CREATED') throw new CamundaRejection('UPDATE', 'NOT_FOUND', reasons.userTaskNotFound('update', userTaskKey));
-      await handle(String(task.processInstanceKey)).executeUpdate(updateUserTaskDef, {
-        args: [{ inputId: inputId(), userTaskKey, ...(request.changeset !== undefined ? { changeset: request.changeset as never } : {}) }],
-      });
+      await taskCall('update', userTaskKey, scope, (wf) =>
+        wf.executeUpdate(updateUserTaskDef, {
+          args: [{ inputId: inputId(), userTaskKey, ...(request.changeset !== undefined ? { changeset: request.changeset as never } : {}) }],
+        }),
+      );
     },
     async completeUserTask(userTaskKey, request, scope) {
-      const task = await get('userTask', userTaskKey);
-      if (!inScope(task, scope) || task.state !== 'CREATED') throw new CamundaRejection('COMPLETE', 'NOT_FOUND', reasons.userTaskNotFound('complete', userTaskKey));
-      await handle(String(task.processInstanceKey)).executeUpdate(completeUserTaskDef, {
-        args: [{ inputId: inputId(), userTaskKey, variables: (request.variables ?? {}) as never }],
-      });
+      await taskCall('complete', userTaskKey, scope, (wf) =>
+        wf.executeUpdate(completeUserTaskDef, {
+          args: [{ inputId: inputId(), userTaskKey, variables: (request.variables ?? {}) as never }],
+        }),
+      );
     },
 
     async resolveIncident(incidentKey, scope) {

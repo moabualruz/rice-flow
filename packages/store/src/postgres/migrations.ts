@@ -191,6 +191,11 @@ export const MIGRATIONS: readonly Migration[] = [
         )
         .join('\n'),
   },
+  {
+    version: 7,
+    name: 'job-cancellation',
+    sql: (S) => `CREATE TABLE ${S}.rf_job_cancellation (job_key text PRIMARY KEY);`,
+  },
 ];
 
 async function extensionState(client: PoolClient, name: string): Promise<{ installed: boolean; available: boolean; schema: string | null }> {

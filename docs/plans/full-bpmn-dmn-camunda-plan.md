@@ -339,13 +339,14 @@ export interface SearchBackend { search(entity, query: NormalizedQuery): Promise
   btree_gin and rum when available; ParadeDB `pg_search` is optional.
 - `apply` takes bpmn-runtime's `ProjectionRecord` (value type and intent, U07 owns it) for one instance plus an
   `ApplyContext` from the Temporal adapter (batch time, tenant, definition key, id and version, parent, root and business
-  keys); the store projects records to Camunda rows (`core/project.ts`). Job, subscription and timer records only advance
-  the mark; unknown pairs are counted, never thrown. Jobs and message subscriptions are written by their tables only.
+  keys); the store projects records to Camunda rows (`core/project.ts`). Cancellation closes a job or records its key
+  until registration. Other job, subscription and timer records only advance the mark. Unknown pairs are counted.
   `KeyBlock` and the base `Subscription` are bpmn-runtime's types.
 - Jobs keep Camunda pull semantics: claims with `SKIP LOCKED`, Camunda 8.10 job leasing (lease tokens fence stale
   commands), retries with back-off and fail variables, the zero-retry incident state, signed 32-bit priorities, and pending
   outcomes (own ids) the broker acknowledges after the Temporal async completion call. A task token carries exactly one
-  outcome: later outcomes of a job wait until the workflow schedules it again, so none is ever lost to a spent token.
+  outcome. Later outcomes wait for the next activity. Disconnect cleanup checks the activation id even without
+  leasing. A job update applies retries, timeout and priority together or leaves the row unchanged.
 - Projection rows change only under their own process instance; global entities take a null instance.
 - Correlation follows Zeebe publish semantics: buffer while the time to live lasts, deliver at most once per process,
   one delivery per subscription at a time (interrupting subscriptions are consumed, non-interrupting ones reopen),

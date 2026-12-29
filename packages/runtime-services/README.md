@@ -10,13 +10,13 @@ API servers and activity workers, never in the workflow sandbox.
   leasing); `complete`, `fail` and `throwError` resolve the row; `pumpOutcomes` hands pending outcomes to Temporal and
   acknowledges them. Each pass continues past failed handovers to other jobs and retries failed handovers on the next
   pass. Failures with retries left stay with the broker; the last failure reaches the workflow, which raises
-  the JOB_NO_RETRIES incident.
+  the JOB_NO_RETRIES incident. A disconnect releases only the activation made for that request.
 - `createMessageRouter`: `publish`, `correlate` (the new instance first in the response) and `broadcastSignal`; deliveries
   go through the `deliverMessage` Update or update-with-start of `pi-<key>`; a rejection re-routes or re-buffers; `sweep`
   expires messages and redelivers deliveries whose lease ran out.
 - `createProjectionActivity` (`rf.project`): applies engine records, opens and closes subscriptions, returns drained
   buffered messages to the workflow (never calling back into it), and releases a keyed message start when the instance
-  ends.
+  ends. A canceled job stays unavailable even when its registration reaches the broker later.
 - `createDeploymentService`: compiles BPMN (plain and Camunda 8), DMN and forms, versions them as Camunda does (unchanged
   content keeps its version and key), stores them all or nothing, and replaces start subscriptions and timer start
   Schedules of each changed process. `loadDefinition` serves `rf.loadDefinition` and refuses a hash mismatch.

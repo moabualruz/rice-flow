@@ -79,3 +79,9 @@ where each bound came from; replacing them with rice-flow sources is open work.
   CVE-2026-141469, and the imports that were not declared. Profile, schemas, patch ids, evaluator digest and sources stay the same.
 - Tests that needed the AirFVR server, the Effect API schemas or a Temporal server were left behind; the API
   equivalence tests now compare the JSON Schemas with the portable value helpers.
+
+## BPMN workflow patches
+
+The patch `rice-flow.bpmn.migrated-jobs` carries the target element and process ids into the next run.
+The patch `rice-flow.bpmn.queued-user-tasks` checks queued user task commands before applying them.
+Histories without these markers replay with the earlier behavior.

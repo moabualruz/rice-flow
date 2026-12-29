@@ -4,6 +4,11 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 
 ## Unreleased
 
+- `store`: projected cancellations close jobs even if registration arrives later (migration 7).
+- `bpmn-temporal`: open jobs keep their keys and use the new element ids after migration.
+- `bpmn-temporal`: competing claims without override have one winner. Only one completion succeeds per user task.
+- `runtime-services`: a disconnected worker releases only its own activation.
+- `api`: direct and batch job updates apply retries, timeout and priority together for each job.
 - `runtime-services`: a failed handover waits for the next pass. Other jobs still reach their workflows in this pass.
 - `runtime-services`: effective variables include local values past the first 10,000 rows. Wait state searches read
   related rows in batches and count every match. Sequence flow history lists every taken flow in key order.

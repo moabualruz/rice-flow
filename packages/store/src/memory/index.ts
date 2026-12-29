@@ -20,7 +20,7 @@ import {
   startSearchRow,
   subscriptionSearchRow,
 } from '../core/correlation.js';
-import { checkClaimArgs, checkJobMigration, claimJob, eventKindOf, isClaimable, jobEvent, migrateJob, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
+import { cancelJob, checkClaimArgs, checkJobMigration, claimJob, eventKindOf, isClaimable, jobEvent, migrateJob, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
 import { project, rowsNeeded } from '../core/project.js';
 import { resourceSearch } from '../core/resource-search.js';
 import type { CorrelationTable, Delivery, DeliveryTarget, MessageInput, MessageRow, PublishResult, StartSubscription, Subscription, SweepResult } from '../correlation.js';
@@ -116,6 +116,11 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       const loaded = new Map(rowsNeeded(plan.records, context).map(([entity, key]) => [`${entity}\u0000${key}`, table(tables, entity).get(key)]));
       const projection = project(plan.records, context, (entity, key) => loaded.get(`${entity}\u0000${key}`));
       for (const { entity, key, row } of projection.rows) put(entity, key, row);
+      for (const key of projection.canceledJobs) {
+        const job = jobsTable().get(key);
+        if (job) jobsTable().set(key, cancelJob(job, clock()));
+        else canceledJobs.add(key);
+      }
       if (plan.mark !== null) marks.set(plan.processInstanceKey, plan.mark);
       return { applied: plan.records.length, skipped: plan.skipped, ignored: projection.ignored, unknown: projection.unknown };
     },
@@ -287,6 +292,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
   };
 
   // Jobs.
+  const canceledJobs = new Set<Key>();
   const jobsTable = () => table(tables, 'job') as Map<string, JobRow>;
   const recordEvent = (event: Record<string, unknown>) => put('jobEvent', String(event.eventKey), event as EntityRow<'jobEvent'>);
   const pending = new Map<string, { outcomeId: Key; jobKey: Key; outcome: JobOutcome }>();
@@ -303,7 +309,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       .slice(0, max);
     const at = clock();
     return candidates.map((row) => {
-      const claimed = claimJob(row, worker, lease, at, withLease ? randomUUID() : null);
+      const claimed = claimJob(row, worker, lease, at, randomUUID(), withLease);
       jobsTable().set(row.jobKey, claimed);
       return claimed;
     });
@@ -314,7 +320,8 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       live();
       const now = clock();
       const existing = jobsTable().get(input?.jobKey);
-      const row = existing ? reinsertJob(existing, input, now) : newJobRow(input, now);
+      const registered = existing ? reinsertJob(existing, input, now) : newJobRow(input, now);
+      const row = canceledJobs.delete(registered.jobKey) ? cancelJob(registered, now) : registered;
       jobsTable().set(row.jobKey, row);
       if (!existing) recordEvent(jobEvent('CREATED', allocate(1).start, row, '', now));
       wake();
@@ -364,7 +371,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
         const outcomeId = allocate(1).start;
         pending.set(outcomeId, { outcomeId, jobKey, outcome });
       }
-      if (outcome.kind === 'fail' || outcome.kind === 'updateRetries') wake();
+      if (outcome.kind === 'fail' || outcome.kind === 'updateRetries' || outcome.kind === 'update' || outcome.kind === 'release') wake();
       return t.row;
     },
     async migrate(update) {

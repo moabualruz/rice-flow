@@ -3,8 +3,8 @@
 // overlay of them and returns the final rows to write. Records carry no time, tenant or definition data; the per-batch
 // `ApplyContext` that the Temporal adapter fills supplies them.
 //
-// Records for jobs, message and signal subscriptions and timers have no row here: the job and correlation tables own
-// those entities. They still advance the instance's high-water mark. A (valueType, intent) pair outside `HANDLED` is
+// Job cancellations go to the broker in the same transaction as the high-water mark. Other job records,
+// subscriptions and timers advance the mark without writing a row here. A (valueType, intent) pair outside `HANDLED` is
 // counted as unknown and skipped, so a newer engine never wedges an older projector; a test pins the table against the
 // engine's emitted pairs.
 import type { ProjectionRecord } from '@moabualruz/rice-flow-bpmn-runtime';
@@ -147,6 +147,7 @@ export function checkContext(context: ApplyContext): void {
 export interface Projection {
   /** Final rows to upsert, in first-touched order. */
   readonly rows: readonly { readonly entity: Entity; readonly key: string; readonly row: EntityRow<Entity> }[];
+  readonly canceledJobs: readonly Key[];
   readonly ignored: number;
   readonly unknown: number;
 }
@@ -175,6 +176,7 @@ export function project(records: readonly ProjectionRecord[], context: ApplyCont
     rootProcessInstanceKey: context.rootProcessInstanceKey ?? null,
     tenantId: context.tenantId,
   });
+  const canceledJobs: Key[] = [];
   let ignored = 0;
   let unknown = 0;
 
@@ -189,6 +191,11 @@ export function project(records: readonly ProjectionRecord[], context: ApplyCont
     const intents = HANDLED[r.valueType];
     if (!intents?.includes(r.intent)) {
       unknown++;
+      continue;
+    }
+    if (r.valueType === 'job' && r.intent === 'canceled') {
+      if (!isKey(r.key)) throw new StoreError('invalid-record', 'jobKey must be a key');
+      canceledJobs.push(r.key);
       continue;
     }
     if (ROWLESS.has(r.valueType)) {
@@ -436,5 +443,5 @@ export function project(records: readonly ProjectionRecord[], context: ApplyCont
     }
   }
   const rows = [...overlay.values()].map(({ entity, key, row }) => ({ entity, key, row: validateRow(entity, row) as EntityRow<Entity> }));
-  return { rows, ignored, unknown };
+  return { rows, canceledJobs, ignored, unknown };
 }

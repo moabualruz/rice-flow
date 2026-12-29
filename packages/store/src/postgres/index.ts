@@ -24,7 +24,20 @@ import {
   startSearchRow,
   subscriptionSearchRow,
 } from '../core/correlation.js';
-import { checkClaimArgs, checkJobMigration, claimJob, eventKindOf, isClaimable, iso, jobEvent, migrateJob, newJobRow, reinsertJob, transitionJob } from '../core/jobs.js';
+import {
+  cancelJob,
+  checkClaimArgs,
+  checkJobMigration,
+  claimJob,
+  eventKindOf,
+  isClaimable,
+  iso,
+  jobEvent,
+  migrateJob,
+  newJobRow,
+  reinsertJob,
+  transitionJob,
+} from '../core/jobs.js';
 import { project, rowsNeeded } from '../core/project.js';
 import { resourceSearch } from '../core/resource-search.js';
 import type {
@@ -467,6 +480,12 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
         }
         const projection = project(plan.records, context, (entity, key) => loaded.get(`${entity}\u0000${key}`));
         for (const { entity, row } of projection.rows) await putRow(c, entity, row as Record<string, unknown>);
+        for (const key of projection.canceledJobs) {
+          await lockJob(c, key);
+          const job = (await getRow(c, 'job', key, true)) as JobRow | undefined;
+          if (job) await putRow(c, 'job', cancelJob(job, clock()));
+          else await c.query(`INSERT INTO ${S}.rf_job_cancellation (job_key) VALUES ($1) ON CONFLICT DO NOTHING`, [key]);
+        }
         if (plan.mark !== null) await c.query(`UPDATE ${S}.rf_watermark SET sequence = $2 WHERE process_instance_key = $1`, [plan.processInstanceKey, plan.mark]);
         return { applied: plan.records.length, skipped: plan.skipped, ignored: projection.ignored, unknown: projection.unknown };
       });
@@ -632,7 +651,7 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
       const candidates = r.rows.map(({ data }) => data as JobRow).filter((row) => isClaimable(row, now, withLease));
       if (!candidates.length) return [];
       const at = clock();
-      const claimed = candidates.map((row) => claimJob(row, worker, lease, at, withLease ? randomUUID() : null));
+      const claimed = candidates.map((row) => claimJob(row, worker, lease, at, randomUUID(), withLease));
       await c.query(
         withOutbox(`UPDATE ${S}.rf_entity e SET data = jobs.data, search_text = jobs.search_text
           FROM unnest($1::text[], $2::jsonb[], $3::text[]) AS jobs(key, data, search_text)
@@ -649,12 +668,18 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
     if (row && row.taskToken === token) await putRow(c, 'job', { ...row, taskToken: null } as unknown as Record<string, unknown>);
   }
 
+  // A row lock alone cannot serialize cancellation with the first insert of a missing job.
+  const lockJob = (c: Client, key: Key) => c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 19))', [`${S}:job:${key}`]);
+
   const jobs: JobTable = {
     async insert(input: JobInsert) {
       return tx(async (c) => {
         const now = clock();
-        const existing = input && typeof input.jobKey === 'string' ? await getRow(c, 'job', input.jobKey, true) : undefined;
-        const row = existing ? reinsertJob(existing as JobRow, input, now) : newJobRow(input, now);
+        assertKey(input?.jobKey, 'jobKey');
+        await lockJob(c, input.jobKey);
+        const existing = await getRow(c, 'job', input.jobKey, true);
+        let row = existing ? reinsertJob(existing as JobRow, input, now) : newJobRow(input, now);
+        if (!existing && (await c.query(`DELETE FROM ${S}.rf_job_cancellation WHERE job_key = $1 RETURNING job_key`, [input.jobKey])).rows.length) row = cancelJob(row, now);
         await putRow(c, 'job', row as unknown as Record<string, unknown>);
         if (!existing) await putRow(c, 'jobEvent', jobEvent('CREATED', (await allocate(1)).start, row, '', now));
         return row;
@@ -686,8 +711,8 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
       const outcomeId = (await allocate(1)).start;
       const eventKey = (await allocate(1)).start;
       return tx(async (c) => {
-        const now = clock();
         const before = (await getRow(c, 'job', jobKey, true)) as JobRow | undefined;
+        const now = clock();
         const t = transitionJob(before, outcome, now);
         await putRow(c, 'job', t.row as unknown as Record<string, unknown>);
         const kind = eventKindOf(outcome);

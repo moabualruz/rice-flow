@@ -15,7 +15,10 @@ workflow sandbox.
   surrogate pair. Truncated rows keep the complete serialized value in `fullValue`.
 - `JobTable`: idempotent insert, leased claims with long polling, complete, fail with retries and back-off, BPMN error,
   cancel, retry, timeout and priority updates, and pending outcomes the job broker acknowledges after the Temporal async
-  completion call. A task token carries exactly one outcome; later outcomes of a job wait for its next activity.
+  completion call. Projection closes canceled jobs. Migration 7 stores a cancellation until a late insert arrives.
+  Every claim gets an internal id so a disconnect releases only that activation. A single update applies retries,
+  timeout and priority together. A timeout requires an active lease.
+  A task token carries exactly one outcome; later outcomes of a job wait for its next activity.
 - `CorrelationTable`: Zeebe publish semantics with a time to live buffer, at most one delivery per process, correlate,
   acknowledged deliveries with reject to re-route or re-buffer, message start uniqueness per correlation key, start
   subscription replacement on redeploy, signal targets and lease based redelivery.
