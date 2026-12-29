@@ -40,8 +40,9 @@ Alternatives considered:
 - **Determinism:**
   - `current-dateTime()`, `current-date()` and `current-time()` read the injected workflow time, and the implicit
     timezone is UTC. A source rewrite outside string literals enforces this, also for `current-date#0`. A form it does
-    not know, such as a prefix of the model's own, is an error, so evaluation never reads the host clock.
-  - `random-number-generator()` without an argument uses an injected seed.
+    not know, such as a prefix of the model's own, and `function-lookup` are a `xpath.host-function` diagnostic, so
+    evaluation never reads the host clock.
+  - `random-number-generator()` without an argument or with an empty one uses an injected seed.
 - **Identity:** `XPATH_EVALUATOR_IDENTITY` pins this package, the two adopted versions, the binding and the clock rule.
   It is recorded in each program and in `BpmnIr.evaluators.xpath`.
 
