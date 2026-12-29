@@ -8,11 +8,12 @@ import type { DecisionBinding, FeelScript, FormReference, IoParameter, IrExpress
 import type { Json } from '@moabualruz/rice-flow-feel';
 import { type ExportResult, exportCamunda8 } from '../camunda8/export.js';
 import { type ConversionDiagnostic, Diagnostics } from '../diagnostics.js';
+import { writeCamunda8 } from '../expression.js';
 import { type FeelCompiler, isFeelProgram } from '../feel.js';
 import { bindingKind, type ElementFragment, type ExpressionSite, type IngestResult } from '../fragment.js';
 import { CAMUNDA_NS, type CamundaModdle, createModdle, type Dialect, MODELER_NS, type ModdleElement, writeBpmn, ZEEBE_NS } from '../moddle.js';
-import { child, many, str } from '../moddle-util.js';
-import { CAMUNDA7_ATTRIBUTES, CAMUNDA7_DEFAULT_RETRIES, ingestCamunda7, localReadName } from './ingest.js';
+import { child, firstDefinitions, many, str } from '../moddle-util.js';
+import { CAMUNDA7_ATTRIBUTES, CAMUNDA7_DEFAULT_RETRIES, fieldKind, inferListener, ingestCamunda7, type ListenerImplementation, localReadName } from './ingest.js';
 import { isJuelExpression, juelConstant, juelForFeel } from './juel.js';
 import { definitionFeel, exactText, variableName } from './parameter.js';
 
@@ -24,6 +25,8 @@ const KNOWN_EXTENSIONS = new Set([
   'properties',
   'processSettings',
   'implementation',
+  'fieldKinds',
+  'listenerDetails',
   'failedJobRetryTimeCycle',
   'exclusive',
   'jobPriority',
@@ -49,7 +52,6 @@ const KNOWN_EXTENSIONS = new Set([
   'activityIo',
 ]);
 const TASK_EVENTS: Readonly<Record<string, string>> = { creating: 'create', assigning: 'assignment', updating: 'update', completing: 'complete', canceling: 'delete' };
-const JAVA_CLASS = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)+$/;
 
 /** Original JUEL text per element id and field, read from a Camunda 7 base tree before its extensions are removed. */
 type Originals = Map<string, Map<string, string>>;
@@ -68,10 +70,12 @@ export async function exportCamunda7(definitions: ModdleElement, sourceDialect: 
       originals.set(id, originalTexts(element));
       parameters.set(id, originalDefinitions(element));
     }
+    // Inline definitions with ids also appear in elementsById. Strip them only through their owner.
+    if (element.$type.endsWith('EventDefinition')) continue;
     strip(element, prefixes);
     const loop = child(element, 'loopCharacteristics');
     if (loop) strip(loop, prefixes);
-    for (const d of many(element, 'eventDefinitions')) strip(d, prefixes);
+    for (const d of firstDefinitions(element)) strip(d, prefixes);
   }
   const writer = new Camunda7Writer(moddle, diagnostics, originals, parameters);
   for (const [id, fragment] of fragments) {
@@ -100,7 +104,9 @@ export async function convertCamunda7ToCamunda8(source: IngestResult, options: {
   const ingest = await ingestCamunda7(xml, { feel: options.feel, juelMode: 'translate' });
   const moddle = createModdle('camunda7');
   const { rootElement, elementsById } = await moddle.fromXML(xml, 'bpmn:Definitions');
-  const diagnostics: ConversionDiagnostic[] = ingest.diagnostics.filter((d) => d.code === 'camunda7.juel-approximate' || d.code === 'camunda7.juel-untranslatable');
+  const diagnostics: ConversionDiagnostic[] = ingest.diagnostics.filter(
+    (d) => d.code === 'camunda7.multiple-event-definitions' || d.code === 'camunda7.juel-approximate' || d.code === 'camunda7.juel-untranslatable',
+  );
   const drop = (id: string, site: string) =>
     diagnostics.push({ code: 'camunda7.export-expression-dropped', severity: 'warning', lossy: true, element: id, message: `${site} has no FEEL translation; removed` });
   for (const [id, element] of Object.entries(elementsById)) {
@@ -109,7 +115,7 @@ export async function convertCamunda7ToCamunda8(source: IngestResult, options: {
       element.set('conditionExpression', undefined);
       drop(id, 'condition');
     }
-    for (const d of many(element, 'eventDefinitions')) {
+    for (const d of firstDefinitions(element)) {
       if (d.$type === 'bpmn:ConditionalEventDefinition' && child(d, 'condition') && expressions.condition === undefined) drop(id, 'condition');
       if (d.$type === 'bpmn:TimerEventDefinition') {
         for (const site of ['timeDate', 'timeDuration', 'timeCycle'] as const) {
@@ -147,7 +153,7 @@ export async function convertCamunda7ToCamunda8(source: IngestResult, options: {
     }
     const { startForm: _s, ...rest } = fragment.extensions ?? {};
     // XPath, JUEL and unevaluable programs (ADR 0001 2026-12-01) keep their source text.
-    const value = typeof startForm.value === 'string' ? startForm.value : isFeelProgram(startForm.value) ? `=${startForm.value.source}` : startForm.value.source;
+    const value = typeof startForm.value === 'string' || isFeelProgram(startForm.value) ? writeCamunda8(startForm.value) : startForm.value.source;
     fragments.set(id, { ...fragment, extensions: { ...rest, startForm: { $type: 'zeebe:FormDefinition', [startForm.kind]: value } } });
   }
   const result = await exportCamunda8(rootElement, 'camunda7', fragments);
@@ -321,7 +327,7 @@ class Camunda7Writer {
 
     if (fragment.loop) this.loop(id, element, fragment.loop, ext, orig);
     if (fragment.expressions) this.expressions(id, element, fragment.expressions, orig);
-    if (fragment.listeners?.length) values.push(...this.listeners(id, fragment.listeners));
+    if (fragment.listeners?.length) values.push(...this.listeners(id, fragment.listeners, ext.listenerDetails));
     if (fragment.correlationKey !== undefined) this.lossy(id, 'correlation-key', 'Camunda 7 models carry no message correlation key; correlate in the API call');
     if (fragment.adHoc) this.lossy(id, 'ad-hoc', 'ad hoc subprocess settings have no Camunda 7 extension; written as BPMN only');
     if (fragment.conditionalFilter) {
@@ -351,8 +357,11 @@ class Camunda7Writer {
     if (Array.isArray(ext.externalErrors)) values.push(...ext.externalErrors.map((d) => this.fromJson(d)));
     if (typeof ext.errorMessage === 'string') set('errorMessage', ext.errorMessage);
     if (ext.eventDefinition && typeof ext.eventDefinition === 'object') {
-      const definition = many(element, 'eventDefinitions')[0];
-      for (const [name, value] of Object.entries(ext.eventDefinition as Record<string, Json>)) definition?.set(`camunda:${name === 'signalAsync' ? 'async' : name}`, value);
+      for (const [name, value] of Object.entries(ext.eventDefinition as Record<string, Json>)) {
+        const kind = name === 'signalAsync' ? 'Signal' : name === 'escalationCodeVariable' ? 'Escalation' : 'Error';
+        const definition = many(element, 'eventDefinitions').find((d) => d.$type === `bpmn:${kind}EventDefinition`);
+        definition?.set(`camunda:${name === 'signalAsync' ? 'async' : name}`, value);
+      }
     }
     for (const name of ['calledElementTenantId', 'decisionRefTenantId', 'variableMappingClass', 'variableMappingDelegateExpression'] as const) {
       if (typeof ext[name] === 'string') set(name, ext[name]);
@@ -404,7 +413,7 @@ class Camunda7Writer {
     const set = (name: string, value: unknown) => target.set(`camunda:${name}`, value);
     const headers = { ...job.headers };
     const fields = () => {
-      const out = Object.entries(headers).map(([name, value]) => this.c('Field', /[$#]\{/.test(value) ? { name, expression: value } : { name, stringValue: value }));
+      const out = this.fields(headers, ext.fieldKinds);
       if (target === element) values.push(...out);
       else if (out.length) target.set('extensionElements', this.moddle.create('bpmn:ExtensionElements', { values: out }));
     };
@@ -607,23 +616,31 @@ class Camunda7Writer {
     void orig;
   }
 
-  private listeners(id: string, listeners: readonly IrListener[]): ModdleElement[] {
-    return listeners.flatMap((l) => {
+  private fields(headers: Record<string, string>, kinds?: Json): ModdleElement[] {
+    const overrides = kinds as Record<string, string> | undefined;
+    return Object.entries(headers).map(([name, value]) => this.c('Field', { name, [overrides && Object.hasOwn(overrides, name) ? overrides[name] : fieldKind(value)]: value }));
+  }
+
+  private listeners(id: string, listeners: readonly IrListener[], details?: Json): ModdleElement[] {
+    return listeners.flatMap((l, index) => {
       const isTask = l.event in TASK_EVENTS;
       const event = isTask ? TASK_EVENTS[l.event] : l.event;
       const type = typeof l.job.type === 'string' ? l.job.type : undefined;
-      const fields = Object.entries(l.job.headers)
-        .filter(([name]) => name !== 'script' && name !== 'resource')
-        .map(([name, value]) => this.c('Field', /[$#]\{/.test(value) ? { name, expression: value } : { name, stringValue: value }));
-      const attrs: Record<string, unknown> = { event, fields };
-      if (type?.startsWith('script:')) {
-        attrs.script = this.c('Script', { scriptFormat: type.slice('script:'.length), value: l.job.headers.script, resource: l.job.headers.resource });
-      } else if (type && JAVA_CLASS.test(type)) attrs.class = type;
-      else if (type && /^[A-Za-z_][\w.]*(\(.*\))?$/.test(type)) attrs[type.includes('(') ? 'expression' : 'delegateExpression'] = `\${${type}}`;
-      else {
+      const detail = (details as Record<string, Record<string, Json>> | undefined)?.[index];
+      const implementation = (detail?.implementation as ListenerImplementation | undefined) ?? (type ? inferListener(type) : undefined);
+      if (!implementation) {
         this.lossy(id, 'listener', `listener job type ${String(type ?? '(FEEL)')} has no Camunda 7 listener form`);
         return [];
       }
+      const headers = { ...l.job.headers };
+      const attrs: Record<string, unknown> = { event };
+      if (implementation.kind === 'script') {
+        attrs.script = this.c('Script', { scriptFormat: implementation.value, value: headers.script, resource: headers.resource });
+        delete headers.script;
+        delete headers.resource;
+        Object.assign(headers, detail?.scriptFields);
+      } else attrs[implementation.kind] = implementation.value;
+      attrs.fields = this.fields(headers, detail?.fieldKinds);
       return [this.c(isTask ? 'TaskListener' : 'ExecutionListener', attrs)];
     });
   }

@@ -229,5 +229,7 @@ function overlayElement(element: IrElement, f: ElementFragment): IrElement {
 function withFilter(event: IrEventDefinition, filter: NonNullable<ElementFragment['conditionalFilter']>): IrEventDefinition {
   const apply = (d: IrSingleEventDefinition): IrSingleEventDefinition =>
     d.type === 'conditional' ? { ...d, ...(filter.variables ? { variableNames: filter.variables } : {}), ...(filter.events ? { variableEvents: filter.events } : {}) } : d;
-  return event.type === 'multiple' ? { ...event, definitions: event.definitions.map(apply) } : apply(event);
+  if (event.type !== 'multiple') return apply(event);
+  const first = event.definitions.find((d) => d.type === 'conditional');
+  return { ...event, definitions: event.definitions.map((d) => (d === first ? apply(d) : d)) };
 }

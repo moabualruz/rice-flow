@@ -4,6 +4,13 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 
 ## Not released
 
+- `camunda`: fixed text starting with `=` stays fixed in Camunda 8 FEEL attributes.
+- `camunda`: repeated event definitions keep their own values. Reading reports what cannot fit in the fragment.
+- `camunda`: Camunda 7 listeners keep their implementation kind, even for dotted delegate names.
+- `camunda`: Camunda 8 export reports which variable mapping loses local scope.
+- `camunda`: Camunda 7 delegate fields keep literal text and expressions distinct.
+- `camunda`: Camunda 7 listeners keep fields named `script` and `resource`.
+
 - `api`: whatever reads the rows of an instance or a server reads all of them. Before, only the first 1000 counted: a migration plan without a mapping
   for a later element was valid, later incidents stayed open although the answer was 200, and a pinned clock did not reach every instance. A decision
   instance that cannot be loaded is an error now; before, the answer was only shorter.

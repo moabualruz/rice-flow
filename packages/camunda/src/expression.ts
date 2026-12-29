@@ -6,6 +6,21 @@ import type { FeelProgram } from '@moabualruz/rice-flow-feel';
 import type { Diagnostics } from './diagnostics.js';
 import { type FeelCompiler, isFeelDiagnostics, isFeelProgram } from './feel.js';
 
+/** Static root attributes live in the base XML, outside the expression fragments. */
+export function rootExpressionSite(type: string): 'name' | 'errorCode' | 'escalationCode' | undefined {
+  switch (type) {
+    case 'bpmn:Message':
+    case 'bpmn:Signal':
+      return 'name';
+    case 'bpmn:Error':
+      return 'errorCode';
+    case 'bpmn:Escalation':
+      return 'escalationCode';
+    default:
+      return undefined;
+  }
+}
+
 export class ExpressionReader {
   constructor(
     readonly feel: FeelCompiler,
@@ -45,7 +60,7 @@ export class ExpressionReader {
 
 /** The Camunda 8 text of an IR expression: `=` plus FEEL source, or the literal. XPath and JUEL have no Camunda 8 form. */
 export function writeCamunda8(expression: IrExpression): string {
-  if (typeof expression === 'string') return expression;
+  if (typeof expression === 'string') return expression.startsWith('=') ? `=${JSON.stringify(expression)}` : expression;
   if (isFeelProgram(expression)) return `=${expression.source}`;
   throw new Error(`a ${expression.kind} expression has no Camunda 8 form: ${expression.source}`);
 }

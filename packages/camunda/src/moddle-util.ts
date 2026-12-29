@@ -1,5 +1,6 @@
 // Small readers over moddle elements shared by both dialects.
 import type { Json } from '@moabualruz/rice-flow-feel';
+import type { Diagnostics } from './diagnostics.js';
 import type { ModdleElement } from './moddle.js';
 
 export function str(element: ModdleElement | undefined, name: string): string | undefined {
@@ -59,4 +60,28 @@ function plain(value: unknown): Json {
   if (Array.isArray(value)) return value.map(plain);
   if (typeof value === 'object' && '$type' in value) return toJson(value as ModdleElement);
   return String(value);
+}
+
+/** Export targets the first definition of each kind. Never fill its slots from a later sibling. */
+export function firstDefinitions(element: ModdleElement, diagnostics?: Diagnostics, camunda7Attributes?: ReadonlySet<string>): ModdleElement[] {
+  const seen = new Set<string>();
+  return many(element, 'eventDefinitions').filter((definition) => {
+    const { $type } = definition;
+    if (seen.has($type)) {
+      // Plain references are independent. Only expressions and Camunda 7 extensions share fragment slots.
+      const expression = $type === 'bpmn:TimerEventDefinition' || $type === 'bpmn:ConditionalEventDefinition';
+      const extension =
+        camunda7Attributes && (extensionValues(definition).length || Object.keys(definition).some((key) => key.startsWith('camunda:') || camunda7Attributes.has(key)));
+      if (expression || extension)
+        diagnostics?.warning(
+          `${camunda7Attributes ? 'camunda7' : 'camunda8'}.multiple-event-definitions`,
+          `Only the first ${$type} fits in the fragment. Later definitions remain in the base XML.`,
+          str(element, 'id'),
+          true,
+        );
+      return false;
+    }
+    seen.add($type);
+    return true;
+  });
 }

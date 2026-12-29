@@ -3,11 +3,11 @@
 // first, so the output carries only what the fragments say. Anything a fragment holds that Camunda 8 cannot express is
 // reported as a lossy diagnostic, never dropped silently.
 
-import type { DecisionBinding, FeelScript, IrExpression, IrListener, JobBinding, ResourceBinding, UserTaskBinding } from '@moabualruz/rice-flow-bpmn';
+import type { DecisionBinding, FeelScript, IoParameter, IrExpression, IrListener, JobBinding, ResourceBinding, UserTaskBinding } from '@moabualruz/rice-flow-bpmn';
 import type { Json } from '@moabualruz/rice-flow-feel';
 import zeebeDescriptor from 'zeebe-bpmn-moddle/resources/zeebe.json' with { type: 'json' };
 import { type ConversionDiagnostic, Diagnostics } from '../diagnostics.js';
-import { writeCamunda8 } from '../expression.js';
+import { rootExpressionSite, writeCamunda8 } from '../expression.js';
 import { isFeelProgram } from '../feel.js';
 import { bindingKind, type ElementFragment, type ExpressionSite } from '../fragment.js';
 import { CAMUNDA_NS, type CamundaModdle, createModdle, type Dialect, MODELER_NS, type ModdleElement, writeBpmn, ZEEBE_NS } from '../moddle.js';
@@ -48,7 +48,14 @@ export async function exportCamunda8(definitions: ModdleElement, sourceDialect: 
   const { rootElement, elementsById } = await moddle.fromXML(base, 'bpmn:Definitions');
   const diagnostics = new Diagnostics();
   const prefixes = foreignPrefixes(rootElement);
-  for (const element of Object.values(elementsById)) strip(element, prefixes);
+  for (const element of Object.values(elementsById)) {
+    strip(element, prefixes);
+    const site = rootExpressionSite(element.$type);
+    if (sourceDialect === 'camunda7' && site) {
+      const text = element.get(site);
+      if (typeof text === 'string') element.set(site, writeCamunda8(text));
+    }
+  }
   stripLoops(Object.values(elementsById), prefixes);
   const writer = new Camunda8Writer(moddle, diagnostics);
   for (const [id, fragment] of fragments) {
@@ -126,8 +133,10 @@ class Camunda8Writer {
     if (extensions.taskHeaders && typeof extensions.taskHeaders === 'object') values.push(this.headers(extensions.taskHeaders as Record<string, string>));
 
     if (fragment.io) {
-      const parameter = (type: 'Input' | 'Output') => (p: { target: string; source?: IrExpression }) =>
-        z(type, { target: p.target, ...(p.source === undefined ? {} : { source: writeCamunda8(p.source) }) });
+      const parameter = (type: 'Input' | 'Output') => (p: IoParameter) => {
+        if (p.scope === 'local') this.diagnostics.warning('camunda8.export-local-scope', `${type} mapping to ${p.target} loses local scope in Camunda 8`, id, true);
+        return z(type, { target: p.target, ...(p.source === undefined ? {} : { source: writeCamunda8(p.source) }) });
+      };
       values.push(z('IoMapping', { inputParameters: fragment.io.inputs.map(parameter('Input')), outputParameters: fragment.io.outputs.map(parameter('Output')) }));
       if (fragment.io.propagateAll) this.diagnostics.info('camunda8.export-propagate', 'IO propagateAll is written through zeebe:calledElement', id);
     }
@@ -234,11 +243,14 @@ class Camunda8Writer {
       out.push(this.moddle.create('zeebe:FormDefinition', clean({ [form.kind]: writeCamunda8(form.value), ...(form.binding ? bindingAttrs(form.binding) : {}) })));
     }
     const text = (value: IrExpression | undefined) => (value === undefined ? undefined : writeCamunda8(value));
+    // As FEEL, candidates must be a list; as fixed text they are separated by commas.
+    const list = (value: IrExpression | undefined) =>
+      typeof value === 'string' && value.startsWith('=') ? `=${JSON.stringify(value.split(',').map((name) => name.trim()))}` : text(value);
     if (binding.assignee !== undefined || binding.candidateGroups !== undefined || binding.candidateUsers !== undefined) {
       out.push(
         this.moddle.create(
           'zeebe:AssignmentDefinition',
-          clean({ assignee: text(binding.assignee), candidateGroups: text(binding.candidateGroups), candidateUsers: text(binding.candidateUsers) }),
+          clean({ assignee: text(binding.assignee), candidateGroups: list(binding.candidateGroups), candidateUsers: list(binding.candidateUsers) }),
         ),
       );
     }
