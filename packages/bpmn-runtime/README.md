@@ -42,7 +42,7 @@ Additions to the plan's C4 sketch, recorded in the plan:
 | Ordering | A FIFO work queue; instances are created synchronously when a token enters an element, so scope completion never runs ahead of a token in flight |
 | Exclusive gateway | Outgoing flows in IR order; the first true condition, else the default flow, else a `CONDITION_ERROR` incident (resolution re-evaluates) |
 | Parallel gateway | Forks every flow; joins when every incoming flow holds a token, consuming one per flow |
-| Inclusive gateway | Forks every true condition (default when none); joins when no token in the scope can still reach an empty incoming flow without passing through the gateway (upstream reachability) |
+| Inclusive gateway | Forks every true condition (default when none); joins when no token in the scope can still reach an empty incoming flow without passing through the gateway (upstream reachability). A token that can also reach a flow which already holds one does not count (BPMN 2.0.2 chapter 13), so a join in a loop does not wait for a parallel branch that waits for the join |
 | Complex gateway | Fires when `activation` holds, with `activationCount` (tokens present on incoming flows) in scope; absorbs the rest of the wave; resets when no token can still reach a flow that has not delivered |
 | Event-based gateway | Arms every target catch event or receive task; the first to fire wins and the rest close in the same step |
 | Timers | ISO 8601 date, duration or repeating interval `R[n]/[start/]duration`; a date-time without an offset is UTC; a cron cycle (`syntax: 'cron'`, or any value `isCron` accepts: 5 to 7 fields, Unix, Spring or Quartz, with `?`, `L`, `W` and `#`) repeats at its next occurrences in UTC, computed by the shared cron module of `rice-flow-bpmn` |
