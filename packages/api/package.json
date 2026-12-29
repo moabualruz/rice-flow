@@ -1,6 +1,6 @@
 {
   "name": "@moabualruz/rice-flow-api",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "The rice-flow unified API gateway: one auth layer and one OpenAPI document over the Camunda-compatible /v2, the Temporal HTTP /api/v1, the Temporal gRPC proxy and /rice-flow/v1.",
   "license": "Apache-2.0",
   "type": "module",
@@ -32,13 +32,13 @@
   "dependencies": {
     "@grpc/grpc-js": "1.14.7",
     "@moabualruz/rice-flow-bpmn": "0.1.1",
-    "@moabualruz/rice-flow-bpmn-runtime": "0.1.1",
-    "@moabualruz/rice-flow-bpmn-temporal": "0.1.2",
+    "@moabualruz/rice-flow-bpmn-runtime": "0.1.2",
+    "@moabualruz/rice-flow-bpmn-temporal": "0.1.3",
     "@moabualruz/rice-flow-camunda": "0.1.2",
     "@moabualruz/rice-flow-feel": "0.1.1",
     "@moabualruz/rice-flow-model": "0.2.0",
-    "@moabualruz/rice-flow-runtime-services": "0.1.4",
-    "@moabualruz/rice-flow-store": "0.1.3",
+    "@moabualruz/rice-flow-runtime-services": "0.1.5",
+    "@moabualruz/rice-flow-store": "0.1.4",
     "@temporalio/client": "1.24.0",
     "@temporalio/worker": "1.24.0",
     "jose": "6.3.1"

@@ -2,9 +2,15 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
-## Unreleased
+## 0.1.6
 
-The store gets migration 4 (`pending-start-registrations`), a new table; old rows stay as they are.
+`bpmn-runtime` and `interchange` are 0.1.2; `bpmn-temporal` is 0.1.3; `dmn` and `store` are 0.1.4; `runtime-services` and `api` are 0.1.5. All others
+stay as they are in 0.1.5.
+
+Replace the seven together. The store gets migration 4 (`pending-start-registrations`), a new table; old rows stay as they are.
+Read the first point below before you deploy a process with a timer start whose name contains `:` or `%`.
+
+Known: the two faults named in 0.1.4 are still open.
 
 - `bpmn-temporal`, `runtime-services`: timer cleanup leaves other processes' schedules alone. Only `:` and `%` in a name change its schedule id.
   A schedule that was made before under such a name stays: delete it by hand before the process is deployed again, or it starts twice.

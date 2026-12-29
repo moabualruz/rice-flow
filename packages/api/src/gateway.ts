@@ -11,7 +11,7 @@ import { composeOpenApi, type JsonObject, type OpenApiFragment } from './openapi
 import { admit, type RouteDefinition, type RouteHandler, Router, type Surface, surfaceOf } from './router.js';
 
 /** The gateway release version, sent on every response in the version header. Equal to the package version (tested). */
-export const GATEWAY_VERSION = '0.1.4';
+export const GATEWAY_VERSION = '0.1.5';
 export const VERSION_HEADER = 'x-rice-flow-gateway-version';
 
 export interface ModuleContext {
