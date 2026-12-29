@@ -385,9 +385,8 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
     },
 
     async activateJobs(request, signal) {
-      // The broker long-polls up to requestTimeout; a disconnect ends the wait at the next poll and the result is dropped.
-      if (signal.aborted) return [];
-      return (await services.jobs.activate({ ...request })) as never;
+      // The broker long-polls up to requestTimeout; a disconnect ends the wait, and what was claimed meanwhile is given back.
+      return (await services.jobs.activate({ ...request, signal } as never)) as never;
     },
     async completeJob(jobKey, variables, scope) {
       await jobInScope('COMPLETE', 'complete', jobKey, scope);

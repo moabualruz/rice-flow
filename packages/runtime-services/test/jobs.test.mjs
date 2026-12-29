@@ -219,3 +219,22 @@ test('projecting a migrated job record updates its elementId and definition meta
   assert.equal(row.processDefinitionKey, '101');
   assert.equal(row.processDefinitionVersion, 2);
 });
+
+test('a job claimed for a worker that hung up is given back at once', async () => {
+  const h = makeHarness();
+  await h.jobs.register(request('90'), 'token-90');
+  const caller = new AbortController();
+  const claim = h.store.jobs.claim;
+  // The worker hangs up while the claim is already on its way.
+  h.store.jobs.claim = async (...args) => {
+    const rows = await claim(...args);
+    caller.abort();
+    return rows;
+  };
+  assert.deepEqual(await h.jobs.activate({ type: 'pay', worker: 'w1', timeout: 600_000, maxJobsToActivate: 1, signal: caller.signal }), []);
+  h.store.jobs.claim = claim;
+  h.clock.advance(1);
+  const [job] = await h.jobs.activate({ type: 'pay', worker: 'w2', timeout: 1000, maxJobsToActivate: 1, requestTimeout: -1 });
+  assert.equal(job?.jobKey, '90');
+  assert.equal(job.retries, 3);
+});
