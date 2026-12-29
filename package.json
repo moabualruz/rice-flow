@@ -62,5 +62,24 @@
     "temporal-polyfill": "1.0.5",
     "temporal-utils": "1.0.3",
     "xml-naming": "0.3.0"
+  },
+  "depUpdates": {
+    "alone": {
+      "@floken-io/*": "recorded in scripts/coexistence/bounded-identity.json",
+      "@nodable/entities": "pinned byte for byte in packages/decision-engine/test/compatibility.test.mjs",
+      "@temporalio/*": "recorded in scripts/coexistence/bounded-identity.json",
+      "ajv": "writes the generated validators of the model, recorded in scripts/coexistence/bounded-identity.json",
+      "anynum": "pinned byte for byte in packages/decision-engine/test/compatibility.test.mjs",
+      "fast-xml-builder": "pinned byte for byte in packages/decision-engine/test/compatibility.test.mjs",
+      "fast-xml-parser": "recorded in scripts/coexistence/bounded-identity.json",
+      "feelin": "the reference for the fork in packages/feel, and it brings another temporal-polyfill along",
+      "is-unsafe": "pinned byte for byte in packages/decision-engine/test/compatibility.test.mjs",
+      "path-expression-matcher": "pinned byte for byte in packages/decision-engine/test/compatibility.test.mjs",
+      "strnum": "pinned byte for byte in packages/decision-engine/test/compatibility.test.mjs",
+      "temporal-polyfill": "pinned byte for byte in packages/decision-engine/test/compatibility.test.mjs",
+      "temporal-utils": "pinned byte for byte in packages/decision-engine/test/compatibility.test.mjs",
+      "xml-naming": "pinned byte for byte in packages/decision-engine/test/compatibility.test.mjs",
+      "zeebe-bpmn-moddle": "the Camunda 8 reader follows its description type by type"
+    }
   }
 }

@@ -1,0 +1,122 @@
+# New package versions once a week, with the token of the run and nothing else: no app, no key.
+#
+# resolve runs programs from outside (Renovate, npm) and may only read. push runs nothing from outside: it takes the
+# difference as data, lets scripts/dep-updates.mjs judge it and pushes the branch deps/weekly. That push starts no workflow.
+# A session opens the pull request, which starts the normal gate. The message of the commit goes into its text: it lists what
+# nobody can judge from the difference, install scripts first, and whoever reviews has to read that list. After the merge the
+# branch is deleted.
+name: Weekly updates
+
+on:
+  schedule:
+    - cron: '50 22 * * 5'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: weekly-updates
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read # whether the pull request of the last branch is closed
+    outputs:
+      changed: ${{ steps.resolve.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.18.0
+          package-manager-cache: false
+
+      - name: Is the last one still waiting
+        id: waiting
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # "ahead" means commits that main does not have. A branch that is merged or gone is free again.
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/deps/weekly" --jq '[.[] | select(.ref == "refs/heads/deps/weekly").object.sha] | first // empty')
+          ahead=0
+          if [[ -n "$tip" ]]; then ahead=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$tip" --jq .ahead_by); fi
+          echo "ahead=$ahead" >> "$GITHUB_OUTPUT"
+          [[ "$ahead" != 0 ]] || exit 0
+          # A squash merge or a refusal leaves commits that main never gets, and the branch would wait for ever. Only the pull
+          # request of this very commit counts: an older one of the same branch is closed as a rule.
+          state=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=all&head=${GITHUB_REPOSITORY%%/*}:deps/weekly&per_page=100" |
+            jq -r --arg tip "$tip" '[.[] | select(.head.sha == $tip).state] | if index("open") then "open" else first // "none" end')
+          if [[ "$state" == closed ]]; then echo '::error::The pull request of deps/weekly is closed, but its branch is still there. Delete the branch, then start this again.'; exit 1; fi
+          echo "The branch deps/weekly still waits for its pull request, so nothing new is made." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Look up new versions
+        id: resolve
+        shell: bash
+        env:
+          AHEAD: ${{ steps.waiting.outputs.ahead }}
+        run: |
+          set -euo pipefail
+          if [[ "$AHEAD" != 0 ]]; then echo 'changed=false' >> "$GITHUB_OUTPUT"; exit 0; fi
+          # What comes from outside gets a home of its own and no file of GitHub to write into.
+          home=$(mktemp -d "$RUNNER_TEMP/home.XXXXXX")
+          env -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_OUTPUT -u GITHUB_STEP_SUMMARY HOME="$home" \
+            node scripts/dep-updates.mjs resolve --out "$RUNNER_TEMP/deps"
+          cat "$RUNNER_TEMP/deps/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -s "$RUNNER_TEMP/deps/deps.patch" ]]; then echo 'changed=true'; else echo 'changed=false'; fi >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.resolve.outputs.changed == 'true'
+        with:
+          name: weekly-updates
+          path: ${{ runner.temp }}/deps/deps.patch
+          if-no-files-found: error
+          retention-days: 7
+
+  push:
+    needs: resolve
+    if: needs.resolve.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.18.0
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: weekly-updates
+          path: ${{ runner.temp }}/deps
+
+      - name: Judge the difference and push it
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          env -u TOKEN node scripts/dep-updates.mjs check "$RUNNER_TEMP/deps/deps.patch" --report-to "$RUNNER_TEMP/report.md"
+          { printf 'deps: small package versions of this week\n\n'; cat "$RUNNER_TEMP/report.md"; } > "$RUNNER_TEMP/message"
+          git -c core.hooksPath=/dev/null -c user.name='weekly updates' -c user.email='weekly-updates@users.noreply.github.com' \
+            commit -q --cleanup=verbatim -F "$RUNNER_TEMP/message"
+          # The token goes in by the environment, not by a command line. Never by force: a branch with other commits stays.
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+          git -c core.hooksPath=/dev/null push "https://github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/deps/weekly
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
