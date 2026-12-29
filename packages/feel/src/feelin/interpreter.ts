@@ -1403,8 +1403,9 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
     }
   })();
 
-  // rice-flow: a boolean test result counts as the result only when the
-  // test reads the tested value (`? > 3`); otherwise it is compared
+  // rice-flow: a boolean or null test result counts as the result only when
+  // the test reads the tested value (`? > 3`); otherwise it is compared. So a
+  // condition that fails on a missing value does not match that value.
   case 'PositiveUnaryTest': return Object.assign((context) => args[0](context), {
     usesInput: /\?/.test(node.input.replace(/"(?:[^"\\]|\\.)*"/g, ''))
   });
@@ -1575,7 +1576,7 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
 
         for (const test of tests.items) {
           const v = test(testContext);
-          const r = typeof v === 'boolean' && test.usesInput ? v : testMatch(value, v);
+          const r = test.usesInput && (v === null || typeof v === 'boolean') ? v : testMatch(value, v);
 
           if (r === true) {
             result = true;
