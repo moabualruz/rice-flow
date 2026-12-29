@@ -106,6 +106,8 @@ test('no way of writing a clock function reaches the host clock', () => {
       `if (true()) then 1 else count((2, ${name}function-lookup(xs:QName('a'), 0)))`,
     ])
       assert.equal(refused(call), 'xpath.host-function', call);
+  // `fn` always means the standard functions, also when a model declares it otherwise.
+  assert.equal(refused("fn:function-lookup(QName('a', 'b'), 0)", { fn: 'http://example.com' }), 'xpath.host-function');
   assert.equal(refused("'function-lookup(1, 2)'"), undefined);
   assert.equal(refused('random-number-generator(5)?number'), undefined);
   assert.equal(refused("getDataObject('a')/function-lookup"), undefined);

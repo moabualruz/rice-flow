@@ -266,7 +266,7 @@ function hostFunction(node: TreeNode, namespaces: Readonly<Record<string, string
     const localName = name.childNodes[0]?.data ?? '';
     const attribute = (key: string) => name.attributes.find((entry) => entry.name === key)?.value;
     const prefix = attribute('xqx:prefix');
-    const uri = prefix === undefined ? attribute('xqx:URI') : prefix === '' ? FUNCTIONS_NAMESPACE : (namespaces[prefix] ?? (prefix === 'fn' ? FUNCTIONS_NAMESPACE : undefined));
+    const uri = prefix === undefined ? attribute('xqx:URI') : prefix === '' || prefix === 'fn' ? FUNCTIONS_NAMESPACE : namespaces[prefix];
     // The rewrite writes the name without a prefix and always with the injected seed.
     const seeded = prefix === '' && text(node.childNodes[at + 1]).includes('rf-seed');
     if (uri === FUNCTIONS_NAMESPACE && (localName === 'function-lookup' || Object.hasOwn(CLOCK_REPLACEMENT, localName) || (localName === 'random-number-generator' && !seeded)))
