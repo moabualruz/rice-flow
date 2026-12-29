@@ -103,10 +103,10 @@ export interface ExternalSearchBackend extends SearchBackend {
   /** Create indices and mappings when missing. */
   ensure(): Promise<void>;
   /** Index rows. A `version` (external versioning) makes an older write lose to a newer one already indexed. */
-  upsert(rows: readonly { readonly entity: Entity; readonly key: string; readonly row: EntityRow<Entity>; readonly version?: number }[]): Promise<void>;
-  remove(refs: readonly (readonly [entity: Entity, key: string, version?: number])[]): Promise<void>;
+  upsert(rows: readonly { readonly entity: Entity; readonly key: string; readonly row: EntityRow<Entity>; readonly version?: number }[], signal?: AbortSignal): Promise<void>;
+  remove(refs: readonly (readonly [entity: Entity, key: string, version?: number])[], signal?: AbortSignal): Promise<void>;
   /** Make every indexed change visible to search. */
-  refresh(): Promise<void>;
+  refresh(signal?: AbortSignal): Promise<void>;
   rank<E extends Entity>(entity: E, query: import('./store.js').RankedTextQuery): Promise<import('./store.js').RankedHit<E>[]>;
 }
 

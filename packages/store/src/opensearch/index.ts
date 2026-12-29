@@ -20,6 +20,10 @@ export interface OpenSearchOptions {
   readonly indexPrefix?: string;
   /** Extra request headers (for example an Authorization header the caller reads from its secret store). */
   readonly headers?: Readonly<Record<string, string>>;
+  /** Per request, including the response body. Default 30,000 ms, as in the official client. */
+  readonly requestTimeoutMs?: number;
+  /** Cancel all requests for this backend. */
+  readonly signal?: AbortSignal;
   readonly fetch?: typeof fetch;
 }
 
@@ -195,16 +199,37 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
   const base = options.node.replace(/\/+$/, '');
   const prefix = options.indexPrefix ?? 'rice-flow';
   if (!/^[a-z0-9][a-z0-9_-]*$/.test(prefix)) throw new StoreError('invalid-argument', 'indexPrefix must be a lower case OpenSearch index name');
+  const timeout = options.requestTimeoutMs ?? 30_000;
+  if (!Number.isInteger(timeout) || timeout < 1 || timeout > 2_147_483_647) throw new StoreError('invalid-argument', 'requestTimeoutMs must be a positive timer interval');
   const doFetch = options.fetch ?? fetch;
   const index = (entity: Entity) => `${prefix}-${entity.toLowerCase()}`;
 
-  async function call(method: string, path: string, body?: unknown, ndjson = false): Promise<{ status: number; json: Json }> {
-    const response = await doFetch(`${base}${path}`, {
-      method,
-      headers: { 'content-type': ndjson ? 'application/x-ndjson' : 'application/json', ...options.headers },
-      body: body === undefined ? undefined : ndjson ? (body as string) : JSON.stringify(body),
+  async function call(method: string, path: string, body?: unknown, ndjson = false, cancel?: AbortSignal): Promise<{ status: number; json: Json }> {
+    const signals = [AbortSignal.timeout(timeout)];
+    if (options.signal) signals.push(options.signal);
+    if (cancel) signals.push(cancel);
+    const signal = AbortSignal.any(signals);
+    signal.throwIfAborted();
+    // An injected fetch can return a body that is independent of the request signal.
+    const stopped = new Promise<never>((_, reject) => {
+      signal.onabort = () => reject(signal.reason);
     });
-    const text = await response.text();
+    let response: Response;
+    let text: string;
+    try {
+      response = await Promise.race([
+        doFetch(`${base}${path}`, {
+          signal,
+          method,
+          headers: { 'content-type': ndjson ? 'application/x-ndjson' : 'application/json', ...options.headers },
+          body: body === undefined ? undefined : ndjson ? (body as string) : JSON.stringify(body),
+        }),
+        stopped,
+      ]);
+      text = await Promise.race([response.text(), stopped]);
+    } finally {
+      signal.onabort = null;
+    }
     let json: Json = {};
     try {
       json = text ? (JSON.parse(text) as Json) : {};
@@ -220,9 +245,10 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
   }
 
   /** A request whose refusal (4xx) is a failure like any other. */
-  async function demand(method: string, path: string): Promise<void> {
-    const r = await call(method, path);
+  async function demand(method: string, path: string, signal?: AbortSignal): Promise<Json> {
+    const r = await call(method, path, undefined, false, signal);
     if (r.status >= 400) throw new StoreError('unavailable', `OpenSearch ${method} ${path} answered ${r.status}`);
+    return r.json;
   }
 
   async function search(entity: Entity, body: Json): Promise<Json> {
@@ -237,13 +263,33 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
     return r.json;
   }
 
-  /** Send `actions` bulk actions; a version conflict (a newer write already indexed) and a missing delete target are
+  /** Send one entry per bulk action; a version conflict (a newer write already indexed) and a missing delete target are
    * success. The caller forgets what was sent, so an answer that does not account for every action is a failure. */
-  async function bulk(lines: readonly string[], actions: number): Promise<void> {
-    const r = await call('POST', '/_bulk', `${lines.join('\n')}\n`, true);
+  async function bulk(lines: readonly string[], signal?: AbortSignal): Promise<void> {
+    const r = await call('POST', '/_bulk', `${lines.join('\n')}\n`, true, signal);
+    if (r.status === 413) {
+      if (lines.length === 1) throw new BulkError(`OpenSearch bulk failed: 413 for ${lines[0].split('\n', 1)[0]}`, [0]);
+      const half = Math.floor(lines.length / 2);
+      const failed: number[] = [];
+      let message = '';
+      for (const [start, end] of [
+        [0, half],
+        [half, lines.length],
+      ]) {
+        try {
+          await bulk(lines.slice(start, end), signal);
+        } catch (error) {
+          if (!(error instanceof BulkError)) throw error;
+          message ||= error.message;
+          for (const i of error.failed) failed.push(start + i);
+        }
+      }
+      if (failed.length) throw new BulkError(message, failed);
+      return;
+    }
     if (r.status >= 400) throw new StoreError('unavailable', `OpenSearch bulk failed: ${r.status}`);
     const items = r.json.items as { index?: BulkResult; delete?: BulkResult }[] | undefined;
-    if (!Array.isArray(items) || items.length !== actions) throw new StoreError('unavailable', 'OpenSearch bulk failed: the answer does not account for every document');
+    if (!Array.isArray(items) || items.length !== lines.length) throw new StoreError('unavailable', 'OpenSearch bulk failed: the answer does not account for every document');
     const failed = items.flatMap((item, i) => {
       const status = item.index?.status ?? item.delete?.status;
       return status !== undefined && ((status >= 200 && status < 300) || status === 409 || (item.delete && status === 404)) ? [] : [i];
@@ -478,26 +524,32 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
     async drop() {
       await demand('DELETE', `/${prefix}-*`);
     },
-    async upsert(rows) {
+    async upsert(rows, signal) {
       if (rows.length === 0) return;
       const lines: string[] = [];
       for (const { entity, key, row, version } of rows) {
         const versioned = version === undefined ? {} : { version, version_type: 'external' };
-        lines.push(JSON.stringify({ index: { _index: index(entity), _id: key, ...versioned } }), JSON.stringify(document(entity, row)));
+        const header = JSON.stringify({ index: { _index: index(entity), _id: key, ...versioned } });
+        lines.push(`${header}\n${JSON.stringify(document(entity, row))}`);
       }
-      await bulk(lines, rows.length);
+      await bulk(lines, signal);
     },
-    async remove(refs) {
+    async remove(refs, signal) {
       if (refs.length === 0) return;
       await bulk(
         refs.map(([entity, key, version]) =>
           JSON.stringify({ delete: { _index: index(entity), _id: key, ...(version === undefined ? {} : { version, version_type: 'external' }) } }),
         ),
-        refs.length,
+        signal,
       );
     },
-    async refresh() {
-      await demand('POST', `/${prefix}-*/_refresh`);
+    async refresh(signal) {
+      const result = await demand('POST', `/${prefix}-*/_refresh`, signal);
+      const shards = result?._shards as { successful: number; failed: number } | undefined;
+      // The total also counts replicas that have no node, so it says nothing about a failure.
+      if (!shards || !(shards.successful > 0) || shards.failed !== 0) {
+        throw new StoreError('unavailable', 'OpenSearch refresh failed: a shard failed or none answered');
+      }
     },
     async search<E extends Entity>(entity: E, query: NormalizedQuery): Promise<BackendPage<E>> {
       const [result, n] = await Promise.all([search(entity, await body(entity, query)), query.page.mode === 'offset' ? Promise.resolve(-1) : count(entity, query)]);

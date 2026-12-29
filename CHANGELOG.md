@@ -2,6 +2,12 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
+## Unreleased
+
+- `store` splits OpenSearch batches on HTTP 413. A refused document stays pending while other rows proceed.
+- `store` retries incomplete refreshes across restarts in immediate mode. Each request has a 30 second default timeout.
+- `api` cancels an active search drain when its pump stops.
+
 ## 0.1.7
 
 `bpmn-temporal` is 0.1.4; `store` is 0.1.5; `runtime-services` and `api` are 0.1.6. All others stay as they are in 0.1.6.

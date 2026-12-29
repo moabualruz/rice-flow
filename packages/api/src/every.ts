@@ -6,20 +6,21 @@ export const MAX_PAUSE_MS = 30_000;
  * never overlap, so a slow server does not pile them up. Each failure is reported, and the pause doubles until a round
  * succeeds again.
  */
-export function every(pauseMs: number, round: () => Promise<unknown>, onError: (error: unknown) => void): () => Promise<void> {
-  let stopped = false;
+export function every(pauseMs: number, round: (signal: AbortSignal) => Promise<unknown>, onError: (error: unknown) => void): () => Promise<void> {
+  const controller = new AbortController();
   let wake: () => void = () => undefined;
   const loop = (async () => {
     let pause = pauseMs;
-    while (!stopped) {
+    while (!controller.signal.aborted) {
       try {
-        await round();
+        await round(controller.signal);
         pause = pauseMs;
       } catch (error) {
+        if (controller.signal.aborted && error === controller.signal.reason) return;
         onError(error);
         pause = Math.min(pause * 2, MAX_PAUSE_MS);
       }
-      if (stopped) return;
+      if (controller.signal.aborted) return;
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, pause);
         timer.unref();
@@ -31,7 +32,7 @@ export function every(pauseMs: number, round: () => Promise<unknown>, onError: (
     }
   })();
   return () => {
-    stopped = true;
+    controller.abort();
     wake();
     return loop;
   };

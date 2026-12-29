@@ -109,3 +109,76 @@ test('a bulk refusal identifies only the failed actions for retry', async () => 
   const backend = answering({ items: [{ index: { status: 201 } }, { index: { status: 400 } }] });
   await assert.rejects(backend.upsert(['1', '2'].map((key) => ({ entity: 'processDefinition', key, row }))), { code: 'unavailable', failed: [1] });
 });
+
+test('a proxy 413 splits in order and reports only oversized documents', async () => {
+  const batches = [];
+  const backend = createOpenSearchBackend({
+    node: 'http://search.invalid',
+    fetch: async (_, { body }) => {
+      const ids = body
+        .trim()
+        .split('\n')
+        .map(JSON.parse)
+        .filter((line) => line.index)
+        .map((line) => line.index._id);
+      batches.push(ids);
+      if (ids.length > 2 || ids.includes('2')) return new Response('<html>too large</html>', { status: 413 });
+      return Response.json({ items: ids.map(() => ({ index: { status: 201 } })) });
+    },
+  });
+  await assert.rejects(backend.upsert(['1', '2', '3', '4'].map((key) => ({ entity: 'processDefinition', key, row }))), { failed: [1], message: /413/ });
+  assert.deepEqual(batches, [['1', '2', '3', '4'], ['1', '2'], ['1'], ['2'], ['3', '4']]);
+});
+
+test('a deadline covers headers and body', async () => {
+  for (const stage of ['headers', 'body']) {
+    const backend = createOpenSearchBackend({
+      node: 'http://search.invalid',
+      requestTimeoutMs: 10,
+      fetch: async (_, { signal }) => {
+        assert.ok(signal, 'missing deadline signal');
+        const wait = () =>
+          new Promise((_, reject) => {
+            const timer = setTimeout(() => reject(new Error('missing deadline')), 500);
+            signal.addEventListener(
+              'abort',
+              () => {
+                clearTimeout(timer);
+                reject(signal.reason);
+              },
+              { once: true },
+            );
+          });
+        if (stage === 'headers') return wait();
+        return { status: 200, text: wait };
+      },
+    });
+    await assert.rejects(gone(backend), { name: 'TimeoutError' });
+  }
+});
+
+test('a refresh fails when a shard failed or none answered, not for a copy without a node', async () => {
+  for (const shards of [{ total: 2, successful: 1, failed: 1 }, { total: 2, successful: 0, failed: 0 }, undefined]) {
+    await assert.rejects(answering({ _shards: shards }).refresh(), { code: 'unavailable' });
+  }
+  await answering(found).refresh();
+  // A single node cannot place the default replica: total counts it, failed does not.
+  await answering({ _shards: { total: 2, successful: 1, failed: 0 } }).refresh();
+});
+
+test('cancellation interrupts a response body even with an injected fetch', async () => {
+  const controller = new AbortController();
+  const backend = createOpenSearchBackend({
+    node: 'http://search.invalid',
+    signal: controller.signal,
+    fetch: async () => ({
+      status: 200,
+      text: async () => {
+        controller.abort();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        throw new Error('body kept reading');
+      },
+    }),
+  });
+  await assert.rejects(backend.drop(), { name: 'AbortError' });
+});

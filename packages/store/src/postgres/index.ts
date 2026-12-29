@@ -120,7 +120,7 @@ export interface PostgresStore extends RiceFlowStore {
   /** Put rows straight into the entity table, bypassing projection: test fixtures for search. */
   seedRows(rows: readonly { readonly entity: Entity; readonly row: unknown }[]): Promise<void>;
   /** Index outbox rows into the external search backend; returns how many rows it indexed. */
-  syncSearch(): Promise<number>;
+  syncSearch(signal?: AbortSignal): Promise<number>;
 }
 
 type Client = pg.PoolClient;
@@ -339,16 +339,21 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
 
   /** Index outbox rows into the external backend in id order. Each document carries its newest outbox id as an external
    * version, so a slower concurrent drain can never overwrite a newer document with an older row. */
-  async function syncSearch(): Promise<number> {
+  async function syncSearch(signal?: AbortSignal): Promise<number> {
     if (!external) return 0;
     const backend = external;
     let total = 0;
     let refusal: BulkError | undefined;
     let after = '0';
+    let refreshToken: string | undefined;
     for (;;) {
+      signal?.throwIfAborted();
       const n = await rawTx(async (c) => {
         const taken = await c.query(`SELECT id, entity, key FROM ${S}.rf_search_outbox WHERE id > $1 ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED`, [after]);
-        if (taken.rows.length === 0) return undefined;
+        if (taken.rows.length === 0) {
+          if (immediate) refreshToken = (await c.query(`SELECT value FROM ${S}.rf_meta WHERE name = 'search_refresh'`)).rows[0]?.value;
+          return undefined;
+        }
         const latest = new Map<string, { entity: Entity; key: string; version: number }>();
         for (const r of taken.rows) {
           const ref = `${r.entity}\u0000${r.key}`;
@@ -374,10 +379,25 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
             for (const i of error.failed) retry.add(batch[i].version);
           }
         }
-        await send(present, () => backend.upsert(present.map((r) => ({ ...r, row: found.get(`${r.entity}\u0000${r.key}`) as EntityRow<Entity> }))));
-        await send(absent, () => backend.remove(absent.map((r) => [r.entity, r.key, r.version] as const)));
+        await send(present, () =>
+          backend.upsert(
+            present.map((r) => ({ ...r, row: found.get(`${r.entity}\u0000${r.key}`) as EntityRow<Entity> })),
+            signal,
+          ),
+        );
+        await send(absent, () =>
+          backend.remove(
+            absent.map((r) => [r.entity, r.key, r.version] as const),
+            signal,
+          ),
+        );
+        signal?.throwIfAborted();
         const done = taken.rows.filter((r) => !retry.has(Number(r.id)));
         await c.query(`DELETE FROM ${S}.rf_search_outbox WHERE id = ANY($1::bigint[])`, [done.map((r) => r.id)]);
+        // Commit the refresh obligation with the deletion. An older refresh must not clear a newer batch.
+        if (immediate && refs.length > retry.size) {
+          await c.query(`INSERT INTO ${S}.rf_meta (name, value) VALUES ('search_refresh', $1) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`, [randomUUID()]);
+        }
         return { count: refs.length - retry.size, last: taken.rows[taken.rows.length - 1].id, failure };
       });
       if (!n) break;
@@ -385,7 +405,10 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
       after = n.last;
       refusal ??= n.failure;
     }
-    if (total > 0 && immediate) await backend.refresh();
+    if (refreshToken) {
+      await backend.refresh(signal);
+      await rawTx((c) => c.query(`DELETE FROM ${S}.rf_meta WHERE name = 'search_refresh' AND value = $1`, [refreshToken]));
+    }
     if (refusal) throw refusal;
     return total;
   }
