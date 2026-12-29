@@ -27,8 +27,10 @@ export interface XmlForeignElement {
   readonly name: string;
   readonly attributes: readonly XmlForeignAttribute[];
   readonly children: readonly XmlForeignElement[];
-  /** Character content, when the element has any. Mixed content keeps only the concatenated text. */
+  /** Concatenated character content, when the element has any. */
   readonly text?: string;
+  /** In mixed content, the position in text of each child, in order. */
+  readonly childOffsets?: readonly number[];
 }
 
 /** tDMNElement: the common base. */

@@ -1,5 +1,6 @@
 // Small HTTP helpers shared by route handlers: bounded body reading and result writing.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { parseNumber } from '@moabualruz/rice-flow-feel';
 import { badRequest, GatewayError, GrpcCode } from './errors.js';
 import type { HandlerResult } from './router.js';
 
@@ -18,13 +19,39 @@ export async function readBody(req: IncomingMessage, maxBytes = DEFAULT_MAX_BODY
 }
 
 export async function readJson(req: IncomingMessage, maxBytes = DEFAULT_MAX_BODY_BYTES): Promise<unknown> {
-  const body = await readBody(req, maxBytes);
+  return parseRequestJson(await readBody(req, maxBytes), 'request body is not valid JSON');
+}
+
+// The evaluator reads numbers back from String(value). Compare that decimal to the
+// original token, including underflow beyond the evaluator's own decimal range.
+function preservesNumber(value: number, source: string): boolean {
+  if (!Number.isFinite(value)) return false;
+  if (source === String(value)) return true;
+  if (value === 0) return /^-?0(?:\.0+)?(?:e|$)/i.test(source);
+  // Clients print a double with up to 17 digits (0.10000000000000001 for 0.1). That is the number they mean.
+  if (/[.e]/i.test(source) && source.replace(/e.*|[-.]/gi, '').replace(/^0+/, '').length <= 17) return true;
+  return parseNumber(source)?.decimal === parseNumber(String(value))?.decimal;
+}
+
+export function parseRequestJson(body: Buffer, malformed: string): unknown {
   if (body.length === 0) return undefined;
+  let parent: object | undefined;
+  const path: string[] = [];
+  let parsed: unknown;
   try {
-    return JSON.parse(body.toString('utf8'));
+    // Revivers visit children first. Follow the first lossy value up to the root.
+    parsed = JSON.parse(body.toString('utf8'), function (this: object, key, value: unknown, context?: { source?: string }) {
+      if (parent ? value === parent : typeof value === 'number' && !preservesNumber(value, context?.source ?? '')) {
+        path.push(Array.isArray(this) ? `[${key}]` : `.${key}`);
+        parent = this;
+      }
+      return value;
+    });
   } catch {
-    throw badRequest('request body is not valid JSON');
+    throw badRequest(malformed);
   }
+  if (parent) throw badRequest(`Request property [$${path.slice(0, -1).reverse().join('')}] would lose numeric precision`);
+  return parsed;
 }
 
 export function writeResult(res: ServerResponse, result: HandlerResult): void {

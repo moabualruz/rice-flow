@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bpmnLanguages } from '@moabualruz/rice-flow-bpmn-temporal';
 import { isStoreError } from '@moabualruz/rice-flow-store';
+import { createConditionalEvaluationService } from '../src/conditionals.ts';
 import { makeHarness } from './support.mjs';
 
 const languages = bpmnLanguages();
@@ -127,6 +128,23 @@ test('evaluate uses only the latest active version of a definition and honors va
   assert.deepEqual(filteredOut.processInstances, []);
 });
 
+test('a conditional FEEL error identifies the definition and event before any match starts', async () => {
+  const h = realHarness();
+  await h.deployments.deploy({ resources: [{ name: 'first.bpmn', content: CONDITIONAL_BPMN('first') }] });
+  const d = await h.deployments.deploy({ resources: [{ name: 'later.bpmn', content: CONDITIONAL_BPMN('later', '=amount + 1 > 10') }] });
+  const key = d.deployments[0].processDefinition.processDefinitionKey;
+  await assert.rejects(h.conditionals.evaluate({ variables: { go: true, amount: 'oops' } }), new RegExp(`${key}.*start.*feel\\.invalid-type`));
+  assert.equal(h.calls.starts.length, 0);
+});
+
+test('an explicit conditional evaluator failure is distinct from false', async () => {
+  const h = realHarness();
+  await h.deployments.deploy({ resources: [{ name: 'first.bpmn', content: CONDITIONAL_BPMN('first') }] });
+  const evaluator = { evaluate: () => ({ ok: false, message: 'limit exceeded' }) };
+  const service = createConditionalEvaluationService({ store: h.store, gateway: {}, evaluator });
+  await assert.rejects(service.evaluate({ variables: {} }), /start.*limit exceeded/);
+});
+
 test('evaluate with operationId reuses keys deterministically', async () => {
   const h = realHarness();
   await h.deployments.deploy({
@@ -136,4 +154,21 @@ test('evaluate with operationId reuses keys deterministically', async () => {
   const second = await h.conditionals.evaluate({ variables: { go: true }, operationId: 'op-1' });
   assert.equal(first.conditionalEvaluationKey, second.conditionalEvaluationKey);
   assert.deepEqual(first.processInstances, second.processInstances);
+});
+
+test('a condition on a variable that the request does not carry is not met and stops no other start', async () => {
+  const h = realHarness();
+  await h.deployments.deploy({ resources: [{ name: 'met.bpmn', content: CONDITIONAL_BPMN('met') }] });
+  const others = ['=amount &gt; 10', '=amount + 1 &gt; 10', '=order.total &gt; 10', '=list contains(tags, "a")'];
+  for (const [i, expr] of others.entries()) await h.deployments.deploy({ resources: [{ name: `o${i}.bpmn`, content: CONDITIONAL_BPMN(`other${i}`, expr) }] });
+  const juel = CONDITIONAL_BPMN('juel', '${amount &gt; 10}').replace('xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"', 'xmlns:camunda="http://camunda.org/schema/1.0/bpmn"');
+  await h.deployments.deploy({ resources: [{ name: 'juel.bpmn', content: juel }] });
+  const result = await h.conditionals.evaluate({ variables: { go: true } });
+  assert.equal(result.processInstances.length, 1);
+});
+
+test('a condition can ask for the absence of a variable', async () => {
+  const h = realHarness();
+  await h.deployments.deploy({ resources: [{ name: 'absent.bpmn', content: CONDITIONAL_BPMN('absent', '=amount = null') }] });
+  assert.equal((await h.conditionals.evaluate({ variables: { go: true } })).processInstances.length, 1);
 });

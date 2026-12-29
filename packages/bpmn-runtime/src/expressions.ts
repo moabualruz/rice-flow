@@ -1,11 +1,11 @@
 // The engine's view of expressions: JSON variables in, a JSON value or a failure out. Engine state is JSON, so the engine
 // never holds FEEL values; `fromFeelEvaluator` adapts a contract C1 evaluator with a codec between JSON and FEEL values, and
 // `byLanguage` dispatches FEEL, XPath and JUEL programs (ADR 0001 ruling 2026-12-01) so the engine never switches on kind.
-import type { FeelContext, FeelDateTime, FeelEvaluator, FeelLimits, FeelValue } from '@moabualruz/rice-flow-feel';
+import type { FeelContext, FeelDateTime, FeelEvaluator, FeelLimits, FeelValue, FeelWarning } from '@moabualruz/rice-flow-feel';
 import type { FeelProgram, IrJuelProgram, IrProgram, IrXPathProgram } from './ir.js';
 import type { Json, JsonObject } from './types.js';
 
-export type ExpressionResult = { readonly ok: true; readonly value: Json } | { readonly ok: false; readonly message: string };
+export type ExpressionResult = { readonly ok: true; readonly value: Json; readonly warnings?: readonly FeelWarning[] } | { readonly ok: false; readonly message: string };
 
 // `variables` is the visible set (the scope chain, inner scopes shadowing outer ones); `local`, when given, holds only the
 // evaluating scope's own variables, so a language with local reads (JUEL `getVariableLocal`) can tell them apart.
@@ -34,7 +34,7 @@ export function fromFeelEvaluator(feel: Pick<FeelEvaluator, 'evaluate'>, codec: 
       if (program.kind !== 'expression' && program.kind !== 'unaryTests') return { ok: false, message: `${program.kind} program given to the FEEL evaluator` };
       const result = feel.evaluate(program, { variables: codec.context(variables), now: codec.dateTime(now), limits });
       if (result.failure) return { ok: false, message: `${result.failure.code}: ${result.failure.message}` };
-      return { ok: true, value: codec.toJson(result.value) };
+      return { ok: true, value: codec.toJson(result.value), ...(result.warnings.length ? { warnings: result.warnings } : {}) };
     },
   };
 }

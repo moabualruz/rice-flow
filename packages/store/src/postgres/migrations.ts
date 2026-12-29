@@ -165,6 +165,14 @@ export const MIGRATIONS: readonly Migration[] = [
     sql: (S) =>
       `CREATE UNIQUE INDEX rf_entity_version_resource ON ${S}.rf_entity ((data->>'resourceId'), (data->>'tenantId'), ((data->>'version')::int)) WHERE entity = 'resource';`,
   },
+  {
+    version: 4,
+    name: 'pending-start-registrations',
+    sql: (S) => `CREATE TABLE ${S}.rf_pending_start (
+      tenant_id text NOT NULL, process_id text NOT NULL, dirty boolean NOT NULL DEFAULT true,
+      owner uuid, lease_until timestamptz, timers text[] NOT NULL DEFAULT '{}', PRIMARY KEY (tenant_id, process_id)
+    );`,
+  },
 ];
 
 async function extensionState(client: PoolClient, name: string): Promise<{ installed: boolean; available: boolean; schema: string | null }> {

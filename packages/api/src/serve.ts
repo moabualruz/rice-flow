@@ -149,6 +149,7 @@ export async function startUnifiedServer(config: UnifiedServerConfig): Promise<U
           }),
         );
       }
+      cleanups.push(every(5_000, () => services.deployments.retryPendingStarts(), onError));
       if (config.workers) {
         const nativeConnection = await NativeConnection.connect({ address: config.temporal.grpc.upstream });
         cleanups.push(() => nativeConnection.close());

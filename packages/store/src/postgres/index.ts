@@ -54,6 +54,7 @@ import {
   type RankedHit,
   type RankedTextQuery,
   type RiceFlowStore,
+  START_LEASE_MS,
   type StoreOptions,
 } from '../store.js';
 import { checkIdentifier, type MigrationResult, migrate, type OptionalExtension } from './migrations.js';
@@ -390,6 +391,24 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
     return hits.sort((a, b) => b.score - a.score || compareKeys(String((a.row as Record<string, unknown>)[key]), String((b.row as Record<string, unknown>)[key])));
   }
 
+  const boundLocks = (c: Client) => c.query("SET LOCAL lock_timeout = '5s'");
+  const queueStarts = (c: Client, id: string, tenantId: string) =>
+    c.query(
+      `INSERT INTO ${S}.rf_pending_start (tenant_id, process_id) VALUES ($1, $2)
+      ON CONFLICT (tenant_id, process_id) DO UPDATE SET dirty = true`,
+      [tenantId, id],
+    );
+  async function renewStarts(c: Client, id: string, tenantId: string, owner: string, timers: readonly string[] = []) {
+    const r = await c.query(
+      `UPDATE ${S}.rf_pending_start SET lease_until = clock_timestamp() + $4 * interval '1 millisecond',
+      timers = ARRAY(SELECT DISTINCT unnest(timers || $5::text[]))
+      WHERE tenant_id = $1 AND process_id = $2 AND owner = $3 AND NOT dirty AND lease_until > clock_timestamp() RETURNING timers`,
+      [tenantId, id, owner, START_LEASE_MS, timers],
+    );
+    if (!r.rowCount) throw new StoreError('conflict', 'start registration superseded');
+    return r.rows[0].timers as string[];
+  }
+
   const projections: ProjectionStore = {
     async apply(records: readonly ProjectionRecord[], context: ApplyContext) {
       return tx(async (c) => {
@@ -421,6 +440,7 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
     async write(rows: readonly RowWrite[]) {
       const planned = planRowWrites(rows);
       await tx(async (c) => {
+        await boundLocks(c);
         // Serialize writers of one versioned definition group (sorted, so two writers never wait on each other in a cycle).
         const groups = new Set<string>();
         for (const { write, key } of planned) {
@@ -446,17 +466,61 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
             if (external) await c.query(`INSERT INTO ${S}.rf_search_outbox (entity, key) VALUES ($1, $2)`, [write.entity, key]);
           } else await putRow(c, write.entity, write.row as Record<string, unknown>);
         }
-        for (const g of groups) await refreshLatest(c, g);
+        for (const g of groups) {
+          await refreshLatest(c, g);
+          const [entity, id, tenantId] = JSON.parse(g);
+          if (entity === 'processDefinition') await queueStarts(c, id, tenantId);
+        }
       });
     },
-    async latestVersion(entity, id, tenantId) {
+    async pendingStarts() {
       live();
-      const r = await pool.query(`SELECT data FROM ${S}.rf_entity WHERE entity = $1 AND data->>$2 = $3 AND data->>'tenantId' = $4 ORDER BY (data->>'version')::int DESC LIMIT 1`, [
-        entity,
-        VERSIONED[entity],
-        id,
-        tenantId,
-      ]);
+      const r = await pool.query(
+        `SELECT tenant_id AS "tenantId", process_id AS "bpmnProcessId" FROM ${S}.rf_pending_start WHERE (dirty AND owner IS NULL) OR lease_until <= clock_timestamp()`,
+      );
+      return r.rows;
+    },
+    async claimStarts(id, tenantId) {
+      return rawTx(async (c) => {
+        await boundLocks(c);
+        const owner = randomUUID();
+        const r = await c.query(
+          `INSERT INTO ${S}.rf_pending_start AS p (tenant_id, process_id, dirty, owner, lease_until)
+          VALUES ($1, $2, false, $3, clock_timestamp() + $4 * interval '1 millisecond')
+          ON CONFLICT (tenant_id, process_id) DO UPDATE SET dirty = false, owner = excluded.owner, lease_until = excluded.lease_until
+          WHERE p.lease_until IS NULL OR p.lease_until <= clock_timestamp()`,
+          [tenantId, id, owner, START_LEASE_MS],
+        );
+        return r.rowCount ? owner : undefined;
+      });
+    },
+    async renewStarts(id, tenantId, owner, timers) {
+      return rawTx(async (c) => {
+        await boundLocks(c);
+        return renewStarts(c, id, tenantId, owner, timers);
+      });
+    },
+    async finishStarts(id, tenantId, owner, installed) {
+      return rawTx(async (c) => {
+        await boundLocks(c);
+        const r = await c.query(
+          `UPDATE ${S}.rf_pending_start SET owner = NULL, lease_until = NULL,
+          timers = CASE WHEN dirty THEN timers ELSE coalesce($4::text[], timers) END
+          WHERE tenant_id = $1 AND process_id = $2 AND owner = $3 RETURNING dirty`,
+          [tenantId, id, owner, installed],
+        );
+        if (installed && r.rows[0]?.dirty === false) return true;
+        // A newer definition committed during a schedule call, or a late reply outlived our lease.
+        await queueStarts(c, id, tenantId);
+        return false;
+      });
+    },
+    async latestVersion(entity, id, tenantId, activeOnly = false) {
+      live();
+      const r = await pool.query(
+        `SELECT data FROM ${S}.rf_entity WHERE entity = $1 AND data->>$2 = $3 AND data->>'tenantId' = $4 AND (NOT $5::boolean OR data->>'state' = 'ACTIVE') ORDER BY (data->>'version')::int DESC LIMIT 1`,
+        [entity, VERSIONED[entity], id, tenantId, activeOnly],
+      );
       return r.rows[0]?.data;
     },
     async search(entity, query, compileOptions) {
@@ -921,10 +985,12 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
         return next;
       });
     },
-    async replaceStartSubscriptions(bpmnProcessId, tenantId, list) {
+    async replaceStartSubscriptions(bpmnProcessId, tenantId, list, owner) {
       for (const s of list) checkStart(s, bpmnProcessId, tenantId);
       await tx(async (c) => {
+        await boundLocks(c);
         await lockProcess(c, tenantId, bpmnProcessId);
+        if (owner) await renewStarts(c, bpmnProcessId, tenantId, owner);
         const now = clock();
         const old = await c.query(`DELETE FROM ${S}.rf_start WHERE tenant_id = $1 AND bpmn_process_id = $2 RETURNING data`, [tenantId, bpmnProcessId]);
         for (const { data } of old.rows)

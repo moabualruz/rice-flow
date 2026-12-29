@@ -197,16 +197,15 @@ export class Run {
   // DRG.
 
   /** Evaluates a decision, recording a trace with its own errors and matched rules. */
-  decision(ref: ElementRef): FeelValue {
+  decision(ref: ElementRef, dependency = false): FeelValue {
     const k = key(ref);
     if (this.overrides.has(k)) return this.overrides.get(k) as FeelValue;
     if (this.memo.has(k)) return this.memo.get(k) as FeelValue;
     const element = this.element(ref) as Element<'decision'>;
-    const given = this.inputFor(ref.namespace);
-    if (given.has(element.name)) {
-      const value = given.get(element.name) as FeelValue;
-      this.memo.set(k, value);
-      return value;
+    // A required decision may be supplied as an input (TCK 1162). Always evaluate the requested decision.
+    if (dependency) {
+      const given = this.inputFor(ref.namespace);
+      if (given.has(element.name)) return given.get(element.name) as FeelValue;
     }
     if (this.active.has(k)) return this.error(`decision ${element.name} depends on itself`);
     this.active.add(k);
@@ -257,7 +256,7 @@ export class Run {
       entries.set(name, value);
       scope.set(prefix, context(entries));
     };
-    for (const ref of requires) put(ref, this.element(ref).kind === 'inputData' ? this.inputData(ref) : this.decision(ref));
+    for (const ref of requires) put(ref, this.element(ref).kind === 'inputData' ? this.inputData(ref) : this.decision(ref, true));
     for (const ref of knowledge) put(ref, this.invocable(ref));
     return scope;
   }
@@ -548,6 +547,7 @@ export class Run {
       const r = outputOf(rule);
       if (r === undefined) return null;
       results.push(r);
+      if (table.hitPolicy === 'FIRST') break;
     }
     const defaults = (): FeelValue => {
       if (!table.outputs.some((o) => o.defaultValue)) return null;

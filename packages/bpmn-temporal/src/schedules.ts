@@ -2,7 +2,7 @@
 // `upsertTimerStartSchedule` for each timer start event of a newly deployed version; a redeploy replaces the spec and
 // action in place, so the schedule id stays stable per process and start event.
 import type { Client, ScheduleOptions, ScheduleOptionsStartWorkflowAction, ScheduleSpec } from '@temporalio/client';
-import { ScheduleAlreadyRunning, ScheduleOverlapPolicy } from '@temporalio/client';
+import { ScheduleNotFoundError, ScheduleOverlapPolicy, WorkflowExecutionAlreadyStartedError } from '@temporalio/client';
 import { DEFAULT_TENANT } from './activities.js';
 import { TIMER_START_WORKFLOW } from './definitions.js';
 import type { TimerStartInput } from './workflow/timer-start.js';
@@ -116,7 +116,7 @@ export function timerStartScheduleOptions(
   return {
     scheduleId,
     spec,
-    action: { type: 'startWorkflow', workflowType: TIMER_START_WORKFLOW, workflowId: scheduleId, taskQueue, args: [launch] },
+    action: { type: 'startWorkflow', workflowType: TIMER_START_WORKFLOW, workflowId: scheduleId, taskQueue, args: [launch], memo: { timer: JSON.stringify(timer) } },
     // Camunda starts one instance per tick whether or not earlier ones are still running.
     policies: { overlap: ScheduleOverlapPolicy.ALLOW_ALL },
     state: { ...(remainingActions === undefined ? {} : { remainingActions }), ...(triggerImmediately ? { triggerImmediately } : {}) },
@@ -126,14 +126,38 @@ export function timerStartScheduleOptions(
 /** Create the schedule, or replace spec, action and action limit of the existing one (a redeploy). */
 export async function upsertTimerStartSchedule(client: Client, input: TimerStartScheduleInput): Promise<'created' | 'updated'> {
   const options = timerStartScheduleOptions(input);
-  try {
-    await client.schedule.create(options);
-    return 'created';
-  } catch (error) {
-    if (!(error instanceof ScheduleAlreadyRunning)) throw error;
+  const handle = client.schedule.getHandle(options.scheduleId);
+  const previous = await handle.describe().catch((error) => {
+    if (!(error instanceof ScheduleNotFoundError)) throw error;
+    return undefined;
+  });
+  // Older schedules only stored the immutable definition and event in the launch arguments.
+  const launch = previous?.action.args?.[0] as TimerStartInput | undefined;
+  if (
+    launch?.definitionKey === input.definitionKey &&
+    launch.irSha256 === input.irSha256 &&
+    (previous?.action.memo?.timer === undefined || previous.action.memo.timer === options.action.memo?.timer)
+  ) {
+    return 'updated';
   }
   const { triggerImmediately, ...state } = options.state ?? {};
-  const handle = client.schedule.getHandle(options.scheduleId);
+  if (triggerImmediately) {
+    // Start before recording the new action. A lost response retries the same launcher, even after completion.
+    try {
+      await client.workflow.start(TIMER_START_WORKFLOW, {
+        workflowId: `${options.scheduleId}:once:${input.definitionKey}`,
+        workflowIdReusePolicy: 'REJECT_DUPLICATE',
+        taskQueue: input.taskQueue,
+        args: options.action.args,
+      });
+    } catch (error) {
+      if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;
+    }
+  }
+  if (!previous) {
+    await client.schedule.create({ ...options, state });
+    return 'created';
+  }
   await handle.update((previous) => ({
     ...previous,
     spec: options.spec,
@@ -141,8 +165,6 @@ export async function upsertTimerStartSchedule(client: Client, input: TimerStart
     policies: { ...previous.policies, overlap: ScheduleOverlapPolicy.ALLOW_ALL },
     state: { ...previous.state, remainingActions: undefined, ...state },
   }));
-  // A redeployed date that is already due fires now, as on create.
-  if (triggerImmediately) await handle.trigger();
   return 'updated';
 }
 

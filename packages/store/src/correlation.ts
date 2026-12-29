@@ -134,7 +134,7 @@ export interface CorrelationTable {
   /** The workflow refused the delivery: close its subscription, then re-route or re-buffer. */
   reject(deliveryId: Key): Promise<Delivery | undefined>;
   /** Replace a process's start subscriptions on deployment of a new latest version. */
-  replaceStartSubscriptions(bpmnProcessId: string, tenantId: string, starts: readonly StartSubscription[]): Promise<void>;
+  replaceStartSubscriptions(bpmnProcessId: string, tenantId: string, starts: readonly StartSubscription[], owner?: string): Promise<void>;
   signalTargets(name: string, tenantId: string): Promise<SignalTargets>;
   /** The instance started by a keyed message start ended: allow the next start, which may come from the buffer. */
   releaseStart(processInstanceKey: Key): Promise<Delivery | undefined>;

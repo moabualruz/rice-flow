@@ -2,6 +2,24 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
+## Unreleased
+
+The store gets migration 4 (`pending-start-registrations`), a new table; old rows stay as they are.
+
+- `runtime-services`: a message start that is repeated after its process ended does not run the process again.
+- `runtime-services`, `store`: an older deployment that finishes late no longer takes back the start events of a newer one, and a registration of
+  start events that was interrupted is finished by the server.
+- `bpmn-temporal`: a timer start that is deployed again unchanged keeps its schedule and the rest of its cycle, and an overdue one starts once.
+- `runtime-services`: a timer cycle that cannot be scheduled is refused at deployment.
+- `dmn`, `runtime-services`: a decision asked for by its id is that decision, also when another one has the same name. A decision with a decision
+  service in its requirements uses the result of the service and is in the history.
+- `runtime-services`: a message that one process accepted counts as delivered when another process did not take it. A failed connection is an error.
+- `runtime-services`: a conditional start whose condition fails is an error with the process and the element, and nothing starts. A variable that the
+  request does not carry means that the condition is not met, as before.
+- `api`: a number that would change its value is refused with 400 and its path. Before, it was rounded.
+- `dmn`: a rule with too many or too few entries is refused. With the hit policy FIRST only the output of the first rule is evaluated.
+- `interchange`: text between the elements of an extension keeps its place.
+
 ## 0.1.5
 
 `interchange` is 0.1.1; `camunda` is 0.1.2; `dmn` and `store` are 0.1.3; `runtime-services` and `api` are 0.1.4. All others stay as they are in 0.1.4.

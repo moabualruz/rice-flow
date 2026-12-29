@@ -29,7 +29,15 @@ import type { JobInsert, JobOutcome, JobRow, JobTable, PendingOutcome } from '..
 import { assertKey, assertKeyCount, compareKeys, FIRST_KEY, type Key, type KeyBlock, makeBlock } from '../keys.js';
 import type { ApplyContext, ProjectionRecord, RowWrite } from '../records.js';
 import { rowKey, validateRow } from '../rows.js';
-import { DEFAULT_CLAIM_POLL_MS, DEFAULT_DELIVERY_LEASE_MS, DEFAULT_START_KEY_BLOCK, type ProjectionStore, type RiceFlowStore, type StoreOptions } from '../store.js';
+import {
+  DEFAULT_CLAIM_POLL_MS,
+  DEFAULT_DELIVERY_LEASE_MS,
+  DEFAULT_START_KEY_BLOCK,
+  type ProjectionStore,
+  type RiceFlowStore,
+  START_LEASE_MS,
+  type StoreOptions,
+} from '../store.js';
 import { createMemorySearch, createTables, table } from './search.js';
 
 export { createMemorySearch, createTables } from './search.js';
@@ -88,6 +96,17 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
   };
   const put = <E extends Entity>(entity: E, key: string, row: EntityRow<E>) => table(tables, entity).set(key, row as EntityRow<Entity>);
 
+  const registrations = new Map<string, { bpmnProcessId: string; tenantId: string; dirty: boolean; owner?: string; until: number; timers?: readonly string[] }>();
+  function queueStarts(bpmnProcessId: string, tenantId: string) {
+    const key = JSON.stringify([tenantId, bpmnProcessId]);
+    registrations.set(key, { bpmnProcessId, tenantId, until: 0, ...registrations.get(key), dirty: true });
+  }
+  function renewStarts(bpmnProcessId: string, tenantId: string, owner: string) {
+    const item = registrations.get(JSON.stringify([tenantId, bpmnProcessId]));
+    if (item?.owner !== owner || item.dirty || item.until <= clock()) throw new StoreError('conflict', 'start registration superseded');
+    item.until = clock() + START_LEASE_MS;
+    return item;
+  }
   const projections: ProjectionStore = {
     async apply(records: readonly ProjectionRecord[], context: ApplyContext) {
       live();
@@ -119,6 +138,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       }
       for (const g of groups) {
         const [entity, id, tenantId] = JSON.parse(g) as [Entity, string, string];
+        if (entity === 'processDefinition') queueStarts(id, tenantId);
         const idField = VERSIONED[entity] as string;
         const members = [...table(tables, entity).entries()].filter(
           ([, r]) => (r as Record<string, unknown>)[idField] === id && (r as Record<string, unknown>).tenantId === tenantId,
@@ -127,13 +147,46 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
         for (const [k, r] of members) table(tables, entity).set(k, { ...r, latest: Number((r as Record<string, unknown>).version) === top } as EntityRow<Entity>);
       }
     },
-    async latestVersion(entity, id, tenantId) {
+    async pendingStarts() {
+      live();
+      return [...registrations.values()].filter((r) => (r.dirty || r.owner) && r.until <= clock()).map(({ bpmnProcessId, tenantId }) => ({ bpmnProcessId, tenantId }));
+    },
+    async claimStarts(bpmnProcessId, tenantId) {
+      live();
+      const key = JSON.stringify([tenantId, bpmnProcessId]);
+      if ((registrations.get(key)?.until ?? 0) > clock()) return undefined;
+      const owner = randomUUID();
+      registrations.set(key, { bpmnProcessId, tenantId, owner, dirty: false, until: clock() + START_LEASE_MS, timers: registrations.get(key)?.timers });
+      return owner;
+    },
+    async renewStarts(bpmnProcessId, tenantId, owner, timers = []) {
+      live();
+      const item = renewStarts(bpmnProcessId, tenantId, owner);
+      item.timers = [...new Set([...(item.timers ?? []), ...timers])];
+      return item.timers;
+    },
+    async finishStarts(bpmnProcessId, tenantId, owner, installed) {
+      live();
+      const key = JSON.stringify([tenantId, bpmnProcessId]);
+      const item = registrations.get(key);
+      if (item?.owner === owner) {
+        item.owner = undefined;
+        item.until = 0;
+        if (installed && !item.dirty) {
+          item.timers = installed;
+          return true;
+        }
+      }
+      queueStarts(bpmnProcessId, tenantId);
+      return false;
+    },
+    async latestVersion(entity, id, tenantId, activeOnly) {
       live();
       const idField = VERSIONED[entity] as string;
       let best: Record<string, unknown> | undefined;
       for (const r of table(tables, entity).values()) {
         const row = r as Record<string, unknown>;
-        if (row[idField] === id && row.tenantId === tenantId && (!best || Number(row.version) > Number(best.version))) best = row;
+        if ((!activeOnly || row.state === 'ACTIVE') && row[idField] === id && row.tenantId === tenantId && (!best || Number(row.version) > Number(best.version))) best = row;
       }
       return best as never;
     },
@@ -564,7 +617,8 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       cleanup(d.delivery.message.messageKey, now);
       return next;
     },
-    async replaceStartSubscriptions(bpmnProcessId, tenantId, list) {
+    async replaceStartSubscriptions(bpmnProcessId, tenantId, list, owner) {
+      if (owner) renewStarts(bpmnProcessId, tenantId, owner);
       live();
       for (const s of list) checkStart(s, bpmnProcessId, tenantId);
       const now = clock();

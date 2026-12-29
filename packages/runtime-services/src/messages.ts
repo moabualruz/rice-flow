@@ -12,7 +12,7 @@
 
 import type { EngineOptions, JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
 import { DEFAULT_TENANT } from '@moabualruz/rice-flow-bpmn-temporal';
-import type { Delivery, RiceFlowStore } from '@moabualruz/rice-flow-store';
+import { type Delivery, primaryDelivery, type RiceFlowStore } from '@moabualruz/rice-flow-store';
 import type { ProcessInstanceGateway } from './ports.js';
 
 export interface PublishRequest {
@@ -146,15 +146,13 @@ export function createMessageRouter(options: MessageRouterOptions): MessageRoute
     return undefined;
   }
 
-  async function dispatchAll(deliveries: readonly Delivery[]): Promise<void> {
-    await Promise.all(
-      deliveries.map((d) =>
-        dispatch(d).catch((error) => {
-          // The delivery stays pending under its lease; a sweep carries it again.
-          options.onError?.(error, d);
-        }),
-      ),
-    );
+  async function dispatchAll(deliveries: readonly Delivery[]) {
+    const results = await Promise.allSettled(deliveries.map(dispatch));
+    // Failed deliveries stay pending under their leases for a sweep.
+    results.forEach((result, i) => {
+      if (result.status === 'rejected') options.onError?.(result.reason, deliveries[i]);
+    });
+    return results;
   }
 
   return {
@@ -177,12 +175,14 @@ export function createMessageRouter(options: MessageRouterOptions): MessageRoute
       const tenantId = request.tenantId ?? DEFAULT_TENANT;
       const result = await store.correlation.correlate({ name: request.name, correlationKey: request.correlationKey ?? '', tenantId, variables: request.variables ?? {} });
       if (!result) throw new NotCorrelatedError();
-      const others = result.deliveries.filter((d) => d.deliveryId !== result.primary.deliveryId);
-      // The response reports the target that actually accepted (a rejection re-routes within the process); others go
-      // out in parallel and fall back to the sweep.
-      const [accepted] = await Promise.all([dispatch(result.primary), dispatchAll(others)]);
-      if (!accepted) throw new NotCorrelatedError();
-      const target = accepted.target;
+      const results = await dispatchAll(result.deliveries);
+      const accepted = results.flatMap((r) => (r.status === 'fulfilled' && r.value ? [r.value] : []));
+      if (!accepted.length) {
+        const failed = results.find((r) => r.status === 'rejected');
+        if (failed) throw failed.reason;
+        throw new NotCorrelatedError();
+      }
+      const target = primaryDelivery(accepted).target;
       return {
         tenantId,
         messageKey: result.messageKey,

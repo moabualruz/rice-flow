@@ -115,6 +115,7 @@ function foreignElement(ctx: ReadContext, el: El, parentScope: Scope): XmlForeig
     attributes: foreignAttributes(ctx, props, scope),
     children,
     ...(typeof el.$body === 'string' ? { text: el.$body } : {}),
+    ...(el.$body && el.$childOffsets ? { childOffsets: el.$childOffsets } : {}),
   };
 }
 

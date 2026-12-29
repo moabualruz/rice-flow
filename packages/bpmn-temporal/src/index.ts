@@ -19,6 +19,7 @@ export function processInstanceStartOptions(
   return {
     workflowType: PROCESS_INSTANCE_WORKFLOW,
     workflowId: processInstanceWorkflowId(input.keyBlock.start),
+    workflowIdReusePolicy: 'REJECT_DUPLICATE',
     taskQueue: options.taskQueue,
     args: [input],
     ...(options.searchAttributes === false || input.searchAttributes === false

@@ -231,3 +231,80 @@ test('createDmnDecisionEvaluator evaluates deployed DMN tables including request
   assert.equal(full.matchedRules[0].ruleId, 'r1');
   assert.equal(full.matchedRules[0].ruleIndex, 1);
 });
+
+test('reversed registration after two commits leaves starts on the latest active version', async () => {
+  const h = makeHarness();
+  const { write } = h.store.projections;
+  let latest;
+  h.store.projections.write = async (...args) => {
+    await write(...args);
+    h.store.projections.write = write;
+    latest = (await h.deployments.deploy({ resources: [fixture('order-v2.bpmn')] })).deployments[0].processDefinition;
+  };
+  await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] });
+  await h.router.publish({ name: 'paid', correlationKey: 'o-1' });
+  assert.deepEqual(
+    [h.calls.starts.at(-1).start.definitionKey, ...[...h.calls.schedules.values()].map((s) => s.definitionKey)],
+    [latest.processDefinitionKey, latest.processDefinitionKey],
+  );
+});
+
+test('unsupported timer is rejected before any deployment or start changes', async () => {
+  const h = makeHarness();
+  await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] });
+  const invalid = fixture('order-v2.bpmn');
+  invalid.content = invalid.content.replace('R/2026-01-01T00:00:00Z/PT1H', 'R/P5M');
+  await assert.rejects(
+    h.deployments.deploy({ resources: [invalid] }),
+    (error) => error instanceof DeploymentError && error.diagnostics.some((d) => d.code === 'deploy.timer-start' && d.element === 'hourly' && /divide the year/.test(d.message)),
+  );
+  assert.equal((await h.store.projections.latestVersion('processDefinition', 'order', '<default>')).version, 1);
+  assert.equal(h.calls.scheduleOps.length, 1);
+});
+
+test('a failed registration stays pending for recovery after commit', async () => {
+  const h = makeHarness();
+  const { set } = h.calls.schedules;
+  h.calls.schedules.set = () => {
+    throw new Error('unavailable');
+  };
+  await assert.rejects(h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] }), /unavailable/);
+  h.calls.schedules.set = set;
+  await h.deployments.retryPendingStarts();
+  assert.equal(h.calls.schedules.size, 1);
+  await h.deployments.retryPendingStarts();
+  assert.equal(h.calls.scheduleOps.length, 2);
+});
+
+test('an expired registration cannot overwrite a newer subscription after reading the old definition', async () => {
+  const h = makeHarness();
+  const { replaceStartSubscriptions } = h.store.correlation;
+  let latest;
+  h.store.correlation.replaceStartSubscriptions = async (...args) => {
+    h.store.correlation.replaceStartSubscriptions = replaceStartSubscriptions;
+    h.clock.advance(31_000);
+    latest = (await h.deployments.deploy({ resources: [fixture('order-v2.bpmn')] })).deployments[0].processDefinition;
+    await replaceStartSubscriptions(...args);
+  };
+  await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] });
+  await h.router.publish({ name: 'paid', correlationKey: 'o-1' });
+  assert.equal(h.calls.starts[0].start.definitionKey, latest.processDefinitionKey);
+  assert.deepEqual(
+    [...h.calls.schedules.values()].map((s) => s.definitionKey),
+    [latest.processDefinitionKey],
+  );
+});
+
+test('a lagging schedule list cannot hide a previous timer on redeployment', async () => {
+  const h = makeHarness();
+  await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] });
+  const schedules = h.calls.schedules;
+  const { values } = schedules;
+  schedules.values = () => [][Symbol.iterator]();
+  await h.deployments.deploy({ resources: [fixture('order-v2.bpmn')] });
+  schedules.values = values;
+  assert.deepEqual(
+    [...schedules.values()].map((s) => s.startEvent),
+    ['hourly'],
+  );
+});

@@ -7,6 +7,7 @@
 //
 // A schema describes one request shape; `bind` returns the bound value with nulls removed or throws the first error in
 // document order.
+import { parseRequestJson } from '../http.js';
 import { bindingError } from './problem.js';
 
 export type Schema =
@@ -38,12 +39,7 @@ const FILTER_OPERATORS = ['$eq', '$neq', '$exists', '$in', '$notIn', '$like', '$
 const cannotParse = (path: string) => bindingError(`Request property [${path}] cannot be parsed`);
 
 export function parseJson(raw: Buffer): unknown {
-  if (raw.length === 0) return undefined;
-  try {
-    return JSON.parse(raw.toString('utf8'));
-  } catch {
-    throw bindingError('Failed to read request');
-  }
+  return parseRequestJson(raw, 'Failed to read request');
 }
 
 function scalar(schema: Schema, value: unknown, path: string, name: string): unknown {
