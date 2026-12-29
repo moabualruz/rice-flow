@@ -2,7 +2,14 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
-## Unreleased
+## 0.1.7
+
+`bpmn-temporal` is 0.1.4; `store` is 0.1.5; `runtime-services` and `api` are 0.1.6. All others stay as they are in 0.1.6.
+
+Replace the four together, workers and API servers alike. The store runs migrations 5 to 8 on its first start: indexes for large
+stores, a list of canceled jobs and a table of reserved starts. No row is lost. The first start takes longer on a large store.
+
+Known: the two faults named in 0.1.4 are still open.
 
 - `store`: projected cancellations close jobs even if registration arrives later (migration 7).
 - `bpmn-temporal`: open jobs keep their keys and use the new element ids after migration.
@@ -16,7 +23,6 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 - Repeating subscriptions take buffered messages in order, including messages sent before the subscription opened.
 - Clock pins and resets apply across servers. Workflows ignore older clock revisions.
 - Definition deletion checks the primary store again on completion and repeated deletion.
-
 - `runtime-services`: a failed handover waits for the next pass. Other jobs still reach their workflows in this pass.
 - `runtime-services`: effective variables include local values past the first 10,000 rows. Wait state searches read
   related rows in batches and count every match. Sequence flow history lists every taken flow in key order.
