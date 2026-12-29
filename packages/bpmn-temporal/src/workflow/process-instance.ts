@@ -254,8 +254,10 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     const runs = (carried?.runs ?? 0) + 1;
     const openJobs = new Map((carried?.jobs ?? []).map((j) => [j.jobKey, j]));
     const children = new Map<string, OpenChild>((carried?.children ?? []).map((c) => [c.request.childKey, c]));
-    let clockOffsetMs = carried?.clock?.offsetMs ?? input.clock?.offsetMs ?? 0;
-    let pinnedAtMs: number | null = carried?.clock?.pinnedAtMs ?? input.clock?.pinnedAtMs ?? null;
+    // As a whole: null in the carried clock means that it was set back to real time.
+    const clock = carried?.clock ?? input.clock;
+    let clockOffsetMs = clock?.offsetMs ?? 0;
+    let pinnedAtMs: number | null = clock?.pinnedAtMs ?? null;
     const nowMs = () => (pinnedAtMs !== null ? pinnedAtMs : Date.now() + clockOffsetMs);
 
     const queue: QueueItem[] = [];

@@ -561,6 +561,28 @@ test('setClock pins workflow time and fires due timers', async () => {
   assert.equal(res.outcome, 'completed');
 });
 
+test('a clock that was set back to real time stays so in the next run', async () => {
+  const due = Date.parse('2026-03-01T09:00:00Z');
+  const ir = await compileProcess(
+    `<process id="clock-reset" isExecutable="true">
+      <startEvent id="start" />
+      <intermediateCatchEvent id="wait">
+        <timerEventDefinition><timeDate>2026-03-01T09:00:00Z</timeDate></timerEventDefinition>
+      </intermediateCatchEvent>
+      <endEvent id="end" />
+      ${flow(['start', 'wait', 'end'])}
+    </process>`,
+  );
+  const { handle } = await h.start(ir, {}, { clock: { pinnedAtMs: Date.parse('2026-01-01T00:00:00Z') } });
+  await until(async () => (await handle.query(stateQuery)).engine.status === 'active');
+  await handle.executeUpdate(setClock, { args: [{ inputId: 'clk-reset', pinnedAtMs: null, offsetMs: due - Date.now() - 12_000 }] });
+  await pump(handle, 260, 'noise-clock');
+  await until(async () => (await handle.query(stateQuery)).runs >= 2);
+  const ended = await Promise.race([handle.result(), new Promise((resolve) => setTimeout(resolve, 25_000).unref())]);
+  if (!ended) await handle.terminate();
+  assert.equal(ended?.outcome, 'completed', 'the timer never fired');
+});
+
 test('a step that needs more keys than its block gets them, also the first one', async () => {
   const ir = await compileProcess(
     `<process id="wide" isExecutable="true">
