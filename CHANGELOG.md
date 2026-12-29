@@ -23,6 +23,8 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 - `api`: `startUnifiedServer` indexes what a failed write to OpenSearch left behind, and its rounds no longer pile up when Temporal is slow.
 - `api`, `runtime-services`, `store`: a job activation ends when its client hangs up. Before, the wait went on until `requestTimeout`, took the next
   job for a worker that was gone, and held it until its timeout. `JobTable.claim` and `JobService.activate` take a `signal`.
+- `store`: OpenSearch results that lack a shard or ran out of time are a failure. Before, they passed as the whole result. A refused read is no longer
+  a missing document, and a refused refresh or drop is reported.
 
 ## 0.1.3
 

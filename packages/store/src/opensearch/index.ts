@@ -217,12 +217,21 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
     return { status: response.status, json };
   }
 
+  /** A request whose refusal (4xx) is a failure like any other. */
+  async function demand(method: string, path: string): Promise<void> {
+    const r = await call(method, path);
+    if (r.status >= 400) throw new StoreError('unavailable', `OpenSearch ${method} ${path} answered ${r.status}`);
+  }
+
   async function search(entity: Entity, body: Json): Promise<Json> {
     const r = await call('POST', `/${index(entity)}/_search`, body);
     if (r.status >= 400) {
       const reason = JSON.stringify((r.json.error as Json | undefined)?.root_cause ?? r.json.error ?? r.json).slice(0, 300);
       throw new StoreError(r.status === 400 ? 'invalid-query' : 'unavailable', `OpenSearch search failed: ${reason}`);
     }
+    // OpenSearch answers 200 with what it found when shards fail or time runs out: that is not the whole result.
+    const shards = r.json._shards as { failed?: number } | undefined;
+    if (shards?.failed !== 0 || r.json.timed_out === true) throw new StoreError('unavailable', `OpenSearch search failed: incomplete answer from ${index(entity)}`);
     return r.json;
   }
 
@@ -463,7 +472,7 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
       }
     },
     async drop() {
-      await call('DELETE', `/${prefix}-*`);
+      await demand('DELETE', `/${prefix}-*`);
     },
     async upsert(rows) {
       if (rows.length === 0) return;
@@ -484,7 +493,7 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
       );
     },
     async refresh() {
-      await call('POST', `/${prefix}-*/_refresh`);
+      await demand('POST', `/${prefix}-*/_refresh`);
     },
     async search<E extends Entity>(entity: E, query: NormalizedQuery): Promise<BackendPage<E>> {
       const [result, n] = await Promise.all([search(entity, await body(entity, query)), query.page.mode === 'offset' ? Promise.resolve(-1) : count(entity, query)]);
@@ -495,7 +504,8 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
     },
     async get<E extends Entity>(entity: E, key: string) {
       const r = await call('GET', `/${index(entity)}/_doc/${encodeURIComponent(key)}`);
-      if (r.status === 404) return undefined;
+      if (r.status === 404 && r.json.found === false) return undefined;
+      if (r.status >= 400) throw new StoreError('unavailable', `OpenSearch could not read a document of ${index(entity)}: ${r.status}`);
       return (r.json._source as { row: EntityRow<E> } | undefined)?.row;
     },
     async rank<E extends Entity>(entity: E, query: RankedTextQuery): Promise<RankedHit<E>[]> {
