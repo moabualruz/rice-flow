@@ -2,7 +2,14 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
-## Unreleased
+## 0.1.4
+
+`store` is 0.1.2; `runtime-services` and `api` are 0.1.3. All others stay as they are in 0.1.3.
+
+The versions before have these faults, so every server should move to this one. Replace the three together.
+
+Known: a decision that waits for a replacement worker of `decision-engine` is answered only with the next evaluation when that worker does not start; the
+results of a batch operation are written at its end, so a batch stays `ACTIVE` when the server stops in between.
 
 - `store`: a restart of PostgreSQL no longer ends the process. An idle connection that was lost is replaced by the next query; `onConnectionError` reports it.
 - `store`: a pool that was given host, user and password one by one works. Before, the store could not allocate a key with it.
