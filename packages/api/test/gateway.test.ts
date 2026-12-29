@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import { createMemoryStore } from '@moabualruz/rice-flow-store/memory';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { GrpcCode } from '../src/errors.ts';
 import {
   camundaModule,
   composeOpenApi,
@@ -238,6 +241,80 @@ describe('composed OpenAPI 3.1 document', () => {
     } finally {
       await gw.close();
       await store.close();
+    }
+  });
+});
+
+describe('what is not the fault of the caller', () => {
+  test('a login server that does not deliver its keys is an outage, not an invalid token', async () => {
+    const { privateKey, publicKey } = await generateKeyPair('ES256');
+    const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'ES256' };
+    let answer: () => [number, string] = () => [503, 'down'];
+    const keys = createServer((_req, res) => {
+      const [status, body] = answer();
+      res.statusCode = status;
+      res.setHeader('content-type', 'application/json');
+      res.end(body);
+    });
+    await new Promise<void>((resolve) => keys.listen(0, '127.0.0.1', resolve));
+    const jwksUrl = `http://127.0.0.1:${(keys.address() as AddressInfo).port}/keys`;
+    const sign = (expires: string) =>
+      new SignJWT({ roles: ['reader'] })
+        .setProtectedHeader({ alg: 'ES256', kid: 'k1' })
+        .setSubject('u')
+        .setIssuer('https://issuer.example')
+        .setAudience('rice-flow')
+        .setExpirationTime(expires)
+        .sign(privateKey);
+    const authenticator = () => createAuthenticator({ oidc: { issuer: 'https://issuer.example', audience: 'rice-flow', jwksUrl } });
+    try {
+      await assert.rejects(authenticator().authenticate(`Bearer ${await sign('1h')}`), { grpcCode: GrpcCode.UNAVAILABLE });
+      answer = () => [200, '{"sorry":true}'];
+      await assert.rejects(authenticator().authenticate(`Bearer ${await sign('1h')}`), { grpcCode: GrpcCode.UNAVAILABLE });
+      answer = () => [200, JSON.stringify({ keys: [jwk] })];
+      assert.equal((await authenticator().authenticate(`Bearer ${await sign('1h')}`)).subject, 'u');
+      await assert.rejects(authenticator().authenticate(`Bearer ${await sign('-1h')}`), { grpcCode: GrpcCode.UNAUTHENTICATED });
+      answer = () => [200, JSON.stringify({ keys: [] })];
+      await assert.rejects(authenticator().authenticate(`Bearer ${await sign('1h')}`), { grpcCode: GrpcCode.UNAUTHENTICATED });
+    } finally {
+      keys.close();
+    }
+    await assert.rejects(authenticator().authenticate(`Bearer ${await sign('1h')}`), { grpcCode: GrpcCode.UNAVAILABLE }, 'nobody listens');
+  });
+
+  test('an unexpected error reaches the operator, a refusal does not', async () => {
+    const seen: unknown[] = [];
+    const boom = new Error('boom');
+    const gateway = createGateway({
+      auth: { anonymous: { subject: 'dev', roles: ['admin'], namespaces: ['*'], tenants: ['*'] } },
+      onError: (error) => seen.push(error),
+      modules: [
+        {
+          name: 'broken',
+          routes: () => [
+            {
+              surface: 'rice-flow',
+              method: 'GET',
+              path: '/rice-flow/v1/broken',
+              operationId: 'broken',
+              auth: 'none',
+              handler: () => {
+                throw boom;
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const { port } = await gateway.listen();
+    try {
+      const broken = await fetch(`http://127.0.0.1:${port}/rice-flow/v1/broken`);
+      assert.equal(broken.status, 500);
+      assert.doesNotMatch(await broken.text(), /boom/, 'the caller learns no detail');
+      assert.equal((await fetch(`http://127.0.0.1:${port}/rice-flow/v1/unknown`)).status, 404);
+      assert.deepEqual(seen, [boom]);
+    } finally {
+      await gateway.close();
     }
   });
 });

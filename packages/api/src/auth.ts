@@ -3,8 +3,8 @@
 // sha256 digest; the gateway never stores key values). Both resolve to a Principal. Missing or unknown credentials fail
 // closed; anonymous access exists only when the configuration names an explicit anonymous principal.
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { createLocalJWKSet, createRemoteJWKSet, type JSONWebKeySet, type JWTPayload, type JWTVerifyGetKey, jwtVerify } from 'jose';
-import { unauthenticated } from './errors.js';
+import { createLocalJWKSet, createRemoteJWKSet, errors, type JSONWebKeySet, type JWTPayload, type JWTVerifyGetKey, jwtVerify } from 'jose';
+import { unauthenticated, unavailable } from './errors.js';
 import { isRole, type Principal, type Role } from './principal.js';
 
 export interface ApiKeyEntry {
@@ -75,6 +75,10 @@ export function principalFromClaims(payload: JWTPayload, oidc: Pick<OidcConfig, 
   };
 }
 
+/** The key set could not be read: no answer, not 200, or no key set. It says nothing about the token. */
+const KEY_SET_FAILURES = new Set([errors.JOSEError.code, errors.JWKSTimeout.code, errors.JWKSInvalid.code]);
+const keySetFailed = (error: unknown): boolean => !(error instanceof errors.JOSEError) || KEY_SET_FAILURES.has(error.code);
+
 const JWS = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
 export function createAuthenticator(config: AuthConfig): Authenticator {
@@ -108,7 +112,8 @@ export function createAuthenticator(config: AuthConfig): Authenticator {
             algorithms: oidc.algorithms ? [...oidc.algorithms] : undefined,
             clockTolerance: oidc.clockToleranceSeconds ?? 0,
           }));
-        } catch {
+        } catch (error) {
+          if (keySetFailed(error)) throw unavailable('the keys of the token issuer cannot be read');
           throw unauthenticated('invalid token');
         }
         return principalFromClaims(payload, oidc);

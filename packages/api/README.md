@@ -115,7 +115,8 @@ vendored under `vendor/temporalio-api` with its license and per-file sha256 in `
 - **OpenAPI**: the `/api/v1` operations of the pinned `openapi/openapiv3.yaml` become `generated/temporal-openapi.json`,
   with `Temporal` component and `Temporal_` operation id prefixes. The YAML and `metadata.go` are pinned by sha256 but not
   vendored, because they contain em dashes, which this repository refuses; the generator replaces them with hyphens.
-- `startUnifiedServer` starts the HTTP port and the gRPC port with one authenticator.
+- `startUnifiedServer` starts the HTTP port and the gRPC port with one authenticator. `onError` gets what fails behind the
+  requests; a worker that stopped does not start again, so a supervisor should restart the process then.
 
 ### Regenerating and bumping the pin
 
