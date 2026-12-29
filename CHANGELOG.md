@@ -14,6 +14,7 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 - `store`: a shortened preview ends with a whole character.
 - `store`: PostgreSQL uses indexed columns to filter by process instance and order by key (migration 5).
   A new version reads the highest version through its index (migration 6).
+- `bpmn-temporal`: a clock that was set back to real time stays so when a long instance goes on in a new run.
 
 ## 0.1.6
 
