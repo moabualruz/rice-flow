@@ -136,3 +136,25 @@ test('a retried decision evaluation reuses its evaluation key and rows', async (
   const rows = await h.store.projections.search('decisionInstance', {});
   assert.equal(rows.items.length, 1);
 });
+
+test('a retried message throw without a correlation key publishes once', async () => {
+  const h = makeHarness();
+  await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] });
+  const throwMessage = { processInstanceKey: '9', payload: { name: 'paid', variables: {} } };
+  await h.instances.publishMessage(throwMessage, 'wf/run/5');
+  await h.instances.publishMessage(throwMessage, 'wf/run/5');
+  assert.equal(h.calls.starts.length, 1, 'the retry started no second instance');
+  await h.instances.publishMessage(throwMessage, 'wf/run/6');
+  assert.equal(h.calls.starts.length, 2, 'the next throw is a message of its own');
+});
+
+test('a call activity starts no definition that is being deleted', async () => {
+  const h = makeHarness();
+  const { v1, v2 } = await deployed(h);
+  const draining = await h.store.projections.get('processDefinition', v2.processDefinitionKey);
+  await h.store.projections.write([{ entity: 'processDefinition', row: { ...draining, state: 'DRAINING' } }]);
+  const child = (binding) => ({ childKey: '7', processInstanceKey: '1', elementInstanceKey: '2', elementId: 'call', bpmnProcessId: 'order', binding });
+  const latest = await h.instances.prepareChild({ parentDefinitionKey: v1.processDefinitionKey, child: child({ mode: 'latest' }) });
+  assert.equal(latest.definitionKey, v1.processDefinitionKey);
+  await assert.rejects(h.instances.prepareChild({ parentDefinitionKey: v1.processDefinitionKey, child: child({ mode: 'version', version: 2 }) }), (e) => e.code === 'not-found');
+});

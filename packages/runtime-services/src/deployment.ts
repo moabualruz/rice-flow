@@ -362,7 +362,8 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
           const requestedMode = deployedOptions?.terminateEndEvent ?? 'complete';
           let key: string;
           let version: number;
-          if (currentFull && currentFull.irSha256 === process.ir.sha256 && currentMode === requestedMode) {
+          // A version that is being deleted goes with its last instance, so the same content becomes a new version.
+          if (currentFull && currentFull.state === 'ACTIVE' && currentFull.irSha256 === process.ir.sha256 && currentMode === requestedMode) {
             key = String(currentFull.processDefinitionKey);
             version = Number(currentFull.version);
           } else {

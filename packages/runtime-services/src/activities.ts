@@ -41,7 +41,8 @@ export function createInstanceActivities(options: { readonly store: RiceFlowStor
   const definitionRow = async (key: string) => (await store.projections.get('processDefinition', key)) as Record<string, unknown> | undefined;
 
   async function resolveCalled(bpmnProcessId: string, tenantId: string, binding: Binding, parentDeploymentKey: unknown): Promise<Record<string, unknown>> {
-    const filter: Record<string, unknown> = { processDefinitionId: bpmnProcessId, tenantId };
+    // Like the API: a definition that is being deleted starts nothing.
+    const filter: Record<string, unknown> = { processDefinitionId: bpmnProcessId, tenantId, state: 'ACTIVE' };
     if (binding.mode === 'version') filter.version = binding.version;
     if (binding.mode === 'versionTag') filter.versionTag = binding.versionTag;
     const page = await store.projections.search('processDefinition', {
@@ -105,14 +106,17 @@ export function createInstanceActivities(options: { readonly store: RiceFlowStor
       const payload = (input.payload ?? {}) as { name?: unknown; correlationKey?: unknown; variables?: unknown; timeToLive?: unknown; messageId?: unknown };
       if (typeof payload.name !== 'string' || payload.name.length === 0) throw new StoreError('invalid-argument', 'a message throw needs a name');
       try {
-        await router.publish({
-          name: payload.name,
-          ...(payload.correlationKey !== undefined && payload.correlationKey !== null ? { correlationKey: String(payload.correlationKey) } : {}),
-          ...(typeof payload.timeToLive === 'number' ? { timeToLive: payload.timeToLive } : {}),
-          ...(typeof payload.messageId === 'string' ? { messageId: payload.messageId } : {}),
-          variables: (payload.variables ?? {}) as Record<string, never>,
-          tenantId: input.tenantId ?? DEFAULT_TENANT,
-        });
+        await router.publish(
+          {
+            name: payload.name,
+            ...(payload.correlationKey !== undefined && payload.correlationKey !== null ? { correlationKey: String(payload.correlationKey) } : {}),
+            ...(typeof payload.timeToLive === 'number' ? { timeToLive: payload.timeToLive } : {}),
+            ...(typeof payload.messageId === 'string' ? { messageId: payload.messageId } : {}),
+            variables: (payload.variables ?? {}) as Record<string, never>,
+            tenantId: input.tenantId ?? DEFAULT_TENANT,
+          },
+          operationId,
+        );
       } catch (error) {
         // A retried activity republishing its own message id finds the first one buffered: already done.
         if (!(error instanceof DuplicateMessageError)) throw error;

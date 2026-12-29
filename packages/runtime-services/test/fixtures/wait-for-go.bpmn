@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:modeler="http://camunda.org/schema/modeler/1.0" id="defs" targetNamespace="http://example.org/wait" modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.6.0">
+  <bpmn:message id="Msg_begin" name="begin" />
+  <bpmn:message id="Msg_go" name="go">
+    <bpmn:extensionElements>
+      <zeebe:subscription correlationKey="=order" />
+    </bpmn:extensionElements>
+  </bpmn:message>
+  <bpmn:signal id="Sig_all" name="all" />
+  <bpmn:process id="wait" isExecutable="true">
+    <bpmn:startEvent id="start">
+      <bpmn:outgoing>f1</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="d1" messageRef="Msg_begin" />
+    </bpmn:startEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="gate" />
+    <bpmn:eventBasedGateway id="gate">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+    </bpmn:eventBasedGateway>
+    <bpmn:sequenceFlow id="f2" sourceRef="gate" targetRef="go" />
+    <bpmn:sequenceFlow id="f3" sourceRef="gate" targetRef="all" />
+    <bpmn:intermediateCatchEvent id="go">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="d2" messageRef="Msg_go" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="all">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+      <bpmn:signalEventDefinition id="d3" signalRef="Sig_all" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:sequenceFlow id="f4" sourceRef="go" targetRef="end" />
+    <bpmn:sequenceFlow id="f5" sourceRef="all" targetRef="end" />
+    <bpmn:endEvent id="end">
+      <bpmn:incoming>f4</bpmn:incoming>
+      <bpmn:incoming>f5</bpmn:incoming>
+    </bpmn:endEvent>
+  </bpmn:process>
+</bpmn:definitions>
