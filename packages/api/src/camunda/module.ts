@@ -218,28 +218,54 @@ function deploymentItem(item: DeploymentItem): Record<string, unknown> {
   };
 }
 
+// Consume one whole parameter at a time so quoted values cannot introduce another parameter.
+function headerParameters(header: string): Map<string, string> {
+  const values = new Map<string, string>();
+  const parameter = /;[ \t]*([!#$%&'*+.^_`|~\w-]+)[ \t]*=[ \t]*(?:"((?:[^"\\\r\n]|\\[^\r\n])*)"|([!#$%&'*+.^_`|~\w-]+))[ \t]*(?=;|$)/y;
+  parameter.lastIndex = header.indexOf(';');
+  if (parameter.lastIndex < 0) return values;
+  while (parameter.lastIndex < header.length) {
+    const match = parameter.exec(header);
+    if (!match) throw bindingError('Invalid multipart header parameter.');
+    const key = match[1].toLowerCase();
+    if (values.has(key)) throw bindingError('Duplicate multipart header parameter.');
+    values.set(key, match[2] === undefined ? match[3] : match[2].replace(/\\(.)/gs, '$1'));
+  }
+  return values;
+}
+
 /** Splits a multipart/form-data body into parts (RFC 7578). */
 export function parseMultipart(body: Buffer, contentType: string | undefined): { name: string; filename?: string; content: Buffer }[] {
-  const boundary = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType ?? '');
+  const boundary = headerParameters(contentType ?? '').get('boundary');
   if (!boundary) throw bindingError("Required part 'resources' is not present.");
-  const delimiter = Buffer.from(`--${boundary[1] ?? boundary[2]}`);
+  const delimiter = Buffer.from(`--${boundary}`);
   const parts: { name: string; filename?: string; content: Buffer }[] = [];
-  let start = body.indexOf(delimiter);
-  while (start !== -1) {
-    const next = body.indexOf(delimiter, start + delimiter.length);
-    if (next === -1) break;
-    const section = body.subarray(start + delimiter.length, next);
+  const crlf = (offset: number) => body[offset] === 13 && body[offset + 1] === 10;
+  let start: number | undefined;
+  for (let at = body.indexOf(delimiter); at !== -1; at = body.indexOf(delimiter, at + delimiter.length)) {
+    if (at !== 0 && !crlf(at - 2)) continue;
+    let end = at + delimiter.length;
+    const closing = body[end] === 45 && body[end + 1] === 45;
+    if (closing) end += 2;
+    while (body[end] === 32 || body[end] === 9) end++;
+    if (!crlf(end) && !(closing && end === body.length)) continue;
+    if (start === undefined) {
+      if (closing) break;
+      start = end + 2;
+      continue;
+    }
+    const section = body.subarray(start, at - 2);
     const headerEnd = section.indexOf('\r\n\r\n');
     if (headerEnd !== -1) {
       const headers = section.subarray(0, headerEnd).toString('utf8');
-      const disposition = /content-disposition:[^\r\n]*/i.exec(headers)?.[0] ?? '';
-      const name = /\bname="([^"]*)"/i.exec(disposition)?.[1];
-      const filename = /\bfilename="([^"]*)"/i.exec(disposition)?.[1];
-      let content = section.subarray(headerEnd + 4);
-      if (content.subarray(-2).toString() === '\r\n') content = content.subarray(0, -2);
+      const disposition = headerParameters(/^content-disposition:[^\r\n]*/im.exec(headers)?.[0] ?? '');
+      const name = disposition.get('name');
+      const filename = disposition.get('filename');
+      const content = section.subarray(headerEnd + 4);
       if (name !== undefined) parts.push({ name, ...(filename !== undefined ? { filename } : {}), content });
     }
-    start = next;
+    if (closing) break;
+    start = end + 2;
   }
   return parts;
 }

@@ -40,7 +40,10 @@ export function createNamespaceMapper(config: NamespaceMappingConfig = {}): Name
     const tenant = tenantId ?? DEFAULT_TENANT;
     if (!TENANT_ID.test(tenant)) throw badRequest(`invalid tenant id`);
     if (tenant === DEFAULT_TENANT) return defaultNamespace;
-    return explicit.get(tenant) ?? `${prefix}${tenant}`;
+    const namespace = explicit.get(tenant) ?? `${prefix}${tenant}`;
+    const owner = reverse.get(namespace);
+    if (owner !== undefined && owner !== tenant) throw badRequest(`namespace ${namespace} is already mapped to tenant ${owner}, cannot map tenant ${tenant}`);
+    return namespace;
   };
 
   return {

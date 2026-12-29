@@ -22,7 +22,7 @@ import {
   list,
   literal,
 } from '@moabualruz/rice-flow-feel';
-import { parseTypeRef } from './typeref.js';
+import { itemKey, parseTypeRef } from './typeref.js';
 import type { CompiledDmn, CompiledElement, CompiledExpression, CompiledModel, DecisionTrace, DmnEnvironment, DmnResult, ElementRef } from './types.js';
 
 type Scope = Map<string, FeelValue>;
@@ -37,6 +37,7 @@ export class Run {
   private readonly functions = new Map<string, FeelFunction>();
   private readonly errorFrames: { errors: string[]; matched: string[] }[] = [{ errors: [], matched: [] }];
   private readonly registries = new Map<string, FeelTypeRegistry>();
+  private readonly typeOwners = new Map<string, CompiledModel>();
   /** Element values supplied instead of evaluated (decision service parameters). */
   private readonly overrides: Map<string, FeelValue>;
   private readonly active = new Set<string>();
@@ -49,6 +50,9 @@ export class Run {
     overrides?: Map<string, FeelValue>,
   ) {
     this.overrides = overrides ?? new Map();
+    for (const model of Object.values(compiled.models)) {
+      for (const key of Object.keys(model.types)) this.typeOwners.set(key, model);
+    }
   }
 
   // -------------------------------------------------------------------------------------------------------------
@@ -107,20 +111,29 @@ export class Run {
 
   /** The registry key of a type name used in a model. */
   typeKey(namespace: string, name: string): string | undefined {
-    if (name.includes('#')) return name;
+    if (this.typeOwners.has(name)) return name;
+    const lookup = (ns: string, local: string) => {
+      const types = this.model(ns).types;
+      const id = itemKey(ns, local);
+      if (Object.hasOwn(types, id)) return id;
+      // Previously compiled models stored qualified names as plain strings.
+      const old = `${ns}#${local}`;
+      return Object.hasOwn(types, old) ? old : undefined;
+    };
     const model = this.model(namespace);
-    if (model.types[`${namespace}#${name}`]) return `${namespace}#${name}`;
-    for (const imp of model.imports) if (imp.prefix === '' && this.model(imp.namespace).types[`${imp.namespace}#${name}`]) return `${imp.namespace}#${name}`;
+    const local = lookup(namespace, name);
+    if (local !== undefined) return local;
+    for (const imp of model.imports) {
+      if (imp.prefix !== '') continue;
+      const imported = lookup(imp.namespace, name);
+      if (imported !== undefined) return imported;
+    }
     const dot = name.indexOf('.');
     if (dot > 0) {
       const target = model.imports.find((i) => i.prefix === name.slice(0, dot))?.namespace;
-      if (target !== undefined && this.model(target).types[`${target}#${name.slice(dot + 1)}`]) return `${target}#${name.slice(dot + 1)}`;
+      if (target !== undefined) return lookup(target, name.slice(dot + 1));
     }
     return undefined;
-  }
-
-  private typeDef(typeKey: string) {
-    return this.model(typeKey.slice(0, typeKey.indexOf('#'))).types[typeKey];
   }
 
   /**
@@ -133,7 +146,7 @@ export class Run {
     if (!registry) {
       const resolve = (name: string) => {
         const k = this.typeKey(namespace, name);
-        return k === undefined ? undefined : this.typeDef(k)?.type;
+        return k === undefined ? undefined : this.typeOwners.get(k)?.types[k].type;
       };
       registry = constrained
         ? {
@@ -151,10 +164,11 @@ export class Run {
 
   /** Whether a value conforms to an item definition, its structure and its allowed values and type constraint. */
   private isInstance(typeKey: string, value: FeelValue): boolean {
-    const def = this.typeDef(typeKey);
-    if (!def) return false;
+    const owner = this.typeOwners.get(typeKey);
+    if (!owner) return false;
+    const def = owner.types[typeKey];
     if (value === null) return true;
-    const ns = typeKey.slice(0, typeKey.indexOf('#'));
+    const ns = owner.namespace;
     if (!conforms(value, def.type, this.registry(ns))) return false;
     const test = (program: FeelProgram, v: FeelValue) => this.feel.evaluate(program, this.feelEnv(new Map(), ns), v).value === true;
     if (def.allowedValues) {

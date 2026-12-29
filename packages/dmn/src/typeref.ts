@@ -1,8 +1,12 @@
 // typeRef parsing: a DMN typeRef is a FEEL type name (`number`, `date and time`), a generic FEEL type
 // (`list<number>`, `context<a: string>`, `range<date>`, `function<number> -> string`), an XML Schema alias the TCK uses
 // (`dateTime`, `dayTimeDuration`), an item definition name, or an imported item definition (`prefix.tPerson`). Item
-// definition names become `named` types keyed `<namespace>#<name>`, so one registry serves every model.
+// definition names become `named` types keyed by namespace and path, so one registry serves every model.
 import type { FeelType } from '@moabualruz/rice-flow-feel';
+
+export function itemKey(namespace: string, ...path: string[]): string {
+  return JSON.stringify([namespace, ...path]);
+}
 
 const BUILTIN: Record<string, FeelType> = {
   Any: { kind: 'any' },

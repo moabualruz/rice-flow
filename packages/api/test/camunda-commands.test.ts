@@ -6,7 +6,27 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { createMemoryStore } from '@moabualruz/rice-flow-store/memory';
-import { CamundaRejection, type CamundaRuntime, camundaModule, createGateway, type GoldenFixture, reasons } from '../src/index.ts';
+import { CamundaRejection, type CamundaRuntime, camundaModule, createGateway, type GoldenFixture, parseMultipart, reasons } from '../src/index.ts';
+
+describe('multipart deployments', () => {
+  test('only complete delimiter lines separate resources', () => {
+    const content = Buffer.from('data--ABC123\r\n--ABC123-final\r\n--ABC123--more\r\n');
+    const body = Buffer.concat([
+      Buffer.from('--ABC123\r\nContent-Disposition: form-data; name="resources"; filename="invoice--ABC123-final.bpmn"\r\n\r\n'),
+      content,
+      Buffer.from('\r\n--ABC123 \t\r\nContent-Disposition: form-data; name="tenantId"\r\n\r\nnorth\r\n--ABC123--\r\n'),
+    ]);
+    assert.deepEqual(parseMultipart(body, 'multipart/form-data; boundary=ABC123'), [
+      { name: 'resources', filename: 'invoice--ABC123-final.bpmn', content },
+      { name: 'tenantId', content: Buffer.from('north') },
+    ]);
+  });
+
+  test('quoted parameters preserve escaped quotes, backslashes and semicolons', () => {
+    const body = Buffer.from('--abc\r\nContent-Disposition: form-data; note="x; y\\\\"; name="resources"; filename="Bob\\"s approval.form"\r\n\r\n{}\r\n--abc--');
+    assert.deepEqual(parseMultipart(body, 'multipart/form-data; boundary="abc"'), [{ name: 'resources', filename: 'Bob"s approval.form', content: Buffer.from('{}') }]);
+  });
+});
 
 const fixture = (id: string) => JSON.parse(readFileSync(new URL(`./fixtures/camunda-8.10/${id}.json`, import.meta.url), 'utf8')) as GoldenFixture;
 const exchange = (id: string, name: string) => {

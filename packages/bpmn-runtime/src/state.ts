@@ -100,6 +100,15 @@ export function elementInstances(state: EngineState): ElementInstanceView[] {
   });
 }
 
+// A JSON round trip restores Object.prototype on every scope. Variable names can also be "__proto__".
+export function ownValue<T>(scope: Readonly<Record<string, T>> | undefined, name: string): T | undefined {
+  return scope && Object.hasOwn(scope, name) ? scope[name] : undefined;
+}
+
+export function setOwn<T>(scope: Record<string, T>, name: string, value: T): void {
+  Object.defineProperty(scope, name, { value, writable: true, enumerable: true, configurable: true });
+}
+
 // Variables visible from a scope (root first, inner scopes override), or the root scope's when no key is given.
 export function visibleVariables(state: EngineState, scopeKey?: string): JsonObject {
   const chain: string[] = [];
@@ -109,6 +118,6 @@ export function visibleVariables(state: EngineState, scopeKey?: string): JsonObj
     at = state.instances[at]?.parentKey ?? null;
   }
   const out: Record<string, Json> = {};
-  for (const key of chain.reverse()) for (const [name, v] of Object.entries(state.variables[key] ?? {})) out[name] = v.value;
+  for (const key of chain.reverse()) for (const [name, v] of Object.entries(state.variables[key] ?? {})) setOwn(out, name, v.value);
   return out;
 }

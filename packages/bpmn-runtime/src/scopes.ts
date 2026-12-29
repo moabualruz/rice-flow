@@ -4,6 +4,7 @@
 import { Run } from './engine.js';
 import { type Graph, graphOf } from './graph.js';
 import type { BpmnIr, IrElement, IrEvent, IrEventDefinition, IrFlow, IrSingleEventDefinition, IrSubProcess } from './ir.js';
+import { ownValue } from './state.js';
 import type { CompensationEntry, ElementInstanceState, EngineState, Json, JsonObject, LoopState, TriggerState } from './types.js';
 
 type Catch =
@@ -595,8 +596,8 @@ export class Engine extends Run {
       this.raise(instance, 'EXTRACT_VALUE_ERROR', v.message, { kind: 'complete', key: instance.key, ...(result ? { result } : {}) });
       return false;
     }
-    const counter = this.state.variables[instance.key]?.loopCounter?.value;
-    const current = this.state.variables[body.key]?.[loop.outputCollection]?.value;
+    const counter = ownValue(this.state.variables[instance.key], 'loopCounter')?.value;
+    const current = ownValue(this.state.variables[body.key], loop.outputCollection)?.value;
     const list = Array.isArray(current) ? [...(current as Json[])] : [];
     if (typeof counter === 'number') list[counter - 1] = v.value;
     this.setLocal(body.key, loop.outputCollection, list);
@@ -611,7 +612,7 @@ export class Engine extends Run {
       if (!leaveOnly) {
         const loop = 'loop' in element ? element.loop : undefined;
         if (loop?.kind === 'multiInstance' && loop.outputCollection) {
-          const value = this.state.variables[key]?.[loop.outputCollection]?.value ?? [];
+          const value = ownValue(this.state.variables[key], loop.outputCollection)?.value ?? [];
           this.propagate(instance.parentKey ?? this.state.processInstanceKey, { [loop.outputCollection]: value });
         }
       }

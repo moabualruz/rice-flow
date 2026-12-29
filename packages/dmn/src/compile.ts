@@ -5,7 +5,7 @@
 import type { FeelEvaluator, FeelProgram, FeelType } from '@moabualruz/rice-flow-feel';
 import type { DmnDecisionTable, DmnDefinitions, DmnDrgElement, DmnExpression, DmnHref, DmnItemDefinition } from '@moabualruz/rice-flow-interchange/dmn/types';
 import { canonicalJson, sha256Hex } from '@moabualruz/rice-flow-model';
-import { parseTypeRef } from './typeref.js';
+import { itemKey, parseTypeRef } from './typeref.js';
 import type { CompiledDmn, CompiledElement, CompiledExpression, CompiledModel, CompiledType, DmnDiagnostic, DmnDiagnostics, ElementRef } from './types.js';
 
 /** Problems that make a model unevaluable; the others surface as evaluation errors of the element concerned. */
@@ -85,7 +85,7 @@ class ModelCompiler {
   }
 
   compile(): CompiledModel {
-    for (const item of this.ctx.defs.itemDefinitions) this.itemDefinition(item, `${this.ns}#${item.name}`);
+    for (const item of this.ctx.defs.itemDefinitions) this.itemDefinition(item, [item.name]);
     for (const element of this.ctx.defs.drgElements) {
       if (element.kind === 'knowledgeSource') continue;
       const id = element.id ?? element.name;
@@ -111,15 +111,15 @@ class ModelCompiler {
 
   /** The registry key of an item definition name as written in this model (`tPerson` or `prefix.tPerson`). */
   resolveTypeName = (name: string): string | undefined => {
-    if (this.ctx.defs.itemDefinitions.some((d) => d.name === name)) return `${this.ns}#${name}`;
+    if (this.ctx.defs.itemDefinitions.some((d) => d.name === name)) return itemKey(this.ns, name);
     for (const [prefix, target] of this.ctx.prefixes) {
-      if (prefix === '' && this.all.get(target)?.defs.itemDefinitions.some((d) => d.name === name)) return `${target}#${name}`;
+      if (prefix === '' && this.all.get(target)?.defs.itemDefinitions.some((d) => d.name === name)) return itemKey(target, name);
     }
     const dot = name.indexOf('.');
     if (dot > 0) {
       const target = this.ctx.prefixes.find(([prefix]) => prefix === name.slice(0, dot))?.[1];
       const rest = name.slice(dot + 1);
-      if (target !== undefined && this.all.get(target)?.defs.itemDefinitions.some((d) => d.name === rest)) return `${target}#${rest}`;
+      if (target !== undefined && this.all.get(target)?.defs.itemDefinitions.some((d) => d.name === rest)) return itemKey(target, rest);
     }
     return undefined;
   };
@@ -129,7 +129,8 @@ class ModelCompiler {
     return parseTypeRef(text, this.resolveTypeName);
   }
 
-  private itemDefinition(item: DmnItemDefinition, key: string): void {
+  private itemDefinition(item: DmnItemDefinition, path: string[]): string {
+    const key = itemKey(this.ns, ...path);
     let base: FeelType;
     if (item.functionItem) {
       base = {
@@ -141,8 +142,7 @@ class ModelCompiler {
       base = {
         kind: 'context',
         fields: item.itemComponents.map((c) => {
-          const componentKey = `${key}.${c.name}`;
-          this.itemDefinition(c, componentKey);
+          const componentKey = this.itemDefinition(c, [...path, c.name]);
           return { name: c.name, type: { kind: 'named', name: componentKey } };
         }),
       };
@@ -169,6 +169,7 @@ class ModelCompiler {
       ...(item.isCollection ? { collection: true } : {}),
       ...(base.kind === 'named' ? { base: base.name } : {}),
     };
+    return key;
   }
 
   // -------------------------------------------------------------------------------------------------------------

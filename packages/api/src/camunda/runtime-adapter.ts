@@ -346,10 +346,10 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
         if (!item.variables) continue;
         variables ??= {};
         for (const [k, v] of Object.entries(item.variables)) {
-          if (k in variables && JSON.stringify(variables[k]) !== JSON.stringify(v)) {
+          if (Object.hasOwn(variables, k) && JSON.stringify(variables[k]) !== JSON.stringify(v)) {
             throw new CamundaRejection('ACTIVATE', 'INVALID_ARGUMENT', `Conflicting variable '${k}' across ad-hoc elements.`);
           }
-          (variables as Record<string, unknown>)[k] = v;
+          Object.defineProperty(variables, k, { value: v, writable: true, enumerable: true, configurable: true });
         }
       }
       const definition = await get('processDefinition', String(element.processDefinitionKey));

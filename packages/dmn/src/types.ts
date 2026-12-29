@@ -82,7 +82,7 @@ export interface CompiledModel {
   readonly name: string;
   /** Import prefix to imported namespace (DMN imports only). */
   readonly imports: readonly { readonly prefix: string; readonly namespace: string }[];
-  /** Item definitions by name (component types get synthesized names `Parent.component`). */
+  /** Item definitions keyed by namespace and path, one part per component. */
   readonly types: Readonly<Record<string, CompiledType>>;
   readonly elements: Readonly<Record<string, CompiledElement>>;
   /** Element id by name. */

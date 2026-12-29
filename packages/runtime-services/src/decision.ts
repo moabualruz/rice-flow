@@ -2,6 +2,7 @@
 // evaluator (plan contract C2) in an activity, so the result is recorded in history and replay never re-evaluates, then
 // write the Camunda decision instance rows. The evaluator is injected (rice-flow-dmn, U04).
 import type { Json, JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
+import type { DecisionActivityInput, DecisionActivityResult } from '@moabualruz/rice-flow-bpmn-temporal';
 import { createDmnEvaluator } from '@moabualruz/rice-flow-dmn';
 import {
   createFeelEvaluator,
@@ -17,37 +18,24 @@ import {
 import { parseDmn } from '@moabualruz/rice-flow-interchange';
 import type { DmnDecisionTable, DmnDefinitions } from '@moabualruz/rice-flow-interchange/dmn/types';
 import { type RiceFlowStore, type RowWrite, StoreError } from '@moabualruz/rice-flow-store';
+import { deploymentMembers } from './membership.js';
 import type { DecisionEvaluation, DecisionEvaluator } from './ports.js';
 
-export interface DecisionActivityInput {
-  readonly requestId: string;
-  readonly tenantId: string;
-  readonly decisionId: string;
-  /** `latest` (default) or a pinned decision definition key. */
-  readonly decisionDefinitionKey?: string;
-  readonly variables: JsonObject;
-  /** Workflow time (ISO 8601) the evaluation reads as now(). */
-  readonly now: string;
-  readonly processInstanceKey?: string | null;
-  readonly processDefinitionKey?: string | null;
-  readonly elementInstanceKey?: string | null;
-  readonly rootProcessInstanceKey?: string | null;
-  readonly businessId?: string | null;
-}
-
-export interface DecisionActivityResult {
-  readonly decisionEvaluationKey: string;
-  readonly output: Json;
-  /** Set when evaluation failed; the workflow raises a DECISION_EVALUATION_ERROR incident. */
-  readonly failure?: string;
-}
+export type { DecisionActivityInput, DecisionActivityResult };
 
 export function createDecisionActivity(options: { readonly store: RiceFlowStore; readonly evaluator?: DecisionEvaluator }) {
   const { store } = options;
   return async function decide(input: DecisionActivityInput): Promise<DecisionActivityResult> {
     if (!options.evaluator) throw new StoreError('unavailable', 'no DMN evaluator is configured');
-    const definition = input.decisionDefinitionKey
-      ? ((await store.projections.get('decisionDefinition', input.decisionDefinitionKey)) as Record<string, unknown> | undefined)
+    let key = input.decisionDefinitionKey;
+    if (!key && input.binding?.mode === 'deployment') {
+      const parent = input.processDefinitionKey ? await store.projections.get('processDefinition', input.processDefinitionKey) : undefined;
+      const members = await deploymentMembers(store, input.tenantId, parent?.deploymentKey);
+      key = members?.find((m) => m.decisionDefinition?.decisionDefinitionId === input.decisionId)?.decisionDefinition?.decisionDefinitionKey;
+      if (!key) throw new StoreError('not-found', `no decision ${input.decisionId} matches the deployment binding`);
+    }
+    const definition = key
+      ? ((await store.projections.get('decisionDefinition', key)) as Record<string, unknown> | undefined)
       : ((
           await store.projections.search('decisionDefinition', {
             filter: { decisionDefinitionId: input.decisionId, tenantId: input.tenantId },
@@ -139,7 +127,7 @@ export function createDmnDecisionEvaluator(feel: FeelEvaluator = createFeelEvalu
       for (const [id, element] of Object.entries(model.elements)) {
         if (element.kind === 'decision') traceIdMap.set(element.name, id);
       }
-      const scopeVars: Record<string, Json> = { ...input };
+      const scopeVars: Record<string, Json> = Object.assign(Object.create(null), input);
       let firstFailure: { decisionId: string; message: string } | undefined;
       const decisions = evaluated.decisions.map((trace) => {
         const xmlId = traceIdMap.get(trace.id) ?? model.byName[trace.id] ?? trace.id;

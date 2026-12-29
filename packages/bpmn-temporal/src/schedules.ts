@@ -16,7 +16,15 @@ export interface TimerStartScheduleInput extends TimerStartInput {
 }
 
 export function timerStartScheduleId(input: { readonly tenantId?: string; readonly bpmnProcessId: string; readonly startEvent: string }): string {
-  return ['ts', input.tenantId ?? DEFAULT_TENANT, input.bpmnProcessId, input.startEvent].join(':');
+  return ['ts', input.tenantId ?? DEFAULT_TENANT, input.bpmnProcessId, input.startEvent].map((part) => part.replaceAll('%', '%25').replaceAll(':', '%3A')).join(':');
+}
+
+/** Ignore ambiguous old ids and unrelated schedules. Decode each escape only once. */
+export function timerStartEvent(scheduleId: string, prefix: string): string | undefined {
+  if (!scheduleId.startsWith(prefix)) return undefined;
+  const event = scheduleId.slice(prefix.length);
+  if (/:|%(?!25|3A)/.test(event)) return undefined;
+  return event.replaceAll('%3A', ':').replaceAll('%25', '%');
 }
 
 const MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'] as const;

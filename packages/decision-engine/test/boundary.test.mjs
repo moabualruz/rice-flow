@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   BOUNDS,
   createDecisionEvaluator,
@@ -211,7 +212,10 @@ test('a single huge allocation can abort the whole process despite worker resour
   // memory outcome remains: V8 either aborts the whole process ("Reached heap limit Allocation failed", observed on
   // Node 24) or the worker's resourceLimits contain it (ERR_WORKER_OUT_OF_MEMORY, resource.memory). Which one depends on
   // the Node release and heap layout, not on host load; neither ever yields a result.
-  const child = spawnSync(process.execPath, [new URL('./fixtures/raw-allocation-child.mjs', import.meta.url).pathname], { encoding: 'utf8', timeout: 300000 });
+  const script = new URL('./fixtures/raw-allocation-child.mjs', import.meta.url);
+  const scriptPath = fileURLToPath(script);
+  assert.equal(pathToFileURL(scriptPath).href, script.href, 'the child path must round-trip through the filesystem');
+  const child = spawnSync(process.execPath, [scriptPath], { encoding: 'utf8', timeout: 300000 });
   assert.equal(child.error, undefined, `the child did not finish: ${child.error?.message}`);
   const survived = /"survived":true/.test(child.stdout);
   if (survived) {

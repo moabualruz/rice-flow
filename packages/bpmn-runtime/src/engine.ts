@@ -7,7 +7,7 @@
 import type { ExpressionEvaluator } from './expressions.js';
 import { type Graph, graphOf } from './graph.js';
 import type { BpmnIr, IoParameter, IrElement, IrEventDefinition, IrExpression, IrFlow, IrProgram, JobBinding, UserTaskBinding } from './ir.js';
-import { compareKeys, EngineFault, KEY_LOW_WATERMARK, KEY_REQUEST_COUNT, remainingKeys, sortedKeys, visibleVariables } from './state.js';
+import { compareKeys, EngineFault, KEY_LOW_WATERMARK, KEY_REQUEST_COUNT, ownValue, remainingKeys, setOwn, sortedKeys, visibleVariables } from './state.js';
 import { nextCycle, scheduleTimer } from './time.js';
 import type {
   ElementInstanceState,
@@ -203,14 +203,14 @@ export class Run {
   setLocal(scopeKey: string, name: string, value: Json): void {
     const scope = this.state.variables[scopeKey] ?? {};
     this.state.variables[scopeKey] = scope;
-    const existing = scope[name];
+    const existing = ownValue(scope, name);
     if (existing) {
       if (JSON.stringify(existing.value) === JSON.stringify(value)) return;
       existing.value = value;
       this.record('variable', 'updated', existing.key, { scopeKey, value: { name, value } });
     } else {
       const key = this.nextKey();
-      scope[name] = { key, value };
+      setOwn(scope, name, { key, value });
       this.record('variable', 'created', key, { scopeKey, value: { name, value } });
     }
     this.variablesChanged = true;
@@ -222,7 +222,7 @@ export class Run {
       let at: string | null = fromKey;
       let target = this.state.processInstanceKey;
       while (at !== null) {
-        if (this.state.variables[at]?.[name] !== undefined) {
+        if (ownValue(this.state.variables[at], name) !== undefined) {
           target = at;
           break;
         }
@@ -276,10 +276,10 @@ export class Run {
       const destBase = writeLocal ? localCtx : base;
       let next: Json = v.value;
       if (path.length > 0) {
-        const current = head in dest ? dest[head] : destBase[head];
+        const current = Object.hasOwn(dest, head) ? dest[head] : ownValue(destBase, head);
         next = setPath(isObject(current) ? current : {}, path, v.value);
       }
-      dest[head] = next;
+      setOwn(dest, head, next);
       ctx = { ...ctx, [head]: next };
       if (writeLocal) localCtx = { ...localCtx, [head]: next };
     }
@@ -415,7 +415,7 @@ export class Run {
   initScope(scope: ElementInstanceState, scopeId: string): boolean {
     // A data object is a variable of its scope, created empty unless the scope already holds a value for it.
     for (const data of this.ir.dataObjects) {
-      if (data.scope === scopeId && this.state.variables[scope.key]?.[data.variable] === undefined) this.setLocal(scope.key, data.variable, data.isCollection ? [] : null);
+      if (data.scope === scopeId && ownValue(this.state.variables[scope.key], data.variable) === undefined) this.setLocal(scope.key, data.variable, data.isCollection ? [] : null);
     }
     return this.armScopeTriggers(scope, scopeId);
   }
@@ -700,7 +700,7 @@ export class Run {
 
   localValues(key: string): JsonObject {
     const out: Record<string, Json> = {};
-    for (const [name, v] of Object.entries(this.state.variables[key] ?? {})) out[name] = v.value;
+    for (const [name, v] of Object.entries(this.state.variables[key] ?? {})) setOwn(out, name, v.value);
     return out;
   }
 
@@ -1615,7 +1615,7 @@ export class Run {
 function setPath(base: JsonObject, path: readonly string[], value: Json): Json {
   const [head, ...rest] = path;
   if (head === undefined) return value;
-  const current = base[head];
+  const current = ownValue(base, head);
   return { ...base, [head]: rest.length === 0 ? value : setPath(isObject(current) ? current : {}, rest, value) };
 }
 

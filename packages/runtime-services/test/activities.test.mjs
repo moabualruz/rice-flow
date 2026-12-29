@@ -186,3 +186,33 @@ test('a form bound to a deployment is found behind the first page', async (t) =>
   const ref = { kind: 'formId', value: 'f', binding: { mode: 'deployment' } };
   assert.equal(await resolveFormKey(h.store, ref, '<default>', '1'), '11');
 });
+
+test('deployment bindings keep reused form, child and decision keys after newer versions arrive', async () => {
+  const evaluator = {
+    async evaluate({ decisionRequirementsXml }) {
+      return { output: decisionRequirementsXml, decisions: [] };
+    },
+  };
+  const h = makeHarness({ evaluator });
+  const rules = fixture('rules.dmn');
+  const form = fixture('approve.form');
+  const resources = [fixture('order-v1.bpmn'), rules, form];
+  const first = await h.deployments.deploy({ resources });
+  const parent = await h.deployments.deploy({ resources: [fixture('approval.bpmn'), ...resources] });
+  const processDefinitionKey = parent.deployments[0].processDefinition.processDefinitionKey;
+  await h.deployments.deploy({
+    resources: [fixture('order-v2.bpmn'), { ...rules, content: rules.content.replace('0.1', '0.2') }, { ...form, content: `${form.content} ` }],
+  });
+
+  const binding = { mode: 'deployment' };
+  const ref = { kind: 'formId', value: 'approve', binding };
+  assert.equal(await resolveFormKey(h.store, ref, parent.tenantId, parent.deploymentKey), first.deployments[3].form.formKey);
+  assert.equal(await resolveFormKey(h.store, ref, 'other', parent.deploymentKey), undefined);
+  const child = await h.instances.prepareChild({ parentDefinitionKey: processDefinitionKey, child: { bpmnProcessId: 'order', binding } });
+  assert.equal(child.definitionKey, first.deployments[0].processDefinition.processDefinitionKey);
+  const request = { requestId: 'r', tenantId: parent.tenantId, decisionId: 'discount', variables: {}, now: '2026-01-01T00:00:00.000Z', processDefinitionKey, binding };
+  assert.equal((await h.decide(request)).output, rules.content);
+  const separate = await h.deployments.deploy({ resources: [fixture('wait-for-go.bpmn')] });
+  const separateKey = separate.deployments[0].processDefinition.processDefinitionKey;
+  await assert.rejects(h.decide({ ...request, processDefinitionKey: separateKey }), (e) => e.code === 'not-found');
+});

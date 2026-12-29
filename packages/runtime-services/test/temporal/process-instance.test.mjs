@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bpmnCompilerLanguages, SEARCH_ATTRIBUTES } from '@moabualruz/rice-flow-bpmn-temporal';
 import { defineSearchAttributeKey, SearchAttributeType } from '@temporalio/common';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
@@ -15,7 +16,9 @@ import { createRuntimeServices } from '../../src/services.ts';
 import { createRuntimeActivities, createTemporalCompletion, createTemporalGateway, createTemporalSchedules } from '../../src/temporal.ts';
 
 const TASK_QUEUE = 'rice-flow-runtime-e2e';
-const workflowsPath = new URL('../../../bpmn-temporal/test/fixtures/workflows.ts', import.meta.url).pathname;
+const workflowsUrl = new URL('../../../bpmn-temporal/test/fixtures/workflows.ts', import.meta.url);
+const workflowsPath = fileURLToPath(workflowsUrl);
+assert.equal(pathToFileURL(workflowsPath).href, workflowsUrl.href, 'the worker path must round-trip through the filesystem');
 const fixture = (name) => ({ name, content: readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8') });
 
 let env;
