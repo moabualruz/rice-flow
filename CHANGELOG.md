@@ -5,6 +5,11 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 ## Unreleased
 
 - `feel`: a warning names a number, a date, a duration or a range as FEEL writes it. Before, a number was `[object Object]`.
+- `xpath`: a data object that an expression selects keeps its value. Before, a number or `true` came back as text, `null` and an empty list as `""`,
+  an object with the one key `item` as a list, and a key that is no XML name got lost. A mapping that relied on the text form needs `string(...)` now.
+- `xpath`: `current-date#0`, a comment inside the parentheses and similar forms read the workflow time. Before, they read the clock of the server, so
+  a replay could go another way. A form that is not known is an error.
+- `xpath`: a key in any script, such as `größe`, can be a path step. Before, it selected nothing. A map comes back as an object.
 
 ## 0.1.2
 

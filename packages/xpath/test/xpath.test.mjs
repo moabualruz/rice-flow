@@ -62,7 +62,7 @@ test('every BPMN 2.0.2 extension function resolves, through the variables or a c
   const e = env({ x: 'v' }, { resolve });
   for (const fn of ['getDataObject', 'getDataInput', 'getDataOutput', 'getProcessProperty', 'getProcessInstanceAttribute'])
     assert.equal(evaluateXPathValue(compile(`bpmn:${fn}('x')`), e), 'v');
-  assert.equal(evaluateXPathValue(compile("bpmn:getActivityProperty('task', 'count')"), e), '7');
+  assert.equal(evaluateXPathValue(compile("bpmn:getActivityProperty('task', 'count')"), e), 7);
   assert.equal(evaluateXPathValue(compile("bpmn:getEventProperty('ev', 'p')"), e), null);
   assert.equal(evaluateXPathValue(compile("bpmn:getDataObject('parent', 'x')"), e), null);
   assert.equal(evaluateXPathValue(compile("bpmn:getChoreographyInstanceAttribute('a')"), e), null);
@@ -71,14 +71,47 @@ test('every BPMN 2.0.2 extension function resolves, through the variables or a c
 });
 
 test('a declared prefix for the BPMN namespace works like bpmn:', () => {
-  assert.equal(evaluateXPathValue(compile("model:getDataObject('x')", { model: BPMN_MODEL_NAMESPACE }), env({ x: 1 })), '1');
+  assert.equal(evaluateXPathValue(compile("model:getDataObject('x')", { model: BPMN_MODEL_NAMESPACE }), env({ x: 1 })), 1);
 });
 
-test('the clock reads the injected time, never the host clock; literals and comments are untouched', () => {
+test('the clock reads the injected time, never the host clock; literals are untouched', () => {
   assert.equal(evaluateXPathValue(compile('string(current-dateTime())'), env({})), '2026-12-01T10:00:00Z');
   assert.equal(evaluateXPathValue(compile('string(current-date())'), env({})), '2026-12-01Z');
   assert.equal(evaluateXPathValue(compile('string(fn:current-dateTime())'), env({}, { now: '2030-01-01T00:00:00.000Z' })), '2030-01-01T00:00:00Z');
-  assert.equal(deterministicSource("'current-date()' (: current-time() :) current-time()"), "'current-date()' (: current-time() :) xs:time($rf-now)");
+  assert.equal(deterministicSource("'current-date()' (: current-time() :) current-time()"), "'current-date()'   xs:time($rf-now)");
+});
+
+test('no way of writing a clock function reaches the host clock', () => {
+  const value = (source, namespaces) => evaluateXPathValue(compile(source, namespaces), env({}));
+  for (const call of [
+    'current-date()',
+    'fn:current-date()',
+    'current-date( (: today :) )',
+    'current-date (: a (: b :) :) ()',
+    'Q{http://www.w3.org/2005/xpath-functions}current-date()',
+  ])
+    assert.equal(value(`string(${call})`), '2026-12-01Z', call);
+  assert.equal(value('let $today := current-date#0 return string($today())'), '2026-12-01Z');
+  assert.equal(value('for $f in (current-dateTime#0, fn:current-dateTime # 0) return string($f())').join(), '2026-12-01T10:00:00Z,2026-12-01T10:00:00Z');
+  assert.equal(value('let $r := random-number-generator#0 return $r()?number'), value('random-number-generator()?number'));
+  assert.throws(() => value('string(f:current-date())', { f: 'http://www.w3.org/2005/xpath-functions' }), /can only be called as/);
+});
+
+test('a selected element maps back to exactly the value it stands for', () => {
+  const order = { total: 5, paid: false, note: null, tags: [], empty: {}, one: { item: 1 }, list: [1], deep: [[1, 2], [3]], 'first name': 'A', '2nd': 'B' };
+  const value = (path) => evaluateXPathValue(compile(`getDataObject('order')${path}`), env({ order }));
+  assert.deepEqual(value(''), order);
+  for (const key of ['total', 'paid', 'note', 'tags', 'empty', 'one', 'list', 'deep']) assert.deepEqual(value(`/${key}`), order[key], key);
+  assert.deepEqual(value('/deep/item'), order.deep);
+  assert.equal(value('/total/text()'), '5');
+  assert.equal(value('/total + 1'), 6);
+  assert.deepEqual(evaluateXPathValue(compile("map { 'a': 1, 'b': array { 1, 2 } }"), env({})), { a: 1, b: [1, 2] });
+  assert.equal(evaluateXPathValue(compile("xs:date('2026-12-01')"), env({})), '2026-12-01');
+});
+
+test('a key in any script can be a path step', () => {
+  const order = { größe: 'L', الاسم: 'Mo', 数量: 3 };
+  for (const [key, expected] of Object.entries(order)) assert.equal(evaluateXPathValue(compile(`getDataObject('order')/${key}`), env({ order })), expected);
 });
 
 test('evaluation is deterministic across runs', () => {
