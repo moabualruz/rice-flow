@@ -1,4 +1,5 @@
 // DMN XML to `DmnDefinitions`.
+import { prepareXml } from '../xml.js';
 import { DmnInterchangeError } from './errors.js';
 import { type El, readXml } from './moddle.js';
 import { normalizeNamespaces } from './namespaces.js';
@@ -625,7 +626,7 @@ export async function parseDmn(xml: string): Promise<DmnParseResult> {
   };
   let result: Awaited<ReturnType<typeof readXml>>;
   try {
-    result = await readXml(normalized.xml);
+    result = await readXml(prepareXml(normalized.xml));
   } catch (error) {
     throw new DmnInterchangeError([{ code: 'dmn.interchange.not-well-formed', message: error instanceof Error ? error.message : String(error) }]);
   }

@@ -3,6 +3,10 @@
 Standards XML interchange for the rice-flow standards engines (ADR 0001, plan unit U03 for DMN, U06 for BPMN). It runs at
 deploy time only and is not portable: XML never reaches a Temporal workflow.
 
+Both readers accept decimal and hexadecimal references to XML characters through U+10FFFF. Invalid character
+numbers are malformed XML. References in comments and CDATA stay literal. Both writers use CDATA for element
+values made entirely of whitespace, including DMN expressions and BPMN documentation, conditions and scripts.
+
 ## DMN (`./dmn`, also re-exported from `.`)
 
 Contract `DmnDefinitions` (`src/dmn/types.ts`): a typed, JSON-plain DMN 1.5 model that the DMN evaluator
@@ -35,7 +39,7 @@ writeDmn(definitions: DmnDefinitions, options?: { version?: '1.3' | '1.4' | '1.5
   12.2.1's DMN 1.3 descriptor: namespace moved to 1.5, the DMN 1.4 `conditional`, `filter`, `for`, `some` and
   `every` and the DMN 1.5 `typeConstraint` added, schema defaults removed (so presence round trips), and the
   `organizationUnit` element fixed. DC, DI and DMNDI are written from the OMG schemas with references kept as plain
-  strings. Older namespaces are mapped to the 1.5 ones on read and back on write (`src/dmn/namespaces.ts`). The
+  strings. Only namespace declarations on start tags are mapped to 1.5 on read and back on write (`src/dmn/namespaces.ts`). The
   writer keeps every declared prefix (prefixes used only inside QName values survive) and serializes vendor subtrees
   itself, because moddle-xml drops the prefix of an attribute in its element's namespace.
 - Upstream offer: the 1.4 and 1.5 descriptor additions and the `organizationUnit` fix fit dmn-moddle; offering them

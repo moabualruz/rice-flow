@@ -13,6 +13,9 @@ The Temporal gRPC services are served on a separate port with the same authentic
 
 ## Gateway core
 
+- The shared JSON reader reports a number that loses precision with HTTP 400 and its path. Whole numbers must match
+  the exact integer or the shortest or 17-digit decimal spelling of the parsed double, including in exponent notation.
+  Fractions with up to 17 significant digits are accepted unless they underflow to zero.
 - `createGateway({ auth, namespaces, modules })` builds the server. Each surface is a `GatewayModule` that contributes
   routes and an OpenAPI fragment; composition refuses duplicate paths, operation ids and component names.
 - Auth: one `Authorization: Bearer <credential>` layer. A JWS is verified as an OIDC access token against the configured

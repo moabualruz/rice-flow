@@ -1,4 +1,5 @@
 // `DmnDefinitions` to DMN XML.
+import { preserveWhitespace } from '../xml.js';
 import { DmnInterchangeError } from './errors.js';
 import { type El, moddle, writeXml } from './moddle.js';
 import { denormalizeNamespaces, workingUri } from './namespaces.js';
@@ -558,5 +559,5 @@ export async function writeDmn(definitions: DmnDefinitions, options: DmnWriteOpt
   const declaredDmndi = definitions.namespaceDeclarations.find((d) => workingUri(d.uri) === DMN_NAMESPACES['1.5'].dmndi)?.uri;
   const dmndiUri = version === definitions.dmnVersion && declaredDmndi !== undefined ? declaredDmndi : DMN_NAMESPACES[version].dmndi;
   const xml = keepDeclarations(replacePlaceholders(writeXml(root, options.format ?? true), writer.foreignElements, prefixes), prefixes.declarations);
-  return denormalizeNamespaces(xml, version, dmndiUri);
+  return preserveWhitespace(denormalizeNamespaces(xml, version, dmndiUri));
 }
