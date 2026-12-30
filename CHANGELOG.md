@@ -2,6 +2,23 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
+## 0.1.12
+
+`store` is 0.1.10; `runtime-services` and `api` are 0.1.11. All other packages stay as they are.
+
+Replace the three together, workers and API servers alike. The store has one new migration (9), which adds three columns and an index
+to the table of pending search writes. An older worker beside a new one still works, but it does not know the claims and can send a
+document to the search server a second time.
+
+- store: a deployment that renames a start message while the last instance ends no longer leaves a buffered message without a start.
+- store: a deployment that reuses decision requirements deleted in the same moment plans again. It left a decision that could not be
+  evaluated.
+- store: a second attempt that lost the reservation of an instance is refused when it names another definition. It reported success.
+- store: feeding an external search server no longer holds a connection and row locks while it waits. A worker claims its rows for a
+  minute, sends, and confirms only its own claim. The claim of a lost worker is free again after that minute.
+- store, runtime-services: job failures without a code or a text are one group in the statistics, and it can be filtered by the values
+  it shows. Incident statistics count only running instances that are not suspended.
+
 ## 0.1.11
 
 `store` is 0.1.9; `runtime-services` and `api` are 0.1.10. All other packages stay as they are.
