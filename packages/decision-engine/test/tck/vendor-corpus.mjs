@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../../../../scripts/is-main.mjs';
 
 export const PINNED_COMMIT = '0456e1a2fa5b9c2382cc7380cc6b95f0031e4793';
 export const SOURCE_URL = 'https://github.com/dmn-tck/tck.git';
@@ -108,7 +109,7 @@ export function verifyCorpus() {
   return { commit: provenance.commit, fileCount: provenance.fileCount, filesDigest: aggregate, provenanceSha256: sha256(PROVENANCE_PATH) };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta)) {
   const args = process.argv.slice(2);
   if (args[0] === '--from' && args[1]) {
     const provenance = vendor(args[1]);

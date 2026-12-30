@@ -8,12 +8,14 @@
 // removes the container. Each scenario is recorded on a fresh instance of state it creates itself (unique ids per
 // recording are avoided: scenarios use fixed ids and the container is fresh), and written to
 // test/fixtures/camunda-8.10/<scenario>.json. A scenario that fails to record fails the run.
+
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { isMain } from '../../../scripts/is-main.mjs';
 import { fetchTransport, type GoldenFixture, runScenario, type Scenario } from '../src/camunda/conformance/scenario.ts';
 import { SCENARIOS } from '../src/camunda/conformance/scenarios.ts';
 
@@ -109,4 +111,4 @@ async function main(args: readonly string[]): Promise<number> {
   return failures ? 1 : 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = await main(process.argv.slice(2));
+if (isMain(import.meta)) process.exitCode = await main(process.argv.slice(2));

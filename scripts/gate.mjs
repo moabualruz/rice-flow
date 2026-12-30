@@ -2,9 +2,11 @@
 // every package test suite and the Temporal dev server suite. Each step runs in order and the first failure stops the gate with its exit status.
 //
 //   npm run gate
+
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const steps = [
@@ -36,4 +38,4 @@ export function runGate(list, { cwd = root, env = process.env, spawn = spawnSync
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = runGate(steps);
+if (isMain(import.meta)) process.exitCode = runGate(steps);

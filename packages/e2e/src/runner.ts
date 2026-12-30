@@ -37,7 +37,13 @@ export function selectScenarios(scenarios: readonly Scenario[], only: readonly s
     ids.add(scenario.id);
   }
   if (only.length === 0) return [...scenarios];
-  return scenarios.filter((scenario) => only.some((prefix) => scenario.id === prefix || scenario.id.startsWith(prefix.endsWith('.') ? prefix : `${prefix}.`)));
+  const selected = new Set<Scenario>();
+  for (const prefix of only) {
+    const matches = scenarios.filter((scenario) => scenario.id === prefix || scenario.id.startsWith(prefix.endsWith('.') ? prefix : `${prefix}.`));
+    if (!prefix || !matches.length) throw new Error(`--only matches no scenario: ${JSON.stringify(prefix)}`);
+    for (const match of matches) selected.add(match);
+  }
+  return scenarios.filter((scenario) => selected.has(scenario));
 }
 
 const DEFAULT_TIMEOUT_MS = 60_000;

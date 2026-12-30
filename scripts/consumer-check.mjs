@@ -20,11 +20,12 @@ const KNOWN_UNDECLARED = {
 };
 
 const args = process.argv.slice(2);
-if (args.length > 0 && (args.length !== 2 || args[0] !== '--published')) {
+const names = args[1]?.split(',').map((name) => name.trim()) ?? [];
+if (args.length > 0 && (args.length !== 2 || args[0] !== '--published' || names.includes(''))) {
   console.error('usage: node scripts/consumer-check.mjs [--published <package,...>]');
   process.exit(2);
 }
-const published = new Set((args[1] ?? '').split(',').filter(Boolean));
+const published = new Set(names);
 const dir = mkdtempSync(join(tmpdir(), 'rice-flow-consumer-'));
 const run = (command, list) => {
   const result = spawnSync(command, list, { cwd: dir, encoding: 'utf8' });

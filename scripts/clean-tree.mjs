@@ -5,10 +5,10 @@
 //   node scripts/clean-tree.mjs [--cwd <dir>]
 //
 // Exit 0 when clean, 1 when dirty (each path listed), 2 when git cannot report the status.
+
 import { spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { isMain } from './is-main.mjs';
 
 /** Parses `git status --porcelain=v1 -z` output into `{ status, path }` entries. */
 export function parsePorcelain(output) {
@@ -41,7 +41,7 @@ export function report(entries) {
   ].join('\n');
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta)) {
   const { values } = parseArgs({ options: { cwd: { type: 'string' } } });
   let entries;
   try {

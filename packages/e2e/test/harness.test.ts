@@ -1,5 +1,6 @@
 // Harness unit tests (no Docker, no server): run in the merge gate. The scenarios themselves run with `npm run e2e`.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -270,4 +271,56 @@ test('conformance guard rejects unexpected statuses, unexpected diffs and stale 
   );
   assert.match(verifyConformanceRun('sample', fixture, { exchanges: [fixture.exchanges[0]] }, known).join('\n'), /now matches; remove it/);
   assert.ok(DEFAULT_GOLDEN_DIR.endsWith('packages/api/test/fixtures/camunda-8.10'));
+});
+
+test('each selector must match before planning', () => {
+  for (const only of ['c8,missing', 'missing', '', 'c8,']) {
+    const result = spawnSync(process.execPath, ['--import', 'tsx', join(import.meta.dirname, '../src/cli.ts'), '--list', '--only', only], { encoding: 'utf8', timeout: 10000 });
+    assert.ifError(result.error);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /--only/);
+    assert.equal(result.stdout, '');
+  }
+});
+
+test('cleanup reports all failures with the run id', async () => {
+  const run: Exec = async (_, args) =>
+    args.includes('ps') ? { code: 0, stdout: 'aaa', stderr: '' } : { code: 1, stdout: '', stderr: args.includes('network') ? 'network busy' : 'container busy' };
+  await assert.rejects(new Docker(runId, { run }).cleanup(), new RegExp(`${runId}.*container busy.*network busy`));
+});
+
+test('cleanup reports listing errors after trying the network', async () => {
+  let tried = false;
+  const run: Exec = async (_, args) => {
+    if (args.includes('ps')) throw new Error('listing failed');
+    tried = true;
+    return { code: 0, stdout: '', stderr: '' };
+  };
+  await assert.rejects(new Docker(runId, { run }).cleanup(), new RegExp(`${runId}.*listing failed`));
+  assert.ok(tried);
+});
+
+test('cleanup accepts resources already gone', async () => {
+  const run: Exec = async (_, args) =>
+    args.includes('ps')
+      ? { code: 0, stdout: 'aaa', stderr: '' }
+      : {
+          code: 1,
+          stdout: '',
+          stderr: args.includes('network') ? `Error response from daemon: network ${runId}-net not found` : 'Error response from daemon: No such container: aaa',
+        };
+  await new Docker(runId, { run }).cleanup();
+});
+
+test('cleanup failure keeps the failed environment and blocked scenario status', () => {
+  const result = spawnSync(process.execPath, ['--import', 'tsx', join(import.meta.dirname, '../src/cli.ts'), '--only', 'temporal.cli', '--report', scratch], {
+    encoding: 'utf8',
+    timeout: 10000,
+    env: { PATH: scratch, TMPDIR: scratch, TSX_DISABLE_CACHE: '1' },
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stdout, /harness.environment/);
+  assert.match(result.stdout, /temporal.cli/);
+  assert.match(result.stderr, /cleanup failed for rice-flow-e2e-/);
 });

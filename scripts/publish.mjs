@@ -10,11 +10,13 @@
 // `pack` builds nothing: run `npm run build` first. It prints the tarball name, its sha256 and its npm integrity, which a
 // consumer that vendors the tarball records next to it. `pack all` also writes that list to pack-report.json.
 // A package with a `prepack` script carries the LICENSE and NOTICE of the repository; they are copied for the time of the pack.
+
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SCOPE = '@moabualruz/rice-flow-';
@@ -121,7 +123,7 @@ function publish(name, rest) {
   process.exit(result.status ?? 1);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta)) {
   const [command, name, ...rest] = process.argv.slice(2);
   if (command === 'guard') {
     const problem = guardError(process.env);

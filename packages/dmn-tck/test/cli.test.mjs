@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -26,4 +28,73 @@ test('verify succeeds and unknown commands are usage errors', async () => {
   assert.equal(await main(['verify']), 0);
   assert.equal(await main(['nope']), 2);
   await assert.rejects(main(['run']), /--engine/);
+});
+
+const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+function invoke(entry, ...args) {
+  const result = spawnSync(process.execPath, ['--import', 'tsx', entry, ...args], { encoding: 'utf8', timeout: 10000 });
+  assert.ifError(result.error);
+  return result;
+}
+
+function scratch(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'rice-flow-tck-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test('linked TCK command checks required arguments', (t) => {
+  const link = join(scratch(t), 'rice-flow-dmn-tck');
+  symlinkSync(cli, link);
+  const result = invoke(link, 'run');
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /run needs --engine/);
+});
+
+test('unfinished engine initialization fails the run', (t) => {
+  const engine = join(scratch(t), 'never.mjs');
+  writeFileSync(engine, 'export function createTckEngine() { return new Promise(() => {}); }');
+  assert.equal(invoke(cli, 'run', '--engine', engine).status, 2);
+});
+
+test('invalid option values fail before engine import', () => {
+  for (const args of [['--out'], ['--out', ''], ['--out', '  '], ['--out', '--slice', 'feel'], ['--slice'], ['--error-flag'], ['--out', 'ok', '--out']]) {
+    const result = invoke(cli, 'run', '--engine', 'missing-engine.mjs', ...args);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, new RegExp(args[0]));
+    assert.doesNotMatch(result.stderr, /missing-engine/);
+  }
+});
+
+test('failed export preserves the previous report', async (t) => {
+  const out = scratch(t);
+  mkdirSync(join(out, 'tck_results.csv'));
+  const report = join(out, 'report.json');
+  writeFileSync(report, 'old');
+  await assert.rejects(main(['run', '--engine', echo, '--out', out]), /tck_results.csv/);
+  assert.equal(readFileSync(report, 'utf8'), 'old');
+});
+
+test('a failed second rename restores an old report or removes a new one', async (t) => {
+  const rename = fs.renameSync;
+  const mock = t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to.endsWith('tck_results.csv')) throw new Error('CSV rename failed');
+    rename(from, to);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+  });
+  for (const existing of [true, false]) {
+    const out = scratch(t);
+    const report = join(out, 'report.json');
+    const results = join(out, 'tck_results.csv');
+    if (existing) writeFileSync(report, 'old');
+    writeFileSync(results, 'old csv');
+    await assert.rejects(main(['run', '--engine', echo, '--out', out]), /CSV rename failed/);
+    assert.equal(existsSync(report), existing);
+    if (existing) assert.equal(readFileSync(report, 'utf8'), 'old');
+    assert.equal(readFileSync(results, 'utf8'), 'old csv');
+  }
 });
