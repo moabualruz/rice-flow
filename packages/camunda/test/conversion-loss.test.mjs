@@ -14,9 +14,12 @@ const round7 = async (body) => {
   return (await exportCamunda7(r.definitions, r.dialect, r.fragments)).xml;
 };
 
+// The digest of the evaluator changes with its code; what the converter makes of a file does not.
+const withoutDigest = (key, value) => (key === 'implementationDigest' ? undefined : value);
+
 for (const [dialect, read, write, baseline] of [
-  ['camunda7', ingestCamunda7, exportCamunda7, 'a2b5cf484edb59063d6820f304f88fbb10e66b317e52cb3e38e4b191c7839200'],
-  ['camunda8', ingestCamunda8, exportCamunda8, '023c5c9da57cdb88999238e700d3080a60c360ece6043c11277f93b52be1a611'],
+  ['camunda7', ingestCamunda7, exportCamunda7, '493fc0026c358900d03b95cb70800bf78d05ec785a1f1830b7bb9cf60cd953fe'],
+  ['camunda8', ingestCamunda8, exportCamunda8, 'a56d124c1db28ed1266c50533f6b41864c4dd3003e4142ada79d5b57fb2259cb'],
 ]) {
   test(`${dialect} fixture fragments retain their pre-repair identity`, async () => {
     const root = new URL('./fixtures/', import.meta.url);
@@ -28,7 +31,7 @@ for (const [dialect, read, write, baseline] of [
     const hash = createHash('sha256');
     for (const file of files) {
       const { fragments } = await read(readFileSync(new URL(file, root), 'utf8'), { feel });
-      hash.update(JSON.stringify([...fragments]));
+      hash.update(JSON.stringify([...fragments], withoutDigest));
     }
     assert.equal(hash.digest('hex'), baseline);
   });
