@@ -4,6 +4,8 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 
 ## Unreleased
 
+- `bpmn-temporal` moves a repeating timer whose start has fractions of a second to the next whole second. A monthly or
+  yearly start could skip its first run.
 - `bpmn-temporal` applies the job timeout to queue time, all attempts and retry delays together.
 - `store` rejects invalid ranked search limits and offsets on every backend.
 - `runtime-services` keeps the requested wait state order across pages.

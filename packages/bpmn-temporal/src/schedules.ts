@@ -46,6 +46,9 @@ function instant(text: string): Date {
   return date;
 }
 
+/** Schedules have whole-second resolution, so a fractional instant moves to the next second, never to an earlier one. */
+const wholeSecond = (at: Date) => new Date(Math.ceil(at.getTime() / 1000) * 1000);
+
 export interface TimerStartSpec {
   readonly spec: ScheduleSpec;
   readonly remainingActions?: number;
@@ -77,7 +80,7 @@ function calendarAt(at: Date, recurrence: { readonly months?: number; readonly y
  */
 export function timerStartSpec(timer: TimerStartDefinition, now: Date = new Date()): TimerStartSpec {
   if ('timeDate' in timer) {
-    const at = new Date(Math.ceil(instant(timer.timeDate).getTime() / 1000) * 1000);
+    const at = wholeSecond(instant(timer.timeDate));
     return {
       spec: { calendars: [calendarAt(at)], timezone: 'UTC' },
       remainingActions: 1,
@@ -91,7 +94,7 @@ export function timerStartSpec(timer: TimerStartDefinition, now: Date = new Date
     const parts = rest.split('/');
     if (parts.length > 2) throw new RangeError(`unsupported repeating interval: ${cycle}`);
     const duration = parts.at(-1)!;
-    const explicit = parts.length === 2 ? instant(parts[0]) : undefined;
+    const explicit = parts.length === 2 ? wholeSecond(instant(parts[0])) : undefined;
     // An explicit start fires at the start; an implicit one (the deployment) fires one period later.
     const startAt = explicit ?? new Date(now.getTime() + 1);
     const anchor = explicit ?? now;
