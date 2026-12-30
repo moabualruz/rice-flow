@@ -14,6 +14,7 @@ workflow sandbox.
   partition 1 of the Camunda key layout). Variable previews keep at most 8191 UTF-16 units and end before a split
   surrogate pair. Truncated rows keep the complete serialized value in `fullValue`.
   For `rank`, `limit` defaults to 10 and `from` to 0. Both must be non-negative safe integers.
+  Equal scores use the entity key in ascending order before paging. Decision instance keys compare as text.
   Every backend rejects other values with `invalid-query` before running the search.
   `commitDecision` stores the first answer, definition version and history together. `readClock` and `setClock` share a
   revision across servers. `reserveStart` protects the definition until the first instance row replaces the reservation.
@@ -63,7 +64,7 @@ Search extensions, each proven used by `test/postgres.test.mjs` (EXPLAIN plans o
 | pg_trgm | PostgreSQL | `substring` through a trigram GIN index; similarity scoring for `rank` in fuzzy and substring modes |
 | fuzzystrmatch | PostgreSQL | `fuzzy` (Levenshtein, OpenSearch AUTO edit budget) and `phonetic` (Soundex codes in an indexed array) |
 | btree_gin | PostgreSQL | the entity column shares each GIN index with the text columns |
-| rum | PostgreSQL License | optional, enabled when present: `rank` orders by distance through the RUM index |
+| rum | PostgreSQL License | optional, enabled when present: `rank` reads by distance through the RUM index, keeps ties at the page boundary and orders by distance and key |
 | pg_search (ParadeDB) | AGPL-3.0 | optional, enabled when present: `rank` uses BM25. Not bundled |
 
 ParadeDB `pg_search` is AGPL-3.0. Distributing it with this Apache-2.0 package or its image would put the combined work
@@ -115,7 +116,10 @@ keyset paging compiles to range clauses because `search_after` cannot express nu
 `camunda.ts` compiles `filter`, `sort` and `page` to one normalized query (`query.ts`). Exact values and the advanced
 operators `$eq`, `$neq`, `$exists`, `$in`, `$notIn`, `$like` (`*`, `?`, backslash escape), `$gt`, `$gte`, `$lt` and
 `$lte`, plus `$or`. Missing values never satisfy positive conditions and always satisfy `$neq` and `$notIn`. Strings
-compare by code point, keys numerically, dates by instant. Every sort ends with the entity key ascending; nulls sort last.
+compare by code point and numeric keys by number. Every sort ends with the entity key ascending. Nulls sort last.
+Dates compare by instant. Filters, sort keys, cursors, groups and distinct counts discard digits beyond milliseconds.
+Date groups and latest dates use UTC with three fractional digits, for example `2026-01-01T00:00:00.123Z`.
+Rows keep the original spelling.
 A date in a filter or cursor is a day of the calendar, a time and an offset (`Z` or, for example, `+02:00`); others are
 refused. A row may hold a date without an offset, because a process model can supply one, for example as a due date.
 Cursors are the standard Base64 of the JSON sort values. Where the documentation is silent these choices live in that one

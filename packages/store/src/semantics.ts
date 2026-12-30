@@ -1,7 +1,7 @@
 // Reference semantics in TypeScript: value comparison, condition matching, like patterns and text normalization. The
 // memory backend runs them directly; the PostgreSQL and OpenSearch backends translate the same rules, and the shared
 // contract suite holds all three to them.
-import type { FieldSpec, FieldType } from './entities.js';
+import type { EntitySpec, FieldSpec, FieldType } from './entities.js';
 import { StoreError } from './errors.js';
 import { compareKeys } from './keys.js';
 import type { Condition, Scalar } from './query.js';
@@ -43,6 +43,13 @@ export function compareScalars(type: FieldType, a: Scalar, b: Scalar): number {
     default:
       return compareCodePoints(String(a), String(b));
   }
+}
+
+/** Break equal scores in the same key order used for paging. */
+export function rankedOrder({ key, keyType }: EntitySpec) {
+  type Hit = { score: number; row: object };
+  const value = (hit: Hit) => String((hit.row as Record<string, unknown>)[key]);
+  return (a: Hit, b: Hit) => b.score - a.score || compareScalars(keyType, value(a), value(b));
 }
 
 /** Sort comparison with null last in both directions. */

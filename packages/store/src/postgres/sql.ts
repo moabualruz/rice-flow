@@ -33,6 +33,11 @@ export function rawExpr(alias: string, field: string, entity?: Entity): string {
   return `${alias}.data->>${lit(field)}`;
 }
 
+// Cut before the cast. PostgreSQL can round a longer fraction into the next millisecond.
+export function instantSql(S: string, raw: string): string {
+  return `${S}.rf_instant(regexp_replace(${raw}, '([.][0-9]{3})[0-9]+', '\\1'))`;
+}
+
 /** The typed, comparable expression of a scalar field. */
 export function typedExpr(S: string, alias: string, field: string, spec: FieldSpec, entity: Entity): string {
   const raw = field === entitySpec(entity).key ? `${alias}.key` : rawExpr(alias, field, entity);
@@ -44,7 +49,7 @@ export function typedExpr(S: string, alias: string, field: string, spec: FieldSp
     case 'bool':
       return `(${raw})::boolean`;
     case 'date':
-      return `${S}.rf_instant(${raw})`;
+      return instantSql(S, raw);
     default:
       return `(${raw}) COLLATE "C"`;
   }
@@ -59,7 +64,7 @@ function typedParam(S: string, params: Params, spec: FieldSpec, value: Scalar): 
     case 'bool':
       return `${params.add(value)}::boolean`;
     case 'date':
-      return `${S}.rf_instant(${params.add(String(value))})`;
+      return instantSql(S, params.add(String(value)));
     default:
       return `${params.add(String(value))}::text COLLATE "C"`;
   }
@@ -74,7 +79,7 @@ function arrayParam(S: string, params: Params, spec: FieldSpec, values: readonly
     case 'bool':
       return `${params.add(values)}::boolean[]`;
     case 'date':
-      return `(SELECT array_agg(${S}.rf_instant(v)) FROM unnest(${params.add(values.map(String))}::text[]) v)`;
+      return `ARRAY(SELECT ${instantSql(S, 'v')} FROM unnest(${params.add(values.map(String))}::text[]) v)`;
     default:
       return `${params.add(values.map(String))}::text[]`;
   }
@@ -309,17 +314,18 @@ export function compileSearch(S: string, entity: Entity, query: NormalizedQuery)
 export function compileAggregate(S: string, entity: Entity, spec: AggregateSpec): { text: string; values: unknown[] } {
   const params = new Params();
   const where = `t.entity = ${params.add(entity)} AND ${predicateSql(S, params, 't', entity, spec.where)}`;
-  const groups = spec.groupBy.map((f) => rawExpr('t', f));
+  const value = (f: string) => (fieldSpec(entity, f).type === 'date' ? instantSql(S, rawExpr('t', f)) : rawExpr('t', f));
+  const groups = spec.groupBy.map(value);
   if (spec.bucket) {
     const ms = params.add(spec.bucket.ms);
     groups.push(
-      `to_char(to_timestamp(floor(extract(epoch from ${S}.rf_instant(${rawExpr('t', spec.bucket.field)})) * 1000 / ${ms}::bigint) * ${ms}::bigint / 1000.0) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
+      `to_char(to_timestamp(floor(extract(epoch from ${value(spec.bucket.field)}) * 1000 / ${ms}::bigint) * ${ms}::bigint / 1000.0) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
     );
   }
   const select = groups.map((g, i) => `${g} AS g${i}`);
   select.push('count(*)::bigint AS n');
-  if (spec.distinct) select.push(`count(DISTINCT ${rawExpr('t', spec.distinct)})::bigint AS d`);
-  if (spec.latest) select.push(`max(${S}.rf_instant(${rawExpr('t', spec.latest)})) AS latest`);
+  if (spec.distinct) select.push(`count(DISTINCT ${value(spec.distinct)})::bigint AS d`);
+  if (spec.latest) select.push(`max(${value(spec.latest)}) AS latest`);
   const bucketFilter = spec.bucket ? ` AND ${rawExpr('t', spec.bucket.field)} IS NOT NULL` : '';
   const groupBy = groups.length > 0 ? ` GROUP BY ${groups.map((_, i) => i + 1).join(', ')}` : '';
   return { text: `SELECT ${select.join(', ')} FROM ${S}.rf_entity t WHERE ${where}${bucketFilter}${groupBy} LIMIT ${spec.limit + 1}`, values: params.values };

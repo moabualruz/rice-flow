@@ -62,6 +62,30 @@ function processInstance(key, extra = {}) {
   };
 }
 
+const decision = (key) => ({
+  entity: 'decisionInstance',
+  row: {
+    businessId: null,
+    decisionDefinitionId: 'tier',
+    decisionDefinitionKey: '70',
+    decisionDefinitionName: 'Tier',
+    decisionDefinitionType: 'DECISION_TABLE',
+    decisionDefinitionVersion: 1,
+    decisionEvaluationInstanceKey: key,
+    decisionEvaluationKey: key.split('-')[0],
+    elementInstanceKey: null,
+    evaluationDate: iso(T0),
+    evaluationFailure: null,
+    processDefinitionKey: null,
+    processInstanceKey: null,
+    result: '"small"',
+    rootDecisionDefinitionKey: '70',
+    rootProcessInstanceKey: null,
+    state: 'EVALUATED',
+    tenantId: '<default>',
+  },
+});
+
 function pdef(key, id, version, extra = {}) {
   return {
     name: id,
@@ -518,31 +542,7 @@ export function runContract(name, factory) {
       assert.equal((await store.projections.search('sequenceFlow', { filter: { processInstanceKey: ENGINE_PI } })).items.length, 0);
       assert.equal(await store.projections.deleteProcessInstance(ENGINE_PI), false, 'repeat deletion is idempotent');
 
-      await store.projections.write([
-        {
-          entity: 'decisionInstance',
-          row: {
-            businessId: null,
-            decisionDefinitionId: 'tier',
-            decisionDefinitionKey: '70',
-            decisionDefinitionName: 'Tier',
-            decisionDefinitionType: 'DECISION_TABLE',
-            decisionDefinitionVersion: 1,
-            decisionEvaluationInstanceKey: '800-1',
-            decisionEvaluationKey: '800',
-            elementInstanceKey: null,
-            evaluationDate: iso(T0),
-            evaluationFailure: null,
-            processDefinitionKey: null,
-            processInstanceKey: null,
-            result: '"small"',
-            rootDecisionDefinitionKey: '70',
-            rootProcessInstanceKey: null,
-            state: 'EVALUATED',
-            tenantId: '<default>',
-          },
-        },
-      ]);
+      await store.projections.write([decision('800-1')]);
       for (const processInstanceKey of [{ $exists: false }, { $neq: '10' }, { $notIn: ['10'] }]) {
         const page = await store.projections.search('decisionInstance', { filter: { processInstanceKey } });
         assert.deepEqual(keysOf(page, 'decisionEvaluationInstanceKey'), ['800-1']);
@@ -713,6 +713,31 @@ export function runContract(name, factory) {
           assert.deepEqual(decodeCursor('processInstance', byStart, saved), [new Date(startDate).toISOString(), '9']);
         }
       }
+    });
+
+    const sameMillisecond = () => [
+      up('processInstance', processInstance('9', { startDate: '2026-01-01T00:00:00.123999999Z' })),
+      up('processInstance', processInstance('10', { startDate: '2026-01-01T01:00:00.123001+01:00' })),
+    ];
+
+    withStore('date pages and ranges cut fractions to milliseconds', async (store) => {
+      await store.seed(sameMillisecond());
+      const page = (after) => search(store, { sort: byStart, page: { limit: 1, after } });
+      const first = await page(undefined);
+      assert.deepEqual(keysOf(first, 'processInstanceKey'), ['9']);
+      assert.deepEqual(decodeCursor('processInstance', byStart, first.page.endCursor), [iso(T0 + 123), '9']);
+      const second = await page(first.page.endCursor);
+      assert.deepEqual(keysOf(second, 'processInstanceKey'), ['10']);
+      assert.deepEqual((await page(second.page.endCursor)).items, []);
+      for (const startDate of [iso(T0 + 123), { $in: ['2026-01-01T00:00:00.123999999Z'] }, { $lte: iso(T0 + 123) }]) {
+        assert.deepEqual(keysOf(await search(store, { filter: { startDate } }), 'processInstanceKey'), ['9', '10']);
+      }
+    });
+
+    withStore('date groups and distinct counts use UTC milliseconds', async (store) => {
+      await store.seed(sameMillisecond());
+      const groups = await store.projections.aggregate('processInstance', { where: { kind: 'all' }, groupBy: ['startDate'], distinct: 'startDate', latest: 'startDate', limit: 5 });
+      assert.deepEqual(groups, [{ values: [iso(T0 + 123)], count: 2, distinct: 1, latest: iso(T0 + 123) }]);
     });
 
     withStore('range operators compare ints, dates and keys by value', async (store) => {
@@ -1033,6 +1058,26 @@ export function runContract(name, factory) {
       await seed(store);
       assert.deepEqual(await text(store, 'receipt', 'match', { filter: { processDefinitionKey: { $neq: '1' } } }), ['4']);
       assert.deepEqual(await text(store, 'receipt', 'match', { page: { limit: 1 } }), ['1']);
+    });
+
+    withStore('rank breaks decision ties by text key', async (store) => {
+      await store.seed([decision('9-1'), decision('72-1')]);
+      const hits = await store.projections.rank('decisionInstance', { query: 'tier' });
+      assert.deepEqual(
+        hits.map((h) => h.row.decisionEvaluationInstanceKey),
+        ['72-1', '9-1'],
+      );
+    });
+
+    withStore('rank pages split equal scores by numeric key', async (store) => {
+      await store.seed(['100', '9', '10'].map((key, i) => up('processDefinition', pdef(key, 'receipt', i + 1))));
+      for (const [from, key] of ['9', '10', '100'].entries()) {
+        const hits = await store.projections.rank('processDefinition', { query: 'receipt', from, limit: 1 });
+        assert.deepEqual(
+          hits.map((h) => h.row.processDefinitionKey),
+          [key],
+        );
+      }
     });
 
     withStore('rank rejects invalid limits and offsets', async (store) => {

@@ -3,10 +3,9 @@
 import { compileRankedQuery, sortValues } from '../camunda.js';
 import { type Entity, type EntityRow, entitySpec } from '../entities.js';
 import { StoreError } from '../errors.js';
-import { compareKeys } from '../keys.js';
 import type { AggregateGroup, AggregateSpec, BackendPage, NormalizedQuery, Predicate, Scalar, SearchBackend, SortSpec, SortValues, TextMode } from '../query.js';
 import { parseInstant } from '../rows.js';
-import { bucketStart, checkAggregate, compareForSort, conditionMatches, sortGroups, textMatcher, words } from '../semantics.js';
+import { bucketStart, checkAggregate, compareForSort, conditionMatches, rankedOrder, sortGroups, textMatcher, words } from '../semantics.js';
 import type { RankedHit, RankedTextQuery } from '../store.js';
 
 export type Tables = Map<Entity, Map<string, EntityRow<Entity>>>;
@@ -104,7 +103,11 @@ export function createMemorySearch(tables: Tables): SearchBackend & { rank<E ext
       for (const r of table(tables, entity).values()) {
         const row = r as Row;
         if (!evaluate(tables, entity, row, spec.where)) continue;
-        const values = spec.groupBy.map((f) => (row[f] ?? null) as Scalar | null);
+        const value = (field: string) => {
+          const v = (row[field] ?? null) as Scalar | null;
+          return v !== null && fields[field].type === 'date' ? new Date(parseInstant(String(v))).toISOString() : v;
+        };
+        const values = spec.groupBy.map(value);
         if (spec.bucket) {
           const at = row[spec.bucket.field];
           if (typeof at !== 'string') continue;
@@ -118,8 +121,9 @@ export function createMemorySearch(tables: Tables): SearchBackend & { rank<E ext
           groups.set(id, g);
         }
         g.count++;
-        if (spec.distinct && row[spec.distinct] !== null && row[spec.distinct] !== undefined) g.seen.add(String(row[spec.distinct]));
-        const at = spec.latest ? row[spec.latest] : undefined;
+        const distinct = spec.distinct ? value(spec.distinct) : null;
+        if (distinct !== null) g.seen.add(String(distinct));
+        const at = spec.latest ? value(spec.latest) : null;
         if (typeof at === 'string' && (g.latest === null || parseInstant(at) > parseInstant(g.latest))) g.latest = at;
       }
       const types = [...spec.groupBy.map((f) => fields[f].type), ...(spec.bucket ? (['date'] as const) : [])];
@@ -139,7 +143,6 @@ export function createMemorySearch(tables: Tables): SearchBackend & { rank<E ext
     async rank<E extends Entity>(entity: E, query: RankedTextQuery): Promise<RankedHit<E>[]> {
       const { predicate, limit, from } = compileRankedQuery(entity, query);
       const terms = words(query.query);
-      const spec = entitySpec(entity);
       const hits: { row: Row; score: number }[] = [];
       for (const row of table(tables, entity).values()) {
         const r = row as Row;
@@ -154,7 +157,7 @@ export function createMemorySearch(tables: Tables): SearchBackend & { rank<E ext
           ),
         });
       }
-      hits.sort((a, b) => b.score - a.score || compareKeys(String(a.row[spec.key]), String(b.row[spec.key])));
+      hits.sort(rankedOrder(entitySpec(entity)));
       return hits.slice(from, from + limit).map((h) => ({ row: h.row as unknown as EntityRow<E>, score: h.score }));
     },
   };

@@ -6,7 +6,7 @@
 // - On a `list` field a condition matches elements: eq, in, like and ranges need some element to match; neq and notIn
 //   need no element to match.
 // - `like` uses `*` (any run) and `?` (one character); a backslash escapes either. Matching is case sensitive.
-// - Strings compare by Unicode code point, keys and ints as integers, dates as instants, false before true.
+// - Strings compare by Unicode code point, numeric keys and ints as integers, dates as instants cut to milliseconds, false before true.
 // - Sorting puts null values last in both directions. Every sort ends with the entity key ascending as tie breaker.
 // - `related` is an exists test against another entity joined on field pairs.
 // - `latest` keeps rows whose version field is the maximum within their group.
@@ -122,7 +122,7 @@ export interface AggregateSpec {
   readonly distinct?: string;
   /** Group a date field into fixed windows of `ms` milliseconds; the window start (ISO) is the last group value. */
   readonly bucket?: { readonly field: string; readonly ms: number };
-  /** The latest value of this date field per group. */
+  /** The latest instant per group. Date group values and latest use UTC with three fractional digits. */
   readonly latest?: string;
   readonly limit: number;
 }
