@@ -5,6 +5,7 @@
 import { sha256BytesHex, sha256Hex } from '@moabualruz/rice-flow-model';
 import { BpmnModdle } from 'bpmn-moddle';
 import bpmndiDescriptor from 'bpmn-moddle/resources/bpmn/json/bpmndi.json' with { type: 'json' };
+import { prepareXml, preserveWhitespace } from '../xml.js';
 
 // bpmn-moddle 10.3.1 gives bpmndi:BPMNEdge messageVisibleKind a default of initiating that the BPMN 2.0.2 BPMNDI schema
 // does not have, so the writer drops an explicit initiating value. The adapted descriptor removes that default (to be
@@ -108,7 +109,7 @@ export async function parseBpmn(input: string | Uint8Array, options: BpmnReadOpt
   const text = decoded.text.replace(DECLARATION, (_match, start: string, quote: string) => `${start}${quote}UTF-8${quote}`);
   let result: Awaited<ReturnType<BpmnModdle['fromXML']>>;
   try {
-    result = await moddle(options.packages).fromXML(text);
+    result = await moddle(options.packages).fromXML(prepareXml(text));
   } catch (cause) {
     throw new BpmnInterchangeError([{ code: BPMN_INTERCHANGE_CODES.parse, message: (cause as Error).message }]);
   }
@@ -131,10 +132,8 @@ export interface BpmnWriteOptions extends BpmnReadOptions {
 export async function writeBpmn(definitions: BpmnDefinitionsNode, options: BpmnWriteOptions = {}): Promise<string> {
   try {
     const { xml } = await moddle(options.packages).toXML(definitions, { format: options.format ?? true });
-    // moddle-xml 12.3.2 writes carriage returns and tabs in values literally; an XML parser normalizes them away (line
-    // ends to a line feed, and to a space inside attributes). Both only occur inside values here (the formatter indents
-    // with spaces and breaks lines with line feeds), so writing them as character references keeps the value exact.
-    return xml.replace(/\r/g, '&#13;').replace(/\t/g, '&#9;');
+    // Outside CDATA, protect carriage returns and attribute tabs from XML normalization.
+    return preserveWhitespace(xml, (value) => value.replace(/\r/g, '&#13;').replace(/\t/g, '&#9;'));
   } catch (cause) {
     throw new BpmnInterchangeError([{ code: BPMN_INTERCHANGE_CODES.write, message: (cause as Error).message }]);
   }

@@ -21,3 +21,21 @@ test('the shared request reader rejects the same precision loss', async () => {
   const body = Readable.from(['{"amount":9007199254740993}']) as IncomingMessage;
   await assert.rejects(readJson(body), { status: 400, message: /amount.*precision/ });
 });
+
+test('whole JSON numbers keep their value in decimal and exponent notation', () => {
+  const request = (token: string) => parseJson(Buffer.from(`{"amount":${token}}`));
+  for (const token of ['9007199254740993e0', '9007199254740993.0', '9.007199254740993e15', '-90071992547409930e-1', '1.00000000000000001e21']) {
+    assert.throws(() => request(token), { status: 400, message: /amount.*precision/ }, token);
+  }
+  for (const token of [
+    '9007199254740992.0',
+    '0.10000000000000001',
+    '1e21',
+    '1.2345678901234567e+30',
+    '1.7976931348623157e+308',
+    '9.9999999999999992e+22',
+    '1000000000000000128.0',
+  ]) {
+    assert.deepEqual(request(token), { amount: Number(token) });
+  }
+});

@@ -5,7 +5,7 @@
 // - Every element kind carries a `kind` discriminator; arrays keep document order.
 // - Optional attributes stay absent when the XML omits them. Schema defaults (hit policy UNIQUE, function kind FEEL,
 //   isCollection false, ...) are documented on the field and applied by consumers, so write back is faithful.
-// - Text (FEEL sources, names, descriptions) is kept exactly as read, whitespace included.
+// - Text (FEEL sources, names, descriptions) is kept exactly as read. Whitespace-only element values are written as CDATA.
 // - References stay as written: `DmnHref.href` ("#id" or "<namespace>#id") and DMNDI QNames ("prefix:id"). The
 //   declared prefixes are in `DmnDefinitions.namespaceDeclarations`.
 // - Content outside the DMN, DMNDI, DC and DI namespaces (vendor extension elements and attributes) is kept as

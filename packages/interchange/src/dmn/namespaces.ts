@@ -1,6 +1,7 @@
 // Namespace versioning. The moddle packages carry the DMN 1.5 URIs; documents in DMN 1.3 or 1.4, or with DMNDI 1.2 or 1.3,
 // are read by rewriting those namespace URIs in their `xmlns` declarations to the 1.5 ones, and written by rewriting
 // them back. Only `xmlns` attribute values change, never content.
+import { rewriteNamespaces } from '../xml.js';
 import type { DmnVersion } from './types.js';
 import { DMN_NAMESPACES, DMN_VERSIONS } from './versions.js';
 
@@ -15,7 +16,6 @@ export const UNSUPPORTED_MODEL_URIS: Readonly<Record<string, string>> = Object.f
 
 const MODEL_15 = DMN_NAMESPACES['1.5'].model;
 const DMNDI_15 = DMN_NAMESPACES['1.5'].dmndi;
-const XMLNS = /(\sxmlns(?::[A-Za-z_][\w.-]*)?\s*=\s*)(["'])(.*?)\2/g;
 
 export interface NormalizedDocument {
   readonly xml: string;
@@ -32,18 +32,18 @@ export function normalizeNamespaces(xml: string): NormalizedDocument {
   const modelVersions = new Set<DmnVersion>();
   const unsupported = new Set<string>();
   const dmndiUris = new Set<string>();
-  const out = xml.replace(XMLNS, (match, head: string, quote: string, uri: string) => {
+  const out = rewriteNamespaces(xml, (uri) => {
     const version = DMN_VERSIONS.find((v) => DMN_NAMESPACES[v].model === uri);
     if (version !== undefined) {
       modelVersions.add(version);
-      return `${head}${quote}${MODEL_15}${quote}`;
+      return MODEL_15;
     }
     if (UNSUPPORTED_MODEL_URIS[uri] !== undefined) unsupported.add(UNSUPPORTED_MODEL_URIS[uri] as string);
     if (DMNDI_URIS.includes(uri)) {
       dmndiUris.add(uri);
-      return `${head}${quote}${DMNDI_15}${quote}`;
+      return DMNDI_15;
     }
-    return match;
+    return uri;
   });
   return { xml: out, modelVersions: [...modelVersions], unsupported: [...unsupported], dmndiUris: [...dmndiUris] };
 }
@@ -51,10 +51,10 @@ export function normalizeNamespaces(xml: string): NormalizedDocument {
 /** Maps the DMN 1.5 MODEL and DMNDI URIs in written `xmlns` declarations to the target version and DMNDI URI. */
 export function denormalizeNamespaces(xml: string, version: DmnVersion, dmndiUri: string): string {
   const model = DMN_NAMESPACES[version].model;
-  return xml.replace(XMLNS, (match, head: string, quote: string, uri: string) => {
-    if (uri === MODEL_15) return `${head}${quote}${model}${quote}`;
-    if (uri === DMNDI_15) return `${head}${quote}${dmndiUri}${quote}`;
-    return match;
+  return rewriteNamespaces(xml, (uri) => {
+    if (uri === MODEL_15) return model;
+    if (uri === DMNDI_15) return dmndiUri;
+    return uri;
   });
 }
 

@@ -28,9 +28,12 @@ function preservesNumber(value: number, source: string): boolean {
   if (!Number.isFinite(value)) return false;
   if (source === String(value)) return true;
   if (value === 0) return /^-?0(?:\.0+)?(?:e|$)/i.test(source);
-  // Clients print a double with up to 17 digits (0.10000000000000001 for 0.1). That is the number they mean.
-  if (/[.e]/i.test(source) && source.replace(/e.*|[-.]/gi, '').replace(/^0+/, '').length <= 17) return true;
-  return parseNumber(source)?.decimal === parseNumber(String(value))?.decimal;
+  // Whole numbers must match the exact integer or the double's shortest or 17-digit decimal spelling, while fractions may use up to 17 significant digits.
+  const token = parseNumber(source)?.d;
+  if (!token) return false;
+  if (token.eq(String(value))) return true;
+  if (token.isInteger()) return token.eq(BigInt(value).toString()) || token.eq(value.toPrecision(17));
+  return source.replace(/e.*|[-.]/gi, '').replace(/^0+/, '').length <= 17;
 }
 
 export function parseRequestJson(body: Buffer, malformed: string): unknown {
