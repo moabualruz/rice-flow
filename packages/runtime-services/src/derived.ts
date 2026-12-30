@@ -6,15 +6,19 @@
 // condition wait states need rows the store does not keep yet, so the wait state search answers job, message and user
 // task waits only.
 import {
+  type CamundaSearchBody,
   compileCamundaQuery,
   compileFilter,
+  compileSort,
+  DEFAULT_LIMIT,
   type Entity,
-  entitySpec,
   formatCamundaPage,
   MAX_LIMIT,
   type Predicate,
   type RiceFlowStore,
+  type SortValues,
   StoreError,
+  sortValues,
 } from '@moabualruz/rice-flow-store';
 
 type Body = Readonly<Record<string, unknown>> | undefined;
@@ -22,6 +26,15 @@ type Body = Readonly<Record<string, unknown>> | undefined;
 const invalid = (message: string): never => {
   throw new StoreError('invalid-query', message);
 };
+
+function offsetPage(body: Body) {
+  const page = body?.page as CamundaSearchBody['page'];
+  if (page?.after !== undefined || page?.before !== undefined) invalid('This search does not support page.after or page.before. Use page.from and page.limit.');
+  const from = page?.from ?? 0;
+  const limit = page?.limit ?? DEFAULT_LIMIT;
+  if (!Number.isInteger(from) || from < 0 || !Number.isInteger(limit) || limit < 0 || limit > MAX_LIMIT) invalid('page from and limit must be non-negative integers');
+  return { from, limit };
+}
 
 const and = (...items: (Predicate | undefined)[]): Predicate => {
   const list = items.filter((p): p is Predicate => p !== undefined && p.kind !== 'all');
@@ -37,22 +50,23 @@ const MESSAGE_TYPES = ['RECEIVE_TASK', 'INTERMEDIATE_CATCH_EVENT', 'BOUNDARY_EVE
 export function createDerivedSearchService(options: { readonly store: RiceFlowStore }) {
   const { store } = options;
 
-  /** Page raw rows by their unique key, including fields omitted from Camunda responses. */
-  async function* pages(entity: Entity, where: Predicate) {
-    const { key } = entitySpec(entity);
-    let after: string | undefined;
+  /** Continue raw rows in the requested order, including the unique key for ties. */
+  async function* pages(entity: Entity, where: Predicate, order?: CamundaSearchBody['sort']) {
+    const sort = compileSort(entity, order);
+    let after: SortValues | undefined;
     for (;;) {
       const result = await store.projections.query(entity, {
         where,
-        sort: [{ field: key, order: 'ASC' }],
-        page: after === undefined ? { mode: 'offset', from: 0, limit: MAX_LIMIT } : { mode: 'after', values: [after], limit: MAX_LIMIT },
+        sort,
+        page: after === undefined ? { mode: 'offset', from: 0, limit: MAX_LIMIT } : { mode: 'after', values: after, limit: MAX_LIMIT },
         totalCap: MAX_LIMIT,
       });
       const rows = result.rows as readonly Record<string, unknown>[];
       if (!rows.length) return;
       yield rows;
       if (rows.length < MAX_LIMIT) return;
-      after = String(rows[rows.length - 1][key]);
+      const last = rows[rows.length - 1];
+      after = sortValues(last, sort);
     }
   }
 
@@ -95,6 +109,7 @@ export function createDerivedSearchService(options: { readonly store: RiceFlowSt
     /** `POST /v2/process-definitions/{key}/variable-names/search`: distinct names of the definition's instances' variables. */
     async variableNames(processDefinitionKey: string, body: Body) {
       await requireRow('processDefinition', processDefinitionKey, 'Process definition');
+      const { from, limit } = offsetPage(body);
       const filter = (body?.filter ?? {}) as Record<string, unknown>;
       const unknown = Object.keys(filter).filter((k) => k !== 'name');
       if (unknown.length > 0) invalid(`unknown filter ${unknown[0]}`);
@@ -104,10 +119,6 @@ export function createDerivedSearchService(options: { readonly store: RiceFlowSt
       );
       const groups = await store.projections.aggregate('variable', { where, groupBy: ['name'], limit: 100_000 });
       const names = groups.map((g) => ({ name: String(g.values[0]) }));
-      const page = (body?.page ?? {}) as { from?: number; limit?: number };
-      const from = page.from ?? 0;
-      const limit = page.limit ?? 100;
-      if (!Number.isInteger(from) || from < 0 || !Number.isInteger(limit) || limit < 0 || limit > 10_000) invalid('page from and limit must be non-negative integers');
       return {
         items: names.slice(from, from + limit),
         page: { totalItems: names.length, hasMoreTotalItems: false, startCursor: null, endCursor: null },
@@ -171,13 +182,10 @@ export function createDerivedSearchService(options: { readonly store: RiceFlowSt
         Object.keys(plain).length > 0 ? compileFilter('elementInstance', plain) : undefined,
         elementType !== undefined ? compileFilter('elementInstance', { type: elementType as string }) : undefined,
       );
-      const page = (body?.page ?? {}) as { from?: number; limit?: number };
-      const from = page.from ?? 0;
-      const limit = page.limit ?? 100;
-      if (!Number.isInteger(from) || from < 0 || !Number.isInteger(limit) || limit < 0 || limit > 10_000) invalid('page from and limit must be non-negative integers');
+      const { from, limit } = offsetPage(body);
       const items: Record<string, unknown>[] = [];
       let totalItems = 0;
-      for await (const elements of pages('elementInstance', where)) {
+      for await (const elements of pages('elementInstance', where, body?.sort as CamundaSearchBody['sort'])) {
         const waits = await waitDetails(elements);
         const selected = elements.filter((e) => {
           const details = waits.get(String(e.elementInstanceKey));

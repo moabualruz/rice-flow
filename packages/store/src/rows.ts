@@ -4,9 +4,12 @@ import { type Entity, type EntityRow, entitySpec, type FieldSpec } from './entit
 import { StoreError } from './errors.js';
 import { isKey } from './keys.js';
 
-export function parseInstant(value: string): number {
-  const millis = Date.parse(value);
-  return millis;
+export const parseInstant = Date.parse;
+
+/** An instant a search asks for: a day of the calendar, a time and an offset. A row may hold a looser date from its model. */
+export function isInstant(value: string): boolean {
+  const day = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/.exec(value);
+  return day !== null && Number.isFinite(parseInstant(value)) && new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]))).getUTCDate() === Number(day[3]);
 }
 
 function valid(field: FieldSpec, value: unknown): boolean {

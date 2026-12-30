@@ -220,6 +220,18 @@ test('wait states count every page and batch only the requested element types', 
   assert.equal(result.items[0].details.taskKey, '20000');
   assert.deepEqual([...types], ['USER_TASK']);
   assert.ok(taskQueries < 20, `${taskQueries} task queries`);
+
+  const descending = await h.derived.waitStates({
+    filter: { waitStateType: 'USER_TASK' },
+    sort: [{ field: 'elementId' }, { field: 'elementInstanceKey', order: 'DESC' }],
+    page: { from: 1, limit: 1 },
+  });
+  assert.equal(descending.page.totalItems, 2);
+  assert.equal(descending.items[0].details.taskKey, '9003');
+  await assert.rejects(h.derived.waitStates({ sort: [{ field: 'rootProcessInstanceKey' }] }), {
+    code: 'invalid-query',
+    message: 'elementInstance cannot sort by rootProcessInstanceKey',
+  });
 });
 
 test('a receive task held by a job is found among the job waits', async () => {

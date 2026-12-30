@@ -13,6 +13,8 @@ workflow sandbox.
   `allocateKeys` (half-open `[start, end)` blocks of signed 64-bit decimal keys, the bpmn-runtime `KeyBlock`, starting at
   partition 1 of the Camunda key layout). Variable previews keep at most 8191 UTF-16 units and end before a split
   surrogate pair. Truncated rows keep the complete serialized value in `fullValue`.
+  For `rank`, `limit` defaults to 10 and `from` to 0. Both must be non-negative safe integers.
+  Every backend rejects other values with `invalid-query` before running the search.
   `commitDecision` stores the first answer, definition version and history together. `readClock` and `setClock` share a
   revision across servers. `reserveStart` protects the definition until the first instance row replaces the reservation.
   `drainDefinition` checks reservations and active or suspended instances in the primary store.
@@ -112,6 +114,8 @@ keyset paging compiles to range clauses because `search_after` cannot express nu
 operators `$eq`, `$neq`, `$exists`, `$in`, `$notIn`, `$like` (`*`, `?`, backslash escape), `$gt`, `$gte`, `$lt` and
 `$lte`, plus `$or`. Missing values never satisfy positive conditions and always satisfy `$neq` and `$notIn`. Strings
 compare by code point, keys numerically, dates by instant. Every sort ends with the entity key ascending; nulls sort last.
+A date in a filter or cursor is a day of the calendar, a time and an offset (`Z` or, for example, `+02:00`); others are
+refused. A row may hold a date without an offset, because a process model can supply one, for example as a due date.
 Cursors are the standard Base64 of the JSON sort values. Where the documentation is silent these choices live in that one
 module and follow the golden fixtures recorded against Camunda 8.10 (ADR 0001 byte-level ruling).
 

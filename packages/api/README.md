@@ -38,6 +38,7 @@ not read.
 - **Reads** go to the projection store (`@moabualruz/rice-flow-store`): the 11 search endpoints and the documented
   single-entity GETs. `src/camunda/entities.ts` holds each resource's wire field order, sort enum and filter enums;
   `project` renders store rows in that order (absent values as `null`, decision instance process keys as `"-1"`).
+  Timestamp filters take a day of the calendar, a time and an offset such as `Z` or `+02:00`. Others return HTTP 400.
 - **Commands** call the `CamundaRuntime` port (`src/camunda/runtime.ts`), which the runtime services implement:
   deployments (multipart), process instance create and cancel, job activation, completion, failure, BPMN error and update,
   message publication and correlation, signal broadcast, user task assignment, unassignment, completion and update,
@@ -53,6 +54,9 @@ not read.
   texts `Failed to read request`, `Request property [x] cannot be parsed` and the enum error that lists the allowed values.
   Validation errors carry the rejection code as the problem title (`INVALID_ARGUMENT`), binding errors the reason phrase
   (`Bad Request`); unknown paths and methods get the Spring texts Camunda answers with.
+- Wait state and process definition variable name searches use `page.from` and `page.limit`. Both return HTTP 400
+  for `page.after` or `page.before`. Wait states accept `elementInstanceKey`, `processInstanceKey` and `elementId`
+  in ascending or descending order. The default is ascending `elementInstanceKey`.
 - **Coverage** (`src/camunda/coverage.ts`, `src/camunda/inventory.json`): the documented inventory lists 244 endpoints
   (method, path, group, operation, URL). `tools/camunda-inventory.ts` rebuilds it from the rendered docs.camunda.io HTML pages
   only (sitemap, method badge, endpoint heading, page heading, breadcrumb), never from the site JavaScript bundles; last

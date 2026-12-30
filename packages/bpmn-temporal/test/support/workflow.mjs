@@ -2,10 +2,12 @@
 export * from '@temporalio/workflow';
 
 export const handlers = new Map();
+export const jobOptions = new Map();
 export let definitions;
 export let batches;
 export function prepare(models, updates) {
   handlers.clear();
+  jobOptions.clear();
   definitions = models;
   batches = updates;
 }
@@ -23,10 +25,17 @@ export class CancellationScope {
     return fn();
   }
 }
-export const proxyActivities = () => ({
-  'rf.loadDefinition': async ({ definitionKey }) => definitions[definitionKey],
-  'rf.job': () => new Promise(() => {}),
-});
+export const proxyActivities = (options) => {
+  const pending = (type) => () => {
+    jobOptions.set(type, options);
+    return new Promise(() => {});
+  };
+  return {
+    'rf.loadDefinition': async ({ definitionKey }) => definitions[definitionKey],
+    'rf.job': pending('rf.job'),
+    pay: pending('pay'),
+  };
+};
 export const proxyLocalActivities = () => ({ 'rf.project': async () => ({ drained: [] }) });
 export const makeContinueAsNewFunc = () => async (next) => {
   throw next;

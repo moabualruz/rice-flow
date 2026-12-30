@@ -4,7 +4,7 @@
 // keyset paging compiled to range clauses (search_after cannot express null tuples). Text search reads per-field values
 // the adapter derives in TypeScript (words, folded text, Soundex codes), so match, prefix, substring, fuzzy and phonetic
 // select exactly what the reference does; `language` matches go through an analyzed English field.
-import { compileTextPredicate } from '../camunda.js';
+import { compileRankedQuery } from '../camunda.js';
 import { LATEST_FLAGGED } from '../core/apply.js';
 import { ENTITY_NAMES, type Entity, type EntityRow, entitySpec, type FieldSpec } from '../entities.js';
 import { BulkError, StoreError } from '../errors.js';
@@ -565,11 +565,9 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
       return (r.json._source as { row: EntityRow<E> } | undefined)?.row;
     },
     async rank<E extends Entity>(entity: E, query: RankedTextQuery): Promise<RankedHit<E>[]> {
-      const predicate = compileTextPredicate(entity, query) as Extract<Predicate, { kind: 'text' }>;
+      const { predicate, limit, from } = compileRankedQuery(entity, query);
       const filter: Json[] = [text(predicate)];
       if (query.tenantIds) filter.push({ terms: { [F('tenantId')]: [...query.tenantIds] } });
-      const limit = query.limit ?? 10;
-      const from = query.from ?? 0;
       const r = await search(entity, {
         query: bool({ filter, should: [{ multi_match: { query: query.query, fields: predicate.fields.map((f) => T(f, 'text')), type: 'most_fields' } }] }),
         sort: [{ _score: { order: 'desc' } }, { [F(entitySpec(entity).key)]: { order: 'asc' } }],

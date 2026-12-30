@@ -4,6 +4,11 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 
 ## Unreleased
 
+- `bpmn-temporal` applies the job timeout to queue time, all attempts and retry delays together.
+- `store` rejects invalid ranked search limits and offsets on every backend.
+- `runtime-services` keeps the requested wait state order across pages.
+- `api` returns HTTP 400 for cursors on wait state and variable name searches. Use `page.from` and `page.limit`.
+- `store` refuses a date in a filter or cursor that is no day of the calendar or has no offset.
 - `store` splits OpenSearch batches on HTTP 413. A refused document stays pending while other rows proceed.
 - `store` retries incomplete refreshes across restarts in immediate mode. Each request has a 30 second default timeout.
 - `api` cancels an active search drain when its pump stops.

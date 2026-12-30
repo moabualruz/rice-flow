@@ -21,6 +21,12 @@ const answering = (body, status = 200) =>
 const put = (backend) => backend.upsert([{ entity: 'processDefinition', key: '1', row, version: 1 }]);
 const gone = (backend) => backend.remove([['processDefinition', '1', 1]]);
 
+test('rank rejects invalid pagination before calling the server', async () => {
+  const backend = answering(found);
+  await assert.rejects(backend.rank('processDefinition', { query: 'receipt', limit: -1 }), { code: 'invalid-query' });
+  await assert.rejects(backend.rank('processDefinition', { query: 'receipt', from: 0.5 }), { code: 'invalid-query' });
+});
+
 test('a page that is no answer of the server is a failure', async () => {
   await assert.rejects(put(answering('<html>please sign in</html>')), { code: 'unavailable' });
   await assert.rejects(gone(answering('')), { code: 'unavailable' });

@@ -441,7 +441,7 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
     });
     const waitStateSchema = obj({
       filter: waitStateFilter,
-      sort: arr(obj({ field: enumOf(['elementInstanceKey', 'processInstanceKey', 'rootProcessInstanceKey', 'elementId']), order: enumOf(['ASC', 'DESC']) })),
+      sort: arr(obj({ field: enumOf(['elementInstanceKey', 'processInstanceKey', 'elementId']), order: enumOf(['ASC', 'DESC']) })),
       page: obj({ from: int, limit: int, after: str, before: str }),
     });
     add('POST', '/element-instances/wait-states/search', 'searchElementInstanceWaitStates', async (c) => {

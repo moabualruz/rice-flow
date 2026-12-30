@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
 import { describe, test } from 'node:test';
 import { createMemoryStore } from '@moabualruz/rice-flow-store/memory';
 import { camundaModule, createGateway } from '../src/index.ts';
 
-async function setup() {
+async function fixture() {
   const store = createMemoryStore();
   await store.projections.write([
     {
@@ -409,6 +410,11 @@ async function setup() {
     auth: { anonymous: { subject: 'reader', roles: ['admin'], namespaces: ['*'], tenants: ['tenant-a'] } },
     modules: [camundaModule({ store: store.projections })],
   });
+  return { gateway, store };
+}
+
+async function setup() {
+  const { gateway, store } = await fixture();
   const port = (await gateway.listen()).port;
   const post = async (path: string, body: unknown) => {
     const response = await fetch(`http://127.0.0.1:${port}${path}`, {
@@ -428,6 +434,73 @@ async function setup() {
 }
 
 describe('Camunda 8.10 derived searches', () => {
+  async function inProcess() {
+    const { gateway, store } = await fixture();
+    const post = async (url: string, body: unknown) => {
+      const req = Object.assign(Readable.from([JSON.stringify(body)]), { method: 'POST', url, headers: { 'content-type': 'application/json' } });
+      let payload = '';
+      const res = {
+        statusCode: 0,
+        setHeader() {},
+        end(data: Buffer) {
+          payload = data.toString();
+        },
+      };
+      await gateway.handle(req as never, res as never);
+      return { status: res.statusCode, body: JSON.parse(payload) };
+    };
+    return { post, close: () => store.close() };
+  }
+
+  test('process instance searches require valid instants with an explicit offset', async (t) => {
+    const app = await inProcess();
+    t.after(app.close);
+    const path = '/v2/process-instances/search';
+    for (const startDate of ['2026-02-28', '2026-02-30T00:00:00Z', '2026-02-28T12:00:00']) {
+      const result = await app.post(path, { filter: { startDate } });
+      assert.equal(result.status, 400, startDate);
+    }
+    const valid = await app.post(path, { filter: { startDate: '2026-12-01T01:00:00+01:00' } });
+    assert.equal(valid.status, 200);
+    assert.equal(valid.body.page.totalItems, 1);
+  });
+
+  test('wait states apply explicit order before paging', async (t) => {
+    const app = await inProcess();
+    t.after(app.close);
+    const path = '/v2/element-instances/wait-states/search';
+    for (const [order, expected] of [
+      ['DESC', 'catch_paid'],
+      ['ASC', 'task_approve'],
+    ]) {
+      const result = await app.post(path, { sort: [{ field: 'elementInstanceKey', order }], page: { limit: 1 } });
+      assert.equal(result.status, 200);
+      assert.equal(result.body.items[0].elementId, expected);
+      assert.equal(result.body.page.totalItems, 3);
+    }
+    const unsupported = { sort: [{ field: 'rootProcessInstanceKey' }] };
+    const ordinary = await app.post('/v2/element-instances/search', unsupported);
+    const refused = await app.post(path, unsupported);
+    assert.equal(refused.status, 400);
+    assert.equal(refused.body.title, ordinary.body.title);
+    assert.match(refused.body.detail, /rootProcessInstanceKey/);
+  });
+
+  test('offset-only searches reject after and before with a clear 400', async (t) => {
+    const app = await inProcess();
+    t.after(app.close);
+    for (const path of ['/v2/element-instances/wait-states/search', '/v2/process-definitions/2251799813685250/variable-names/search']) {
+      for (const cursor of ['after', 'before']) {
+        const result = await app.post(path, { page: { [cursor]: '!', limit: 1 } });
+        assert.equal(result.status, 400);
+        assert.match(result.body.detail, /after.*before.*from.*limit/);
+      }
+    }
+    const ordinary = await app.post('/v2/element-instances/search', { page: { after: '!' } });
+    assert.equal(ordinary.status, 400);
+    assert.match(ordinary.body.detail, /Cannot decode pagination cursor/);
+  });
+
   test('correlated message subscriptions search respects filters and tenant scope', async () => {
     const app = await setup();
     try {

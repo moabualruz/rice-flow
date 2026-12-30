@@ -13,7 +13,8 @@ import { type Entity, type EntityRow, entitySpec, type FieldSpec, toCamundaItem 
 import { StoreError } from './errors.js';
 import { isKey } from './keys.js';
 import type { BackendPage, Condition, NormalizedQuery, PageSpec, Predicate, Scalar, SortSpec, SortValues, TextMode, TextQuery } from './query.js';
-import { parseInstant } from './rows.js';
+import { isInstant, parseInstant } from './rows.js';
+import type { RankedTextQuery } from './store.js';
 
 export const DEFAULT_LIMIT = 100;
 export const MAX_LIMIT = 10_000;
@@ -67,7 +68,7 @@ function checkScalar(entity: Entity, name: string, field: FieldSpec, value: unkn
       if (typeof value !== 'boolean') invalid(`${where} expects a boolean`);
       return value;
     case 'date':
-      if (typeof value !== 'string' || !Number.isFinite(parseInstant(value))) invalid(`${where} expects a date-time string`);
+      if (typeof value !== 'string' || !isInstant(value)) invalid(`${where} expects a valid date-time with an explicit offset`);
       return value;
     default:
       if (typeof value !== 'string') invalid(`${where} expects a string`);
@@ -266,13 +267,12 @@ function encodeValues(entity: Entity, sort: readonly SortSpec[], values: SortVal
   return Buffer.from(`[${parts.join(',')}]`, 'utf8').toString('base64');
 }
 
+export function sortValues(row: Readonly<Record<string, unknown>>, sort: readonly SortSpec[]): SortValues {
+  return sort.map((s) => (row[s.field] ?? null) as SortValues[number]);
+}
+
 export function encodeCursor(entity: Entity, sort: readonly SortSpec[], row: EntityRow<Entity>): string {
-  const source = row as Record<string, unknown>;
-  return encodeValues(
-    entity,
-    sort,
-    sort.map((s) => (source[s.field] ?? null) as Scalar | null),
-  );
+  return encodeValues(entity, sort, sortValues(row, sort));
 }
 
 /** Decode a cursor to comparable sort values. Dates come back as ISO strings, booleans as booleans. */
@@ -301,7 +301,7 @@ export function decodeCursor(entity: Entity, sort: readonly SortSpec[], cursor: 
     const num = typeof value === 'object' && typeof (value as { n?: unknown }).n === 'string' ? (value as { n: string }).n : undefined;
     if (type === 'key') return num !== undefined && isKey(num) ? num : bad();
     if (type === 'int') return num !== undefined && Number.isSafeInteger(Number(num)) ? Number(num) : bad();
-    if (type === 'date') return typeof value === 'string' && Number.isFinite(parseInstant(value)) ? new Date(parseInstant(value)).toISOString() : bad();
+    if (type === 'date') return typeof value === 'string' && isInstant(value) ? new Date(parseInstant(value)).toISOString() : bad();
     if (type === 'bool') return num === '1' ? true : num === '0' ? false : bad();
     if (typeof value === 'string') return value;
     return bad();
@@ -329,7 +329,7 @@ export interface CompileOptions {
   readonly tenantIds?: readonly string[];
 }
 
-export function compileTextPredicate(entity: Entity, text: TextQuery): Predicate {
+export function compileTextPredicate(entity: Entity, text: TextQuery): Extract<Predicate, { kind: 'text' }> {
   const spec = entitySpec(entity);
   const mode: TextMode = text.mode ?? 'match';
   if (!['match', 'prefix', 'substring', 'fuzzy', 'phonetic'].includes(mode)) invalid(`unknown text mode ${mode}`);
@@ -342,6 +342,13 @@ export function compileTextPredicate(entity: Entity, text: TextQuery): Predicate
   return text.language === undefined || text.language === 'simple'
     ? { kind: 'text', query: text.query, mode, fields }
     : { kind: 'text', query: text.query, mode, fields, language: text.language };
+}
+
+export function compileRankedQuery(entity: Entity, query: RankedTextQuery) {
+  const predicate = compileTextPredicate(entity, query);
+  const { limit = 10, from = 0 } = query;
+  if (!Number.isSafeInteger(limit) || limit < 0 || !Number.isSafeInteger(from) || from < 0) invalid('rank limit and from must be non-negative integers');
+  return { predicate, limit, from };
 }
 
 export function compileCamundaQuery(entity: Entity, body: CamundaSearchBody | undefined, options: CompileOptions = {}): NormalizedQuery {

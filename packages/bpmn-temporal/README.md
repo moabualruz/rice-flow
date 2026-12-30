@@ -36,7 +36,8 @@ export const bpmnProcessInstance = createBpmnProcessInstance({ feel });
   A message start event arrives as update-with-start: the message is the start, its variables join the start event.
 - Jobs (`mode: 'job'`) are the `rf.job` activity on the broker's task queue, completed asynchronously with the task
   token (`CompleteAsyncError`, then `client.activity.complete`). Native jobs (`mode: 'native'`) call the named activity
-  type on its own task queue, for workers written with any Temporal SDK.
+  type on its own task queue, for workers written with any Temporal SDK. For both modes, `jobTimeout` (default 365 days)
+  sets both `scheduleToCloseTimeout` and `startToCloseTimeout`. Queue time, attempts and retry delays share one budget.
 - Timers are Temporal timers armed from the absolute time the reducer gives. Decisions run in the `rf.decision`
   activity, so the recorded result keeps replay independent of evaluator fixes. Projection records, opened and closed
   subscriptions go to the `rf.project` local activity once per loop turn with the store's apply context; buffered
