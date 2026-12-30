@@ -34,7 +34,7 @@ test('the runtime closure is portable and free of host time, randomness, timers 
   assert.deepEqual(problems, []);
   assert.ok(files.includes('src/evaluator.ts'));
   assert.deepEqual(files.flatMap(nondeterministicUses), []);
-  assert.deepEqual(manifest.dependencies, { '@moabualruz/rice-flow-regex': '0.1.0' }, 'the only runtime dependency is the shared bounded regex engine');
+  assert.deepEqual(Object.keys(manifest.dependencies), ['@moabualruz/rice-flow-regex'], 'the only runtime dependency is the shared bounded regex engine');
   assert.deepEqual(manifest.riceFlow.portable.allowedModules, []);
 });
 
