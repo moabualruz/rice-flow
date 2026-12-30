@@ -33,6 +33,44 @@ const oneOut = (entry, out) => `<?xml version="1.0" encoding="UTF-8"?>
 <decisionTable id="t" hitPolicy="UNIQUE"><input id="c"><inputExpression typeRef="string"><text>x</text></inputExpression></input><output id="o" name="o" typeRef="string"/>
 <rule id="r"><inputEntry><text>${entry}</text></inputEntry><outputEntry><text>${out}</text></outputEntry></rule></decisionTable></decision></definitions>`;
 
+test('an idle worker takes the next request after a failed transfer', async () => {
+  const pool = await EvaluatorPool.start({ engine: 'owned', purpose: 'activation', size: 1, hardKillMs: 500, workerUrl: fixture });
+  let timer;
+  try {
+    const first = pool.evaluate(release, 'k', 'd', { x: 1 });
+    const bad = pool.raw('b', 'D', { facts: { x: () => 1 } });
+    const next = pool.evaluate(release, 'k', 'd', { x: 1 });
+    assert.equal((await first).outcome, 'permit');
+    assert.equal((await bad).errorCode, 'boundary.clone');
+    const late = new Promise((resolve) => {
+      timer = setTimeout(() => resolve({ outcome: 'pending' }), 1500);
+    });
+    assert.equal((await Promise.race([next, late])).outcome, 'permit');
+    assert.equal(pool.stats().started, 1);
+  } finally {
+    clearTimeout(timer);
+    await pool.close();
+  }
+});
+
+test('pool measurements follow live workers and counts include replacements', async () => {
+  const pool = await EvaluatorPool.start({ engine: 'owned', purpose: 'activation', size: 1, workerUrl: fixture });
+  try {
+    for (let i = 0; i < 3; i++) {
+      assert.equal((await pool.evaluate(release, 'k', 'exit', {})).diagnostics[0].code, 'worker.exited');
+      assert.equal((await pool.evaluate(release, 'k', 'd', {})).outcome, 'permit');
+    }
+    const stats = pool.stats();
+    assert.deepEqual([stats.live, stats.started, stats.terminated], [1, 4, 3]);
+    assert.deepEqual([stats.startupMs.length, stats.timeZones.length, stats.heapLimitMiB.length], [1, 1, 1]);
+  } finally {
+    await pool.close();
+  }
+  const stats = pool.stats();
+  assert.deepEqual([stats.live, stats.started, stats.terminated], [0, 4, 4]);
+  assert.deepEqual([stats.startupMs, stats.timeZones, stats.heapLimitMiB], [[], [], []]);
+});
+
 test('a synchronous infinite loop is terminated at the hard deadline and the pool recovers', async () => {
   const pool = await EvaluatorPool.start({ engine: 'owned', purpose: 'activation', size: 1, deadlineMs: 100, hardKillMs: 300, workerUrl: fixture });
   try {
