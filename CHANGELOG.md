@@ -2,7 +2,12 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
-## Unreleased
+## 0.1.11
+
+`store` is 0.1.9; `runtime-services` and `api` are 0.1.10. All other packages stay as they are.
+
+Replace the three together, workers and API servers alike. The store has no new migration. Stored rows stay readable. An idle
+transaction now ends after 60 seconds: set `idle_in_transaction_session_timeout` in the connection string if your own code holds one longer.
 
 - api: `POST /rice-flow/v1/migration-plans/validation` refuses a plan whose inline model differs from the stored definition named
   beside it, and a source definition that is not the one of the instance. The migration only takes the key, so such a plan was
