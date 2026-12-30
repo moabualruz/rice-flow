@@ -1300,6 +1300,25 @@ export function runContract(name, factory) {
       assert.equal((await store.jobs.claim('pay', 'w', 1, 1000, 0)).length, 1);
     });
 
+    withStore('blank job errors count each worker once across omitted and empty messages', async (store) => {
+      await store.jobs.insert(job('82'));
+      for (const [worker, retries, message] of [
+        ['a', 2, {}],
+        ['a', 1, { errorMessage: '' }],
+        ['b', 0, {}],
+      ]) {
+        await store.jobs.claim('pay', worker, 1, 1000, 0);
+        await store.jobs.resolve('82', { kind: 'fail', retries, ...message });
+      }
+      const groups = await store.projections.aggregate('jobEvent', {
+        where: { kind: 'field', field: 'kind', cond: { eq: 'FAILED' } },
+        groupBy: ['errorCode', 'errorMessage'],
+        distinct: 'worker',
+        limit: 10,
+      });
+      assert.deepEqual(groups, [{ values: ['', ''], count: 3, distinct: 2 }]);
+    });
+
     withStore('BPMN error, cancel, timeout and priority updates', async (store, clock) => {
       await store.jobs.insert(job('90'));
       await store.jobs.insert(job('92'));

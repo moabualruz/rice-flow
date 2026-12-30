@@ -96,6 +96,19 @@ test('incident statistics by error and by definition', async () => {
       activeInstancesWithErrorCount: 1,
     },
   ]);
+
+  for (const [sequence, intent, expected] of [
+    [5, 'suspended', 0],
+    [6, 'resumed', 1],
+  ]) {
+    await h.project({ records: [rec('9001', sequence, 'processInstance', intent, '9001')], context: CTX(v1.processDefinitionKey) });
+    const instances = await h.statistics.processDefinitionInstances({});
+    assert.equal(instances.items[0].activeInstancesWithIncidentCount, expected);
+    const errors = await h.statistics.incidentsByError({});
+    const definitions = await h.statistics.incidentsByDefinition({ filter: { errorHashCode: byError.items[0].errorHashCode } });
+    assert.deepEqual(errors.items, expected ? byError.items : []);
+    assert.deepEqual(definitions.items, expected ? byDefinition.items : []);
+  }
 });
 
 test('message subscription statistics count active subscriptions and their instances', async () => {
@@ -186,5 +199,16 @@ test('job statistics: global, by type, by worker, time series and errors', async
   );
   const errors = await h.statistics.jobsErrors({ filter: { ...range, jobType: 'pay' } });
   assert.deepEqual(errors.items, [{ errorCode: '', errorMessage: 'timeout', workers: 1 }]);
+  await h.jobs.activate({ type: 'ship', worker: 'w1', timeout: 60_000, maxJobsToActivate: 1 });
+  await h.jobs.fail('14', { retries: 1 });
+  await h.jobs.activate({ type: 'ship', worker: 'w2', timeout: 60_000, maxJobsToActivate: 1 });
+  await h.jobs.fail('14', { retries: 0, errorMessage: '' });
+  const filter = { ...range, jobType: 'ship' };
+  const blank = await h.statistics.jobsErrors({ filter, page: { limit: 1 } });
+  assert.equal(blank.page.totalItems, 1);
+  assert.deepEqual(blank.items, [{ errorCode: '', errorMessage: '', workers: 2 }]);
+  const { errorCode, errorMessage } = blank.items[0];
+  assert.deepEqual((await h.statistics.jobsErrors({ filter: { ...filter, errorCode, errorMessage } })).items, blank.items);
+  assert.deepEqual((await h.statistics.jobsErrors({ filter, page: { limit: 1, after: blank.page.endCursor } })).items, []);
   await assert.rejects(h.statistics.jobsGlobal({ from: 'x', to: range.to }), (e) => e.code === 'invalid-query');
 });

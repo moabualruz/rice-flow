@@ -225,8 +225,9 @@ export function jobEvent(
     worker,
     kind,
     at: iso(now),
-    errorCode: error?.code ?? null,
-    errorMessage: error?.message ?? null,
+    // Group and filter failures by the same strings used in job error cursors.
+    errorCode: error ? (error.code ?? '') : null,
+    errorMessage: error ? (error.message ?? '') : null,
     tenantId: job.tenantId,
   };
 }

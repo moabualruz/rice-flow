@@ -222,6 +222,13 @@ export function createStatisticsService(options: { readonly store: RiceFlowStore
   const tenantFilter = (tenantIds: readonly string[] | undefined): Predicate | undefined =>
     tenantIds ? { kind: 'field', field: 'tenantId', cond: { in: [...tenantIds] } } : undefined;
 
+  const activeInstanceIncident = and(eq('state', 'ACTIVE'), {
+    kind: 'related',
+    entity: 'processInstance',
+    on: [['processInstanceKey', 'processInstanceKey']],
+    where: eq('state', 'ACTIVE'),
+  });
+
   return {
     /** `POST /v2/process-definitions/{key}/statistics/element-instances`. */
     async processDefinitionElements(processDefinitionKey: string, body: Body, opts?: { readonly tenantIds?: readonly string[] }) {
@@ -354,7 +361,7 @@ export function createStatisticsService(options: { readonly store: RiceFlowStore
     },
     /** `POST /v2/incidents/statistics/process-instances-by-error`. */
     async incidentsByError(body: Body, opts?: { readonly tenantIds?: readonly string[] }) {
-      const groups = await agg('incident', and(eq('state', 'ACTIVE'), tenantFilter(opts?.tenantIds)), ['errorHashCode', 'errorMessage'], { distinct: 'processInstanceKey' });
+      const groups = await agg('incident', and(activeInstanceIncident, tenantFilter(opts?.tenantIds)), ['errorHashCode', 'errorMessage'], { distinct: 'processInstanceKey' });
       const items = groups.map((g) => ({ errorHashCode: Number(g.values[0]), errorMessage: String(g.values[1] ?? ''), activeInstancesWithErrorCount: g.distinct ?? 0 }));
       return offsetPage(
         sortBy(items, body?.sort as Sort, ['errorMessage', 'activeInstancesWithErrorCount'], [{ field: 'activeInstancesWithErrorCount', order: 'DESC' }]),
@@ -369,7 +376,7 @@ export function createStatisticsService(options: { readonly store: RiceFlowStore
       if (typeof filter?.errorHashCode !== 'number' || !Number.isInteger(filter.errorHashCode)) invalid('No errorHashCode provided.');
       const groups = await agg(
         'incident',
-        and(eq('state', 'ACTIVE'), eq('errorHashCode', Number(filter?.errorHashCode)), tenantFilter(opts?.tenantIds)),
+        and(activeInstanceIncident, eq('errorHashCode', Number(filter?.errorHashCode)), tenantFilter(opts?.tenantIds)),
         ['processDefinitionKey'],
         {
           distinct: 'processInstanceKey',
@@ -455,8 +462,9 @@ export function createStatisticsService(options: { readonly store: RiceFlowStore
         ['errorCode', 'errorMessage'],
         { distinct: 'worker' },
       );
-      const items = groups.map((g) => ({ errorCode: String(g.values[0] ?? ''), errorMessage: String(g.values[1] ?? ''), workers: g.distinct ?? 0 }));
-      return cursorPage(items, (i) => [i.errorCode, i.errorMessage], body?.page as CursorPage | undefined);
+      // Events stored before failures without a text became empty strings hold null; the raw values keep their cursor unique.
+      const paged = cursorPage(groups, (g) => g.values, body?.page as CursorPage | undefined);
+      return { ...paged, items: paged.items.map((g) => ({ errorCode: String(g.values[0] ?? ''), errorMessage: String(g.values[1] ?? ''), workers: g.distinct ?? 0 })) };
     },
   };
 }
