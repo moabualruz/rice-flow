@@ -204,6 +204,16 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX rf_open_definition ON ${S}.rf_entity ((data->>'processDefinitionKey'))
         WHERE entity = 'processInstance' AND data->>'state' IN ('ACTIVE','SUSPENDED');`,
   },
+  {
+    version: 9,
+    name: 'search-outbox-claims',
+    sql: (S) => `ALTER TABLE ${S}.rf_search_outbox
+        ADD COLUMN owner uuid,
+        ADD COLUMN lease_until timestamptz,
+        ADD COLUMN writer uuid;
+      ALTER TABLE ${S}.rf_search_outbox ALTER COLUMN writer SET DEFAULT nullif(current_setting('rice_flow.search_writer', true), '')::uuid;
+      CREATE INDEX rf_search_writer ON ${S}.rf_search_outbox (writer) WHERE writer IS NOT NULL;`,
+  },
 ];
 
 async function extensionState(client: PoolClient, name: string): Promise<{ installed: boolean; available: boolean; schema: string | null }> {

@@ -244,6 +244,7 @@ export function runContract(name, factory) {
       await p.drainDefinition('100');
       assert.ok(await p.get('processDefinition', '100'));
       await p.reserveStart('100', '5000'); // the start is delivered again after its instance took over
+      await rejectsCode(p.reserveStart('101', '5000'), 'conflict');
       await p.apply([rec('processInstance', 'completed', '5000', 2)], CONTEXT);
       await p.drainDefinition('100');
       assert.equal(await p.get('processDefinition', '100'), undefined);

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
+import pg from 'pg';
 import { compileCamundaQuery } from '../src/camunda.ts';
 import { createPostgresStore } from '../src/postgres/index.ts';
 import { runContract } from './contract.mjs';
@@ -178,5 +179,214 @@ test('instance equality and numeric order share one index scan', async () => {
     assert.doesNotMatch(plan, /\bSort\b/);
   } finally {
     await ctx.close();
+  }
+});
+
+async function pair(t, options = {}, peerOptions = options) {
+  const { store, close } = await freshStore(options);
+  const pool = new pg.Pool({ connectionString: server.url, max: 1 });
+  const peer = await createPostgresStore({ pool, schema: store.schema, migrate: false, ...peerOptions });
+  t.after(async () => {
+    await peer.close();
+    await pool.end();
+    await close();
+  });
+  return { store, peer };
+}
+
+// Intercept one completed statement on the peer's single connection.
+async function afterStatement(peer, match, run) {
+  const client = await peer.pool.connect();
+  const query = client.query;
+  client.query = function (sql, ...args) {
+    if (!match.test(sql)) return query.call(this, sql, ...args);
+    this.query = query;
+    return query.call(this, sql, ...args).then(async (result) => {
+      await run(result);
+      return result;
+    });
+  };
+  client.release();
+}
+
+test('release and replacement deliver a keyed message under the new start name exactly once', async (t) => {
+  const { store, peer } = await pair(t);
+  const tenantId = '<default>';
+  const replace = (name, subscriptionKey) =>
+    store.correlation.replaceStartSubscriptions('order', tenantId, [
+      { kind: 'message', name, tenantId, bpmnProcessId: 'order', processDefinitionKey: '100', elementId: 'start', subscriptionKey },
+    ]);
+  const publish = (name) => store.correlation.publish({ name, tenantId, correlationKey: 'order-1', variables: {}, timeToLiveMs: 60_000 });
+  await replace('paid', '3000');
+  const [first] = (await publish('paid')).deliveries;
+  assert.equal(first.target.kind, 'start');
+  await store.correlation.acknowledge(first.deliveryId);
+  const key = first.target.keys.start;
+  const deploy = async () => {
+    await replace('settled', '3001');
+    return publish('settled');
+  };
+  let publication;
+  let locked;
+  await afterStatement(peer, /SELECT data FROM .*rf_start WHERE/, async () => {
+    const probe = await store.pool.query('SELECT pg_try_advisory_xact_lock(hashtextextended($1, 11)) AS free', [`${store.schema}:${tenantId}:order`]);
+    locked = !probe.rows[0].free;
+    if (!locked) publication = await deploy();
+  });
+  const released = await peer.correlation.releaseStart(key);
+  publication ??= await deploy();
+  assert.deepEqual(
+    [...publication.deliveries, ...(released ? [released] : [])].map((d) => d.message.messageKey),
+    [publication.messageKey],
+  );
+  assert.equal(locked, true);
+  assert.equal(await store.correlation.releaseStart(key), undefined);
+});
+
+test('a stale decision write conflicts after another store deletes its requirements', async (t) => {
+  const { store, peer } = await pair(t);
+  const parent = { decisionRequirementsId: 'drg', decisionRequirementsKey: '500', decisionRequirementsName: 'Drg', tenantId: '<default>' };
+  const child = { ...parent, decisionRequirementsVersion: 1, decisionDefinitionId: 'tier', decisionDefinitionKey: '501', name: 'Tier', version: 1 };
+  await store.projections.write([
+    { entity: 'decisionRequirements', row: { ...parent, resourceName: 'rules.dmn', version: 1 } },
+    { entity: 'decisionDefinition', row: child },
+  ]);
+  const current = await store.projections.latestVersion('decisionRequirements', 'drg', parent.tenantId);
+  assert.ok(current);
+  let probed = false;
+  await afterStatement(peer, /DELETE FROM .*rf_entity WHERE entity = 'decisionDefinition'/, async () => {
+    await assert.rejects(store.pool.query(`SELECT key FROM ${store.schema}.rf_entity WHERE entity = 'decisionRequirements' AND key = '500' FOR SHARE NOWAIT`), { code: '55P03' });
+    probed = true;
+  });
+  assert.equal(await peer.projections.deleteDecisionRequirements(current.decisionRequirementsKey), 1);
+  assert.ok(probed);
+  assert.equal(await store.projections.latestVersion('decisionDefinition', 'tier', parent.tenantId), undefined);
+  await assert.rejects(store.projections.write([{ entity: 'decisionDefinition', row: { ...child, decisionDefinitionKey: '502' } }]), { code: 'conflict' });
+  assert.equal(await store.projections.get('decisionDefinition', '502'), undefined);
+});
+
+test('two reservations for one instance agree on the winning definition', async (t) => {
+  const { store, peer } = await pair(t);
+  await store.projections.write(['1', '2'].map((key) => ({ entity: 'processDefinition', row: { ...pdef(key, 'Order'), processDefinitionId: 'order', version: Number(key) } })));
+  await afterStatement(peer, /SELECT definition_key FROM .*rf_start_reservation/, async ({ rows }) => {
+    assert.deepEqual(rows, []);
+    await store.projections.reserveStart('1', '3');
+  });
+  await assert.rejects(peer.projections.reserveStart('2', '3'), { code: 'conflict' });
+  assert.equal(await peer.projections.reservedDefinition('3'), '1');
+  await peer.projections.reserveStart('1', '3');
+});
+
+test('a paused search send frees the only connection and row lock and excludes another worker', async (t) => {
+  const entered = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const sent = [];
+  const search = {
+    ensure() {},
+    remove() {},
+    async upsert(rows) {
+      sent.push(...rows);
+      entered.resolve(undefined);
+      if (sent.length === 1) await resume.promise;
+    },
+  };
+  const { store, peer } = await pair(t, { search, searchSync: 'manual' });
+  await store.projections.write([{ entity: 'processDefinition', row: pdef('1', 'Order') }]);
+  const drain = peer.syncSearch();
+  try {
+    await Promise.race([entered.promise, drain]);
+    assert.equal(peer.pool.idleCount, 1);
+    assert.equal((await peer.projections.get('processDefinition', '1'))?.name, 'Order');
+    const locked = await store.pool.query(`SELECT id FROM ${store.schema}.rf_search_outbox ORDER BY id FOR UPDATE NOWAIT`);
+    assert.equal(sent[0].version, Number(locked.rows.at(-1).id));
+    assert.equal(await store.syncSearch(), 0);
+    assert.equal(sent.length, 1);
+  } finally {
+    resume.resolve(undefined);
+    await drain;
+  }
+  assert.equal(await drain, 1);
+  assert.equal(await store.syncSearch(), 0);
+});
+
+test('an abandoned search claim is reclaimable after expiry', async (t) => {
+  const removed = [];
+  const search = {
+    ensure() {},
+    upsert() {},
+    remove(refs) {
+      removed.push(...refs);
+    },
+  };
+  const { store, peer } = await pair(t, { search, searchSync: 'manual' });
+  const table = `${store.schema}.rf_search_outbox`;
+  const result = await store.pool.query(
+    `INSERT INTO ${table} (entity, key, owner, lease_until) VALUES ('variable', '1', gen_random_uuid(), clock_timestamp() + interval '1 minute') RETURNING id`,
+  );
+  assert.equal(await peer.syncSearch(), 0);
+  await store.pool.query(`UPDATE ${table} SET lease_until = clock_timestamp() - interval '1 second'`);
+  assert.equal(await peer.syncSearch(), 1);
+  assert.deepEqual(removed, [['variable', '1', Number(result.rows[0].id)]]);
+});
+
+test('an immediate write waits for its own refresh when a manual worker claims first', async (t) => {
+  const sending = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const checked = Promise.withResolvers();
+  let visible;
+  let indexed;
+  const search = {
+    ensure() {},
+    remove() {},
+    async upsert(rows) {
+      sending.resolve(undefined);
+      await resume.promise;
+      indexed = rows[0].row.name;
+    },
+    refresh() {
+      visible = indexed;
+    },
+  };
+  const { store, peer } = await pair(t, { search, searchSync: 'manual' }, { search });
+  let drain;
+  await afterStatement(peer, /^COMMIT$/, async () => {
+    drain = store.syncSearch();
+    await Promise.race([sending.promise, drain]);
+    peer.pool.once('release', () => peer.pool.once('release', () => checked.resolve(undefined)));
+  });
+  const write = peer.projections.write([{ entity: 'processDefinition', row: pdef('1', 'Order') }]).then(() => visible);
+  try {
+    await Promise.race([checked.promise, write]);
+  } finally {
+    resume.resolve(undefined);
+    await drain;
+  }
+  assert.equal(await write, 'Order');
+});
+
+test('a stale search acknowledgement cannot delete a replacement claim', async (t) => {
+  const claimed = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const search = {
+    ensure() {},
+    upsert() {},
+    async remove() {
+      claimed.resolve(undefined);
+      await resume.promise;
+    },
+  };
+  const { store, peer } = await pair(t, { search, searchSync: 'manual' });
+  const table = `${store.schema}.rf_search_outbox`;
+  await store.pool.query(`INSERT INTO ${table} (entity, key) VALUES ('variable', '1')`);
+  const drain = peer.syncSearch();
+  try {
+    await Promise.race([claimed.promise, drain]);
+    const replacement = await store.pool.query(`UPDATE ${table} SET owner = gen_random_uuid() RETURNING owner`);
+    resume.resolve(undefined);
+    await assert.rejects(drain, { code: 'conflict' });
+    assert.deepEqual((await store.pool.query(`SELECT owner FROM ${table}`)).rows, replacement.rows);
+  } finally {
+    resume.resolve(undefined);
+    await drain.catch(() => undefined);
   }
 });

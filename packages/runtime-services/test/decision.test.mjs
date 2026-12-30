@@ -118,3 +118,25 @@ test('a late evaluation returns the first committed answer and keeps its version
     [[2, '0.2']],
   );
 });
+
+test('identical redeployment replans when deletion wins after the requirements lookup', async (t) => {
+  const h = makeHarness({ evaluator: createDmnDecisionEvaluator() });
+  const resources = [fixture('rules.dmn')];
+  await h.deployments.deploy({ resources });
+  const p = h.store.projections;
+  const latest = p.latestVersion;
+  let deleted = false;
+  t.mock.method(p, 'latestVersion', async (...args) => {
+    const row = await latest(...args);
+    if (!deleted && args[0] === 'decisionRequirements') {
+      deleted = true;
+      assert.equal(await p.deleteDecisionRequirements(row.decisionRequirementsKey), 1);
+    }
+    return row;
+  });
+  const { deployments } = await h.deployments.deploy({ resources });
+  assert.ok(deleted);
+  const { decisionDefinitionKey } = deployments[0].decisionDefinition;
+  const result = await h.decide({ ...request, decisionDefinitionKey, variables: { amount: 150 } });
+  assert.equal(result.output, 0.1);
+});

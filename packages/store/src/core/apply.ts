@@ -74,6 +74,20 @@ export function planRowWrites(writes: readonly RowWrite[]): PlannedRowWrite[] {
   });
 }
 
+export function reusedRequirements(planned: readonly PlannedRowWrite[]): string[] {
+  const parents = new Map<string, boolean>();
+  const needed = new Set<string>();
+  for (const { write, key } of planned) {
+    if (write.entity === 'decisionRequirements') parents.set(key, !('delete' in write));
+    if (write.entity === 'decisionDefinition' && !('delete' in write)) needed.add(write.row.decisionRequirementsKey);
+  }
+  for (const key of needed) {
+    if (parents.get(key) === false) throw new StoreError('conflict', 'decision requirements deleted in the same batch');
+    if (parents.has(key)) needed.delete(key);
+  }
+  return [...needed];
+}
+
 /** Versioned entities: the id field a version belongs to (per tenant). */
 export const VERSIONED: Readonly<Partial<Record<Entity, string>>> = {
   processDefinition: 'processDefinitionId',

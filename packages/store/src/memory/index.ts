@@ -2,7 +2,7 @@
 // process development; it passes the same contract suite as PostgreSQL.
 import { randomUUID } from 'node:crypto';
 import { compileCamundaQuery, formatCamundaPage } from '../camunda.js';
-import { checkVersionClash, LATEST_FLAGGED, planApply, planRowWrites, VERSIONED, versionGroup } from '../core/apply.js';
+import { checkVersionClash, LATEST_FLAGGED, planApply, planRowWrites, reusedRequirements, VERSIONED, versionGroup } from '../core/apply.js';
 import {
   checkMessage,
   checkStart,
@@ -158,11 +158,13 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
     },
     async reserveStart(definitionKey, instanceKey) {
       live();
-      if (reservations.get(instanceKey)?.definitionKey === definitionKey || table(tables, 'processInstance').has(instanceKey)) return;
+      const instance = table(tables, 'processInstance').get(instanceKey) as EntityRow<'processInstance'> | undefined;
+      const prior = reservations.get(instanceKey)?.definitionKey ?? instance?.processDefinitionKey;
+      if (prior === definitionKey) return;
+      if (prior) throw new StoreError('conflict', 'instance already reserved');
       const definition = table(tables, 'processDefinition').get(definitionKey) as EntityRow<'processDefinition'> | undefined;
       if (!definition) throw new StoreError('not-found', 'process definition not found');
       if (definition.state !== 'ACTIVE') throw new StoreError('invalid-state', 'process definition is not active');
-      if (reservations.has(instanceKey)) throw new StoreError('conflict', 'instance already reserved');
       reservations.set(instanceKey, { definitionKey, at: clock() });
     },
     async drainDefinition(key, onlyIfDraining) {
@@ -199,6 +201,9 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
     async write(rows: readonly RowWrite[]) {
       live();
       const planned = planRowWrites(rows);
+      for (const key of reusedRequirements(planned)) {
+        if (!table(tables, 'decisionRequirements').has(key)) throw new StoreError('conflict', 'decision requirements no longer exist');
+      }
       for (const { write, key } of planned) {
         if (!('delete' in write))
           checkVersionClash(write.entity, key, write.row as Record<string, unknown>, table(tables, write.entity).values() as Iterable<Record<string, unknown>>);

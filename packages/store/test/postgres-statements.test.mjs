@@ -12,7 +12,8 @@ async function recordingStore(t, answer, options = {}) {
     release() {},
     async query(sql, values) {
       statements.push({ sql, values });
-      return { rows: sql.includes('text_language') ? [{ value: 'english' }] : (answer(sql, values) ?? []) };
+      const rows = sql.includes('text_language') ? [{ value: 'english' }] : (answer(sql, values) ?? []);
+      return { rows, rowCount: sql.startsWith('DELETE FROM rice_flow.rf_search_outbox') ? values[0].length : rows.length };
     },
   };
   const pool = { options: {}, query: client.query, connect: async () => client };
@@ -183,7 +184,10 @@ test('aborting a drain cancels indexing and keeps the batch pending', async (t) 
     { search, searchSync: 'manual' },
   );
   await assert.rejects(store.syncSearch(controller.signal), { name: 'AbortError' });
-  assert.ok(statements.some(({ sql }) => sql === 'ROLLBACK'));
+  const claim = statements.find(({ sql }) => sql.includes('SET owner = $2'));
+  const release = statements.find(({ sql }) => sql.includes('SET owner = NULL'));
+  assert.deepEqual(release.values, [['1'], claim.values[1]]);
+  assert.match(release.sql, /AND owner = \$2/);
   assert.ok(!statements.some(({ sql }) => sql.startsWith('DELETE FROM')));
 });
 
@@ -233,4 +237,96 @@ test('PostgreSQL ranks tied decision keys as text', async (t) => {
     hits.map((h) => h.row.decisionEvaluationInstanceKey),
     ['72-1', '9-1'],
   );
+});
+
+test('release locks the process before reading start names and locking partitions', async (t) => {
+  const { store, statements } = await recordingStore(t, (sql) => {
+    if (sql.startsWith('SELECT tenant_id, bpmn_process_id')) return [{ tenant_id: 't', bpmn_process_id: 'p', correlation_key: 'k' }];
+    if (sql.includes('rf_start WHERE')) return [{ data: { name: 'paid' } }];
+  });
+  await store.correlation.releaseStart('1');
+  const order = statements.map(({ sql }) => sql).filter((sql) => /advisory|rf_start WHERE/.test(sql));
+  assert.match(order[0], /hashtextextended\(\$1, 11\)/);
+  assert.match(order[1], /rf_start WHERE/);
+  assert.match(order[2], /hashtextextended\(\$1, 7\)/);
+});
+
+test('a concurrent reservation winner is checked before reporting success', async (t) => {
+  let winner;
+  const { store } = await recordingStore(t, (sql) => {
+    if (sql.includes('FOR SHARE')) return [{ data: { state: 'ACTIVE' } }];
+    if (sql.startsWith('SELECT definition_key') && winner) return [{ definition_key: winner }];
+    if (sql.startsWith('INSERT INTO rice_flow.rf_start_reservation')) {
+      winner = '2';
+      if (!sql.includes('ON CONFLICT DO NOTHING')) throw Object.assign(new Error('duplicate key'), { code: '23505' });
+    }
+  });
+  await assert.rejects(store.projections.reserveStart('1', '3'), { code: 'conflict' });
+});
+
+test('search sends a committed claim and acknowledges it in a separate transaction', async (t) => {
+  const search = {
+    ensure() {},
+    upsert() {},
+    remove(refs) {
+      assert.equal(statements.at(-1).sql, 'COMMIT', 'search still holds a transaction');
+      assert.deepEqual(refs, [['variable', '1', 42]]);
+    },
+  };
+  const { store, statements } = await recordingStore(
+    t,
+    (sql, [after] = []) => {
+      if (sql.startsWith('SELECT id,') && after === '0') return [{ id: '42', entity: 'variable', key: '1' }];
+    },
+    { search, searchSync: 'manual' },
+  );
+  assert.equal(await store.syncSearch(), 1);
+  const ack = statements.find(({ sql }) => sql.startsWith('DELETE FROM'));
+  assert.match(ack.sql, /owner =/);
+  assert.deepEqual(ack.values[0], ['42']);
+});
+
+test('a reservation cannot replace a winner projected between the read and insert', async (t) => {
+  let projected = false;
+  const { store } = await recordingStore(t, (sql, args) => {
+    if (sql.includes('FOR SHARE')) return [{ data: { state: 'ACTIVE' } }];
+    if (args?.[0] === 'processInstance' && projected) return [{ data: { processDefinitionKey: '2' } }];
+    if (sql.startsWith('INSERT INTO rice_flow.rf_start_reservation')) projected = true;
+  });
+  await assert.rejects(store.projections.reserveStart('1', '3'), { code: 'conflict' });
+});
+
+test('an immediate drain checks its own pending rows before consuming a refresh marker', async (t) => {
+  let writer;
+  let checks = 0;
+  let refreshed = false;
+  const search = {
+    ensure() {},
+    refresh() {
+      refreshed = true;
+    },
+  };
+  const { store, statements } = await recordingStore(
+    t,
+    (sql, args) => {
+      if (sql.includes('set_config')) writer = args[0];
+      if (sql.startsWith('SELECT 1 FROM rice_flow.rf_search_outbox')) {
+        assert.equal(args[0], writer);
+        return ++checks === 1 ? [{}] : [];
+      }
+      if (sql.startsWith('SELECT value FROM rice_flow.rf_meta') && checks === 2) return [{ value: 'ready' }];
+    },
+    {
+      search,
+      claimPollMs: 0,
+      onSearchError(error) {
+        throw error;
+      },
+    },
+  );
+  await store.projections.write([{ entity: 'form', key: '1', delete: true }]);
+  assert.ok(writer);
+  assert.equal(checks, 2);
+  assert.equal(refreshed, true);
+  assert.deepEqual(statements.find(({ sql }) => sql.startsWith('DELETE FROM rice_flow.rf_meta')).values, ['ready']);
 });
