@@ -66,7 +66,7 @@ export function makeHarness({ reject = () => false, transport = () => {}, evalua
     dmn: createDmnReader(),
     ...(evaluator ? { evaluator } : {}),
   });
-  return { store, clock, calls, gone, failOnce, ...services };
+  return { store, clock, calls, gone, failOnce, schedules, ...services };
 }
 
 export const flush = () => new Promise((r) => setImmediate(r));

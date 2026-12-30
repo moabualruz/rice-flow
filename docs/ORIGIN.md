@@ -77,6 +77,7 @@ where each bound came from; replacing them with rice-flow sources is open work.
 - Transitive runtime packages of the decision engine are pinned with `overrides` to the reviewed closure.
 - 2026-12-25: `decision-engine` 0.1.1 and `workflow-engine` 0.1.1 change their dependency lists: `fast-xml-parser` 5.12.1 against
   CVE-2026-141469, and the imports that were not declared. Profile, schemas, patch ids, evaluator digest and sources stay the same.
+- 2026-12-30: `workflow-engine` 0.1.2 takes `decision-engine` 0.1.2. Nothing else in its dependency list changes.
 - Tests that needed the AirFVR server, the Effect API schemas or a Temporal server were left behind; the API
   equivalence tests now compare the JSON Schemas with the portable value helpers.
 
@@ -89,7 +90,8 @@ Histories without these markers replay with the earlier behavior.
 ## Evaluator identity change of 30 December 2026
 
 The implementation digests of `decision-engine`, `feel`, `juel` and `regex` change together, once. Ids, versions of the
-evaluators, profiles, schemas and Temporal patch ids stay the same.
+evaluators, profiles, schemas and Temporal patch ids stay the same. The release of 0.1.10 then raises the versions of `feel`,
+`juel`, `regex` and `xpath` with their packages; the digests that contain such a version change with it.
 
 - `decision-engine`: an evaluation that waits for a replacement worker gets an answer when that worker does not start.
 - `decision-engine`: the start of the pool fails at once when a worker exits before it is ready. Before, it waited without end.

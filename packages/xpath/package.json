@@ -1,6 +1,6 @@
 {
   "name": "@moabualruz/rice-flow-xpath",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "XPath expressions for BPMN (the BPMN 2.0.2 default expression language): compile to a hash-pinned program and evaluate over process variables with the BPMN XPath extension functions, deterministically, in the Temporal workflow sandbox.",
   "license": "Apache-2.0",
   "type": "module",
@@ -27,8 +27,8 @@
     "postpack": "node ../../scripts/publish.mjs notices remove"
   },
   "dependencies": {
-    "@moabualruz/rice-flow-bpmn": "0.1.1",
-    "@moabualruz/rice-flow-feel": "0.1.1",
+    "@moabualruz/rice-flow-bpmn": "0.1.2",
+    "@moabualruz/rice-flow-feel": "0.1.2",
     "@moabualruz/rice-flow-model": "0.2.0",
     "fontoxpath": "3.34.0",
     "slimdom": "4.3.5"
@@ -49,6 +49,6 @@
     "access": "restricted"
   },
   "devDependencies": {
-    "@moabualruz/rice-flow-bpmn-runtime": "0.1.2"
+    "@moabualruz/rice-flow-bpmn-runtime": "0.1.3"
   }
 }

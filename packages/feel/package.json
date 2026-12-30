@@ -1,6 +1,6 @@
 {
   "name": "@moabualruz/rice-flow-feel",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Complete FEEL (DMN 1.5 chapter 10) for rice-flow: a fork of feelin and lezer-feel with decimal128 numbers, the full FEEL date range, a JSON compiled form, evaluation limits and an injected clock.",
   "license": "Apache-2.0",
   "type": "module",
@@ -35,7 +35,7 @@
     "@lezer/common": "1.5.7",
     "@lezer/highlight": "1.2.5",
     "@lezer/lr": "1.4.13",
-    "@moabualruz/rice-flow-regex": "0.1.0",
+    "@moabualruz/rice-flow-regex": "0.1.1",
     "decimal.js": "10.6.0",
     "min-dash": "5.1.0"
   },

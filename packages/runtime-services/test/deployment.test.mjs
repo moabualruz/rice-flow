@@ -309,6 +309,24 @@ test('a lagging schedule list cannot hide a previous timer on redeployment', asy
   );
 });
 
+test('a timer that an older deployment installs late does not stay', async () => {
+  const h = makeHarness();
+  const { upsert, list } = h.schedules;
+  h.schedules.list = async () => [];
+  h.schedules.upsert = async (late) => {
+    h.schedules.upsert = upsert;
+    h.clock.advance(31_000);
+    await h.deployments.deploy({ resources: [fixture('order-v2.bpmn')] });
+    await upsert(late);
+  };
+  await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] });
+  h.schedules.list = list;
+  assert.deepEqual(
+    [...h.calls.schedules.values()].map((s) => s.startEvent),
+    ['hourly'],
+  );
+});
+
 for (const [name, id, change] of [
   ['approve.form', 'approve', (text) => text.replace('[]', '[{"type":"text"}]')],
   ['invoice-bot.rpa', 'invoice-bot', (text) => text.replace('Invoice bot', 'New bot')],

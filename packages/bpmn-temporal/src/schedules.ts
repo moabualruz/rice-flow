@@ -149,6 +149,8 @@ export async function upsertTimerStartSchedule(client: Client, input: TimerStart
     launch.irSha256 === input.irSha256 &&
     (previous?.action.memo?.timer === undefined || previous.action.memo.timer === options.action.memo?.timer)
   ) {
+    // Only the workers moved: the anchor and the remaining runs of the timer stay.
+    if (previous && previous.action.taskQueue !== input.taskQueue) await handle.update((current) => ({ ...current, action: options.action }));
     return 'updated';
   }
   const { triggerImmediately, ...state } = options.state ?? {};

@@ -101,7 +101,7 @@
       "type": "module",
       "dependencies": {
         "@moabualruz/rice-flow-model": "0.2.0",
-        "@moabualruz/rice-flow-decision-engine": "0.1.1",
+        "@moabualruz/rice-flow-decision-engine": "0.1.2",
         "@temporalio/common": "1.24.0",
         "@temporalio/workflow": "1.24.0"
       },

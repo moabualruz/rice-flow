@@ -1,6 +1,6 @@
 {
   "name": "@moabualruz/rice-flow-regex",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Bounded regular expressions for the rice-flow expression languages: java.util.regex (JUEL) and XPath (FEEL) dialects on re2js in linear time, with a step-bounded backtracker for what RE2 cannot express. Portable.",
   "license": "Apache-2.0",
   "type": "module",

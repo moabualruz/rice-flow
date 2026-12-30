@@ -2,7 +2,29 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
-## Unreleased
+## 0.1.10
+
+`store` is 0.1.8; `runtime-services` and `api` are 0.1.9; `bpmn-temporal` and `dmn` are 0.1.6; `bpmn-runtime` and `camunda` are
+0.1.3; `feel`, `xpath`, `bpmn`, `decision-engine` and `workflow-engine` are 0.1.2; `regex` and `juel` are 0.1.1. `model` and
+`interchange` stay as they are.
+
+Replace them together, workers and API servers alike. The store has no new migration. Stored rows stay readable.
+
+Before the update: the identities of the evaluators change. Compiled FEEL and JUEL programs run as before. A bounded workflow
+bundle pins the identity of `decision-engine`; a decision of a bundle with the old one ends with `decision-record-pin`. Let its
+workflows end first, or keep their workers on the old package, and release the bundle again. Details: `docs/ORIGIN.md`.
+
+Known: the results of a batch operation are written at its end, so a batch stays `ACTIVE` when the server stops in between. A
+timer that is installed late, by a server that ends right after the call, stays until the next deployment of its process.
+
+- `decision-engine`: an evaluation that waits for a replacement worker gets an answer when that worker does not start, and the
+  start fails at once when a worker exits before it is ready.
+- `decision-engine`, `feel`, `regex`: a name that is unknown once is asked again.
+- `feel`, `juel`: an entry named `__proto__` stays in the JSON result.
+- `store`: pages keep one order in every store, also for entries with equal values.
+- `runtime-services`: a job failure that is delivered again counts once.
+- `runtime-services`: a timer of an older version that is installed late, after a newer deployment took over, is removed.
+- `bpmn-temporal`: a timer start moves to the new task queue when only the queue changed; its anchor and remaining runs stay.
 
 - `runtime-services`, `api`: job outcomes that cannot be handed to Temporal make one report for each pass, and the server
   waits longer after each failed round, up to 30 seconds. Before, it tried twice a second and reported every outcome.
