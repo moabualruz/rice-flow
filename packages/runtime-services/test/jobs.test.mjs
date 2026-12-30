@@ -284,6 +284,27 @@ test('a page of failed outcomes does not block the next job or retry in the same
   assert.equal(await h.jobs.pumpOutcomes(), 100);
 });
 
+test('a pass with many failed outcomes makes one report, and a periodic round fails', async () => {
+  const h = makeHarness();
+  for (let i = 1; i <= 5; i++) await h.jobs.register(request(String(i)), `token-${i}`);
+  await flush();
+  const failAll = () => {
+    for (let i = 1; i <= 4; i++) h.failOnce.add(`token-${i}`);
+  };
+  failAll();
+  for (let i = 1; i <= 5; i++) await h.store.jobs.resolve(String(i), { kind: 'complete' });
+  h.calls.errors.length = 0;
+  assert.equal(await h.jobs.pumpOutcomes(), 1, 'a caller that stored its outcome gets no error');
+  assert.equal(h.calls.errors.length, 1);
+  assert.equal(h.calls.errors[0].message, '4 job outcomes could not be handed to Temporal');
+  assert.equal(h.calls.errors[0].cause.message, 'temporal unreachable');
+
+  failAll();
+  await assert.rejects(h.jobs.retryOutcomes(), /^Error: 4 job outcomes could not be handed to Temporal$/);
+  assert.equal(h.calls.errors.length, 1, 'the periodic caller reports it');
+  assert.equal(await h.jobs.retryOutcomes(), 4);
+});
+
 test('a delayed disconnect preserves the next activation', async () => {
   const h = makeHarness();
   await h.jobs.register(request('20'), 'token-20');
