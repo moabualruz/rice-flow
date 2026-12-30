@@ -17,7 +17,7 @@ import {
 import { type Entity, entitySpec, isStoreError, MAX_LIMIT, type ProjectionStore, type RiceFlowStore, toCamundaItem } from '@moabualruz/rice-flow-store';
 import { GatewayError } from '../errors.js';
 import type { GatewayModule, ModuleContext } from '../gateway.js';
-import { readBody } from '../http.js';
+import { decodeRequestText, readBody } from '../http.js';
 import { ALL, type Principal } from '../principal.js';
 import type { HandlerResult, HttpMethod, RouteContext, RouteDefinition } from '../router.js';
 import { any, arr, bind, bool, enumOf, filterOf, int, map, obj, parseJson, type Schema, str } from './body.js';
@@ -257,7 +257,7 @@ export function parseMultipart(body: Buffer, contentType: string | undefined): {
     const section = body.subarray(start, at - 2);
     const headerEnd = section.indexOf('\r\n\r\n');
     if (headerEnd !== -1) {
-      const headers = section.subarray(0, headerEnd).toString('utf8');
+      const headers = decodeRequestText(section.subarray(0, headerEnd));
       const disposition = headerParameters(/^content-disposition:[^\r\n]*/im.exec(headers)?.[0] ?? '');
       const name = disposition.get('name');
       const filename = disposition.get('filename');
@@ -538,8 +538,8 @@ export function camundaModule(options: CamundaModuleOptions): GatewayModule {
         const parts = parseMultipart(await readBody(c.req, options.maxDeploymentBytes ?? 4 * 1024 * 1024), c.req.headers['content-type']);
         const resources: DeploymentResource[] = parts.filter((part) => part.name === 'resources').map((part) => ({ name: part.filename ?? 'resource', content: part.content }));
         if (resources.length === 0) throw bindingError("Required part 'resources' is not present.");
-        const tenantPart = parts.find((part) => part.name === 'tenantId')?.content.toString('utf8');
-        const result = await runtime().deploy(resources, tenantOf(c, tenantPart));
+        const tenantPart = parts.find((part) => part.name === 'tenantId')?.content;
+        const result = await runtime().deploy(resources, tenantOf(c, tenantPart && decodeRequestText(tenantPart)));
         return json(200, { deploymentKey: result.deploymentKey, tenantId: result.tenantId, deployments: result.deployments.map(deploymentItem) });
       },
       'writer',

@@ -147,3 +147,63 @@ test('a Camunda 7 multipart deployment reads with the shared bundle checks', asy
   assert.ok(bundle.diagnostics.some((d) => d.code === 'bundle.duplicate-process-id'));
   assert.ok(bundle.processes.length === 3);
 });
+
+test('processes.xml reads CDATA and numeric references once', async () => {
+  const xml = processesXml(
+    '<process-archive name="&#65;&#x42;"><property name="isScanForProcessDefinitions"><![CDATA[false]]></property>' +
+      '<resource>&#x61;&#98;<![CDATA[<!--text-->&amp;&#65;</resource>]]>&amp;#65;</resource></process-archive>',
+  );
+  const [archive] = parseProcessesXml(xml);
+  assert.equal(archive.properties.isScanForProcessDefinitions, 'false');
+  assert.equal(archive.name, 'AB');
+  assert.deepEqual(archive.resources, ['ab<!--text-->&amp;&#65;</resource>&#65;']);
+  const result = await readCamunda7Archive(
+    zip([
+      ['META-INF/processes.xml', xml],
+      ['extra.bpmn', process('extra')],
+    ]),
+    { feel },
+  );
+  assert.deepEqual(result.archives[0].resources, []);
+});
+
+test('processes.xml rejects invalid character references', () => {
+  for (const ref of ['&#0;', '&#xD800;', '&#x110000;', '&#xFFFE;', '&#12x;', '&#x;', '&#65']) {
+    assert.throws(() => parseProcessesXml(processesXml(`<process-archive><resource>${ref}</resource></process-archive>`)), /character reference/);
+  }
+  assert.throws(() => parseProcessesXml('<process-application version="&#0;"/>'), /character reference/);
+});
+
+test('the zip reader checks the central CRC for each file', () => {
+  for (const deflate of [false, true]) {
+    const bytes = zip([['file.txt', 'data', deflate]]);
+    const central = Buffer.from(bytes).readUInt32LE(bytes.length - 6);
+    bytes[central + 16] ^= 1;
+    assert.throws(() => readZip(bytes), /file\.txt.*CRC/);
+  }
+});
+
+test('the zip reader rejects invalid UTF-8 names with or without the flag', () => {
+  for (const flags of [0x800, 0]) {
+    const bytes = zip([['x', 'data']]);
+    const view = Buffer.from(bytes.buffer);
+    const central = view.readUInt32LE(bytes.length - 6);
+    view.writeUInt16LE(flags, 6);
+    view.writeUInt16LE(flags, central + 8);
+    bytes[30] = bytes[central + 46] = 0xff;
+    assert.throws(() => readZip(bytes), /utf-8/i);
+  }
+});
+
+test('the zip reader rejects duplicate names', () => {
+  assert.throws(
+    () =>
+      readZip(
+        zip([
+          ['a', 'one'],
+          ['a', 'two'],
+        ]),
+      ),
+    /duplicate.*a/,
+  );
+});

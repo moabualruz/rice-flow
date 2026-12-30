@@ -39,3 +39,12 @@ test('whole JSON numbers keep their value in decimal and exponent notation', () 
     assert.deepEqual(request(token), { amount: Number(token) });
   }
 });
+
+test('request JSON rejects invalid UTF-8', () => {
+  assert.throws(() => parseJson(Buffer.from([34, 0xff, 34])), { status: 400, message: 'Failed to read request' });
+  assert.equal(parseJson(Buffer.from('"\uFFFD"')), '\uFFFD');
+});
+
+test('request JSON still rejects a leading byte order mark', () => {
+  assert.throws(() => parseJson(Buffer.from('\uFEFF{}')), { status: 400, message: 'Failed to read request' });
+});

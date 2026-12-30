@@ -156,6 +156,15 @@ describe('the /api/v1 proxy', () => {
     assert.equal((await call('GET', '/api/v1/system-info')).status, 401);
   });
 
+  test('RegisterNamespace rejects invalid UTF-8', async () => {
+    const response = await fetch(`${base}/api/v1/namespaces`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer admin' },
+      body: Buffer.from('{"namespace":"\xff"}', 'latin1'),
+    });
+    assert.equal(response.status, 400);
+  });
+
   test('the namespace of RegisterNamespace is read from the body', async () => {
     const limited: Principal = { subject: 'l', roles: ['admin'], namespaces: ['mine'], tenants: [] };
     const gw = createGateway({ auth: { apiKeys: [{ sha256: sha256Hex('limited'), principal: limited }] }, modules: [temporalHttpModule({ upstream: 'http://127.0.0.1:9' })] });
@@ -402,4 +411,8 @@ describe('the proto bump diff', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+test('protobuf namespace rejects invalid UTF-8', () => {
+  assert.throws(() => readStringField(Buffer.from([10, 1, 0xff]), 1));
 });

@@ -662,3 +662,8 @@ test('clock broadcasts carry increasing revisions across adapters', async () => 
     [1, 2],
   );
 });
+
+test('deployment text rejects invalid UTF-8', async () => {
+  const { runtime } = await setup({ deployments: { deploy: async () => ({}) } as never });
+  await assert.rejects(runtime.deploy([{ name: 'a.bpmn', content: Buffer.from([0xff]) }], 'tenant'), { status: 400 });
+});

@@ -98,3 +98,11 @@ test('a failed second rename restores an old report or removes a new one', async
     assert.equal(readFileSync(results, 'utf8'), 'old csv');
   }
 });
+
+test('score reports conflicting rows without a stack trace', (t) => {
+  const file = join(scratch(t), 'results.csv');
+  writeFileSync(file, 'folder,file,case1,ERROR\nfolder,file,case1,SUCCESS\n');
+  const result = invoke(cli, 'score', '--results', file);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr.trim(), /^rice-flow-dmn-tck: .*folder\/file#case1.*$/);
+});

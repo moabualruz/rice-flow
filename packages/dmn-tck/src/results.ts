@@ -19,7 +19,7 @@ function csvRecords(text: string): string[][] {
   let field = '';
   let quoted = false;
   let wasQuoted = false;
-  for (let i = 0; i < text.length; i++) {
+  for (let i = text.startsWith('\uFEFF') ? 1 : 0; i < text.length; i++) {
     const c = text[i];
     if (quoted) {
       if (c === '"' && text[i + 1] === '"') {
@@ -106,7 +106,15 @@ const emptySummary = (): { -readonly [K in keyof TckLevelSummary]: number } => (
 
 /** Scores outcomes against the whole corpus: a corpus test case without an outcome is `skipped`, which fails. */
 export function score(corpus: TckCorpus, outcomes: readonly TckCaseOutcome[]): TckScore {
-  const byKey = new Map(outcomes.map((o) => [keyString(o.key), o]));
+  const byKey = new Map<string, TckCaseOutcome>();
+  for (const outcome of outcomes) {
+    const key = keyString(outcome.key);
+    const prior = byKey.get(key);
+    if (prior && (prior.status !== outcome.status || (prior.status === 'pass' && (prior.exact ?? true) !== (outcome.exact ?? true)))) {
+      throw new Error(`conflicting outcomes for ${key}`);
+    }
+    byKey.set(key, outcome);
+  }
   const byLevel: Record<string, ReturnType<typeof emptySummary>> = {};
   const gated = emptySummary();
   const scored: (TckCaseOutcome & { level: TckLevel })[] = [];

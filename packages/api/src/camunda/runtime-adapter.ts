@@ -38,6 +38,7 @@ import {
 import { isStoreError, type RiceFlowStore, type SharedClock } from '@moabualruz/rice-flow-store';
 import { type Client, WorkflowNotFoundError } from '@temporalio/client';
 import { GatewayError, GrpcCode, internal } from '../errors.js';
+import { decodeRequestText } from '../http.js';
 import { runBatchOperation } from './batch.js';
 import { collectMatches } from './collect-matches.js';
 import { CamundaRejection, type CamundaRuntime, reasons, type TenantScope } from './runtime.js';
@@ -204,7 +205,7 @@ export function createCamundaRuntimeAdapter(options: CamundaRuntimeAdapterOption
     async deploy(resources, tenantId) {
       try {
         return (await services.deployments.deploy({
-          resources: resources.map((resource) => ({ name: resource.name, content: resource.content.toString('utf8') })),
+          resources: resources.map((resource) => ({ name: resource.name, content: decodeRequestText(resource.content) })),
           tenantId,
         })) as never;
       } catch (error) {

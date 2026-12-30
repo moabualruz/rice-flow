@@ -84,8 +84,10 @@ time.
   `exportCamunda8`; Camunda 7 only extension data is reported by that writer.
 - Deployments: `readCamunda7Deployment(resources)` (the `/engine-rest/deployment/create` parts) and
   `readCamunda7Archive(bytes)` (`.jar`, `.war`, `.zip` with `META-INF/processes.xml`; declared resources plus a classpath
-  scan unless `isScanForProcessDefinitions` is false) run the shared bundle checks (`readBundle`). `readZip` reads stored
-  and deflated entries; zip64 and encrypted archives are refused.
+  scan unless `isScanForProcessDefinitions` is false) run the shared bundle checks (`readBundle`). The descriptor reader
+  keeps CDATA literal and decodes decimal and hexadecimal character references. Invalid numeric references fail the read.
+  `readZip` checks stored and deflated entries against the central directory CRC-32. Names must be unique and valid
+  UTF-8 even when the UTF-8 flag is clear. Zip64 and encrypted archives are refused.
 
 ### JUEL
 
