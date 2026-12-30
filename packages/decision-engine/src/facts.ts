@@ -106,21 +106,19 @@ const keysExactly = (record: Record<string, unknown>, keys: ReadonlyArray<string
   return own.length === keys.length && [...keys].sort().every((key, index) => own[index] === key);
 };
 
-let zoneCache: Map<string, boolean> | undefined;
+const zoneCache = new Set<string>();
 /** Shape check plus membership in this runtime's tz database (deterministic per ICU build). */
 export function isSupportedZone(zone: string): boolean {
   if (!isIanaZone(zone)) return false;
-  zoneCache ??= new Map();
-  const known = zoneCache.get(zone);
-  if (known !== undefined) return known;
-  let supported = true;
+  const key = zone.toLowerCase();
+  if (zoneCache.has(key)) return true;
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: zone });
   } catch {
-    supported = false;
+    return false;
   }
-  zoneCache.set(zone, supported);
-  return supported;
+  zoneCache.add(key);
+  return true;
 }
 
 /** Converts one supplied JSON value to the declared type; never coerces between kinds. */

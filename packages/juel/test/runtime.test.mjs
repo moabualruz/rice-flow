@@ -27,6 +27,8 @@ test('a condition evaluates true and false and coerces to boolean', () => {
 });
 
 test('the built-in read-only execution reads the variables', () => {
+  const named = { constructor: 'builder', ['__proto__']: { toString: 'text' } };
+  assert.deepEqual(evaluate('${execution.getVariables()}', named), { ok: true, value: named });
   const variables = { x: 'X', n: 3, execution: 'a variable named execution' };
   assert.deepEqual(evaluate("${execution.getVariable('x')}", variables), { ok: true, value: 'X' });
   assert.deepEqual(evaluate("${execution.getVariable('missing')}", variables), { ok: true, value: null });

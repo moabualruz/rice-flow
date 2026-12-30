@@ -14,7 +14,7 @@ export type Spans = number[];
 const isLineTerminator = (c: number): boolean => c === 10 || c === 13 || c === 0x85 || c === 0x2028 || c === 0x2029;
 const isAsciiWord = (c: number): boolean => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
 
-const UNICODE_PROPERTY_CACHE = new Map<string, RegExp | null>();
+const UNICODE_PROPERTY_CACHE = new Map<string, RegExp>();
 
 /** A single-character test through the host's Unicode property tables: linear, it only ever sees one character. */
 function unicodeProperty(name: string): RegExp {
@@ -25,7 +25,6 @@ function unicodeProperty(name: string): RegExp {
       : name.startsWith('In')
         ? []
         : [`\\p{${name}}`, `\\p{General_Category=${name}}`];
-    re = null;
     for (const candidate of candidates) {
       try {
         re = new RegExp(`^${candidate}$`, 'u');
@@ -34,9 +33,9 @@ function unicodeProperty(name: string): RegExp {
         // try the next spelling
       }
     }
+    if (!re) throw new JavaRegexSyntaxError(`unknown character property ${name}`);
     UNICODE_PROPERTY_CACHE.set(name, re);
   }
-  if (!re) throw new JavaRegexSyntaxError(`unknown character property ${name}`);
   return re;
 }
 

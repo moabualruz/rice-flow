@@ -19,11 +19,8 @@ export function toJson(value: FeelValue): Json {
     }
     case 'list':
       return (value as FeelList).items.map(toJson);
-    case 'context': {
-      const out: Record<string, Json> = {};
-      for (const [k, v] of (value as FeelContext).entries) out[k] = toJson(v);
-      return out;
-    }
+    case 'context':
+      return Object.fromEntries(Array.from((value as FeelContext).entries, ([key, item]) => [key, toJson(item)] as const));
     case 'range': {
       const r = value as FeelRange;
       return { start: r.start === undefined ? null : toJson(r.start), end: r.end === undefined ? null : toJson(r.end), startIncluded: r.startIncluded, endIncluded: r.endIncluded };

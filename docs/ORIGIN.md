@@ -85,3 +85,19 @@ where each bound came from; replacing them with rice-flow sources is open work.
 The patch `rice-flow.bpmn.migrated-jobs` carries the target element and process ids into the next run.
 The patch `rice-flow.bpmn.queued-user-tasks` checks queued user task commands before applying them.
 Histories without these markers replay with the earlier behavior.
+
+## Evaluator identity change of 30 December 2026
+
+The implementation digests of `decision-engine`, `feel`, `juel` and `regex` change together, once. Ids, versions of the
+evaluators, profiles, schemas and Temporal patch ids stay the same.
+
+- `decision-engine`: an evaluation that waits for a replacement worker gets an answer when that worker does not start.
+- `decision-engine`, `feel`, `regex`: a name that is unknown once is asked again. Time zone names share one entry across letter case.
+- `feel`, `juel`: a context or map entry named `__proto__` stays in the JSON result.
+
+What this means for stored data:
+
+- Compiled FEEL and JUEL programs run as before. They are compared by evaluator id only and keep the digest they were compiled with.
+- A bounded workflow bundle pins the full identity of `decision-engine`. With the new package a decision of a bundle that pins the
+  old digest ends with `decision-record-pin`. Let its workflows end, or keep their workers on the old package, and release the
+  bundle again with the new digest.

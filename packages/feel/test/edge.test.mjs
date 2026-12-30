@@ -252,6 +252,8 @@ test('compiled programs are plain JSON and evaluate identically after a round tr
 });
 
 test('toJson and fromJson map plain JSON variables', () => {
+  const variables = { constructor: 'builder', ['__proto__']: { toString: 'text' } };
+  assert.deepEqual(feel.toJson(feel.fromJson(variables)), variables);
   const value = feel.fromJson({ a: 1.5, b: [true, null, 'x'], c: { d: 10000000000000000000000 } });
   assert.equal(feel.literal(value), '{a: 1.5, b: [true, null, "x"], c: {d: 10000000000000000000000}}');
   assert.deepEqual(feel.toJson(run('{n: 0.1 + 0.2, big: 1 / 3, d: date("2020-01-02"), r: [1..2)}').value), {
