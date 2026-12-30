@@ -4,6 +4,9 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 
 ## Unreleased
 
+- api: `POST /rice-flow/v1/migration-plans/validation` refuses a plan whose inline model differs from the stored definition named
+  beside it, and a source definition that is not the one of the instance. The migration only takes the key, so such a plan was
+  checked against one model and carried out with another.
 - runtime-services: a conditional evaluation with an operation id saves the matching definitions, start events and
   instance keys before the first start. A retry uses the same selection even after a deployment or a partial start.
 - store: a duplicate publication keeps its message key and duplicate result for retries with the same operation id,
