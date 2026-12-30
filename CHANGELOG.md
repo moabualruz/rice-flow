@@ -2,6 +2,20 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
+## 0.1.13
+
+`store` is 0.1.11; `runtime-services` and `api` are 0.1.12. All other packages stay as they are.
+
+Replace the three together, workers and API servers alike. The store has no new migration.
+
+- store: a timer that fires while a new version is deployed no longer starts the old version. Running instances and a start that
+  names a version stay as they are.
+- store: an immediate search refresh handles the writes that were there when it began. With steady writers it could go on without
+  an end.
+- runtime-services: job events that arrive during a hand-over share one following pass. An outcome that could not be handed over
+  waits 500 ms, then twice as long each time up to 30 seconds, and does not slow the others. Each broker counts these waits for
+  itself; after a restart the first try comes at once.
+
 ## 0.1.12
 
 `store` is 0.1.10; `runtime-services` and `api` are 0.1.11. All other packages stay as they are.
