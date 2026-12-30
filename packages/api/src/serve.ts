@@ -169,7 +169,7 @@ export async function startUnifiedServer(config: UnifiedServerConfig): Promise<U
           if (worker.getState() === 'RUNNING') worker.shutdown();
           await running;
         });
-        cleanups.push(every(PUMP_PAUSE_MS, () => services.jobs.pumpOutcomes(), onError));
+        cleanups.push(every(PUMP_PAUSE_MS, () => services.jobs.retryOutcomes(), onError));
         cleanups.push(every(PUMP_PAUSE_MS, () => services.router.sweep(), onError));
       }
     }

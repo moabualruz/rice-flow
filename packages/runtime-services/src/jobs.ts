@@ -88,6 +88,8 @@ export interface JobBroker {
   /** Hand pending outcomes to Temporal and return the count. The limit sets the batch size. Failed handovers wait
    * for the next pass. Run after each resolve and periodically. */
   pumpOutcomes(limit?: number): Promise<number>;
+  /** The same pass for a periodic round: it rejects with one error when a handover failed, so the caller can wait longer. */
+  retryOutcomes(limit?: number): Promise<number>;
 }
 
 export function toActivityResult(outcome: JobOutcome): JobActivityResult {
@@ -151,7 +153,7 @@ export interface JobBrokerOptions {
   readonly completion: AsyncCompletion;
   /** Called with each outcome a pump hands over (metrics, tests). */
   readonly onHandedOver?: (outcome: PendingOutcome) => void;
-  /** A hand-over that failed (the outcome stays pending and the next pump retries it). */
+  /** Called once for each pass with failed hand-overs. The outcomes stay pending and the next pass retries them. */
   readonly onError?: (error: unknown) => void;
 }
 
@@ -159,15 +161,19 @@ export function createJobBroker(options: JobBrokerOptions): JobBroker {
   const { store, completion } = options;
   let tail: Promise<unknown> = Promise.resolve();
 
-  /** One pass: hand every deliverable outcome over. A failed hand-over leaves its outcome pending and is reported. */
-  async function pumpOnce(limit: number): Promise<number> {
+  /** One pass: hand every deliverable outcome over. A failed hand-over leaves its outcome pending. */
+  async function pumpOnce(limit: number): Promise<{ readonly handed: number; readonly failure?: Error }> {
     let handed = 0;
     let failed = 0;
+    let firstError: unknown;
     let after: string | undefined;
     for (;;) {
       // The store accepts only a limit. Include the failed prefix and advance by numeric outcome id.
       const batch = (await store.jobs.pendingOutcomes(limit + failed)).filter((p) => after === undefined || compareKeys(p.outcomeId, after) > 0);
-      if (batch.length === 0) return handed;
+      if (batch.length === 0) {
+        if (failed === 0) return { handed };
+        return { handed, failure: new Error(`${failed} job outcome${failed === 1 ? '' : 's'} could not be handed to Temporal`, { cause: firstError }) };
+      }
       for (const pending of batch) {
         after = pending.outcomeId;
         try {
@@ -182,18 +188,24 @@ export function createJobBroker(options: JobBrokerOptions): JobBroker {
           options.onHandedOver?.(pending);
           handed++;
         } catch (error) {
+          if (failed === 0) firstError = error;
           failed++;
-          options.onError?.(error);
         }
       }
     }
   }
 
   /** Pumps run one at a time; a caller joins the queue and gets the count of its own pass. A failure never blocks the queue. */
-  const pump = (limit = 100): Promise<number> => {
+  const pass = (limit = 100) => {
     const run = tail.then(() => pumpOnce(limit));
     tail = run.catch(() => undefined);
     return run;
+  };
+
+  const pump = async (limit?: number): Promise<number> => {
+    const { handed, failure } = await pass(limit);
+    if (failure) options.onError?.(failure);
+    return handed;
   };
 
   return {
@@ -262,5 +274,10 @@ export function createJobBroker(options: JobBrokerOptions): JobBroker {
       void pump().catch(() => undefined);
     },
     pumpOutcomes: (limit) => pump(limit),
+    async retryOutcomes(limit) {
+      const { handed, failure } = await pass(limit);
+      if (failure) throw failure;
+      return handed;
+    },
   };
 }

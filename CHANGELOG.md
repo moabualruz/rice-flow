@@ -4,6 +4,9 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 
 ## Unreleased
 
+- `runtime-services`, `api`: job outcomes that cannot be handed to Temporal make one report for each pass, and the server
+  waits longer after each failed round, up to 30 seconds. Before, it tried twice a second and reported every outcome.
+
 - `dmn-tck` rejects conflicting outcomes for the same case and accepts one leading byte order mark in results CSV.
 - `camunda` reads CDATA and numeric character references in `processes.xml`. The ZIP reader checks CRC-32 and
   rejects duplicate names and names with invalid UTF-8.

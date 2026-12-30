@@ -10,7 +10,7 @@ API servers and activity workers, never in the workflow sandbox.
   leasing); `complete`, `fail` and `throwError` resolve the row; `pumpOutcomes` hands pending outcomes to Temporal and
   acknowledges them. An outcome whose acknowledgement failed goes out again with the same `outcomeId`, and the workflow
   counts it once. Each pass continues past failed handovers to other jobs and retries failed handovers on the next
-  pass. Failures with retries left stay with the broker; the last failure reaches the workflow, which raises
+  pass. `retryOutcomes` is the same pass for a periodic round and rejects when a handover failed. Failures with retries left stay with the broker; the last failure reaches the workflow, which raises
   the JOB_NO_RETRIES incident. A disconnect releases only the activation made for that request.
 - `createMessageRouter`: `publish`, `correlate` (the new instance first in the response) and `broadcastSignal`; deliveries
   go through the `deliverMessage` Update or update-with-start of `pi-<key>`; a rejection re-routes or re-buffers; `sweep`
