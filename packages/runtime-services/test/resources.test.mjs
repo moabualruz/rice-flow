@@ -112,6 +112,23 @@ test('deleting forms, resources and decision requirements removes them', async (
   await assert.rejects(h.resources.deleteResource(form.formKey, { deleteHistory: true }), (e) => e.code === 'unsupported');
 });
 
+test('deleting a decision requirements removes every decision definition, past one search page', async () => {
+  const h = makeHarness();
+  const decisions = Array.from(
+    { length: 10_001 },
+    (_, i) =>
+      `<decision id="d${i}" name="D${i}"><decisionTable id="t${i}" hitPolicy="FIRST"><input id="i${i}" label="Amount"><inputExpression id="ie${i}" typeRef="number"><text>amount</text></inputExpression></input><output id="o${i}" name="result" typeRef="number" /><rule id="r${i}"><inputEntry id="ei${i}"><text>-</text></inputEntry><outputEntry id="eo${i}"><text>0</text></outputEntry></rule></decisionTable></decision>`,
+  ).join('');
+  const content = `<?xml version="1.0" encoding="UTF-8"?>\n<definitions xmlns="https://www.omg.org/spec/DMN/20230324/MODEL/" id="many" name="Many" namespace="http://example.org/rice-flow">${decisions}</definitions>`;
+  const result = await h.deployments.deploy({ resources: [{ name: 'many.dmn', content }] });
+  const drg = pick(result, 'decisionRequirements')[0];
+  assert.ok(drg, 'the DMN resource produces a decision requirements');
+  await h.resources.deleteResource(drg.decisionRequirementsKey);
+  const remaining = await h.store.projections.search('decisionDefinition', { filter: { decisionRequirementsKey: drg.decisionRequirementsKey }, page: { limit: 10_000 } });
+  assert.equal(remaining.items.length, 0, 'every decision definition is removed, not just one search page');
+  await assert.rejects(h.resources.deleteResource(drg.decisionRequirementsKey), (e) => e.code === 'not-found');
+});
+
 test('a process definition drains while instances run, then goes; the previous version owns the start events again', async () => {
   const h = makeHarness();
   const v1 = pick(await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] }), 'processDefinition')[0];

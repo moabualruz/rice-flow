@@ -17,7 +17,9 @@ workflow sandbox.
   Every backend rejects other values with `invalid-query` before running the search.
   `commitDecision` stores the first answer, definition version and history together. `readClock` and `setClock` share a
   revision across servers. `reserveStart` protects the definition until the first instance row replaces the reservation.
-  `drainDefinition` checks reservations and active or suspended instances in the primary store.
+  `drainDefinition` checks reservations and active or suspended instances in the primary store. A deleted process
+  instance keeps its high-water mark, so records of a deleted instance that arrive again stay skipped; the marker lives
+  as long as the schema, one per deleted instance.
 - `JobTable`: idempotent insert, leased claims with long polling, complete, fail with retries and back-off, BPMN error,
   cancel, retry, timeout and priority updates, and pending outcomes the job broker acknowledges after the Temporal async
   completion call. Projection closes canceled jobs. Migration 7 stores a cancellation until a late insert arrives.
