@@ -1,6 +1,6 @@
 {
   "name": "@moabualruz/rice-flow-bpmn-temporal",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Temporal adapter for the rice-flow BPMN token engine: one workflow per process instance, updates, signals, child workflows, continue-as-new and timer start schedules.",
   "license": "Apache-2.0",
   "type": "module",
@@ -47,7 +47,7 @@
   },
   "devDependencies": {
     "@moabualruz/rice-flow-bpmn-corpus": "0.1.0",
-    "@moabualruz/rice-flow-interchange": "0.1.2",
+    "@moabualruz/rice-flow-interchange": "0.1.3",
     "@temporalio/activity": "1.24.0",
     "@temporalio/testing": "1.24.0",
     "@temporalio/worker": "1.24.0"

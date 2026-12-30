@@ -2,7 +2,14 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
-## Unreleased
+## 0.1.8
+
+`interchange` is 0.1.3; `dmn` and `bpmn-temporal` are 0.1.5; `store` is 0.1.6; `runtime-services` and `api` are 0.1.7. All
+others stay as they are in 0.1.7.
+
+Replace the six together, workers and API servers alike. The store has no new migration. Stored rows stay readable.
+
+Known: the two faults named in 0.1.4 are still open.
 
 - `bpmn-temporal` moves a repeating timer whose start has fractions of a second to the next whole second. A monthly or
   yearly start could skip its first run.
