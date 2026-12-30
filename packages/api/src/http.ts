@@ -36,6 +36,17 @@ function preservesNumber(value: number, source: string): boolean {
   return source.replace(/e.*|[-.]/gi, '').replace(/^0+/, '').length <= 17;
 }
 
+// Keep a leading BOM in the text, as Buffer.toString did. JSON.parse rejects it.
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+
+export function decodeRequestText(bytes: Uint8Array): string {
+  try {
+    return utf8.decode(bytes);
+  } catch {
+    throw badRequest('Failed to read request');
+  }
+}
+
 export function parseRequestJson(body: Buffer, malformed: string): unknown {
   if (body.length === 0) return undefined;
   let parent: object | undefined;
@@ -43,7 +54,7 @@ export function parseRequestJson(body: Buffer, malformed: string): unknown {
   let parsed: unknown;
   try {
     // Revivers visit children first. Follow the first lossy value up to the root.
-    parsed = JSON.parse(body.toString('utf8'), function (this: object, key, value: unknown, context?: { source?: string }) {
+    parsed = JSON.parse(decodeRequestText(body), function (this: object, key, value: unknown, context?: { source?: string }) {
       if (parent ? value === parent : typeof value === 'number' && !preservesNumber(value, context?.source ?? '')) {
         path.push(Array.isArray(this) ? `[${key}]` : `.${key}`);
         parent = this;

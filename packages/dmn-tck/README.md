@@ -55,6 +55,8 @@ runTck(engine, loadCorpus(), { select?, errorFlag?: 'strict' | 'ignore' }): Prom
 - Scoring covers the whole corpus: a test case not run is `skipped`. Only `pass` counts; `fail`, `error`, `unsupported`
   and `skipped` are failures. A filtered run never passes the gate.
 - `reportRows` and `writeResultsCsv` emit the TCK results format; `parseResultsCsv` and `score` read published ones.
+  The reader accepts one leading byte order mark. Each row describes a whole case. Repeated rows count once.
+  If the status or the exactness of a pass differs, scoring stops and names the case.
 
 ## FEEL-only slice (for U01)
 

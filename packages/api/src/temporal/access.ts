@@ -5,6 +5,7 @@
 import { forbidden, notFound } from '../errors.js';
 import { TEMPORAL_RPCS } from '../generated/temporal-rpcs.js';
 import { TEMPORAL_SERVER_ACCESS } from '../generated/temporal-server-access.js';
+import { decodeRequestText } from '../http.js';
 import { ALL, canAccessNamespace, hasRole, type Principal, type Role } from '../principal.js';
 import type { TemporalRpc } from './types.js';
 
@@ -101,7 +102,7 @@ export function readStringField(bytes: Uint8Array, field: number): string | unde
     else if (wire === 2) {
       const length = varint();
       if (offset + length > bytes.length) throw new Error('truncated field');
-      if (number === field) found = Buffer.from(bytes.buffer, bytes.byteOffset + offset, length).toString('utf8');
+      if (number === field) found = decodeRequestText(bytes.subarray(offset, offset + length));
       offset += length;
     } else throw new Error(`unsupported wire type ${wire}`);
     if (offset > bytes.length) throw new Error('truncated field');

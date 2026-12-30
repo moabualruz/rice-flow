@@ -9,6 +9,21 @@ import { createMemoryStore } from '@moabualruz/rice-flow-store/memory';
 import { CamundaRejection, type CamundaRuntime, camundaModule, createGateway, type GoldenFixture, parseMultipart, reasons } from '../src/index.ts';
 
 describe('multipart deployments', () => {
+  test('tenantId rejects invalid UTF-8', async (t) => {
+    const gateway = createGateway({
+      auth: { anonymous: { subject: 'anonymous', roles: ['admin'], namespaces: ['*'], tenants: ['*'] } },
+      modules: [camundaModule({ store: createMemoryStore().projections, runtime: fakeRuntime() })],
+    });
+    const { port } = await gateway.listen();
+    t.after(() => gateway.close());
+    const body = new FormData();
+    body.append('resources', new Blob(['data']), 'rf-job.bpmn');
+    body.append('tenantId', new Blob([Uint8Array.of(0xff)]));
+    const response = await fetch(`http://127.0.0.1:${port}/v2/deployments`, { method: 'POST', body });
+    assert.equal(response.status, 400);
+    assert.equal(((await response.json()) as { detail: string }).detail, 'Failed to read request');
+  });
+
   test('only complete delimiter lines separate resources', () => {
     const content = Buffer.from('data--ABC123\r\n--ABC123-final\r\n--ABC123--more\r\n');
     const body = Buffer.concat([
@@ -237,4 +252,9 @@ describe('Camunda 8.10 command serialization, byte for byte', () => {
       }
     });
   }
+});
+
+test('multipart headers reject invalid UTF-8', () => {
+  const body = Buffer.from('--abc\r\nContent-Disposition: form-data; name="resources"; filename="\xff"\r\n\r\n{}\r\n--abc--', 'latin1');
+  assert.throws(() => parseMultipart(body, 'multipart/form-data; boundary=abc'), { status: 400 });
 });

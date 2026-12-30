@@ -1,7 +1,7 @@
 // Camunda 7 deployment formats: multipart deployments (`/engine-rest/deployment/create` resources) and process
 // application archives (`.jar`, `.war`, `.zip`) declared by `META-INF/processes.xml`. Resources go through the same
 // bundle checks as a Camunda 8 deployment (`readBundle`), with Camunda 7 ingest for BPMN.
-import { inflateRawSync } from 'node:zlib';
+import { crc32, inflateRawSync } from 'node:zlib';
 import { type Camunda8Bundle, type DeploymentResource, readBundle, resourceKind } from '../camunda8/bundle.js';
 import { type ConversionDiagnostic, Diagnostics } from '../diagnostics.js';
 import type { FeelCompiler } from '../feel.js';
@@ -27,11 +27,13 @@ export function readZip(bytes: Uint8Array): ZipEntry[] {
   let offset = view.getUint32(eocd + 16, true);
   if (count === 0xffff || offset === 0xffffffff) throw new Error('zip: zip64 archives are not supported');
   const entries: ZipEntry[] = [];
-  const decoder = new TextDecoder('utf-8');
+  const names = new Set<string>();
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   for (let n = 0; n < count; n++) {
     if (view.getUint32(offset, true) !== 0x02014b50) throw new Error('zip: bad central directory entry');
     const flags = view.getUint16(offset + 8, true);
     const method = view.getUint16(offset + 10, true);
+    const crc = view.getUint32(offset + 16, true);
     const compressed = view.getUint32(offset + 20, true);
     const size = view.getUint32(offset + 24, true);
     const nameLength = view.getUint16(offset + 28, true);
@@ -39,9 +41,10 @@ export function readZip(bytes: Uint8Array): ZipEntry[] {
     const commentLength = view.getUint16(offset + 32, true);
     const local = view.getUint32(offset + 42, true);
     const name = decoder.decode(bytes.subarray(offset + 46, offset + 46 + nameLength));
+    if (names.has(name)) throw new Error(`zip: duplicate entry ${name}`);
+    names.add(name);
     offset += 46 + nameLength + extraLength + commentLength;
     if (flags & 1) throw new Error(`zip: ${name} is encrypted`);
-    if (name.endsWith('/')) continue;
     if (view.getUint32(local, true) !== 0x04034b50) throw new Error(`zip: bad local header for ${name}`);
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
     const data = bytes.subarray(start, start + compressed);
@@ -50,7 +53,8 @@ export function readZip(bytes: Uint8Array): ZipEntry[] {
     else if (method === 8) content = new Uint8Array(inflateRawSync(data));
     else throw new Error(`zip: ${name} uses compression method ${method}`);
     if (content.length !== size) throw new Error(`zip: ${name} size mismatch`);
-    entries.push({ name, content });
+    if (crc32(content) !== crc) throw new Error(`zip: ${name} CRC-32 mismatch`);
+    if (!name.endsWith('/')) entries.push({ name, content });
   }
   return entries;
 }
@@ -63,34 +67,42 @@ export interface ProcessArchiveDeclaration {
   readonly properties: Readonly<Record<string, string>>;
 }
 
-const decodeXml = (s: string) =>
-  s
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&');
+const entities: Record<string, string> = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
+const decodeXml = (s: string) => s.replace(/&(lt|gt|quot|apos|amp);/g, (_, ref: string) => entities[ref]);
+const escapeXml = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
+
+// Keep literal text out of the tag and attribute matches. Decode it once when reading the value.
+const descriptorText = (xml: string) =>
+  xml.replace(/<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|&(#(?:x[\da-fA-F]+|\d+));|&#/g, (match, data?: string, ref?: string) => {
+    if (match === '&#') throw new Error('processes.xml: malformed character reference');
+    if (!ref) return data === undefined ? '' : escapeXml(data);
+    const code = ref.startsWith('#x') ? Number.parseInt(ref.slice(2), 16) : Number(ref.slice(1));
+    // XML 1.0 Char, including the three permitted control characters.
+    if (code === 9 || code === 10 || code === 13 || (code >= 0x20 && code <= 0xd7ff) || (code >= 0xe000 && code <= 0xfffd) || (code >= 0x10000 && code <= 0x10ffff)) {
+      return escapeXml(String.fromCodePoint(code));
+    }
+    throw new Error('processes.xml: invalid character reference');
+  });
 const attrOf = (tag: string, name: string) => {
   const m = new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)')`).exec(tag);
   return m ? decodeXml(m[2] ?? m[3]) : undefined;
 };
-const strip = (xml: string) => xml.replace(/<!--[\s\S]*?-->/g, '');
 
 /**
  * Parses `META-INF/processes.xml`. An empty file declares one archive with default settings, as Camunda 7 does: scan the
  * archive for process definitions.
  */
 export function parseProcessesXml(xml: string): ProcessArchiveDeclaration[] {
-  const text = strip(xml).trim();
+  const text = descriptorText(xml).trim();
   if (text === '') return [{ resources: [], properties: {} }];
   const archives: ProcessArchiveDeclaration[] = [];
   for (const m of text.matchAll(/<(?:[\w-]+:)?process-archive\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:[\w-]+:)?process-archive>)/g)) {
     const inner = m[2] ?? '';
-    const element = (tag: string) => [...inner.matchAll(new RegExp(`<(?:[\\w-]+:)?${tag}\\b[^>]*>([\\s\\S]*?)</(?:[\\w-]+:)?${tag}>`, 'g'))].map((x) => decodeXml(x[1].trim()));
+    const element = (tag: string) => [...inner.matchAll(new RegExp(`<(?:[\\w-]+:)?${tag}\\b[^>]*>([\\s\\S]*?)</(?:[\\w-]+:)?${tag}>`, 'g'))].map((x) => decodeXml(x[1]).trim());
     const properties: Record<string, string> = {};
     for (const p of inner.matchAll(/<(?:[\w-]+:)?property\b([^>]*)>([\s\S]*?)<\/(?:[\w-]+:)?property>/g)) {
       const name = attrOf(p[1], 'name');
-      if (name) properties[name] = decodeXml(p[2].trim());
+      if (name) properties[name] = decodeXml(p[2]).trim();
     }
     const engine = element('process-engine')[0];
     archives.push({

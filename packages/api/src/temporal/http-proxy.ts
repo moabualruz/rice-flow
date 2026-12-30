@@ -9,7 +9,7 @@ import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage 
 import { request as httpsRequest } from 'node:https';
 import { badRequest, GatewayError, GrpcCode, unavailable } from '../errors.js';
 import type { GatewayModule } from '../gateway.js';
-import { readBody } from '../http.js';
+import { decodeRequestText, readBody } from '../http.js';
 import type { OpenApiFragment } from '../openapi.js';
 import type { RouteContext, RouteDefinition } from '../router.js';
 import { authorizeTemporal, TEMPORAL_POLICY, type TemporalRpcPolicy } from './access.js';
@@ -106,7 +106,7 @@ export function temporalHttpModule(config: TemporalHttpConfig): GatewayModule {
         const body = await readBody(context.req);
         let namespace: unknown;
         try {
-          namespace = (JSON.parse(body.toString('utf8') || '{}') as { namespace?: unknown }).namespace;
+          namespace = (JSON.parse(decodeRequestText(body) || '{}') as { namespace?: unknown }).namespace;
         } catch {
           throw badRequest('request body is not valid JSON');
         }

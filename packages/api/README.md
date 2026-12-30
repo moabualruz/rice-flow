@@ -13,6 +13,9 @@ The Temporal gRPC services are served on a separate port with the same authentic
 
 ## Gateway core
 
+- Request JSON must be valid UTF-8 without a leading byte order mark. Invalid bytes give the same HTTP 400 response
+  as malformed JSON. Multipart headers, tenant ids, deployment resources read as text and Temporal namespace fields
+  also require valid UTF-8.
 - The shared JSON reader reports a number that loses precision with HTTP 400 and its path. Whole numbers must match
   the exact integer or the shortest or 17-digit decimal spelling of the parsed double, including in exponent notation.
   Fractions with up to 17 significant digits are accepted unless they underflow to zero.

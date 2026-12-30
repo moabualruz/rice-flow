@@ -4,6 +4,11 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 
 ## Unreleased
 
+- `dmn-tck` rejects conflicting outcomes for the same case and accepts one leading byte order mark in results CSV.
+- `camunda` reads CDATA and numeric character references in `processes.xml`. The ZIP reader checks CRC-32 and
+  rejects duplicate names and names with invalid UTF-8.
+- `api` rejects invalid UTF-8 when reading request JSON, multipart headers, tenant ids, deployment text and Temporal namespaces.
+
 - Commands run through symbolic links. The DMN TCK rejects missing or blank option values before loading the engine,
   fails unfinished runs and restores the previous report if it cannot replace the results file.
 - The end-to-end harness checks every `--only` selector before setup and reports cleanup failures with the run id.

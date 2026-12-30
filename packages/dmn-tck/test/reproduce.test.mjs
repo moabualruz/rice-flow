@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CORPUS_DIR, loadCorpus, outcomesFromRows, parseResultsCsv, score } from '../src/index.ts';
+import { CORPUS_DIR, keyString, loadCorpus, outcomesFromRows, parseResultsCsv, score } from '../src/index.ts';
 import { publishedResults, publishedScoreboard } from './helpers.mjs';
 
 const corpus = loadCorpus();
@@ -29,4 +29,22 @@ test('the corpus denominator exceeds the published one only by the import tests 
   const notPublished = scored.outcomes.filter((o) => o.level !== 'non-compliant' && o.status === 'skipped');
   assert.equal(scored.gated.total - notPublished.length, 3407);
   assert.deepEqual([...new Set(notPublished.map((o) => o.key.folder))], ['compliance-level-3/1159-prefix-imports', 'compliance-level-3/1162-import-same-name']);
+});
+
+test('score refuses conflicting outcomes for one case', () => {
+  const key = corpus.testCases.find((c) => c.results.length > 1).key;
+  const rows = ['ERROR', 'SUCCESS'].map((result) => ({ key, result, message: '' }));
+  const outcomes = outcomesFromRows(rows);
+  assert.throws(
+    () => score(corpus, outcomes),
+    (error) => error.message.includes(keyString(key)),
+  );
+  assert.throws(() => score(corpus, outcomes.toReversed()), /conflicting/);
+  assert.deepEqual(score(corpus, [outcomes[1], outcomes[1]]), score(corpus, [outcomes[1]]));
+});
+
+test('results CSV skips one leading byte order mark', () => {
+  const csv = '"a,b","file","1","SUCCESS","\uFEFFnote"';
+  assert.deepEqual(parseResultsCsv(`\uFEFF${csv}`), parseResultsCsv(csv));
+  assert.throws(() => parseResultsCsv(`\uFEFF\uFEFF${csv}`), /malformed/);
 });
