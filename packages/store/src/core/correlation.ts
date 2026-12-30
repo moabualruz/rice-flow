@@ -1,6 +1,6 @@
 // Correlation rules shared by every primary store: input validation, target selection and the message subscription
 // search rows. Selection is pure over the candidate sets the caller loaded under the partition lock.
-import type { Delivery, DeliveryTarget, MessageInput, MessageRow, StartSubscription, Subscription, SubscriptionMigration } from '../correlation.js';
+import type { Delivery, DeliveryTarget, MessageInput, MessageRow, PublishResult, StartSubscription, Subscription, SubscriptionMigration } from '../correlation.js';
 import type { EntityRow } from '../entities.js';
 import { StoreError } from '../errors.js';
 import { assertKey, compareKeys } from '../keys.js';
@@ -8,6 +8,16 @@ import { iso } from './jobs.js';
 
 export function partition(tenantId: string, name: string, correlationKey: string): string {
   return JSON.stringify([tenantId, name, correlationKey]);
+}
+
+export function publicationOutcome(input: MessageInput, messageKey: string, duplicate: boolean): Omit<PublishResult, 'deliveries'> {
+  return { messageKey, duplicate, buffered: duplicate || input.timeToLiveMs > 0 };
+}
+
+export function replayPublication(saved: unknown, input: MessageInput): PublishResult {
+  // Older records hold just the key of a new publication.
+  const outcome = typeof saved === 'string' ? publicationOutcome(input, saved, false) : (saved as Omit<PublishResult, 'deliveries'>);
+  return { ...outcome, deliveries: [] };
 }
 
 export function checkMessage(message: MessageInput, requireTtl = true): void {

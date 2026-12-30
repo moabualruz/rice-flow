@@ -5,7 +5,7 @@
 import type { BpmnIr, IrEventDefinition } from '@moabualruz/rice-flow-bpmn';
 import type { EngineOptions, ExpressionEvaluator, ExpressionResult, JsonObject } from '@moabualruz/rice-flow-bpmn-runtime';
 import { bpmnExpressionEvaluator, DEFAULT_TENANT, withJuelResolver } from '@moabualruz/rice-flow-bpmn-temporal';
-import { type RiceFlowStore, StoreError } from '@moabualruz/rice-flow-store';
+import { type PlannedConditionalStart, type RiceFlowStore, StoreError, searchAll } from '@moabualruz/rice-flow-store';
 import type { JuelBeanService } from './juel.js';
 import type { ProcessInstanceGateway, StartInstance } from './ports.js';
 
@@ -14,7 +14,7 @@ export interface EvaluateConditionalsRequest {
   readonly tenantId?: string;
   readonly processDefinitionKey?: string;
   readonly now?: string;
-  /** Optional idempotency key so retries reuse the evaluation key and started instance key blocks. */
+  /** Optional idempotency key so retries reuse the original selection and keys. */
   readonly operationId?: string;
   readonly clock?: StartInstance['clock'];
 }
@@ -88,20 +88,15 @@ export function createConditionalEvaluationService(options: ConditionalEvaluatio
     }
 
     const latestById = new Map<string, { key: string; version: number }>();
-    const pageLimit = 1000;
-    for (let from = 0; ; from += pageLimit) {
-      const page = await store.projections.search('processDefinition', {
-        filter: { tenantId, state: 'ACTIVE' },
-        sort: [{ field: 'processDefinitionKey', order: 'ASC' }],
-        page: { from, limit: pageLimit },
-      });
-      for (const item of page.items) {
-        const id = String(item.processDefinitionId);
-        const version = Number(item.version);
-        const prev = latestById.get(id);
-        if (!prev || version > prev.version) latestById.set(id, { key: String(item.processDefinitionKey), version });
-      }
-      if (page.items.length < pageLimit) break;
+    for await (const item of searchAll(store.projections, 'processDefinition', {
+      filter: { tenantId, state: 'ACTIVE' },
+      sort: [{ field: 'processDefinitionKey', order: 'ASC' }],
+      pageSize: 1000,
+    })) {
+      const id = String(item.processDefinitionId);
+      const version = Number(item.version);
+      const prev = latestById.get(id);
+      if (!prev || version > prev.version) latestById.set(id, { key: String(item.processDefinitionKey), version });
     }
 
     const keys = [...latestById.values()].map((v) => v.key).sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : BigInt(a) > BigInt(b) ? 1 : 0));
@@ -112,12 +107,14 @@ export function createConditionalEvaluationService(options: ConditionalEvaluatio
   return {
     async evaluate(request) {
       const tenantId = request.tenantId ?? DEFAULT_TENANT;
+      const id = request.operationId ? `${request.operationId}/conditional` : undefined;
       const now = request.now ?? (options.now?.() ?? new Date()).toISOString();
-      const candidates = await candidateDefinitions(tenantId, request.processDefinitionKey);
-      const conditionalEvaluationKey = (await store.projections.allocateKeys(1, request.operationId ? `${request.operationId}/conditional` : undefined)).start;
+      let plan = id ? await store.projections.conditionalPlan(id) : undefined;
+      const candidates = plan ? [] : await candidateDefinitions(tenantId, request.processDefinitionKey);
+      const conditionalEvaluationKey = (await store.projections.allocateKeys(1, id)).start;
       const processInstances: EvaluatedConditionalInstance[] = [];
-      const matches: Omit<StartInstance, 'keyBlock'>[] = [];
 
+      const matches: Omit<PlannedConditionalStart, 'keyBlock'>[] = [];
       for (const row of candidates) {
         const ir = row.ir as BpmnIr | undefined;
         if (!ir) continue;
@@ -153,24 +150,31 @@ export function createConditionalEvaluationService(options: ConditionalEvaluatio
             processDefinitionVersion: Number(row.version),
             irSha256: String(row.irSha256),
             bpmnProcessId: String(row.processDefinitionId),
-            tenantId,
-            variables: request.variables,
             startEvent: start.elementId,
             ...(opts ? { options: opts } : {}),
-            ...(request.clock ? { clock: request.clock } : {}),
           });
         }
       }
 
-      // Validate every condition before starting the first matching instance.
+      async function dispatch(start: PlannedConditionalStart) {
+        await store.projections.reserveStart(start.definitionKey, start.keyBlock.start);
+        await gateway.startInstance({ ...start, tenantId, variables: request.variables, ...(request.clock ? { clock: request.clock } : {}) });
+        processInstances.push({ processDefinitionKey: start.definitionKey, processInstanceKey: start.keyBlock.start });
+      }
+
+      // Validate all conditions before starting. With an operation id, save all keys before dispatch.
+      const proposal: PlannedConditionalStart[] = [];
       for (const match of matches) {
-        const keyBlock = await store.projections.allocateKeys(
-          keyBlockSize,
-          request.operationId ? `conditional-start/${conditionalEvaluationKey}/${match.definitionKey}/${match.startEvent}` : undefined,
-        );
-        await store.projections.reserveStart(match.definitionKey, keyBlock.start);
-        await gateway.startInstance({ ...match, keyBlock });
-        processInstances.push({ processDefinitionKey: match.definitionKey, processInstanceKey: keyBlock.start });
+        const startId = id ? `conditional-start/${conditionalEvaluationKey}/${match.definitionKey}/${match.startEvent}` : undefined;
+        const keyBlock = await store.projections.allocateKeys(keyBlockSize, startId);
+        const start = { ...match, keyBlock };
+        if (id) proposal.push(start);
+        else await dispatch(start);
+      }
+      if (id) {
+        plan ??= await store.projections.conditionalPlan(id, proposal);
+        if (!plan) throw new StoreError('not-found', 'Missing conditional evaluation plan');
+        for (const start of plan) await dispatch(start);
       }
 
       return { conditionalEvaluationKey, tenantId, processInstances };

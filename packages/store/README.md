@@ -13,6 +13,8 @@ workflow sandbox.
   `allocateKeys` (half-open `[start, end)` blocks of signed 64-bit decimal keys, the bpmn-runtime `KeyBlock`, starting at
   partition 1 of the Camunda key layout). Variable previews keep at most 8191 UTF-16 units and end before a split
   surrogate pair. Truncated rows keep the complete serialized value in `fullValue`.
+  `conditionalPlan` keeps the first list of matching starts and their key blocks on the evaluation key record.
+  An empty list is a saved result. Removing the key record also removes the plan.
   For `rank`, `limit` defaults to 10 and `from` to 0. Both must be non-negative safe integers.
   Equal scores use the entity key in ascending order before paging. Decision instance keys compare as text.
   Every backend rejects other values with `invalid-query` before running the search.
@@ -30,6 +32,8 @@ workflow sandbox.
 - `CorrelationTable`: Zeebe publish semantics with a time to live buffer, at most one delivery per process, correlate,
   acknowledged deliveries with reject to re-route or re-buffer, message start uniqueness per correlation key, start
   subscription replacement on redeploy, signal targets and lease based redelivery. A signal key fixes the target list for retries.
+  A publication operation id keeps the original message key and duplicate result after expiry. A retry routes no
+  deliveries. A new operation can publish the same message id once the buffered message expires.
   Repeating subscriptions reserve the first buffered message for acknowledgment. History deletion returns
   `invalid-state` until `releaseStart` releases the key and reserves any waiting start.
 - `aggregate` (grouped counts with an exact distinct count, a latest date and fixed time buckets): every search backend

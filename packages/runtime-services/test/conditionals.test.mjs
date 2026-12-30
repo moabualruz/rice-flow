@@ -145,16 +145,73 @@ test('an explicit conditional evaluator failure is distinct from false', async (
   await assert.rejects(service.evaluate({ variables: {} }), /start.*limit exceeded/);
 });
 
+test('without an operation id a missing definition consumes no evaluation key', async () => {
+  const h = realHarness();
+  const before = await h.store.projections.allocateKeys(1);
+  await assert.rejects(h.conditionals.evaluate({ variables: {}, processDefinitionKey: '1' }), (err) => isStoreError(err, 'not-found'));
+  assert.equal((await h.conditionals.evaluate({ variables: {} })).conditionalEvaluationKey, before.end);
+});
+
 test('evaluate with operationId reuses keys deterministically', async () => {
   const h = realHarness();
   await h.deployments.deploy({
     resources: [{ name: 'idem.bpmn', content: CONDITIONAL_BPMN('idem') }],
   });
   const first = await h.conditionals.evaluate({ variables: { go: true }, operationId: 'op-1' });
+  await h.deployments.deploy({ resources: [{ name: 'idem.bpmn', content: CONDITIONAL_BPMN('idem', '=go') }] });
   const second = await h.conditionals.evaluate({ variables: { go: true }, operationId: 'op-1' });
   assert.equal(first.conditionalEvaluationKey, second.conditionalEvaluationKey);
   assert.deepEqual(first.processInstances, second.processInstances);
+  assert.equal(new Set(h.calls.starts.map(({ start }) => start.keyBlock.start)).size, 1);
 });
+
+test('a partial conditional start retries the original plan after redeployment', async () => {
+  const h = realHarness();
+  for (const id of ['first', 'second']) await h.deployments.deploy({ resources: [{ name: `${id}.bpmn`, content: CONDITIONAL_BPMN(id) }] });
+  const sent = [];
+  const gateway = {
+    async startInstance(start) {
+      if (!sent.length) {
+        const plan = await h.store.projections.conditionalPlan('partial/conditional');
+        assert.deepEqual(
+          plan.map((entry) => entry.startEvent),
+          ['start', 'start'],
+        );
+        assert.deepEqual(plan[0].keyBlock, start.keyBlock);
+        assert.ok(plan[1].keyBlock.start);
+      }
+      sent.push(start);
+      if (sent.length === 2) throw new Error('interrupted');
+    },
+  };
+  const request = { variables: { go: true }, operationId: 'partial' };
+  await assert.rejects(createConditionalEvaluationService({ store: h.store, gateway }).evaluate(request), /interrupted/);
+  await h.deployments.deploy({ resources: [{ name: 'second.bpmn', content: CONDITIONAL_BPMN('second', '=false') }] });
+  await createConditionalEvaluationService({ store: h.store, gateway }).evaluate(request);
+  assert.deepEqual(sent.slice(2), sent.slice(0, 2));
+});
+
+for (const count of [9999, 10000, 10001]) {
+  test(`conditional evaluation reads all ${count} definitions within the search window`, async () => {
+    const { store } = realHarness();
+    const seen = new Set();
+    store.projections.search = async (_, { page: { from = 0, limit, after } }) => {
+      assert.ok(from + limit <= 10000, `search window exceeded at ${from} + ${limit}`);
+      const offset = after ? Number(after) : from;
+      const items = Array.from({ length: Math.min(count - offset, limit) }, (_, i) => {
+        const key = String(offset + i + 1);
+        return { processDefinitionId: key, processDefinitionKey: key, version: 1 };
+      });
+      return { items, page: { endCursor: items.at(-1)?.processDefinitionKey ?? null } };
+    };
+    store.projections.get = async (_, key) => {
+      seen.add(key);
+      return { state: 'ACTIVE' };
+    };
+    await createConditionalEvaluationService({ store, gateway: {} }).evaluate({ variables: {} });
+    assert.equal(seen.size, count);
+  });
+}
 
 test('a condition on a variable that the request does not carry is not met and stops no other start', async () => {
   const h = realHarness();

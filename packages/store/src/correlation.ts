@@ -61,7 +61,7 @@ export interface MessageInput {
   readonly variables: JsonObject;
   readonly timeToLiveMs: number;
   readonly messageId?: string;
-  /** A retried publisher's stable id: a second publish with it returns the first message and routes nothing. */
+  /** A retry returns the original message key and duplicate result, even after expiry, and routes nothing. */
   readonly operationId?: string;
 }
 
@@ -84,10 +84,10 @@ export interface Delivery {
 
 export interface PublishResult {
   readonly messageKey: Key;
-  /** True when an unexpired message with the same messageId exists; nothing else happened. */
+  /** True when a message with the same messageId was buffered at the original attempt. */
   readonly duplicate: boolean;
   readonly deliveries: readonly Delivery[];
-  /** True when the message stays in the buffer (time to live above zero). */
+  /** True when the message was buffered at the original attempt. */
   readonly buffered: boolean;
 }
 
