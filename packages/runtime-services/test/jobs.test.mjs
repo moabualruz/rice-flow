@@ -1,6 +1,7 @@
 // Job broker acceptance: lease expiry, retry to incident, BPMN error, async completion hand-over.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createJobBroker } from '../src/jobs.ts';
 import { flush, makeHarness } from './support.mjs';
 
 const request = (jobKey, extra = {}) => ({
@@ -160,7 +161,8 @@ test('a completion while the token is spent waits for the rescheduled activity i
   );
 });
 
-test('an outcome that could not be noted as delivered keeps its id when it is delivered again', async () => {
+test('an outcome that could not be noted as delivered keeps its id when it is delivered again', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
   const h = makeHarness();
   await h.jobs.register(request('83'), 'token-83');
   const table = h.store.jobs;
@@ -171,6 +173,8 @@ test('an outcome that could not be noted as delivered keeps its id when it is de
   };
   await h.jobs.fail('83', { retries: 0 });
   await h.jobs.pumpOutcomes();
+  assert.equal(h.calls.completions.length, 1);
+  t.mock.timers.tick(500);
   await h.jobs.register(request('83'), 'token-83b');
   await h.jobs.pumpOutcomes();
   const ids = h.calls.completions.map((c) => c.result.outcomeId);
@@ -194,7 +198,8 @@ test('a gone activity keeps the outcome for the next one', async () => {
   );
 });
 
-test('a failed hand-over never blocks the pump: the next pass retries it', async () => {
+test('a failed hand-over never blocks the pump: the next eligible pass retries it', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
   const h = makeHarness();
   await h.jobs.register(request('84'), 'token-84');
   await h.jobs.register(request('86'), 'token-86');
@@ -203,6 +208,11 @@ test('a failed hand-over never blocks the pump: the next pass retries it', async
   await h.jobs.complete('86');
   await h.jobs.pumpOutcomes();
   assert.ok(h.calls.errors.length >= 1, 'the failed hand-over is reported');
+  assert.deepEqual(
+    h.calls.completions.map((c) => c.taskToken),
+    ['token-86'],
+  );
+  t.mock.timers.tick(500);
   await h.jobs.pumpOutcomes();
   assert.deepEqual(h.calls.completions.map((c) => c.taskToken).sort(), ['token-84', 'token-86']);
 });
@@ -271,7 +281,8 @@ test('a job claimed for a worker that hung up is given back at once', async () =
   assert.equal(job.retries, 3);
 });
 
-test('a page of failed outcomes does not block the next job or retry in the same pass', async () => {
+test('a page of failed outcomes does not block the next job or retry in the same pass', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
   const h = makeHarness();
   for (let i = 1; i <= 101; i++) await h.jobs.register(request(String(i)), `token-${i}`);
   await flush();
@@ -281,10 +292,13 @@ test('a page of failed outcomes does not block the next job or retry in the same
   }
   assert.equal(await h.jobs.pumpOutcomes(), 1);
   assert.equal(h.calls.completions[0].taskToken, 'token-101');
+  assert.equal(await h.jobs.pumpOutcomes(), 0);
+  t.mock.timers.tick(500);
   assert.equal(await h.jobs.pumpOutcomes(), 100);
 });
 
-test('a pass with many failed outcomes makes one report, and a periodic round fails', async () => {
+test('a pass with many failed outcomes makes one report, and a periodic round fails', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
   const h = makeHarness();
   for (let i = 1; i <= 5; i++) await h.jobs.register(request(String(i)), `token-${i}`);
   await flush();
@@ -300,8 +314,10 @@ test('a pass with many failed outcomes makes one report, and a periodic round fa
   assert.equal(h.calls.errors[0].cause.message, 'temporal unreachable');
 
   failAll();
+  t.mock.timers.tick(500);
   await assert.rejects(h.jobs.retryOutcomes(), /^Error: 4 job outcomes could not be handed to Temporal$/);
   assert.equal(h.calls.errors.length, 1, 'the periodic caller reports it');
+  t.mock.timers.tick(1000);
   assert.equal(await h.jobs.retryOutcomes(), 4);
 });
 
@@ -319,4 +335,114 @@ test('a delayed disconnect preserves the next activation', async () => {
   };
   await h.jobs.activate({ type: 'pay', worker: 'first', timeout: 10, maxJobsToActivate: 1, signal: caller.signal });
   assert.equal(Date.parse((await h.store.jobs.get('20')).deadline) - h.clock.now(), 30000);
+});
+
+test('a burst requests one follow-up and cannot rush a failed handover', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  const { store } = makeHarness();
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let attempts = 0;
+  const jobs = createJobBroker({
+    store,
+    completion: {
+      async complete(token) {
+        if (token === 'bad' && ++attempts <= 2) {
+          entered.resolve();
+          await release.promise;
+          throw new Error('unavailable');
+        }
+        return 'completed';
+      },
+    },
+  });
+  await jobs.register(request('1'), 'bad');
+  await jobs.pumpOutcomes();
+  await store.jobs.resolve('1', { kind: 'complete' });
+  const scans = t.mock.method(store.jobs, 'pendingOutcomes');
+  const first = jobs.pumpOutcomes(1);
+  await entered.promise;
+  for (let i = 2; i <= 101; i++) await jobs.register(request(String(i)), String(i));
+  await jobs.complete('2');
+  const next = jobs.pumpOutcomes(1);
+  const same = jobs.retryOutcomes(1);
+  release.resolve();
+  assert.equal(await first, 1);
+  assert.equal(await next, 0);
+  assert.equal(await same, 0);
+  assert.equal(attempts, 1);
+  assert.ok(scans.mock.callCount() <= 5, 'more than two passes');
+  t.mock.timers.tick(499);
+  assert.equal(await jobs.pumpOutcomes(), 0);
+  assert.equal(attempts, 1);
+  t.mock.timers.tick(1);
+  await assert.rejects(jobs.retryOutcomes(), /1 job outcome/);
+  t.mock.timers.tick(999);
+  assert.equal(await jobs.pumpOutcomes(), 0);
+  assert.equal(attempts, 2);
+  t.mock.timers.tick(1);
+  assert.equal(await jobs.pumpOutcomes(), 1);
+});
+
+test('callers during a follow-up wait for a fresh pass even after a scan error', async () => {
+  const { store, jobs } = makeHarness();
+  const scans = [Promise.withResolvers(), Promise.withResolvers()];
+  const started = scans.map(() => Promise.withResolvers());
+  let index = 0;
+  store.jobs.pendingOutcomes = async () => {
+    const i = index++;
+    started[i]?.resolve();
+    return scans[i]?.promise ?? [];
+  };
+  const first = jobs.pumpOutcomes();
+  await started[0].promise;
+  const second = jobs.retryOutcomes();
+  scans[0].resolve([]);
+  await started[1].promise;
+  const third = jobs.pumpOutcomes();
+  scans[1].reject(new Error('scan failed'));
+  assert.equal(await first, 0);
+  await assert.rejects(second, /scan failed/);
+  assert.equal(await third, 0);
+  assert.equal(index, 3);
+});
+
+test('a newly rebound earlier token cannot erase a later retry delay', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  const { store, jobs, failOnce, calls } = makeHarness();
+  for (const id of ['1', '2', '3']) {
+    await jobs.register(request(id), id);
+  }
+  await jobs.pumpOutcomes();
+  for (const id of ['1', '2', '3']) await store.jobs.resolve(id, { kind: 'complete' });
+  await store.jobs.releaseToken('1', '1');
+  await store.jobs.releaseToken('2', '2');
+  failOnce.add('3');
+  assert.equal(await jobs.pumpOutcomes(1), 0);
+  const acknowledge = store.jobs.acknowledgeOutcome;
+  store.jobs.acknowledgeOutcome = async (...args) => {
+    store.jobs.acknowledgeOutcome = acknowledge;
+    await acknowledge(...args);
+    await jobs.register(request('1'), 'rebound-1');
+  };
+  await store.jobs.insert({ ...(await store.jobs.get('2')), taskToken: 'rebound-2' });
+  await jobs.pumpOutcomes(1);
+  await jobs.pumpOutcomes(1);
+  assert.deepEqual(
+    calls.completions.map((c) => c.taskToken),
+    ['rebound-2', 'rebound-1'],
+  );
+});
+
+test('a shared pass gives each caller its count or periodic failure', async () => {
+  const { jobs, store, calls, failOnce } = makeHarness();
+  await jobs.register(request('1'), 'bad');
+  await jobs.register(request('2'), 'good');
+  await jobs.pumpOutcomes();
+  failOnce.add('bad');
+  await store.jobs.resolve('1', { kind: 'complete' });
+  await store.jobs.resolve('2', { kind: 'complete' });
+  const results = await Promise.all([jobs.pumpOutcomes(), jobs.pumpOutcomes(1), assert.rejects(jobs.retryOutcomes(), /1 job outcome/)]);
+  assert.deepEqual(results.slice(0, 2), [1, 1]);
+  assert.equal(calls.errors.length, 1);
 });

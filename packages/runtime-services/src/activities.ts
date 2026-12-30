@@ -61,12 +61,12 @@ export function createInstanceActivities(options: { readonly store: RiceFlowStor
   }
 
   return {
-    async allocateInstance(input: AllocateInstanceInput, operationId?: string): Promise<AllocatedInstanceResult> {
+    async allocateInstance(input: AllocateInstanceInput, operationId?: string, intent?: 'timer'): Promise<AllocatedInstanceResult> {
       const row = await definitionRow(input.definitionKey);
       if (!row) throw new StoreError('not-found', `process definition ${input.definitionKey} not found`);
       const keyBlock = await store.projections.allocateKeys(INSTANCE_KEY_BLOCK, operationId);
       const clock = await store.projections.readClock();
-      await store.projections.reserveStart(input.definitionKey, keyBlock.start);
+      await store.projections.reserveStart(input.definitionKey, keyBlock.start, intent);
       return { ...(clock.revision ? { clock } : {}), processInstanceKey: keyBlock.start, keyBlock, processDefinitionVersion: Number(row.version) };
     },
     async allocateKeys(input: { readonly count?: number }): Promise<KeyBlock> {

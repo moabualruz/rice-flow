@@ -127,6 +127,17 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
   }
   const reservations = new Map<string, { readonly definitionKey: string; readonly at: number }>();
   let sharedClock: SharedClock = { pinnedAtMs: null, revision: 0 };
+  function latestVersion(entity: Entity, id: string, tenantId: string, activeOnly = false) {
+    live();
+    const idField = VERSIONED[entity] as string;
+    let best: Record<string, unknown> | undefined;
+    for (const r of table(tables, entity).values()) {
+      const row = r as Record<string, unknown>;
+      if ((!activeOnly || row.state === 'ACTIVE') && row[idField] === id && row.tenantId === tenantId && (!best || Number(row.version) > Number(best.version))) best = row;
+    }
+    return best;
+  }
+
   const projections: ProjectionStore = {
     async readClock() {
       live();
@@ -156,7 +167,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       live();
       return reservations.get(instanceKey)?.definitionKey;
     },
-    async reserveStart(definitionKey, instanceKey) {
+    async reserveStart(definitionKey, instanceKey, intent) {
       live();
       const instance = table(tables, 'processInstance').get(instanceKey) as EntityRow<'processInstance'> | undefined;
       const prior = reservations.get(instanceKey)?.definitionKey ?? instance?.processDefinitionKey;
@@ -165,6 +176,10 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       const definition = table(tables, 'processDefinition').get(definitionKey) as EntityRow<'processDefinition'> | undefined;
       if (!definition) throw new StoreError('not-found', 'process definition not found');
       if (definition.state !== 'ACTIVE') throw new StoreError('invalid-state', 'process definition is not active');
+      if (intent === 'timer') {
+        const latest = latestVersion('processDefinition', definition.processDefinitionId, definition.tenantId, true);
+        if (latest?.processDefinitionKey !== definitionKey) throw new StoreError('invalid-state', 'timer definition is no longer the latest active version');
+      }
       reservations.set(instanceKey, { definitionKey, at: clock() });
     },
     async drainDefinition(key, onlyIfDraining) {
@@ -264,14 +279,7 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       return false;
     },
     async latestVersion(entity, id, tenantId, activeOnly) {
-      live();
-      const idField = VERSIONED[entity] as string;
-      let best: Record<string, unknown> | undefined;
-      for (const r of table(tables, entity).values()) {
-        const row = r as Record<string, unknown>;
-        if ((!activeOnly || row.state === 'ACTIVE') && row[idField] === id && row.tenantId === tenantId && (!best || Number(row.version) > Number(best.version))) best = row;
-      }
-      return best as never;
+      return latestVersion(entity, id, tenantId, activeOnly) as EntityRow<typeof entity> | undefined;
     },
     async search(entity, query, compileOptions) {
       live();

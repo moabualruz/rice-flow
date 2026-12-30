@@ -390,3 +390,36 @@ test('a stale search acknowledgement cannot delete a replacement claim', async (
     await drain.catch(() => undefined);
   }
 });
+
+test('an immediate refresh leaves a later outbox arrival for the next pass', async (t) => {
+  const sent = [];
+  let refreshes = 0;
+  const search = {
+    ensure() {},
+    remove() {},
+    async upsert(rows) {
+      sent.push(...rows.map((r) => r.key));
+      if (sent.length === 1) await peer.projections.write([{ entity: 'processDefinition', row: pdef('2', 'Later') }]);
+    },
+    refresh() {
+      refreshes++;
+    },
+  };
+  const { store, peer } = await pair(t, { search }, { search, searchSync: 'manual' });
+  await store.projections.write([{ entity: 'processDefinition', row: pdef('1', 'First') }]);
+  assert.deepEqual(sent, ['1']);
+  assert.equal(refreshes, 1);
+  assert.equal(await store.syncSearch(), 1);
+  assert.deepEqual(sent, ['1', '2']);
+});
+
+test('a timer rechecks the active version after a deployment wins the group lock', async (t) => {
+  const { store, peer } = await pair(t);
+  const first = pdef('1', 'Order');
+  await store.projections.write([{ entity: 'processDefinition', row: first }]);
+  await afterStatement(peer, /SELECT data FROM .*rf_entity WHERE entity = \$1 AND key = \$2$/, async () => {
+    await store.projections.write([{ entity: 'processDefinition', row: { ...first, processDefinitionKey: '2', version: 2 } }]);
+  });
+  await assert.rejects(peer.projections.reserveStart('1', '3', 'timer'), { code: 'invalid-state' });
+  assert.equal(await peer.projections.reservedDefinition('3'), undefined);
+});

@@ -156,7 +156,7 @@ export interface RuntimeActivityDeps {
   readonly decide?: (input: DecisionActivityInput) => Promise<DecisionActivityResult>;
   readonly juel?: { evaluateBeanCall(input: JuelBeanActivityInput): Promise<JuelBeanActivityResult> };
   readonly instances: {
-    allocateInstance(input: AllocateInstanceInput, operationId?: string): Promise<AllocatedInstanceResult>;
+    allocateInstance(input: AllocateInstanceInput, operationId?: string, intent?: 'timer'): Promise<AllocatedInstanceResult>;
     allocateKeys(input: { readonly count?: number }): Promise<KeyBlock>;
     prepareChild(input: PrepareChildInput, operationId?: string): Promise<PreparedChildResult>;
     broadcastSignal(input: BroadcastInput, operationId?: string): Promise<void>;
@@ -191,7 +191,7 @@ export function createRuntimeActivities(deps: RuntimeActivityDeps) {
     'rf.prepareChild': (input: PrepareChildInput) => deps.instances.prepareChild(input, activityOperationId()),
     async 'rf.allocateInstance'(input: AllocateInstanceInput) {
       try {
-        return await deps.instances.allocateInstance(input, activityOperationId());
+        return await deps.instances.allocateInstance(input, activityOperationId(), 'timer');
       } catch (error) {
         if (isStoreError(error, 'invalid-state') || isStoreError(error, 'not-found')) throw ApplicationFailure.nonRetryable(error.message, 'StartRefused');
         throw error;

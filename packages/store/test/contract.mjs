@@ -232,6 +232,23 @@ export function runContract(name, factory) {
       assert.equal(await p.decision('800'), undefined, 'the answer goes with its history');
     });
 
+    withStore('only new timer reservations require the latest active process in the tenant', async ({ projections: p }) => {
+      await p.write([{ entity: 'processDefinition', row: pdef('100', 'order', 1) }]);
+      await p.reserveStart('100', '5000', 'timer');
+      await p.write([
+        { entity: 'processDefinition', row: pdef('101', 'order', 2) },
+        { entity: 'processDefinition', row: pdef('102', 'order', 3, { tenantId: 'other' }) },
+        { entity: 'processDefinition', row: pdef('103', 'other', 4) },
+      ]);
+      await rejectsCode(p.reserveStart('100', '5001', 'timer'), 'invalid-state');
+      assert.equal(await p.reservedDefinition('5001'), undefined);
+      await p.reserveStart('100', '5000', 'timer');
+      await p.reserveStart('100', '5002');
+      await p.reserveStart('101', '5003', 'timer');
+      await p.drainDefinition('101');
+      await p.reserveStart('100', '5004', 'timer');
+    });
+
     withStore('a reservation protects the definition until its instance takes over', async ({ projections: p }) => {
       await p.write([{ entity: 'processDefinition', row: pdef('100', 'order', 1) }]);
       await p.reserveStart('100', '5000');

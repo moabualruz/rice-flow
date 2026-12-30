@@ -330,3 +330,47 @@ test('an immediate drain checks its own pending rows before consuming a refresh 
   assert.equal(refreshed, true);
   assert.deepEqual(statements.find(({ sql }) => sql.startsWith('DELETE FROM rice_flow.rf_meta')).values, ['ready']);
 });
+
+test('an immediate write refreshes without chasing later outbox arrivals', async (t) => {
+  let high = 1;
+  let refreshed = false;
+  const search = {
+    ensure() {},
+    upsert() {},
+    remove() {
+      if (++high > 3) throw new Error('drain chased later writes');
+    },
+    refresh() {
+      refreshed = true;
+    },
+  };
+  const { store } = await recordingStore(
+    t,
+    (sql, [after, through] = []) => {
+      if (sql.includes('max(id)')) return [{ high: String(high) }];
+      if (sql.startsWith('SELECT id,')) {
+        const id = Number(after) + 1;
+        if (id <= high && (!sql.includes('id <= $2') || id <= Number(through))) return [{ id: String(id), entity: 'variable', key: String(id) }];
+      }
+      if (sql.startsWith('SELECT value') && sql.includes('search_refresh')) return [{ value: 'due' }];
+    },
+    { search, onSearchError: assert.fail },
+  );
+  await store.projections.write([{ entity: 'processDefinition', key: '1', delete: true }]);
+  assert.equal(high, 2);
+  assert.equal(refreshed, true);
+});
+
+test('a timer locks the deployment group before the definition and checks active versions after both locks', async (t) => {
+  const definition = { processDefinitionKey: '1', processDefinitionId: 'order', tenantId: 't', state: 'ACTIVE' };
+  const { store, statements } = await recordingStore(t, (sql, values) => {
+    if (sql.includes('ORDER BY')) return [{ data: { ...definition, processDefinitionKey: '2' } }];
+    if (sql.startsWith('SELECT data') && values[0] !== 'processInstance') return [{ data: definition }];
+  });
+  await assert.rejects(store.projections.reserveStart('1', '3', 'timer'), { code: 'invalid-state' });
+  const group = statements.findIndex(({ sql }) => sql.includes('pg_advisory_xact_lock'));
+  const row = statements.findIndex(({ sql }) => sql.includes('FOR SHARE'));
+  const latest = statements.findIndex(({ sql }) => sql.includes('ORDER BY'));
+  assert.ok(group >= 0 && group < row && row < latest);
+  assert.deepEqual(statements[latest].values, ['processDefinition', 'processDefinitionId', 'order', 't', true]);
+});

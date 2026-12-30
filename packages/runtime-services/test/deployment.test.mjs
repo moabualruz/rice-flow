@@ -309,8 +309,12 @@ test('a lagging schedule list cannot hide a previous timer on redeployment', asy
   );
 });
 
-test('a timer that an older deployment installs late does not stay', async () => {
+test('a timer that an older deployment installs late cannot start and does not stay', async (t) => {
+  const { Context } = await import('@temporalio/activity');
+  const { createRuntimeActivities } = await import('../src/temporal.ts');
+  t.mock.method(Context, 'current', () => ({ info: { activityId: 'late' } }));
   const h = makeHarness();
+  let allocation;
   const { upsert, list } = h.schedules;
   h.schedules.list = async () => [];
   h.schedules.upsert = async (late) => {
@@ -318,8 +322,11 @@ test('a timer that an older deployment installs late does not stay', async () =>
     h.clock.advance(31_000);
     await h.deployments.deploy({ resources: [fixture('order-v2.bpmn')] });
     await upsert(late);
+    allocation = createRuntimeActivities(h)['rf.allocateInstance'](late);
+    await allocation.catch(() => undefined);
   };
   await h.deployments.deploy({ resources: [fixture('order-v1.bpmn')] });
+  await assert.rejects(allocation, { type: 'StartRefused', nonRetryable: true });
   h.schedules.list = list;
   assert.deepEqual(
     [...h.calls.schedules.values()].map((s) => s.startEvent),

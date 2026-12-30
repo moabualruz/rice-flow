@@ -9,8 +9,9 @@ API servers and activity workers, never in the workflow sandbox.
   `activate` answers `POST /v2/jobs/activation` with Camunda activated jobs (long poll, `fetchVariable`, tenants, job
   leasing); `complete`, `fail` and `throwError` resolve the row; `pumpOutcomes` hands pending outcomes to Temporal and
   acknowledges them. An outcome whose acknowledgement failed goes out again with the same `outcomeId`, and the workflow
-  counts it once. Each pass continues past failed handovers to other jobs and retries failed handovers on the next
-  pass. `retryOutcomes` is the same pass for a periodic round and rejects when a handover failed. Failures with retries left stay with the broker; the last failure reaches the workflow, which raises
+  counts it once. Calls during a pass share one subsequent pass. The broker continues past failed handovers and
+  delays each retry locally for 500 ms, doubling to at most 30 seconds. `retryOutcomes` rejects when a handover
+  failed. Failures with retries left stay with the broker. The last failure reaches the workflow, which raises
   the JOB_NO_RETRIES incident. A disconnect releases only the activation made for that request.
 - `createConditionalEvaluationService`: evaluates a specified definition or follows search cursors to find the latest
   active version of each process. With an `operationId`, it saves all matching starts and their keys before sending
