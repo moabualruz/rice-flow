@@ -278,6 +278,7 @@ export class EvaluatorPool {
       worker.on('exit', () => {
         clearTimeout(startup);
         if (!slot.dead) this.fail(slot, 'worker.exited', 'Evaluation worker exited unexpectedly');
+        if (!slot.ready) reject(new Error('Evaluation worker exited before it was ready'));
       });
     });
   }

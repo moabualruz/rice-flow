@@ -92,6 +92,7 @@ The implementation digests of `decision-engine`, `feel`, `juel` and `regex` chan
 evaluators, profiles, schemas and Temporal patch ids stay the same.
 
 - `decision-engine`: an evaluation that waits for a replacement worker gets an answer when that worker does not start.
+- `decision-engine`: the start of the pool fails at once when a worker exits before it is ready. Before, it waited without end.
 - `decision-engine`, `feel`, `regex`: a name that is unknown once is asked again. Time zone names share one entry across letter case.
 - `feel`, `juel`: a context or map entry named `__proto__` stays in the JSON result.
 

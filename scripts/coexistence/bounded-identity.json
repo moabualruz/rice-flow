@@ -149,7 +149,7 @@
     "id": "@moabualruz/rice-flow-decision-engine",
     "kind": "bounded-table",
     "version": "1.0.0",
-    "implementationDigest": "c7f47654c2da3ef7bf7290b7f605345bf90afb75ecd52d9e1e3e7ced21e18346"
+    "implementationDigest": "d95d2e11ec3d65f719910ae9c36d1d75d44ea0c56b507e2a954f63a0dcfffb2e"
   },
   "files": {
     "packages/model/src/authoring.ts": "4f07415e4b6f9c4f75c869ccab240924d5108f14c6fd9871fcf20be1901a1f3c",
@@ -174,7 +174,7 @@
     "packages/model/generated/resolved-model-schemas.json": "59012e059975d4bd004c69cac5df6daccfd507d0d3837ab789e7cdf57370615a",
     "packages/model/generated/workflow-model.d.ts": "bfe24251da56fc9574a586d6a718262cac420d74c1144c585a1a7481c9954801",
     "packages/model/tools/generate.mjs": "85fe3dfe736f2bf9f667ea64f3a6a25732c96b09893edf52276db5d6b0db2a17",
-    "packages/decision-engine/src/boundary/pool.ts": "a21aa5eccf076b90da2f3e25d7049af02f262f86195f31dfde2726ecdf2817b9",
+    "packages/decision-engine/src/boundary/pool.ts": "5957e94a5d98b848eeaab48404f17f0cbaac8a02c77b60cb72a22595baf97601",
     "packages/decision-engine/src/boundary/protocol.ts": "29fa6f5469d52b4aae5df39584efa3e10ce79499fbddce2ebca94656df9e440d",
     "packages/decision-engine/src/boundary/worker.ts": "2d3608f9af0ef7e709825be045332fd5543c79af2dcb39a499cdd40c3c29d7e4",
     "packages/decision-engine/src/canonical.ts": "c408df2c505464b73c4cae8f82e28fd97cdf0004f2a82f6e1ba2ddf6e928d2b3",
