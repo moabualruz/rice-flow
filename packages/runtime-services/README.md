@@ -8,7 +8,8 @@ API servers and activity workers, never in the workflow sandbox.
 - `createJobBroker`: `register` is the `rf.job` body (job row plus the activity's task token, then async completion);
   `activate` answers `POST /v2/jobs/activation` with Camunda activated jobs (long poll, `fetchVariable`, tenants, job
   leasing); `complete`, `fail` and `throwError` resolve the row; `pumpOutcomes` hands pending outcomes to Temporal and
-  acknowledges them. Each pass continues past failed handovers to other jobs and retries failed handovers on the next
+  acknowledges them. An outcome whose acknowledgement failed goes out again with the same `outcomeId`, and the workflow
+  counts it once. Each pass continues past failed handovers to other jobs and retries failed handovers on the next
   pass. Failures with retries left stay with the broker; the last failure reaches the workflow, which raises
   the JOB_NO_RETRIES incident. A disconnect releases only the activation made for that request.
 - `createMessageRouter`: `publish`, `correlate` (the new instance first in the response) and `broadcastSignal`; deliveries

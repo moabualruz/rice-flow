@@ -23,6 +23,9 @@ const request = (jobKey, extra = {}) => ({
   },
 });
 
+/** What the workflow was told, without the id that marks a repeated delivery. */
+const completions = (h) => h.calls.completions.map(({ taskToken, result: { outcomeId, ...result } }) => ({ taskToken, result }));
+
 test('activation returns Camunda activated jobs with fetchVariable filtering', async () => {
   const h = makeHarness();
   await h.jobs.register(request('10'), 'token-10');
@@ -68,7 +71,7 @@ test('an expired lease makes the job activatable again; the late worker loses wi
   await assert.rejects(h.jobs.complete('20', { jobLeaseToken: first.jobLeaseToken }), (e) => e.code === 'invalid-state');
   await h.jobs.complete('20', { variables: { paid: true }, jobLeaseToken: second.jobLeaseToken });
   await h.jobs.pumpOutcomes();
-  assert.deepEqual(h.calls.completions, [{ taskToken: 'token-20', result: { outcome: 'completed', variables: { paid: true } } }]);
+  assert.deepEqual(completions(h), [{ taskToken: 'token-20', result: { outcome: 'completed', variables: { paid: true } } }]);
 });
 
 test('failures with retries stay with the broker; the last failure reaches the workflow as the incident trigger', async () => {
@@ -83,7 +86,7 @@ test('failures with retries stay with the broker; the last failure reaches the w
   assert.equal((await h.jobs.activate({ type: 'pay', timeout: 1000, maxJobsToActivate: 1 })).length, 1);
   await h.jobs.fail('30', { retries: 0, errorMessage: 'dead' });
   await h.jobs.pumpOutcomes();
-  assert.deepEqual(h.calls.completions, [{ taskToken: 'token-30', result: { outcome: 'failed', retries: 0, errorMessage: 'dead' } }]);
+  assert.deepEqual(completions(h), [{ taskToken: 'token-30', result: { outcome: 'failed', retries: 0, errorMessage: 'dead' } }]);
   assert.deepEqual(await h.jobs.activate({ type: 'pay', timeout: 1000, maxJobsToActivate: 1, requestTimeout: -1 }), []);
 });
 
@@ -110,9 +113,7 @@ test('a BPMN error reaches the workflow with its code, message and variables', a
   await h.jobs.throwError('50', { errorCode: 'NO_FUNDS', errorMessage: 'card declined', variables: { reason: 'limit' } });
   await flush();
   await h.jobs.pumpOutcomes();
-  assert.deepEqual(h.calls.completions, [
-    { taskToken: 'token-50', result: { outcome: 'error', errorCode: 'NO_FUNDS', errorMessage: 'card declined', variables: { reason: 'limit' } } },
-  ]);
+  assert.deepEqual(completions(h), [{ taskToken: 'token-50', result: { outcome: 'error', errorCode: 'NO_FUNDS', errorMessage: 'card declined', variables: { reason: 'limit' } } }]);
   await assert.rejects(h.jobs.complete('50'), (e) => e.code === 'not-found');
 });
 
@@ -157,6 +158,24 @@ test('a completion while the token is spent waits for the rescheduled activity i
       ['token-80b', 'completed'],
     ],
   );
+});
+
+test('an outcome that could not be noted as delivered keeps its id when it is delivered again', async () => {
+  const h = makeHarness();
+  await h.jobs.register(request('83'), 'token-83');
+  const table = h.store.jobs;
+  const acknowledge = table.acknowledgeOutcome;
+  table.acknowledgeOutcome = async () => {
+    table.acknowledgeOutcome = acknowledge;
+    throw new Error('the store is away');
+  };
+  await h.jobs.fail('83', { retries: 0 });
+  await h.jobs.pumpOutcomes();
+  await h.jobs.register(request('83'), 'token-83b');
+  await h.jobs.pumpOutcomes();
+  const ids = h.calls.completions.map((c) => c.result.outcomeId);
+  assert.ok(ids.length >= 2 && ids[0] !== undefined);
+  assert.equal(new Set(ids).size, 1);
 });
 
 test('a gone activity keeps the outcome for the next one', async () => {

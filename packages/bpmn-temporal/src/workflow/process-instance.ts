@@ -257,6 +257,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     let engine: EngineState = carried?.engine ?? initialState();
     const runs = (carried?.runs ?? 0) + 1;
     const openJobs = new Map((carried?.jobs ?? []).map((j) => [j.jobKey, j]));
+    const failures = new Map(Object.entries(carried?.failures ?? {}));
     const children = new Map<string, OpenChild>((carried?.children ?? []).map((c) => [c.request.childKey, c]));
     // As a whole: null in the carried clock means that it was set back to real time.
     const clock = carried?.clock ?? input.clock;
@@ -603,7 +604,14 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
       jobSlots(() => (openJobs.get(job.jobKey) === job && !finished ? start() : tooLate())).then(
         (outcome) => {
           if (openJobs.get(job.jobKey) !== job) return;
+          if (outcome.outcomeId !== undefined && failures.get(job.jobKey) === outcome.outcomeId) {
+            // The broker could not note that this failure had arrived and sent it to the new attempt.
+            runJob(job);
+            return;
+          }
           openJobs.delete(job.jobKey);
+          if (outcome.outcome === 'failed' && outcome.outcomeId !== undefined) failures.set(job.jobKey, outcome.outcomeId);
+          else failures.delete(job.jobKey);
           if (outcome.outcome === 'completed') enqueue({ type: 'jobCompleted', jobKey: job.jobKey, payload: { variables: outcome.variables } });
           else if (outcome.outcome === 'failed')
             enqueue({ type: 'jobFailed', jobKey: job.jobKey, payload: { retries: outcome.retries, errorMessage: outcome.errorMessage ?? 'job failed' } });
@@ -716,6 +724,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
           return;
         case 'cancelJob':
           openJobs.delete(command.jobKey);
+          failures.delete(command.jobKey);
           cancelScope(`job:${command.jobKey}`);
           return;
         case 'startTimer':
@@ -978,6 +987,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
         if (!owner) return job;
         return { ...job, elementInstanceKey: owner.key, elementId: owner.elementId, bpmnProcessId: ir!.bpmnProcessId };
       }),
+      failures: Object.fromEntries([...failures].filter(([jobKey]) => Object.hasOwn(engine.jobs, jobKey))),
       children: [...children.values()],
       businessId,
       clock: clockState(),

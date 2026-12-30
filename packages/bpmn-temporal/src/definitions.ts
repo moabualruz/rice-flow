@@ -98,6 +98,8 @@ export interface CarriedState {
   readonly engine: EngineState;
   readonly runs: number;
   readonly jobs: readonly JobRequest[];
+  /** The last failure taken of each job that the engine still knows, by job key: its `outcomeId`. */
+  readonly failures?: Readonly<Record<string, string>>;
   readonly children: readonly OpenChild[];
   readonly businessId?: string | null;
   readonly clock?: { readonly revision?: number; readonly offsetMs: number; readonly pinnedAtMs: number | null };
