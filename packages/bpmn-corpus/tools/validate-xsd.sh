@@ -9,4 +9,4 @@ XSD_DIR="${1:?usage: validate-xsd.sh <directory holding BPMN20.xsd>}"
 [ -f "$XSD_DIR/BPMN20.xsd" ] || { printf '%s\n' "validate-xsd: $XSD_DIR/BPMN20.xsd not found" >&2; exit 2; }
 command -v xmllint >/dev/null || { printf '%s\n' 'validate-xsd: xmllint not found' >&2; exit 2; }
 CORPUS="$(cd "$(dirname "$0")/../corpus" && pwd)"
-find "$CORPUS/cases" -name '*.bpmn' -print0 | sort -z | xargs -0 xmllint --noout --schema "$XSD_DIR/BPMN20.xsd"
+find "$CORPUS/cases" "$CORPUS/upstream" \( -name '*.bpmn' -o -name '*.bpmn20.xml' \) -print0 | sort -z | xargs -0 xmllint --noout --schema "$XSD_DIR/BPMN20.xsd"
