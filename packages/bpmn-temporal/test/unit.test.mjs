@@ -82,6 +82,11 @@ test('timer start definitions map to schedule specs', () => {
   assert.deepEqual(once.spec.calendars, [{ year: 2030, month: 'FEBRUARY', dayOfMonth: 3, hour: 4, minute: 5, second: 6, dayOfWeek: '*' }]);
   assert.equal(timerStartSpec({ timeDate: '2030-02-03T04:05:06.900Z' }, deployed).spec.calendars[0].second, 7, 'fractional dates fire at the next second, never early');
   assert.equal(timerStartSpec({ timeDate: '2020-01-01T00:00:00Z' }, deployed).triggerImmediately, true, 'an overdue date fires at once');
+  for (const cycle of ['R3/2030-02-03T04:05:06.900Z/P1M', 'R3/2030-02-03T04:05:06.900Z/P1Y', 'R3/2030-02-03T04:05:06.900Z/PT1M']) {
+    const { startAt, calendars } = timerStartSpec({ timeCycle: cycle }, deployed).spec;
+    assert.equal(startAt.toISOString(), '2030-02-03T04:05:07.000Z', cycle);
+    assert.equal(calendars?.[0].second ?? 7, 7, 'the calendar matches its own start');
+  }
   const quarterly = timerStartSpec({ timeCycle: 'R/2030-02-15T09:00:00Z/P3M' }, deployed);
   assert.deepEqual(quarterly.spec.calendars[0].month, { start: 'FEBRUARY', end: 'DECEMBER', step: 3 });
   assert.equal(quarterly.spec.calendars[0].year, '*');
