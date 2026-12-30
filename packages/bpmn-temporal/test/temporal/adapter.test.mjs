@@ -178,6 +178,28 @@ test('a job out of retries raises an incident that a resolution re-issues; a BPM
   assert.equal((await handle.result()).outcome, 'cancelled');
 });
 
+test('a failure that is delivered again to the next attempt counts once', async () => {
+  const ir = bind(
+    await compileProcess(
+      `<process id="repeated" isExecutable="true"><startEvent id="start" /><serviceTask id="flaky" /><endEvent id="end" />${flow(['start', 'flaky', 'end'])}</process>`,
+    ),
+    { flaky: job('flaky') },
+  );
+  const { handle, processInstanceKey } = await h.start(ir, {});
+  const open = () => h.runtime.openJobs(processInstanceKey, 'flaky')[0];
+  const jobKey = (await until(open)).job.jobKey;
+  const failure = { outcome: 'failed', retries: 0, errorMessage: 'boom', outcomeId: '7001' };
+  await h.runtime.completeJob(jobKey, failure);
+  const incidentKey = await until(() => h.runtime.keyOf(processInstanceKey, 'incident', 'flaky'));
+  await handle.executeUpdate(resolveIncident, { args: [{ inputId: 'again-1', incidentKey }] });
+  await until(open);
+  await h.runtime.completeJob(jobKey, failure);
+  await until(open);
+  await h.runtime.completeJob(jobKey, { outcome: 'completed', variables: {}, outcomeId: '7002' });
+  assert.equal((await handle.result()).outcome, 'completed');
+  assert.equal(h.runtime.records(processInstanceKey).filter((r) => r.valueType === 'job' && r.intent === 'failed').length, 1);
+});
+
 test('the cancel signal and a Temporal cancellation request both end the instance as cancelled', async () => {
   const ir = await compileProcess(
     `<process id="cancellable" isExecutable="true"><startEvent id="start" /><userTask id="never" /><endEvent id="end" />${flow(['start', 'never', 'end'])}</process>`,

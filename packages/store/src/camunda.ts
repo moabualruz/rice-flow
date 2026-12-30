@@ -14,6 +14,7 @@ import { StoreError } from './errors.js';
 import { isKey } from './keys.js';
 import type { BackendPage, Condition, NormalizedQuery, PageSpec, Predicate, Scalar, SortSpec, SortValues, TextMode, TextQuery } from './query.js';
 import { isInstant, parseInstant } from './rows.js';
+import { normalizeText } from './semantics.js';
 import type { RankedTextQuery } from './store.js';
 
 export const DEFAULT_LIMIT = 100;
@@ -229,6 +230,7 @@ export function compileFilter(entity: Entity, filter: Readonly<Record<string, un
       const parts = compileFields(entity, branch as Record<string, unknown>);
       return parts.length === 0 ? { kind: 'all' } : { kind: 'and', items: parts };
     });
+    // As in Camunda, an empty $or is no condition.
     if (branches.length > 0) items.push({ kind: 'or', items: branches });
   }
   return items.length === 0 ? { kind: 'all' } : items.length === 1 ? items[0] : { kind: 'and', items };
@@ -339,6 +341,8 @@ export function compileTextPredicate(entity: Entity, text: TextQuery): Extract<P
   for (const f of fields) if (!spec.text.includes(f)) invalid(`${entity}.${f} is not a text field`);
   if (text.language !== undefined && (typeof text.language !== 'string' || !/^[a-z_]+$/.test(text.language))) invalid('text language must be a configuration name');
   if (text.language !== undefined && text.language !== 'simple' && mode !== 'match' && mode !== 'prefix') invalid('a text language applies to match and prefix only');
+  // A word query with no terms matches nothing in both ordinary and ranked search.
+  if (mode === 'substring' && normalizeText(text.query) === '') return { kind: 'text', query: '', mode: 'match', fields };
   return text.language === undefined || text.language === 'simple'
     ? { kind: 'text', query: text.query, mode, fields }
     : { kind: 'text', query: text.query, mode, fields, language: text.language };

@@ -31,7 +31,8 @@ export interface Condition {
 /** Text search modes, each backed by a PostgreSQL extension and an OpenSearch analyzer:
  * - `match`: every query word occurs as a word, case and accent insensitive (tsvector with unaccent; OpenSearch match AND).
  * - `prefix`: every query word is a prefix of some word (tsquery `:*`; OpenSearch match_bool_prefix).
- * - `substring`: the query occurs inside the value, case and accent insensitive (pg_trgm index; OpenSearch ngram).
+ * - `substring`: the query occurs inside the value, case and accent insensitive (pg_trgm index, OpenSearch wildcard).
+ *   A substring that is empty after normalization matches nothing.
  * - `fuzzy`: some word is within the trigram similarity threshold of each query word (pg_trgm; OpenSearch fuzzy).
  * - `phonetic`: some word sounds like each query word by Soundex (fuzzystrmatch; a precomputed code in OpenSearch). */
 export type TextMode = 'match' | 'prefix' | 'substring' | 'fuzzy' | 'phonetic';

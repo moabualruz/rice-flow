@@ -171,7 +171,7 @@ export function createJobBroker(options: JobBrokerOptions): JobBroker {
       for (const pending of batch) {
         after = pending.outcomeId;
         try {
-          const result = await completion.complete(pending.taskToken, toActivityResult(pending.outcome) as unknown as Json);
+          const result = await completion.complete(pending.taskToken, { ...toActivityResult(pending.outcome), outcomeId: pending.outcomeId } as unknown as Json);
           if (result === 'gone') {
             // The activity is gone (timed out, cancelled, or completed through another path): the outcome waits for the
             // job's next activity, which the workflow schedules again.

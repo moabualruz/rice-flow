@@ -751,6 +751,20 @@ export function runContract(name, factory) {
       assert.deepEqual(keysOf(await search(store, { filter: { processDefinitionVersion: { $in: [1, 2] } } }), 'processInstanceKey'), ['9', '10', '100']);
     });
 
+    withStore('an empty $or is no condition, as in Camunda', async (store) => {
+      await seed(store);
+      const keys = async (filter) => keysOf(await search(store, { filter }), 'processInstanceKey');
+      for (const filter of [{}, { tenantId: '<default>' }]) assert.deepEqual(await keys({ ...filter, $or: [] }), await keys(filter));
+    });
+
+    withStore('empty membership lists and explicit $and', async (store) => {
+      await seed(store);
+      const keys = async (filter) => keysOf(await search(store, { filter }), 'processInstanceKey');
+      assert.deepEqual(await keys({ businessId: { $in: [] } }), []);
+      assert.deepEqual(await keys({ businessId: { $notIn: [] } }), await keys({}));
+      await rejectsCode(search(store, { filter: { $and: [] } }), 'invalid-query');
+    });
+
     withStore('$or branches combine with the other conditions by AND', async (store) => {
       await seed(store);
       const page = await search(store, { filter: { tenantId: '<default>', $or: [{ state: 'COMPLETED' }, { processDefinitionVersion: { $gte: 4 } }] } });
@@ -1047,6 +1061,13 @@ export function runContract(name, factory) {
       assert.deepEqual(await text(store, 'aFe Or', 'substring'), ['1']);
       assert.deepEqual(await text(store, 'recieve', 'fuzzy'), ['4']);
       assert.deepEqual(await text(store, 'Rupert', 'phonetic'), ['2']);
+    });
+
+    withStore('a substring empty after normalization matches nothing', async (store) => {
+      await seed(store);
+      assert.deepEqual(await text(store, '\u0301', 'substring'), []);
+      assert.deepEqual(await store.projections.rank('processDefinition', { query: '\u0301', mode: 'substring' }), []);
+      assert.deepEqual(await text(store, '-', 'substring'), ['1', '4']);
     });
 
     withStore('substring matches inside one field, never across two', async (store) => {

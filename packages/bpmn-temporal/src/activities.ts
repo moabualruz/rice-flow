@@ -31,12 +31,14 @@ export interface JobActivityInput extends InstanceContext {
 
 /**
  * How a job ended. `failed` carries the retries left after the failure: the engine raises an incident at zero.
- * `error` is a BPMN error thrown by the worker (`errorCode`, optional `errorMessage` and variables).
+ * `error` is a BPMN error thrown by the worker (`errorCode`, optional `errorMessage` and variables). A broker that may
+ * deliver an outcome again sends its `outcomeId`: the workflow takes each one once and then runs the job again.
  */
-export type JobOutcome =
+export type JobOutcome = { readonly outcomeId?: string } & (
   | { readonly outcome: 'completed'; readonly variables: JsonObject }
   | { readonly outcome: 'failed'; readonly retries: number; readonly errorMessage?: string; readonly variables?: JsonObject }
-  | { readonly outcome: 'error'; readonly errorCode: string; readonly errorMessage?: string; readonly variables?: JsonObject };
+  | { readonly outcome: 'error'; readonly errorCode: string; readonly errorMessage?: string; readonly variables?: JsonObject }
+);
 
 /** `rf.decision`: evaluate a deployed decision; `now` is workflow time. */
 export interface DecisionActivityInput {

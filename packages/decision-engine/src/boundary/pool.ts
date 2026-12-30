@@ -69,6 +69,7 @@ export interface PoolStats {
   readonly crashes: number;
   /** Requests resent because a worker had evicted their release (expected 0: the pool mirrors eviction). */
   readonly releaseResends: number;
+  /** Measurements of live, ready workers in slot order. Counters include past workers. */
   readonly startupMs: ReadonlyArray<number>;
   readonly timeZones: ReadonlyArray<string>;
   readonly heapLimitMiB: ReadonlyArray<number>;
@@ -94,7 +95,7 @@ type Pending =
 
 interface Slot {
   worker: Worker;
-  ready: boolean;
+  ready: { startupMs: number; timeZone: string; heapLimitMiB: number } | null;
   current: Pending | null;
   timer: { kind: 'deadline'; handle: NodeJS.Timeout } | { kind: 'grace'; handle: NodeJS.Immediate } | null;
   loaded: Set<string>;
@@ -192,9 +193,6 @@ export class EvaluatorPool {
   private nextId = 1;
   private closed = false;
   private counters = { started: 0, terminated: 0, timeouts: 0, overruns: 0, crashes: 0, releaseResends: 0 };
-  private readonly startupMs: number[] = [];
-  private readonly timeZones: string[] = [];
-  private readonly heapLimits: number[] = [];
   private readonly deadlineMs: number;
   private readonly hardKillMs: number;
 
@@ -247,7 +245,7 @@ export class EvaluatorPool {
       stderr: false,
     });
     this.counters.started++;
-    const slot: Slot = { worker, ready: false, current: null, timer: null, loaded: new Set(), dead: false };
+    const slot: Slot = { worker, ready: null, current: null, timer: null, loaded: new Set(), dead: false };
     this.slots.push(slot);
     return new Promise<void>((resolve, reject) => {
       const startup = setTimeout(() => {
@@ -258,10 +256,7 @@ export class EvaluatorPool {
       worker.on('message', (message: WorkerResponse) => {
         if (message.type === 'ready') {
           clearTimeout(startup);
-          slot.ready = true;
-          this.startupMs.push(performance.now() - began);
-          this.timeZones.push(message.timeZone);
-          this.heapLimits.push(message.heapLimitMiB);
+          slot.ready = { startupMs: performance.now() - began, timeZone: message.timeZone, heapLimitMiB: message.heapLimitMiB };
           resolve();
           this.pump();
           return;
@@ -361,51 +356,57 @@ export class EvaluatorPool {
 
   private pump(): void {
     for (const slot of this.slots) {
-      if (!slot.ready || slot.dead || slot.current !== null) continue;
-      const pending = this.queue.shift();
-      if (pending === undefined) return;
-      let request: WorkerRequest = pending.request;
-      // The pool mirrors each worker's bounded release cache (same insertion-order eviction), so it attaches the
-      // release whenever that worker no longer holds it; a resent request always carries its release, whichever
-      // worker takes it.
-      if (pending.kind === 'evaluate' && (pending.resent === true || !slot.loaded.has(pending.key))) {
-        request = { ...pending.request, release: pending.release };
-        slot.loaded.delete(pending.key);
-        slot.loaded.add(pending.key);
-        if (slot.loaded.size > ADAPTER_BOUNDS.maxCachedReleases) slot.loaded.delete(slot.loaded.values().next().value as string);
+      // A failed transfer leaves the same worker free to take the next request.
+      while (slot.ready && !slot.dead && slot.current === null) {
+        const pending = this.queue.shift();
+        if (pending === undefined) return;
+        this.dispatch(slot, pending);
       }
-      slot.current = pending;
-      // Kill semantics: the evaluation bound is enforced on the worker's own measurement (complete). This
-      // caller-thread clock is the safety kill for a worker that never answers: it starts when the request
-      // is posted to an idle, started worker (queue wait and worker startup are excluded) and runs for
-      // hardKillMs (raw and probe evidence runs keep their own deadline). On expiry the kill waits one
-      // event-loop turn: the timers phase can run before the poll phase delivers an answer that arrived
-      // while this thread was stalled, and that answer must win. Otherwise the worker is terminated (a
-      // synchronous evaluator cannot be interrupted otherwise), the request settles as an error outcome
-      // and a replacement worker is started.
-      pending.startedAt = performance.now();
-      const deadline = pending.kind === 'raw' ? pending.deadlineMs : this.hardKillMs;
-      slot.timer = {
-        kind: 'deadline',
-        handle: setTimeout(() => {
-          slot.timer = {
-            kind: 'grace',
-            handle: setImmediate(() => {
-              slot.timer = null;
-              if (slot.dead || slot.current !== pending) return;
-              this.counters.timeouts++;
-              this.fail(slot, 'resource.timeout', `Evaluation exceeded the hard deadline of ${deadline} ms; the worker was terminated`);
-            }),
-          };
-        }, deadline),
-      };
-      try {
-        slot.worker.postMessage(request);
-      } catch {
-        clearTimer(slot);
-        slot.current = null;
-        this.settleFailure(pending, 'boundary.clone', 'Request could not be transferred to the evaluation worker');
-      }
+    }
+  }
+
+  private dispatch(slot: Slot, pending: Pending): void {
+    let request: WorkerRequest = pending.request;
+    // The pool mirrors each worker's bounded release cache (same insertion-order eviction), so it attaches the
+    // release whenever that worker no longer holds it; a resent request always carries its release, whichever
+    // worker takes it.
+    if (pending.kind === 'evaluate' && (pending.resent === true || !slot.loaded.has(pending.key))) {
+      request = { ...pending.request, release: pending.release };
+      slot.loaded.delete(pending.key);
+      slot.loaded.add(pending.key);
+      if (slot.loaded.size > ADAPTER_BOUNDS.maxCachedReleases) slot.loaded.delete(slot.loaded.values().next().value as string);
+    }
+    slot.current = pending;
+    // Kill semantics: the evaluation bound is enforced on the worker's own measurement (complete). This
+    // caller-thread clock is the safety kill for a worker that never answers: it starts when the request
+    // is posted to an idle, started worker (queue wait and worker startup are excluded) and runs for
+    // hardKillMs (raw and probe evidence runs keep their own deadline). On expiry the kill waits one
+    // event-loop turn: the timers phase can run before the poll phase delivers an answer that arrived
+    // while this thread was stalled, and that answer must win. Otherwise the worker is terminated (a
+    // synchronous evaluator cannot be interrupted otherwise), the request settles as an error outcome
+    // and a replacement worker is started.
+    pending.startedAt = performance.now();
+    const deadline = pending.kind === 'raw' ? pending.deadlineMs : this.hardKillMs;
+    slot.timer = {
+      kind: 'deadline',
+      handle: setTimeout(() => {
+        slot.timer = {
+          kind: 'grace',
+          handle: setImmediate(() => {
+            slot.timer = null;
+            if (slot.dead || slot.current !== pending) return;
+            this.counters.timeouts++;
+            this.fail(slot, 'resource.timeout', `Evaluation exceeded the hard deadline of ${deadline} ms; the worker was terminated`);
+          }),
+        };
+      }, deadline),
+    };
+    try {
+      slot.worker.postMessage(request);
+    } catch {
+      clearTimer(slot);
+      slot.current = null;
+      this.settleFailure(pending, 'boundary.clone', 'Request could not be transferred to the evaluation worker');
     }
   }
 
@@ -451,7 +452,14 @@ export class EvaluatorPool {
   }
 
   stats(): PoolStats {
-    return { live: this.slots.length, ...this.counters, startupMs: [...this.startupMs], timeZones: [...this.timeZones], heapLimitMiB: [...this.heapLimits] };
+    const ready = this.slots.flatMap((slot) => (slot.dead || !slot.ready ? [] : [slot.ready]));
+    return {
+      live: this.slots.length,
+      ...this.counters,
+      startupMs: ready.map((worker) => worker.startupMs),
+      timeZones: ready.map((worker) => worker.timeZone),
+      heapLimitMiB: ready.map((worker) => worker.heapLimitMiB),
+    };
   }
 
   /** Terminates every worker; queued and running requests settle as errors. */

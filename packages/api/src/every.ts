@@ -17,7 +17,12 @@ export function every(pauseMs: number, round: (signal: AbortSignal) => Promise<u
         pause = pauseMs;
       } catch (error) {
         if (controller.signal.aborted && error === controller.signal.reason) return;
-        onError(error);
+        try {
+          onError(error);
+        } catch (reporterError) {
+          // The upkeep goes on without its reporter.
+          console.error(error, reporterError);
+        }
         pause = Math.min(pause * 2, MAX_PAUSE_MS);
       }
       if (controller.signal.aborted) return;

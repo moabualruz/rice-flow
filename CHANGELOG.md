@@ -2,6 +2,12 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
+## Unreleased
+
+- `store`: a substring that becomes empty after normalization matches nothing on every backend.
+- `decision-engine`: after a failed transfer the worker takes the next queued request. Pool measurements cover live
+  workers that have started. Counts include past workers.
+
 ## 0.1.9
 
 `store` is 0.1.7; `runtime-services` and `api` are 0.1.8. All others stay as they are in 0.1.8.
