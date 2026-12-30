@@ -44,11 +44,15 @@ primary). All three run the same contract suite (`test/contract.mjs`).
 
 ## PostgreSQL
 
-`createPostgresStore({ connectionString | pool, schema, textLanguage, ranking, clock })` migrates its schema (default
+`createPostgresStore({ connectionString | pool, connectTimeoutMs, schema, textLanguage, ranking, clock })` migrates its schema (default
 `rice_flow`) under an advisory lock and keeps every table in it. Rows live in one `rf_entity` table (JSONB plus generated
 text columns), including jobs. Messages, subscriptions, deliveries and start rows have their own tables. Correlation is serialized
 per `(tenant, name, correlationKey)` with transaction-scoped advisory locks, job claims use `FOR UPDATE SKIP LOCKED`, and
 keys come from a one-row counter on a separate connection pool.
+
+A pool the store opens waits at most `connectTimeoutMs` (default 30,000) for a connection, also while all of them are in use,
+and the server ends a transaction that does nothing for 60 seconds. `idle_in_transaction_session_timeout` in the connection
+string changes that limit. Statements have no limit, because a migration may take long. A pool you pass in keeps its own settings.
 
 A claim writes all selected jobs together. Their leases start at the same store clock reading after selection.
 Instance filters use the stored instance key where available. A combined index supports equality followed by numeric
