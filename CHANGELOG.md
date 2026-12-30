@@ -2,6 +2,18 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
+## 0.1.9
+
+`store` is 0.1.7; `runtime-services` and `api` are 0.1.8. All others stay as they are in 0.1.8.
+
+Replace the three together, workers and API servers alike. The store has no new migration. Stored rows stay readable.
+
+Known: the two faults named in 0.1.4 are still open.
+
+- `store`: records of a deleted process instance that arrive again stay skipped, on every backend. Before, they brought the
+  deleted history back.
+- `runtime-services`: removing a deployment removes every decision of it, not only the first page.
+
 ## 0.1.8
 
 `interchange` is 0.1.3; `dmn` and `bpmn-temporal` are 0.1.5; `store` is 0.1.6; `runtime-services` and `api` are 0.1.7. All
