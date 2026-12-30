@@ -119,11 +119,9 @@ export function createResourceService(options: { readonly store: RiceFlowStore; 
       }
       const drg = await row('decisionRequirements', resourceKey);
       if (drg) {
-        const decisions = await store.projections.search('decisionDefinition', { filter: { decisionRequirementsKey: resourceKey }, page: { limit: 10_000 } });
-        await store.projections.write([
-          ...decisions.items.map((d) => ({ entity: 'decisionDefinition' as const, key: String((d as Record<string, unknown>).decisionDefinitionKey), delete: true as const })),
-          { entity: 'decisionRequirements', key: resourceKey, delete: true },
-        ]);
+        // Children are read from the primary store, not the search index, so every decision definition goes even
+        // when the index lags or holds more than one page.
+        await store.projections.deleteDecisionRequirements(resourceKey);
         return { resourceKey, batchOperation: null };
       }
       for (const entity of ['form', 'resource'] as const) {

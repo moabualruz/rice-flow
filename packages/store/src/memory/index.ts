@@ -339,7 +339,8 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
           deliveries.delete(id);
         }
       }
-      marks.delete(processInstanceKey);
+      // The high-water mark stays: replayed records of a deleted instance must keep being skipped, so the
+      // marker lives as long as the schema. One entry per deleted instance.
       return deleted;
     },
     async deleteDecisionInstance(decisionEvaluationKey) {
@@ -353,6 +354,33 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
           t.delete(k);
           count++;
         }
+      }
+      return count;
+    },
+    async deleteDecisionRequirements(decisionRequirementsKey) {
+      live();
+      assertKey(decisionRequirementsKey, 'decisionRequirementsKey');
+      const decisions = table(tables, 'decisionDefinition');
+      let count = 0;
+      const groups = new Set<string>();
+      for (const [k, row] of [...decisions.entries()]) {
+        const r = row as Record<string, unknown>;
+        if (r.decisionRequirementsKey !== decisionRequirementsKey) continue;
+        decisions.delete(k);
+        count++;
+        const g = versionGroup('decisionDefinition', r);
+        if (g) groups.add(g);
+      }
+      table(tables, 'decisionRequirements').delete(decisionRequirementsKey);
+      for (const g of groups) {
+        const [entity, id, tenantId] = JSON.parse(g) as [Entity, string, string];
+        const idField = VERSIONED[entity] as string;
+        const members = [...table(tables, entity).entries()].filter(
+          ([, r]) => (r as Record<string, unknown>)[idField] === id && (r as Record<string, unknown>).tenantId === tenantId,
+        );
+        if (members.length === 0) continue;
+        const top = Math.max(...members.map(([, r]) => Number((r as Record<string, unknown>).version)));
+        for (const [k, r] of members) decisions.set(k, { ...r, latest: Number((r as Record<string, unknown>).version) === top } as EntityRow<Entity>);
       }
       return count;
     },

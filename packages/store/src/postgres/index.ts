@@ -717,7 +717,9 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
         await c.query(`DELETE FROM ${S}.rf_delivery WHERE data->'target'->'subscription'->>'processInstanceKey' = $1 OR data->'target'->'keys'->>'start' = $1`, [
           processInstanceKey,
         ]);
-        await c.query(`DELETE FROM ${S}.rf_watermark WHERE process_instance_key = $1`, [processInstanceKey]);
+        // The watermark row stays: replayed records of a deleted instance must keep being skipped, so the marker
+        // lives as long as the schema. One row per deleted instance. Keeping it also removes a lock-order inversion
+        // with a concurrent apply, which locks the watermark row before the instance row.
         const rows = await c.query(
           `DELETE FROM ${S}.rf_entity WHERE process_instance_key = $1 OR (entity = 'correlatedMessageSubscription' AND data->>'processInstanceKey' = $1) RETURNING entity, key`,
           [processInstanceKey],
@@ -738,6 +740,29 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
           await c.query(`INSERT INTO ${S}.rf_search_outbox (entity, key) SELECT 'decisionInstance', k FROM unnest($1::text[]) AS k`, [rows.rows.map((r) => r.key as string)]);
         }
         return rows.rows.length;
+      });
+    },
+    async deleteDecisionRequirements(decisionRequirementsKey) {
+      assertKey(decisionRequirementsKey, 'decisionRequirementsKey');
+      return tx(async (c) => {
+        const children = await c.query(`DELETE FROM ${S}.rf_entity WHERE entity = 'decisionDefinition' AND data->>'decisionRequirementsKey' = $1 RETURNING key, data`, [
+          decisionRequirementsKey,
+        ]);
+        const parent = await c.query(`DELETE FROM ${S}.rf_entity WHERE entity = 'decisionRequirements' AND key = $1 RETURNING key`, [decisionRequirementsKey]);
+        const deleted: { entity: string; key: string }[] = [
+          ...(children.rows as { key: string }[]).map((r) => ({ entity: 'decisionDefinition', key: r.key })),
+          ...(parent.rows.length > 0 ? [{ entity: 'decisionRequirements', key: decisionRequirementsKey }] : []),
+        ];
+        if (external && deleted.length > 0) {
+          await c.query(`INSERT INTO ${S}.rf_search_outbox (entity, key) SELECT * FROM unnest($1::text[], $2::text[])`, [deleted.map((r) => r.entity), deleted.map((r) => r.key)]);
+        }
+        const groups = new Set<string>();
+        for (const row of children.rows as { data: Record<string, unknown> }[]) {
+          const g = versionGroup('decisionDefinition', row.data);
+          if (g) groups.add(g);
+        }
+        for (const g of groups) await refreshLatest(c, g);
+        return children.rows.length;
       });
     },
   };

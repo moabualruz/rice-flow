@@ -552,6 +552,44 @@ export function runContract(name, factory) {
       assert.equal(await store.projections.deleteDecisionInstance('800'), 0);
     });
 
+    withStore('a deleted process instance stays deleted when its applied records are replayed', async (store) => {
+      const pik = '91';
+      const batch = [rec('processInstance', 'activated', pik, 0, { value: { bpmnProcessId: 'order' } }), rec('processInstance', 'terminated', pik, 1)];
+      assert.equal((await store.projections.apply(batch, CONTEXT)).applied, 2);
+      assert.equal((await store.projections.get('processInstance', pik)).state, 'TERMINATED');
+      assert.equal(await store.projections.deleteProcessInstance(pik), true);
+      assert.equal(await store.projections.get('processInstance', pik), undefined);
+      assert.deepEqual(await store.projections.apply(batch, CONTEXT), { applied: 0, skipped: 2, ignored: 0, unknown: 0 });
+      assert.equal(await store.projections.get('processInstance', pik), undefined, 'the replayed batch does not bring the history back');
+    });
+
+    withStore('deleteDecisionRequirements removes every decision definition that belongs to it', async (store) => {
+      await store.projections.write([
+        {
+          entity: 'decisionRequirements',
+          row: { decisionRequirementsId: 'drg', decisionRequirementsKey: '500', decisionRequirementsName: 'Drg', resourceName: 'drg.dmn', tenantId: '<default>', version: 1 },
+        },
+        ...['501', '502', '503'].map((key, i) => ({
+          entity: 'decisionDefinition',
+          row: {
+            decisionDefinitionId: `d${i}`,
+            decisionDefinitionKey: key,
+            decisionRequirementsId: 'drg',
+            decisionRequirementsKey: '500',
+            decisionRequirementsName: 'Drg',
+            decisionRequirementsVersion: 1,
+            name: `Decision ${i}`,
+            tenantId: '<default>',
+            version: 1,
+          },
+        })),
+      ]);
+      assert.equal(await store.projections.deleteDecisionRequirements('500'), 3);
+      assert.equal(await store.projections.get('decisionRequirements', '500'), undefined);
+      for (const key of ['501', '502', '503']) assert.equal(await store.projections.get('decisionDefinition', key), undefined);
+      assert.equal(await store.projections.deleteDecisionRequirements('500'), 0, 'repeat deletion is idempotent');
+    });
+
     withStore('allocateKeys hands out contiguous, disjoint 64-bit decimal blocks', async (store) => {
       const blocks = await Promise.all(Array.from({ length: 20 }, (_, i) => store.projections.allocateKeys(i + 1)));
       const seen = new Set();

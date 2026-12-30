@@ -83,6 +83,8 @@ export interface ProjectionStore {
   deleteProcessInstance(processInstanceKey: Key): Promise<boolean>;
   /** Delete every decisionInstance row for a decision evaluation key; returns deleted row count. */
   deleteDecisionInstance(decisionEvaluationKey: Key): Promise<number>;
+  /** Delete a decision requirements together with every decision definition that belongs to it, read from the primary store; returns deleted decision definition count, idempotent when absent. */
+  deleteDecisionRequirements(decisionRequirementsKey: Key): Promise<number>;
 }
 
 export interface RiceFlowStore {
