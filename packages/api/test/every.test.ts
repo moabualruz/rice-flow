@@ -66,3 +66,24 @@ test('stopping aborts the running round', async () => {
   await stop();
   assert.ok(aborted, 'running round was not cancelled');
 });
+
+test('a reporter that throws does not end the upkeep', async (t) => {
+  const logged = t.mock.method(console, 'error', () => undefined);
+  let rounds = 0;
+  const stop = every(
+    1,
+    async () => {
+      if (++rounds === 1) throw new Error('round');
+    },
+    () => {
+      throw new Error('reporter');
+    },
+  );
+  for (let i = 0; rounds < 3 && i < 100; i++) await pause(5);
+  await stop();
+  assert.ok(rounds >= 3, `the upkeep ended after ${rounds} rounds`);
+  assert.deepEqual(
+    logged.mock.calls[0]?.arguments.map((e) => (e as Error).message),
+    ['round', 'reporter'],
+  );
+});
