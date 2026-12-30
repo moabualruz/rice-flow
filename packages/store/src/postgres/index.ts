@@ -55,11 +55,11 @@ import type {
 import { type Entity, type EntityRow, entitySpec } from '../entities.js';
 import { BulkError, StoreError } from '../errors.js';
 import { type JobInsert, type JobOutcome, type JobRow, type JobTable, type PendingOutcome, TERMINAL_JOB_STATES } from '../jobs.js';
-import { assertKey, assertKeyCount, compareKeys, type Key, type KeyBlock, makeBlock } from '../keys.js';
+import { assertKey, assertKeyCount, type Key, type KeyBlock, makeBlock } from '../keys.js';
 import type { AggregateGroup, AggregateSpec, BackendPage, ExternalSearchBackend, NormalizedQuery, Predicate, Scalar, SearchBackend } from '../query.js';
 import type { ApplyContext, ProjectionRecord, RowWrite } from '../records.js';
 import { rowKey, validateRow } from '../rows.js';
-import { checkAggregate, sortGroups } from '../semantics.js';
+import { checkAggregate, rankedOrder, sortGroups } from '../semantics.js';
 import {
   DEFAULT_CLAIM_POLL_MS,
   DEFAULT_DELIVERY_LEASE_MS,
@@ -73,7 +73,7 @@ import {
   type StoreOptions,
 } from '../store.js';
 import { checkIdentifier, type MigrationResult, migrate, type OptionalExtension } from './migrations.js';
-import { compileAggregate, compileSearch, Params, textPredicate } from './sql.js';
+import { compileAggregate, compileSearch, instantSql, Params, textPredicate } from './sql.js';
 
 export { MIGRATIONS, OPTIONAL_EXTENSIONS, REQUIRED_EXTENSIONS } from './migrations.js';
 
@@ -305,6 +305,7 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
       const types = [...spec.groupBy.map((f) => fields[f].type), ...(spec.bucket ? (['date'] as const) : [])];
       const typed = (type: string, v: unknown): Scalar | null => {
         if (v === null || v === undefined) return null;
+        if (type === 'date') return (v instanceof Date ? v : new Date(String(v))).toISOString();
         if (type === 'int') return Number(v);
         if (type === 'bool') return v === true || v === 'true';
         return String(v);
@@ -428,12 +429,18 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
       return tsqParam;
     };
     const rum = words && stored && !predicate.language && ranking === 'rum';
+    const source = () => `FROM ${S}.rf_entity t WHERE ${where.join(' AND ')}`;
+    const page = `LIMIT ${limit} OFFSET ${from}`;
+    if (rum) {
+      // RUM can order by distance alone. Keep all ties at the boundary for the outer key sort.
+      const candidates = `SELECT t.data, t.key, t.search_tsv <=> ${tsq()} AS distance ${source()}
+        ORDER BY distance FETCH FIRST ${BigInt(from) + BigInt(limit)} ROWS WITH TIES`;
+      return { text: `SELECT t.data, (1 / (1 + t.distance))::float8 AS score FROM (${candidates}) t ORDER BY t.distance, ${keyOrder(entity, 't')} ${page}`, values: params.values };
+    }
     let score: string;
     if (words && stored && !predicate.language && ranking === 'bm25') {
       where.push(`t.id @@@ paradedb.match('search_fold', ${params.add(query.query)}::text)`);
       score = 'paradedb.score(t.id)';
-    } else if (rum) {
-      score = `1 / (1 + (t.search_tsv <=> ${tsq()}))`;
     } else if (words) {
       const tsv = stored ? 't.search_tsv' : `to_tsvector('simple'::regconfig, ${S}.rf_words(concat_ws(' ', ${predicate.fields.map((f) => `t.data->>'${f}'`).join(', ')})))`;
       score = `ts_rank_cd(${tsv}, ${tsq()})`;
@@ -441,10 +448,8 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
       const fold = stored ? 't.search_fold' : `${S}.rf_fold(concat_ws(' ', ${predicate.fields.map((f) => `t.data->>'${f}'`).join(', ')}))`;
       score = `public.word_similarity(${S}.rf_fold(${params.add(query.query)}::text), ${fold})`;
     }
-    // The RUM index serves an ORDER BY on the distance alone; ties are ordered by key after the fetch.
-    const order = rum ? `t.search_tsv <=> ${tsq()}` : `score DESC, ${keyOrder(entity, 't')}`;
     return {
-      text: `SELECT t.data, (${score})::float8 AS score FROM ${S}.rf_entity t WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ${limit} OFFSET ${from}`,
+      text: `SELECT t.data, (${score})::float8 AS score ${source()} ORDER BY score DESC, ${keyOrder(entity, 't')} ${page}`,
       values: params.values,
     };
   }
@@ -453,9 +458,8 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
     live();
     const sql = rankSql(entity, query);
     const r = await pool.query(sql.text, sql.values);
-    const key = entitySpec(entity).key;
     const hits = r.rows.map((row) => ({ row: row.data as EntityRow<E>, score: Number(row.score) }));
-    return hits.sort((a, b) => b.score - a.score || compareKeys(String((a.row as Record<string, unknown>)[key]), String((b.row as Record<string, unknown>)[key])));
+    return hits.sort(rankedOrder(entitySpec(entity)));
   }
 
   const boundLocks = (c: Client) => c.query("SET LOCAL lock_timeout = '5s'");
@@ -782,8 +786,8 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
       const r = await c.query(
         `SELECT data FROM ${S}.rf_entity WHERE entity = 'job' AND data->>'type' = $1 AND NOT (data->>'state' = ANY($2::text[]))
            AND (data->>'retries')::int > 0
-           AND (data->>'deadline' IS NULL OR ${S}.rf_instant(data->>'deadline') <= $3::timestamptz)
-           AND (data->>'retryAt' IS NULL OR ${S}.rf_instant(data->>'retryAt') <= $3::timestamptz)${leased}${tenant}
+           AND (data->>'deadline' IS NULL OR ${instantSql(S, "data->>'deadline'")} <= $3::timestamptz)
+           AND (data->>'retryAt' IS NULL OR ${instantSql(S, "data->>'retryAt'")} <= $3::timestamptz)${leased}${tenant}
          ORDER BY (data->>'priority')::int DESC, (data->>'jobKey')::numeric LIMIT $4 FOR UPDATE SKIP LOCKED`,
         params,
       );

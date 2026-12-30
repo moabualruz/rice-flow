@@ -122,11 +122,8 @@ export function toJson(value: JuelValue): Json {
     }
     case 'list':
       return value.items.map(toJson);
-    case 'map': {
-      const out: { [key: string]: Json } = {};
-      for (const [key, item] of value.entries) out[key] = toJson(item);
-      return out;
-    }
+    case 'map':
+      return Object.fromEntries(value.entries.map(([key, item]) => [key, toJson(item)] as const));
     default:
       if (value.object.toJson) return value.object.toJson();
       throw new JuelError('juel.coercion', `a ${value.object.type} host object cannot be returned as a value`);

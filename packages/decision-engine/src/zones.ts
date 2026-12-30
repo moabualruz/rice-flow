@@ -10,10 +10,11 @@ export function localDateAt(instant: string, zone: string): string {
   const ms = parseInstant(instant);
   if (ms === undefined) throw new RangeError('Instant needs an explicit offset or Z');
   if (!isSupportedZone(zone)) throw new RangeError('Unknown or unsupported IANA time zone');
-  let formatter = formatters.get(zone);
+  const key = zone.toLowerCase();
+  let formatter = formatters.get(key);
   if (formatter === undefined) {
     formatter = new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', calendar: 'gregory', numberingSystem: 'latn' });
-    formatters.set(zone, formatter);
+    formatters.set(key, formatter);
   }
   const parts = Object.fromEntries(formatter.formatToParts(new Date(ms)).map((part) => [part.type, part.value]));
   return `${String(parts.year).padStart(4, '0')}-${parts.month}-${parts.day}`;

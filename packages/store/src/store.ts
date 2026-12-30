@@ -60,7 +60,7 @@ export interface ProjectionStore {
   query<E extends Entity>(entity: E, query: NormalizedQuery): Promise<BackendPage<E>>;
   /** Grouped counts (statistics endpoints), served by the search backend. */
   aggregate(entity: Entity, spec: AggregateSpec): Promise<AggregateGroup[]>;
-  /** Relevance ranked text search (rice-flow native; not a Camunda endpoint). */
+  /** Relevance ranked text search (rice-flow native; not a Camunda endpoint). Equal scores use ascending entity key order before paging. */
   rank<E extends Entity>(entity: E, query: RankedTextQuery): Promise<RankedHit<E>[]>;
   get<E extends Entity>(entity: E, key: string): Promise<EntityRow<E> | undefined>;
   /** The highest version of a versioned definition, read from the primary store (never a lagging search index). */

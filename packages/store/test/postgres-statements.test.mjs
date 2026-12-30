@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { compileCamundaQuery } from '../src/camunda.ts';
 import { BulkError } from '../src/errors.ts';
 import { createPostgresStore } from '../src/postgres/index.ts';
+import { compileAggregate } from '../src/postgres/sql.ts';
 
 async function recordingStore(t, answer, options = {}) {
   const statements = [];
@@ -14,7 +15,7 @@ async function recordingStore(t, answer, options = {}) {
       return { rows: sql.includes('text_language') ? [{ value: 'english' }] : (answer(sql, values) ?? []) };
     },
   };
-  const pool = { options: {}, connect: async () => client };
+  const pool = { options: {}, query: client.query, connect: async () => client };
   const store = await createPostgresStore({ pool, migrate: false, ...options });
   t.after(() => store.close());
   return { store, statements };
@@ -176,4 +177,52 @@ test('aborting a drain cancels indexing and keeps the batch pending', async (t) 
   await assert.rejects(store.syncSearch(controller.signal), { name: 'AbortError' });
   assert.ok(statements.some(({ sql }) => sql === 'ROLLBACK'));
   assert.ok(!statements.some(({ sql }) => sql.startsWith('DELETE FROM')));
+});
+
+test('date SQL cuts fractions before parsing filters, cursors and sort keys', async (t) => {
+  const { store } = await recordingStore(t, () => []);
+  const query = compileCamundaQuery('processInstance', {
+    filter: { startDate: { $gte: '2026-01-01T00:00:00.123999999Z', $in: ['2026-01-01T00:00:00.123Z'] } },
+    sort: [{ field: 'startDate' }],
+    page: { after: Buffer.from('["2026-01-01T00:00:00.123Z",9]').toString('base64') },
+  });
+  const sql = store.sql.search('processInstance', query).text;
+  assert.ok(sql.includes("rf_instant(regexp_replace(t.data->>'startDate'"), 'row retains submillisecond precision');
+  assert.match(sql, /ORDER BY rice_flow[.]rf_instant[(]regexp_replace/);
+  assert.ok(sql.includes('ANY(ARRAY(SELECT rice_flow.rf_instant(regexp_replace(v,'), 'date membership must compare individual instants');
+  assert.ok((sql.match(/rf_instant[(]regexp_replace[(][$]/g) ?? []).length >= 2);
+  assert.ok(sql.includes("'([.][0-9]{3})[0-9]+', '\\1'"));
+});
+
+test('date SQL groups and counts distinct instants', () => {
+  const { text } = compileAggregate('rice_flow', 'processInstance', { where: { kind: 'all' }, groupBy: ['startDate'], distinct: 'startDate', limit: 5 });
+  assert.ok(text.startsWith('SELECT rice_flow.rf_instant('), 'group uses raw date text');
+  assert.ok(text.includes('count(DISTINCT rice_flow.rf_instant('));
+});
+
+test('RUM orders the boundary ties before pagination', async (t) => {
+  const { store } = await recordingStore(t, (sql) => (sql.includes('pg_extension') ? [{ extname: 'rum' }] : []), { ranking: 'rum' });
+  for (const [entity, key] of [
+    ['processDefinition', 't.key::numeric'],
+    ['decisionInstance', 't.key COLLATE "C"'],
+  ]) {
+    const { text } = store.sql.rank(entity, { query: 'receipt', from: 2, limit: 1 });
+    assert.ok(text.endsWith(`ORDER BY t.distance, ${key} LIMIT 1 OFFSET 2`), text);
+    assert.match(text, /ORDER BY distance FETCH FIRST 3 ROWS WITH TIES/);
+  }
+});
+
+test('PostgreSQL date groups preserve driver milliseconds', async (t) => {
+  const { store } = await recordingStore(t, () => [{ g0: new Date(123), n: '2' }]);
+  const groups = await store.projections.aggregate('processInstance', { where: { kind: 'all' }, groupBy: ['startDate'], limit: 5 });
+  assert.deepEqual(groups, [{ values: ['1970-01-01T00:00:00.123Z'], count: 2 }]);
+});
+
+test('PostgreSQL ranks tied decision keys as text', async (t) => {
+  const { store } = await recordingStore(t, () => ['9-1', '72-1'].map((decisionEvaluationInstanceKey) => ({ data: { decisionEvaluationInstanceKey }, score: 1 })));
+  const hits = await store.projections.rank('decisionInstance', { query: 'tier' });
+  assert.deepEqual(
+    hits.map((h) => h.row.decisionEvaluationInstanceKey),
+    ['72-1', '9-1'],
+  );
 });

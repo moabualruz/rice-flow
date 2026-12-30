@@ -188,3 +188,45 @@ test('cancellation interrupts a response body even with an injected fetch', asyn
   });
   await assert.rejects(backend.drop(), { name: 'AbortError' });
 });
+
+test('rank requests the decision key after score and compares ties as text', async () => {
+  const hits = ['9-1', '72-1'].map((decisionEvaluationInstanceKey) => ({ _score: 1, _source: { row: { decisionEvaluationInstanceKey } } }));
+  const backend = createOpenSearchBackend({
+    node: 'http://search.invalid',
+    fetch: async (_, init) => {
+      assert.deepEqual(JSON.parse(init.body).sort, [{ _score: { order: 'desc' } }, { 'f.decisionEvaluationInstanceKey': { order: 'asc' } }]);
+      return Response.json({ ...found, hits: { total: { value: 2 }, hits } });
+    },
+  });
+  const result = await backend.rank('decisionInstance', { query: 'tier' });
+  assert.deepEqual(
+    result.map((h) => h.row.decisionEvaluationInstanceKey),
+    ['72-1', '9-1'],
+  );
+});
+
+test('date grouping and distinct request composite date keys', async () => {
+  const backend = createOpenSearchBackend({
+    node: 'http://search.invalid',
+    fetch: async (_, init) => {
+      const terms = { terms: { field: 'f.startDate', missing_bucket: true } };
+      assert.deepEqual(JSON.parse(init.body).aggs.a.composite.sources, [{ g0: terms }, { d: terms }]);
+      return Response.json({ ...found, aggregations: { a: { buckets: [{ key: { g0: 123, d: 123 }, doc_count: 2 }] } } });
+    },
+  });
+  assert.deepEqual(await backend.aggregate('processInstance', { where: { kind: 'all' }, groupBy: ['startDate'], distinct: 'startDate', limit: 5 }), [
+    { values: ['1970-01-01T00:00:00.123Z'], count: 2, distinct: 1 },
+  ]);
+});
+
+test('date paging requests a millisecond boundary and key order', async () => {
+  const backend = answering(found);
+  const instant = '2026-01-01T00:00:00.123Z';
+  const query = compileCamundaQuery('processInstance', { sort: [{ field: 'startDate' }], page: { after: Buffer.from(JSON.stringify([instant, 9])).toString('base64') } });
+  const body = await backend.body('processInstance', query);
+  assert.deepEqual(body.sort.map(Object.keys), [['f.startDate'], ['f.processInstanceKey']]);
+  const clauses = JSON.stringify(body.query);
+  assert.ok(clauses.includes(JSON.stringify({ 'f.startDate': { gt: instant } })));
+  assert.ok(clauses.includes(JSON.stringify({ 'f.startDate': instant })));
+  assert.ok(clauses.includes(JSON.stringify({ 'f.processInstanceKey': { gt: '9' } })));
+});

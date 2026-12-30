@@ -8,9 +8,8 @@ import { compileRankedQuery } from '../camunda.js';
 import { LATEST_FLAGGED } from '../core/apply.js';
 import { ENTITY_NAMES, type Entity, type EntityRow, entitySpec, type FieldSpec } from '../entities.js';
 import { BulkError, StoreError } from '../errors.js';
-import { compareKeys } from '../keys.js';
 import type { AggregateGroup, AggregateSpec, BackendPage, Condition, ExternalSearchBackend, NormalizedQuery, Predicate, Scalar, SortSpec, SortValues } from '../query.js';
-import { checkAggregate, fuzzyBudget, JSON_NUMBER, normalizeText, scalarMatches, sortableDecimal, sortGroups, soundex, textPrefix, words } from '../semantics.js';
+import { checkAggregate, fuzzyBudget, JSON_NUMBER, normalizeText, rankedOrder, scalarMatches, sortableDecimal, sortGroups, soundex, textPrefix, words } from '../semantics.js';
 import type { RankedHit, RankedTextQuery } from '../store.js';
 
 export interface OpenSearchOptions {
@@ -574,10 +573,9 @@ export function createOpenSearchBackend(options: OpenSearchOptions): OpenSearchB
         from,
         size: limit,
       });
-      const key = entitySpec(entity).key;
       return hitsOf(r)
         .map((h) => ({ row: h._source.row as EntityRow<E>, score: h._score ?? 0 }))
-        .sort((a, b) => b.score - a.score || compareKeys(String((a.row as Record<string, unknown>)[key]), String((b.row as Record<string, unknown>)[key])));
+        .sort(rankedOrder(entitySpec(entity)));
     },
   };
 }

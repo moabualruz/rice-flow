@@ -61,9 +61,10 @@ export function dateFromDays(days: number): FeelDate | undefined {
   return makeDate(c.year, c.month, c.day);
 }
 
-const zoneCache = new Map<string, Intl.DateTimeFormat | null>();
+const zoneCache = new Map<string, Intl.DateTimeFormat>();
 function zoneFormat(zone: string): Intl.DateTimeFormat | null {
-  let format = zoneCache.get(zone);
+  const key = zone.toLowerCase();
+  let format = zoneCache.get(key);
   if (format === undefined) {
     try {
       format = new Intl.DateTimeFormat('en-US', {
@@ -78,9 +79,9 @@ function zoneFormat(zone: string): Intl.DateTimeFormat | null {
         second: 'numeric',
       });
     } catch {
-      format = null;
+      return null;
     }
-    zoneCache.set(zone, format);
+    zoneCache.set(key, format);
   }
   return format;
 }

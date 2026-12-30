@@ -451,3 +451,42 @@ test('the activation facade refuses non-activatable identities and imported XML;
     await ownedEvidence.close();
   }
 });
+
+test('the start fails at once when a worker exits before it is ready', async () => {
+  const workerUrl = new URL('data:text/javascript,process.exit(0)');
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve('no answer'), 3000);
+  });
+  const start = EvaluatorPool.start({ engine: 'owned', purpose: 'activation', size: 1, workerUrl }).then(
+    () => 'started',
+    (error) => error.message,
+  );
+  try {
+    assert.equal(await Promise.race([start, late]), 'Evaluation worker exited before it was ready');
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+test('a request that waits for a replacement worker is answered when the replacement does not start', async () => {
+  const workerUrl = new URL('./fixtures/no-second-start.mjs', import.meta.url);
+  const pool = await EvaluatorPool.start({ engine: 'owned', purpose: 'activation', size: 1, startupTimeoutMs: 300, workerUrl });
+  process.env.RF_TEST_NO_START = '1';
+  let timer;
+  try {
+    const first = pool.evaluate(release, 'k', 'd', { x: 1 });
+    const second = pool.evaluate(release, 'k', 'd', { x: 1 });
+    assert.equal((await first).diagnostics[0].code, 'worker.exited');
+    const late = new Promise((resolve) => {
+      timer = setTimeout(() => resolve('no answer'), 3000);
+    });
+    const answer = await Promise.race([second, late]);
+    assert.notEqual(answer, 'no answer');
+    assert.equal(answer.diagnostics[0].code, 'boundary.unavailable');
+  } finally {
+    clearTimeout(timer);
+    delete process.env.RF_TEST_NO_START;
+    await pool.close();
+  }
+});

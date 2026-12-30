@@ -251,7 +251,8 @@ export class EvaluatorPool {
     this.slots.push(slot);
     return new Promise<void>((resolve, reject) => {
       const startup = setTimeout(() => {
-        this.kill(slot, 'resource.startup');
+        // Not only a kill: what already waits for this worker needs an answer when it was the last one.
+        this.fail(slot, 'resource.startup', 'Evaluation worker did not start in time');
         reject(new Error('Evaluation worker did not start in time'));
       }, this.options.startupTimeoutMs ?? 10000);
       worker.on('message', (message: WorkerResponse) => {
@@ -277,6 +278,7 @@ export class EvaluatorPool {
       worker.on('exit', () => {
         clearTimeout(startup);
         if (!slot.dead) this.fail(slot, 'worker.exited', 'Evaluation worker exited unexpectedly');
+        if (!slot.ready) reject(new Error('Evaluation worker exited before it was ready'));
       });
     });
   }
