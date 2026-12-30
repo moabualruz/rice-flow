@@ -2,6 +2,14 @@
 
 A release is the tag `rice-flow-v<version>`. Each package has its own version; a package that did not change keeps its version.
 
+## Unreleased
+
+- store: a PostgreSQL server that accepts a connection and says nothing ends the wait after 30 seconds
+  (`connectTimeoutMs`). A caller also waits that long at most for a free connection.
+- store: a transaction that does nothing for 60 seconds is ended by the server, so a lost process holds no lock. A value in the
+  connection string wins. The transaction that feeds an external search server has no such limit. A pool you pass in keeps its
+  own settings.
+
 ## 0.1.10
 
 `store` is 0.1.8; `runtime-services` and `api` are 0.1.9; `bpmn-temporal` and `dmn` are 0.1.6; `bpmn-runtime` and `camunda` are

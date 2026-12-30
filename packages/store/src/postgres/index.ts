@@ -81,6 +81,8 @@ export interface PostgresStoreOptions extends StoreOptions {
   /** An existing pool (the caller owns it), or a connection string for a pool the store owns. */
   readonly pool?: pg.Pool;
   readonly connectionString?: string;
+  /** Milliseconds to wait for a connection of a pool the store owns, also while all of them are in use. Default 30,000. */
+  readonly connectTimeoutMs?: number;
   /** The schema holding the store tables. Default `rice_flow`. */
   readonly schema?: string;
   /** Text search configuration of the language column (stemming). Default `english`. Fixed at the first migration. */
@@ -132,7 +134,18 @@ const json = (value: unknown): string => JSON.stringify(value);
 export async function createPostgresStore(options: PostgresStoreOptions): Promise<PostgresStore> {
   // Without a listener the lost connection of an idle client ends the process.
   const owned = (config: pg.PoolConfig) => new pg.Pool(config).on('error', (error) => options.onConnectionError?.(error));
-  const pool = options.pool ?? owned({ connectionString: options.connectionString, max: 10 });
+  // A server that says nothing must not hold a caller, a slot of the pool or a lock for ever. What the connection string
+  // says about the transaction wins. There is no limit for a statement: a migration may take long.
+  const pool =
+    options.pool ??
+    owned({
+      connectionString: options.connectionString,
+      max: 10,
+      connectionTimeoutMillis: options.connectTimeoutMs ?? 30_000,
+      idle_in_transaction_session_timeout: 60_000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 30_000,
+    });
   const base = pool.options as pg.PoolConfig;
   // The pool hides its password from enumeration, so a spread alone leaves it out.
   const keyPool = owned({ ...base, password: base.password, max: 2 });
@@ -350,6 +363,8 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
     for (;;) {
       signal?.throwIfAborted();
       const n = await rawTx(async (c) => {
+        // This transaction waits for the search server, which has its own limit for each request.
+        await c.query('SET LOCAL idle_in_transaction_session_timeout = 0');
         const taken = await c.query(`SELECT id, entity, key FROM ${S}.rf_search_outbox WHERE id > $1 ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED`, [after]);
         if (taken.rows.length === 0) {
           if (immediate) refreshToken = (await c.query(`SELECT value FROM ${S}.rf_meta WHERE name = 'search_refresh'`)).rows[0]?.value;

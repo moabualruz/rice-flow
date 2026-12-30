@@ -1,6 +1,7 @@
 // What a lost or odd answer of a server does to the store.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:net';
 import { after, test } from 'node:test';
 import pg from 'pg';
 import { blockSize } from '../src/keys.ts';
@@ -48,6 +49,64 @@ test('the store goes on after the server closed its idle connections', async () 
     await store.close();
     await admin.query(`DROP SCHEMA ${schema} CASCADE`);
     await admin.end();
+  }
+});
+
+test('a server that accepts and says nothing ends the wait', { timeout: 10_000 }, async () => {
+  const sockets = [];
+  const silent = createServer((socket) => sockets.push(socket));
+  await new Promise((r) => silent.listen(0, '127.0.0.1', r));
+  try {
+    const { port } = silent.address();
+    await assert.rejects(createPostgresStore({ connectionString: `postgres://x:x@127.0.0.1:${port}/x`, connectTimeoutMs: 200 }), /timeout/);
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    silent.close();
+  }
+});
+
+test('a transaction that does nothing has a limit, which the connection string can set', async () => {
+  const set = new URL(server.url);
+  set.searchParams.set('idle_in_transaction_session_timeout', '5000');
+  for (const [url, expected] of [
+    [server.url, '1min'],
+    [set.href, '5s'],
+  ]) {
+    const schema = schemaName();
+    const store = await createPostgresStore({ connectionString: url, schema });
+    try {
+      const shown = await store.pool.query('SHOW idle_in_transaction_session_timeout');
+      assert.equal(shown.rows[0].idle_in_transaction_session_timeout, expected);
+    } finally {
+      await store.pool.query(`DROP SCHEMA ${schema} CASCADE`);
+      await store.close();
+    }
+  }
+});
+
+test('a slow search server does not end the transaction that feeds it', async () => {
+  const url = new URL(server.url);
+  url.searchParams.set('idle_in_transaction_session_timeout', '100');
+  const schema = schemaName();
+  const removed = [];
+  const search = {
+    ensure: async () => {},
+    refresh: async () => {},
+    upsert: async () => {},
+    remove: async (refs) => {
+      await new Promise((r) => setTimeout(r, 400));
+      removed.push(...refs);
+    },
+  };
+  const store = await createPostgresStore({ connectionString: url.href, schema, search, searchSync: 'manual' });
+  try {
+    await store.pool.query(`INSERT INTO ${schema}.rf_search_outbox (entity, key) VALUES ('processDefinition', '1')`);
+    assert.equal(await store.syncSearch(), 1);
+    assert.equal(removed.length, 1);
+    assert.equal((await store.pool.query(`SELECT 1 FROM ${schema}.rf_search_outbox`)).rows.length, 0);
+  } finally {
+    await store.pool.query(`DROP SCHEMA ${schema} CASCADE`);
+    await store.close();
   }
 });
 
