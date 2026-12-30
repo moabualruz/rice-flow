@@ -658,6 +658,9 @@ export function createMigrationPlanner(options: { readonly store?: StoreLike; re
     return ir;
   };
 
+  // An inline model beside a key must be the stored one: the migration itself only takes the key.
+  const sameModel = (inline: BpmnIr, stored: BpmnIr) => canonicalJson(inline) === canonicalJson(stored);
+
   return {
     async validate(rawPlan: unknown, principal: Principal): Promise<MigrationPlanValidation> {
       if (!rawPlan || typeof rawPlan !== 'object' || Array.isArray(rawPlan)) throw badRequest('request body must be a migration plan object');
@@ -675,32 +678,36 @@ export function createMigrationPlanner(options: { readonly store?: StoreLike; re
         if (!instanceRow || !tenantAllowed(principal, tenantId)) throw notFound('process instance not found');
       }
 
+      const namedSource = typeof body.sourceProcessDefinitionKey === 'string' && body.sourceProcessDefinitionKey.length > 0 ? body.sourceProcessDefinitionKey : undefined;
+      if (instanceRow && namedSource !== undefined && namedSource !== String(instanceRow.processDefinitionKey)) {
+        throw badRequest('sourceProcessDefinitionKey is not the definition of the process instance');
+      }
+      const sourceKey = namedSource ?? (instanceRow ? String(instanceRow.processDefinitionKey) : undefined);
       let sourceIr: BpmnIr;
       if (body.sourceIr !== undefined) {
         const problems = validateIr(body.sourceIr);
         if (problems.length > 0) throw badRequest(`invalid sourceIr: ${problems.map((p) => p.message).join('; ')}`);
         sourceIr = body.sourceIr as BpmnIr;
+        if (sourceKey && !sameModel(sourceIr, await loadIrFromStore(sourceKey, principal, 'source'))) {
+          throw badRequest('sourceIr is not the model of the source process definition');
+        }
       } else {
-        const sourceKey =
-          typeof body.sourceProcessDefinitionKey === 'string' && body.sourceProcessDefinitionKey.length > 0
-            ? body.sourceProcessDefinitionKey
-            : instanceRow
-              ? String(instanceRow.processDefinitionKey)
-              : undefined;
         if (!sourceKey) throw badRequest('migration plan needs sourceProcessDefinitionKey, processInstanceKey, or sourceIr');
         sourceIr = await loadIrFromStore(sourceKey, principal, 'source');
       }
 
+      const targetKey = typeof body.targetProcessDefinitionKey === 'string' && body.targetProcessDefinitionKey.length > 0 ? body.targetProcessDefinitionKey : undefined;
       let targetIr: BpmnIr;
       if (body.targetIr !== undefined) {
         const problems = validateIr(body.targetIr);
         if (problems.length > 0) throw badRequest(`invalid targetIr: ${problems.map((p) => p.message).join('; ')}`);
         targetIr = body.targetIr as BpmnIr;
-      } else {
-        if (typeof body.targetProcessDefinitionKey !== 'string' || body.targetProcessDefinitionKey.length === 0) {
-          throw badRequest('migration plan needs targetProcessDefinitionKey or targetIr');
+        if (targetKey && !sameModel(targetIr, await loadIrFromStore(targetKey, principal, 'target'))) {
+          throw badRequest('targetIr is not the model of targetProcessDefinitionKey');
         }
-        targetIr = await loadIrFromStore(body.targetProcessDefinitionKey, principal, 'target');
+      } else {
+        if (!targetKey) throw badRequest('migration plan needs targetProcessDefinitionKey or targetIr');
+        targetIr = await loadIrFromStore(targetKey, principal, 'target');
       }
 
       let state: EngineState;

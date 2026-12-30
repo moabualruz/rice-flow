@@ -427,6 +427,38 @@ describe('/rice-flow/v1 real ports (createRiceFlowPorts)', () => {
     assert.equal((await post('/rice-flow/v1/migration-plans/validation', { mappingInstructions: 'bad' })).status, 400);
   });
 
+  test('migration planner refuses an inline model that is not the one the migration would use', async () => {
+    const mappingInstructions = [{ sourceElementId: 'charge', targetElementId: 'chargeV2' }];
+    const validate = (plan: Record<string, unknown>) => post('/rice-flow/v1/migration-plans/validation', { mappingInstructions, ...plan });
+    const irOf = async (key: string) => {
+      const row = (await store.projections.get('processDefinition', key)) as { ir: unknown };
+      return (typeof row.ir === 'string' ? JSON.parse(row.ir) : row.ir) as Record<string, unknown>;
+    };
+    const v1 = await irOf(defaultV1Key);
+    const v2 = await irOf(defaultV2Key);
+    const other = await irOf(userTaskV2Key);
+
+    const same = await validate({ processInstanceKey: '9001', targetProcessDefinitionKey: defaultV2Key, sourceIr: v1, targetIr: v2 });
+    assert.equal(same.status, 200);
+    assert.deepEqual(await same.json(), { valid: true, diagnostics: [] });
+
+    const target = await validate({ processInstanceKey: '9001', targetProcessDefinitionKey: userTaskV2Key, targetIr: v2 });
+    assert.equal(target.status, 400);
+    assert.match(await target.text(), /targetIr is not the model of targetProcessDefinitionKey/);
+    // A copied hash does not make another model the stored one.
+    assert.equal((await validate({ processInstanceKey: '9001', targetProcessDefinitionKey: userTaskV2Key, targetIr: { ...v2, sha256: other.sha256 } })).status, 400);
+
+    const source = await validate({ processInstanceKey: '9001', targetProcessDefinitionKey: defaultV2Key, sourceIr: other });
+    assert.equal(source.status, 400);
+    assert.match(await source.text(), /sourceIr is not the model of the source process definition/);
+    const sourceKey = await validate({ processInstanceKey: '9001', sourceProcessDefinitionKey: userTaskV2Key, targetProcessDefinitionKey: defaultV2Key });
+    assert.equal(sourceKey.status, 400);
+    assert.match(await sourceKey.text(), /sourceProcessDefinitionKey is not the definition of the process instance/);
+
+    // Models without a key stay a dry comparison of two drafts.
+    assert.equal((await validate({ sourceIr: v1, targetIr: v2 })).status, 200);
+  });
+
   test('conformance port serves manifest-backed gate reports', async () => {
     const res = await get('/rice-flow/v1/conformance');
     assert.equal(res.status, 200);
