@@ -74,7 +74,7 @@ async function main(): Promise<number> {
   const log = (line: string) => console.log(`e2e: ${line}`);
   const source = await resolveServerSource();
   const results: ScenarioResult[] = [];
-  const docker = new Docker(runId);
+  const docker = new Docker(runId, { disposable: source.kind !== 'external' && !values.keep });
   let env: Environment | undefined;
   let status: number | undefined;
   try {

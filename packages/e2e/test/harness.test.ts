@@ -45,12 +45,13 @@ test('cleanup removes only containers labelled with this run, on the configured 
   const calls: string[][] = [];
   const run: Exec = async (_command, args) => {
     calls.push([...args]);
-    return { code: 0, stdout: args.includes('ps') ? 'aaa\nbbb\n' : '', stderr: '' };
+    return { code: 0, stdout: args.includes('ps') ? 'aaa\nbbb\n' : args.includes('ls') ? 'ccc\n' : '', stderr: '' };
   };
   await new Docker(runId, { context: 'desktop-linux', run }).cleanup();
-  assert.deepEqual(calls[0], ['--context', 'desktop-linux', 'ps', '-aq', '--filter', `label=${RUN_LABEL}=${runId}`]);
+  assert.deepEqual(calls[0], ['--context', 'desktop-linux', 'ps', '-aq', '--no-trunc', '--filter', `label=${RUN_LABEL}=${runId}`]);
   assert.deepEqual(calls[1], ['--context', 'desktop-linux', 'rm', '-f', '-v', 'aaa', 'bbb']);
-  assert.deepEqual(calls[2], ['--context', 'desktop-linux', 'network', 'rm', `${runId}-net`]);
+  assert.deepEqual(calls[2], ['--context', 'desktop-linux', 'network', 'ls', '-q', '--no-trunc', '--filter', `label=${RUN_LABEL}=${runId}`]);
+  assert.deepEqual(calls[3], ['--context', 'desktop-linux', 'network', 'rm', 'ccc']);
 });
 
 const exchange: GoldenExchange = {
@@ -302,8 +303,8 @@ test('cleanup reports listing errors after trying the network', async () => {
 
 test('cleanup accepts resources already gone', async () => {
   const run: Exec = async (_, args) =>
-    args.includes('ps')
-      ? { code: 0, stdout: 'aaa', stderr: '' }
+    args.includes('ps') || args.includes('ls')
+      ? { code: 0, stdout: args.includes('ps') ? 'aaa' : `${runId}-net`, stderr: '' }
       : {
           code: 1,
           stdout: '',

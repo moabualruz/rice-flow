@@ -1,6 +1,6 @@
 {
   "name": "@moabualruz/rice-flow-store",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Projection, search, key allocation, job and message correlation store for the rice-flow standards engines, with in-memory, PostgreSQL and OpenSearch backends.",
   "license": "Apache-2.0",
   "type": "module",

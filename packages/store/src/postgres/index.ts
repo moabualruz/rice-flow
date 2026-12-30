@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { compileCamundaQuery, compileRankedQuery, formatCamundaPage } from '../camunda.js';
-import { LATEST_FLAGGED, planApply, planRowWrites, VERSIONED, versionGroup } from '../core/apply.js';
+import { LATEST_FLAGGED, planApply, planRowWrites, reusedRequirements, VERSIONED, versionGroup } from '../core/apply.js';
 import {
   checkMessage,
   checkStart,
@@ -129,6 +129,8 @@ export interface PostgresStore extends RiceFlowStore {
 
 type Client = pg.PoolClient;
 const RETRYABLE = new Set(['40001', '40P01', '23505']);
+const SEARCH_LEASE_MS = 60_000;
+const SEARCH_SEND_MS = SEARCH_LEASE_MS * 0.8;
 
 /** JSON text for a jsonb parameter. */
 const json = (value: unknown): string => JSON.stringify(value);
@@ -199,10 +201,16 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
 
   /** A write transaction; with an immediate external search backend, the outbox is indexed after the commit. */
   async function tx<T>(fn: (c: Client) => Promise<T>): Promise<T> {
-    const result = await rawTx(fn);
+    if (!external || !immediate) return rawTx(fn);
+    const writer = randomUUID();
+    const result = await rawTx(async (c) => {
+      // Tag every enqueue, including rows produced by bulk statements, until commit.
+      await c.query("SELECT set_config('rice_flow.search_writer', $1, true)", [writer]);
+      return fn(c);
+    });
     // The command committed: an indexing failure must not turn it into an apparent failure. The outbox keeps the rows
     // and the next sync indexes them.
-    if (external && immediate) await syncSearch().catch((error) => options.onSearchError?.(error));
+    await syncSearch(undefined, writer).catch((error) => options.onSearchError?.(error));
     return result;
   }
 
@@ -356,20 +364,30 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
 
   /** Index outbox rows into the external backend in id order. Each document carries its newest outbox id as an external
    * version, so a slower concurrent drain can never overwrite a newer document with an older row. */
-  async function syncSearch(signal?: AbortSignal): Promise<number> {
+  async function syncSearch(signal?: AbortSignal, writer?: string): Promise<number> {
     if (!external) return 0;
     const backend = external;
     let total = 0;
     let refusal: BulkError | undefined;
     let after = '0';
     let refreshToken: string | undefined;
+    const refused: string[] = [];
+    let pendingOnly = false;
     for (;;) {
       signal?.throwIfAborted();
-      const n = await rawTx(async (c) => {
-        // This transaction waits for the search server, which has its own limit for each request.
-        await c.query('SET LOCAL idle_in_transaction_session_timeout = 0');
-        const taken = await c.query(`SELECT id, entity, key FROM ${S}.rf_search_outbox WHERE id > $1 ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED`, [after]);
+      const owner = randomUUID();
+      const claim = await rawTx(async (c) => {
+        const taken = await c.query(
+          `SELECT id, entity, key, writer FROM ${S}.rf_search_outbox
+           WHERE id > $1 AND (lease_until IS NULL OR lease_until <= clock_timestamp())
+           ${pendingOnly ? 'AND writer = $2 AND id <> ALL($3::bigint[])' : ''}
+           ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED`,
+          pendingOnly ? [after, writer, refused] : [after],
+        );
         if (taken.rows.length === 0) {
+          // Another drain may have taken this write, even behind our cursor. Check before reading its refresh marker.
+          if (writer && (await c.query(`SELECT 1 FROM ${S}.rf_search_outbox WHERE writer = $1 AND id <> ALL($2::bigint[]) LIMIT 1`, [writer, refused])).rows.length)
+            return 'pending';
           if (immediate) refreshToken = (await c.query(`SELECT value FROM ${S}.rf_meta WHERE name = 'search_refresh'`)).rows[0]?.value;
           return undefined;
         }
@@ -385,11 +403,37 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
           [refs.map((r) => r.entity), refs.map((r) => r.key)],
         );
         const found = new Map(rows.rows.map((r) => [`${r.entity}\u0000${r.key}`, r.data as EntityRow<Entity>]));
+        const ids = taken.rows.map((r) => r.id);
+        // Start the send deadline before the database starts the lease, leaving time for cancellation.
+        const stopAt = performance.now() + SEARCH_SEND_MS;
+        const deadline = AbortSignal.timeout(SEARCH_SEND_MS);
+        await c.query(
+          `UPDATE ${S}.rf_search_outbox SET owner = $2, lease_until = clock_timestamp() + $3 * interval '1 millisecond'
+          WHERE id = ANY($1::bigint[])`,
+          [ids, owner, SEARCH_LEASE_MS],
+        );
+        return { taken, refs, found, ids, deadline, stopAt };
+      });
+      if (!claim) break;
+      if (claim === 'pending') {
+        pendingOnly = true;
+        after = '0';
+        await new Promise((resolve) => setTimeout(resolve, pollMs));
+        continue;
+      }
+      const { taken, refs, found, ids, deadline, stopAt } = claim;
+      const cancel = signal ? AbortSignal.any([signal, deadline]) : deadline;
+      const release = (c: Client | pg.Pool) =>
+        c.query(`UPDATE ${S}.rf_search_outbox SET owner = NULL, lease_until = NULL WHERE id = ANY($1::bigint[]) AND owner = $2`, [ids, owner]);
+      try {
         const present = refs.filter((r) => found.has(`${r.entity}\u0000${r.key}`));
         const absent = refs.filter((r) => !found.has(`${r.entity}\u0000${r.key}`));
         const retry = new Set<number>();
         let failure: BulkError | undefined;
         async function send(batch: typeof refs, write: () => Promise<void>) {
+          cancel.throwIfAborted();
+          // A stalled event loop can resume this continuation before running the timeout.
+          if (performance.now() >= stopAt) throw new StoreError('unavailable', 'search send deadline passed');
           try {
             await write();
           } catch (error) {
@@ -401,28 +445,39 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
         await send(present, () =>
           backend.upsert(
             present.map((r) => ({ ...r, row: found.get(`${r.entity}\u0000${r.key}`) as EntityRow<Entity> })),
-            signal,
+            cancel,
           ),
         );
         await send(absent, () =>
           backend.remove(
             absent.map((r) => [r.entity, r.key, r.version] as const),
-            signal,
+            cancel,
           ),
         );
-        signal?.throwIfAborted();
+        cancel.throwIfAborted();
         const done = taken.rows.filter((r) => !retry.has(Number(r.id)));
-        await c.query(`DELETE FROM ${S}.rf_search_outbox WHERE id = ANY($1::bigint[])`, [done.map((r) => r.id)]);
-        // Commit the refresh obligation with the deletion. An older refresh must not clear a newer batch.
-        if (immediate && refs.length > retry.size) {
-          await c.query(`INSERT INTO ${S}.rf_meta (name, value) VALUES ('search_refresh', $1) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`, [randomUUID()]);
+        await rawTx(async (c) => {
+          const ack = await c.query(`DELETE FROM ${S}.rf_search_outbox WHERE id = ANY($1::bigint[]) AND owner = $2 AND lease_until > clock_timestamp()`, [
+            done.map((r) => r.id),
+            owner,
+          ]);
+          if (ack.rowCount !== done.length) throw new StoreError('conflict', 'search claim expired');
+          if (retry.size) await release(c);
+          // Commit the refresh obligation with the deletion. An older refresh must not clear a newer batch.
+          if ((immediate || done.some((r) => r.writer)) && refs.length > retry.size) {
+            await c.query(`INSERT INTO ${S}.rf_meta (name, value) VALUES ('search_refresh', $1) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`, [randomUUID()]);
+          }
+        });
+        if (writer && retry.size) {
+          for (const r of taken.rows) if (r.writer === writer && retry.has(Number(r.id))) refused.push(r.id);
         }
-        return { count: refs.length - retry.size, last: taken.rows[taken.rows.length - 1].id, failure };
-      });
-      if (!n) break;
-      total += n.count;
-      after = n.last;
-      refusal ??= n.failure;
+        total += refs.length - retry.size;
+        after = ids[ids.length - 1];
+        refusal ??= failure;
+      } catch (error) {
+        await release(pool).catch(() => undefined);
+        throw error;
+      }
     }
     if (refreshToken) {
       await backend.refresh(signal);
@@ -545,16 +600,18 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
       await rawTx(async (c) => {
         // Starts of one definition share the lock; only its removal waits for them.
         const row = (await c.query(`SELECT data FROM ${S}.rf_entity WHERE entity = 'processDefinition' AND key = $1 FOR SHARE`, [definitionKey])).rows[0]?.data;
-        const prior = await reservedDefinition(c, instanceKey);
-        if (prior === definitionKey || (await getRow(c, 'processInstance', instanceKey))) return;
+        const prior = (await reservedDefinition(c, instanceKey)) ?? (await getRow(c, 'processInstance', instanceKey))?.processDefinitionKey;
+        if (prior === definitionKey) return;
+        if (prior) throw new StoreError('conflict', 'instance already reserved');
         if (!row) throw new StoreError('not-found', 'process definition not found');
         if (row.state !== 'ACTIVE') throw new StoreError('invalid-state', 'process definition is not active');
-        if (prior) throw new StoreError('conflict', 'instance already reserved');
-        await c.query(`INSERT INTO ${S}.rf_start_reservation(instance_key,definition_key,reserved_at) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, [
-          instanceKey,
-          definitionKey,
-          clock(),
-        ]);
+        await c.query(`INSERT INTO ${S}.rf_start_reservation(instance_key,definition_key,reserved_at) VALUES ($1,$2,$3)`, [instanceKey, definitionKey, clock()]);
+        // Projection can remove the winning reservation before this insert reaches the unique index.
+        const instance = await getRow(c, 'processInstance', instanceKey);
+        if (instance) {
+          if (instance.processDefinitionKey !== definitionKey) throw new StoreError('conflict', 'instance already started');
+          await c.query(`DELETE FROM ${S}.rf_start_reservation WHERE instance_key = $1`, [instanceKey]);
+        }
       });
     },
     async drainDefinition(key, onlyIfDraining) {
@@ -621,6 +678,7 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
     },
     async write(rows: readonly RowWrite[]) {
       const planned = planRowWrites(rows);
+      const parents = reusedRequirements(planned);
       await tx(async (c) => {
         await boundLocks(c);
         // Serialize writers of one versioned definition group (sorted, so two writers never wait on each other in a cycle).
@@ -631,6 +689,10 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
           if (g) groups.add(g);
         }
         await lockGroups(c, groups);
+        if (parents.length) {
+          const held = await c.query(`SELECT key FROM ${S}.rf_entity WHERE entity = 'decisionRequirements' AND key = ANY($1::text[]) ORDER BY key FOR SHARE`, [parents]);
+          if (held.rows.length !== parents.length) throw new StoreError('conflict', 'decision requirements no longer exist');
+        }
         for (const { write, key } of planned) {
           if ('delete' in write) continue;
           const idField = VERSIONED[write.entity];
@@ -782,10 +844,10 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
     async deleteDecisionRequirements(decisionRequirementsKey) {
       assertKey(decisionRequirementsKey, 'decisionRequirementsKey');
       return tx(async (c) => {
+        const parent = await c.query(`DELETE FROM ${S}.rf_entity WHERE entity = 'decisionRequirements' AND key = $1 RETURNING key`, [decisionRequirementsKey]);
         const children = await c.query(`DELETE FROM ${S}.rf_entity WHERE entity = 'decisionDefinition' AND data->>'decisionRequirementsKey' = $1 RETURNING key, data`, [
           decisionRequirementsKey,
         ]);
-        const parent = await c.query(`DELETE FROM ${S}.rf_entity WHERE entity = 'decisionRequirements' AND key = $1 RETURNING key`, [decisionRequirementsKey]);
         const deleted: { entity: string; key: string }[] = [
           ...(children.rows as { key: string }[]).map((r) => ({ entity: 'decisionDefinition', key: r.key })),
           ...(parent.rows.length > 0 ? [{ entity: 'decisionRequirements', key: decisionRequirementsKey }] : []),
@@ -1276,6 +1338,7 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
         const found = await c.query(`SELECT tenant_id, bpmn_process_id, correlation_key FROM ${S}.rf_active_start WHERE process_instance_key = $1`, [processInstanceKey]);
         if (found.rows.length === 0) return undefined;
         const { tenant_id: tenantId, bpmn_process_id: bpmnProcessId, correlation_key: correlationKey } = found.rows[0];
+        await lockProcess(c, tenantId, bpmnProcessId);
         const starts = (await c.query(`SELECT data FROM ${S}.rf_start WHERE kind = 'message' AND tenant_id = $1 AND bpmn_process_id = $2`, [tenantId, bpmnProcessId])).rows.map(
           (r) => r.data as StartSubscription,
         );

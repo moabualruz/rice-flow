@@ -244,6 +244,7 @@ export function runContract(name, factory) {
       await p.drainDefinition('100');
       assert.ok(await p.get('processDefinition', '100'));
       await p.reserveStart('100', '5000'); // the start is delivered again after its instance took over
+      await rejectsCode(p.reserveStart('101', '5000'), 'conflict');
       await p.apply([rec('processInstance', 'completed', '5000', 2)], CONTEXT);
       await p.drainDefinition('100');
       assert.equal(await p.get('processDefinition', '100'), undefined);
@@ -1298,6 +1299,25 @@ export function runContract(name, factory) {
       const reopened = await store.jobs.resolve('80', { kind: 'updateRetries', retries: 1 });
       assert.equal(reopened.state, 'RETRIES_UPDATED');
       assert.equal((await store.jobs.claim('pay', 'w', 1, 1000, 0)).length, 1);
+    });
+
+    withStore('blank job errors count each worker once across omitted and empty messages', async (store) => {
+      await store.jobs.insert(job('82'));
+      for (const [worker, retries, message] of [
+        ['a', 2, {}],
+        ['a', 1, { errorMessage: '' }],
+        ['b', 0, {}],
+      ]) {
+        await store.jobs.claim('pay', worker, 1, 1000, 0);
+        await store.jobs.resolve('82', { kind: 'fail', retries, ...message });
+      }
+      const groups = await store.projections.aggregate('jobEvent', {
+        where: { kind: 'field', field: 'kind', cond: { eq: 'FAILED' } },
+        groupBy: ['errorCode', 'errorMessage'],
+        distinct: 'worker',
+        limit: 10,
+      });
+      assert.deepEqual(groups, [{ values: ['', ''], count: 3, distinct: 2 }]);
     });
 
     withStore('BPMN error, cancel, timeout and priority updates', async (store, clock) => {

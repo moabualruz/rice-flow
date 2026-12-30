@@ -22,7 +22,7 @@
     "e2e": "node dist/cli.js"
   },
   "dependencies": {
-    "@moabualruz/rice-flow-api": "0.1.10",
+    "@moabualruz/rice-flow-api": "0.1.11",
     "@camunda8/orchestration-cluster-api": "10.4.8",
     "@temporalio/client": "1.24.0",
     "@temporalio/worker": "1.24.0",
