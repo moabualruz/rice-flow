@@ -366,12 +366,15 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
    * version, so a slower concurrent drain can never overwrite a newer document with an older row. */
   async function syncSearch(signal?: AbortSignal, writer?: string): Promise<number> {
     if (!external) return 0;
+    live();
     const backend = external;
     let total = 0;
     let refusal: BulkError | undefined;
     let after = '0';
     let refreshToken: string | undefined;
     const refused: string[] = [];
+    signal?.throwIfAborted();
+    const high = (await pool.query(`SELECT max(id) AS high FROM ${S}.rf_search_outbox`)).rows[0]?.high ?? '0';
     let pendingOnly = false;
     for (;;) {
       signal?.throwIfAborted();
@@ -380,9 +383,9 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
         const taken = await c.query(
           `SELECT id, entity, key, writer FROM ${S}.rf_search_outbox
            WHERE id > $1 AND (lease_until IS NULL OR lease_until <= clock_timestamp())
-           ${pendingOnly ? 'AND writer = $2 AND id <> ALL($3::bigint[])' : ''}
+           ${pendingOnly ? 'AND writer = $2 AND id <> ALL($3::bigint[])' : 'AND id <= $2'}
            ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED`,
-          pendingOnly ? [after, writer, refused] : [after],
+          pendingOnly ? [after, writer, refused] : [after, high],
         );
         if (taken.rows.length === 0) {
           // Another drain may have taken this write, even behind our cursor. Check before reading its refresh marker.
@@ -561,6 +564,15 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
     return (await c.query(`SELECT definition_key FROM ${S}.rf_start_reservation WHERE instance_key = $1`, [instanceKey])).rows[0]?.definition_key;
   }
 
+  async function latestVersion(c: Client | pg.Pool, entity: Entity, id: string, tenantId: string, activeOnly = false) {
+    live();
+    const r = await c.query(
+      `SELECT data FROM ${S}.rf_entity WHERE entity = $1 AND data->>$2 = $3 AND data->>'tenantId' = $4 AND (NOT $5::boolean OR data->>'state' = 'ACTIVE') ORDER BY (data->>'version')::int DESC LIMIT 1`,
+      [entity, VERSIONED[entity], id, tenantId, activeOnly],
+    );
+    return r.rows[0]?.data;
+  }
+
   const projections: ProjectionStore = {
     async reservedDefinition(instanceKey) {
       live();
@@ -596,15 +608,23 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
         return answer;
       });
     },
-    async reserveStart(definitionKey, instanceKey) {
+    async reserveStart(definitionKey, instanceKey, intent) {
       await rawTx(async (c) => {
-        // Starts of one definition share the lock; only its removal waits for them.
+        // PostgreSQL must serialize the active version lookup with deployments, group before row.
+        if (intent === 'timer') {
+          const before = await getRow(c, 'processDefinition', definitionKey);
+          if (before) await lockGroups(c, new Set([versionGroup('processDefinition', before) as string]));
+        }
         const row = (await c.query(`SELECT data FROM ${S}.rf_entity WHERE entity = 'processDefinition' AND key = $1 FOR SHARE`, [definitionKey])).rows[0]?.data;
         const prior = (await reservedDefinition(c, instanceKey)) ?? (await getRow(c, 'processInstance', instanceKey))?.processDefinitionKey;
         if (prior === definitionKey) return;
         if (prior) throw new StoreError('conflict', 'instance already reserved');
         if (!row) throw new StoreError('not-found', 'process definition not found');
         if (row.state !== 'ACTIVE') throw new StoreError('invalid-state', 'process definition is not active');
+        if (intent === 'timer') {
+          const latest = await latestVersion(c, 'processDefinition', row.processDefinitionId, row.tenantId, true);
+          if (latest?.processDefinitionKey !== definitionKey) throw new StoreError('invalid-state', 'timer definition is no longer the latest active version');
+        }
         await c.query(`INSERT INTO ${S}.rf_start_reservation(instance_key,definition_key,reserved_at) VALUES ($1,$2,$3)`, [instanceKey, definitionKey, clock()]);
         // Projection can remove the winning reservation before this insert reaches the unique index.
         const instance = await getRow(c, 'processInstance', instanceKey);
@@ -760,12 +780,7 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
       });
     },
     async latestVersion(entity, id, tenantId, activeOnly = false) {
-      live();
-      const r = await pool.query(
-        `SELECT data FROM ${S}.rf_entity WHERE entity = $1 AND data->>$2 = $3 AND data->>'tenantId' = $4 AND (NOT $5::boolean OR data->>'state' = 'ACTIVE') ORDER BY (data->>'version')::int DESC LIMIT 1`,
-        [entity, VERSIONED[entity], id, tenantId, activeOnly],
-      );
-      return r.rows[0]?.data;
+      return latestVersion(pool, entity, id, tenantId, activeOnly);
     },
     async search(entity, query, compileOptions) {
       live();

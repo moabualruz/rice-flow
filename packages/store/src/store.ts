@@ -52,7 +52,7 @@ export interface ProjectionStore {
   decision(key: Key): Promise<StoredDecision | undefined>;
   commitDecision(answer: StoredDecision, rows: readonly EntityRow<'decisionInstance'>[]): Promise<StoredDecision>;
   /** Hold an active definition until the first instance row replaces its reservation, for at most `START_RESERVATION_MS`. A retry of a start that already runs changes nothing. */
-  reserveStart(definitionKey: Key, instanceKey: Key): Promise<void>;
+  reserveStart(definitionKey: Key, instanceKey: Key, intent?: 'timer'): Promise<void>;
   reservedDefinition(instanceKey: Key): Promise<Key | undefined>;
   /** Check primary rows and reservations under the definition lock. Completion only finishes an existing drain. */
   drainDefinition(key: Key, onlyIfDraining?: boolean): Promise<void>;

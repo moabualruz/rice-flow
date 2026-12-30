@@ -86,7 +86,7 @@ export interface JobBroker {
     body: { readonly errorCode: string; readonly errorMessage?: string | null; readonly variables?: JsonObject | null; readonly jobLeaseToken?: string | null },
   ): Promise<void>;
   /** Hand pending outcomes to Temporal and return the count. The limit sets the batch size. Failed handovers wait
-   * for the next pass. Run after each resolve and periodically. */
+   * until their retry delay elapses. Run after each resolve and periodically. */
   pumpOutcomes(limit?: number): Promise<number>;
   /** The same pass for a periodic round: it rejects with one error when a handover failed, so the caller can wait longer. */
   retryOutcomes(limit?: number): Promise<number>;
@@ -153,29 +153,39 @@ export interface JobBrokerOptions {
   readonly completion: AsyncCompletion;
   /** Called with each outcome a pump hands over (metrics, tests). */
   readonly onHandedOver?: (outcome: PendingOutcome) => void;
-  /** Called once for each pass with failed hand-overs. The outcomes stay pending and the next pass retries them. */
+  /** Called once for each pass with failed hand-overs. The outcomes stay pending and a later pass retries them. */
   readonly onError?: (error: unknown) => void;
 }
 
 export function createJobBroker(options: JobBrokerOptions): JobBroker {
   const { store, completion } = options;
   let tail: Promise<unknown> = Promise.resolve();
+  const retries = new Map<string, { at: number; delay: number }>();
 
   /** One pass: hand every deliverable outcome over. A failed hand-over leaves its outcome pending. */
   async function pumpOnce(limit: number): Promise<{ readonly handed: number; readonly failure?: Error }> {
     let handed = 0;
     let failed = 0;
+    let deferred = 0;
+    const started = Date.now();
     let firstError: unknown;
     let after: string | undefined;
     for (;;) {
-      // The store accepts only a limit. Include the failed prefix and advance by numeric outcome id.
-      const batch = (await store.jobs.pendingOutcomes(limit + failed)).filter((p) => after === undefined || compareKeys(p.outcomeId, after) > 0);
+      // The store accepts only a limit. Include the failed and deferred prefix and advance by numeric outcome id.
+      const batch = (await store.jobs.pendingOutcomes(limit + failed + deferred)).filter((p) => after === undefined || compareKeys(p.outcomeId, after) > 0);
       if (batch.length === 0) {
+        // A rebound token can hide a later outcome behind the cursor. Only discard expired delays.
+        for (const [id, retry] of retries) if (retry.at <= started) retries.delete(id);
         if (failed === 0) return { handed };
         return { handed, failure: new Error(`${failed} job outcome${failed === 1 ? '' : 's'} could not be handed to Temporal`, { cause: firstError }) };
       }
       for (const pending of batch) {
         after = pending.outcomeId;
+        const retry = retries.get(pending.outcomeId);
+        if (retry && retry.at > Date.now()) {
+          deferred++;
+          continue;
+        }
         try {
           const result = await completion.complete(pending.taskToken, { ...toActivityResult(pending.outcome), outcomeId: pending.outcomeId } as unknown as Json);
           if (result === 'gone') {
@@ -188,6 +198,8 @@ export function createJobBroker(options: JobBrokerOptions): JobBroker {
           options.onHandedOver?.(pending);
           handed++;
         } catch (error) {
+          const delay = retry ? Math.min(30_000, retry.delay * 2) : 500;
+          retries.set(pending.outcomeId, { at: Date.now() + delay, delay });
           if (failed === 0) firstError = error;
           failed++;
         }
@@ -195,18 +207,25 @@ export function createJobBroker(options: JobBrokerOptions): JobBroker {
     }
   }
 
-  /** Pumps run one at a time; a caller joins the queue and gets the count of its own pass. A failure never blocks the queue. */
-  const pass = (limit = 100) => {
-    const run = tail.then(() => pumpOnce(limit));
+  // Only a pass that has not started yet can cover a new caller's write.
+  let queued: { limit: number; report: boolean; run: ReturnType<typeof pumpOnce> } | undefined;
+  function pass(limit = 100, report = true) {
+    if (queued) {
+      queued.limit = Math.min(queued.limit, limit);
+      queued.report ||= report;
+      return queued.run;
+    }
+    const run: ReturnType<typeof pumpOnce> = tail.then(async () => {
+      queued = undefined;
+      const result = await pumpOnce(round.limit);
+      if (round.report && result.failure) options.onError?.(result.failure);
+      return result;
+    });
+    const round = { limit, report, run };
     tail = run.catch(() => undefined);
+    queued = round;
     return run;
-  };
-
-  const pump = async (limit?: number): Promise<number> => {
-    const { handed, failure } = await pass(limit);
-    if (failure) options.onError?.(failure);
-    return handed;
-  };
+  }
 
   return {
     async register(input, taskToken) {
@@ -229,7 +248,7 @@ export function createJobBroker(options: JobBrokerOptions): JobBroker {
         taskToken,
       });
       // A rescheduled job may hold outcomes that waited for this activity.
-      void pump().catch(() => undefined);
+      void pass();
       return row;
     },
     async activate(request) {
@@ -250,7 +269,7 @@ export function createJobBroker(options: JobBrokerOptions): JobBroker {
     },
     async complete(jobKey, body = {}) {
       await store.jobs.resolve(jobKey, { kind: 'complete', variables: body.variables ?? {}, leaseToken: body.jobLeaseToken ?? null });
-      void pump().catch(() => undefined);
+      void pass();
     },
     async fail(jobKey, body = {}) {
       await store.jobs.resolve(jobKey, {
@@ -261,7 +280,7 @@ export function createJobBroker(options: JobBrokerOptions): JobBroker {
         ...(body.variables !== undefined ? { variables: body.variables } : {}),
         leaseToken: body.jobLeaseToken ?? null,
       });
-      void pump().catch(() => undefined);
+      void pass();
     },
     async throwError(jobKey, body) {
       await store.jobs.resolve(jobKey, {
@@ -271,11 +290,11 @@ export function createJobBroker(options: JobBrokerOptions): JobBroker {
         ...(body.variables ? { variables: body.variables } : {}),
         leaseToken: body.jobLeaseToken ?? null,
       });
-      void pump().catch(() => undefined);
+      void pass();
     },
-    pumpOutcomes: (limit) => pump(limit),
+    pumpOutcomes: async (limit) => (await pass(limit)).handed,
     async retryOutcomes(limit) {
-      const { handed, failure } = await pass(limit);
+      const { handed, failure } = await pass(limit, false);
       if (failure) throw failure;
       return handed;
     },
