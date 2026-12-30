@@ -67,6 +67,7 @@ The wrapper pins the registry and the `@moabualruz` scope mapping; each package 
 A version on the registry never changes. `npm run check:consumer` installs the packed packages in a new project outside the
 workspace, refuses an import that a manifest does not declare, loads every entry point and runs one small FEEL, DMN and BPMN model. With `-- --published <package,...>` it takes the
 named packages from the registry, which is the check to run before a release that keeps some versions, and after it for all.
+Give `--published` at least one name. An empty name anywhere in the list stops the check before packing with exit code 2.
 
 `npm run build` generates the model artifacts and compiles the packages in dependency order. Origin and renames:
 [docs/ORIGIN.md](docs/ORIGIN.md). License: Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)).

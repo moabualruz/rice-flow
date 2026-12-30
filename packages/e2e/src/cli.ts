@@ -3,6 +3,7 @@
 // Starts disposable containers on the desktop-linux Docker context (RICE_FLOW_E2E_DOCKER_CONTEXT overrides), starts the
 // unified server once per search backend, runs every scenario, writes a JSON and Markdown report and removes the
 // containers. Exit status 1 when any scenario does not pass.
+import { existsSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -50,7 +51,7 @@ async function main(): Promise<number> {
   const { values } = parseArgs({
     options: {
       backend: { type: 'string', default: 'both' },
-      only: { type: 'string', default: '' },
+      only: { type: 'string', multiple: true },
       keep: { type: 'boolean', default: false },
       list: { type: 'boolean', default: false },
       'self-check': { type: 'boolean', default: false },
@@ -60,7 +61,7 @@ async function main(): Promise<number> {
   const backends: SearchBackend[] = values.backend === 'both' ? [...SEARCH_BACKENDS] : [values.backend as SearchBackend];
   if (!backends.every((backend) => (SEARCH_BACKENDS as readonly string[]).includes(backend))) throw new Error(`unknown backend ${values.backend}`);
   const golden = goldenDir(repoRoot);
-  const scenarios = selectScenarios(allScenarios(golden), values.only ? values.only.split(',') : []);
+  const scenarios = selectScenarios(allScenarios(golden), values.only?.flatMap((value) => value.split(',')) ?? []);
   const runs = planRuns(scenarios, backends);
   if (values.list) {
     for (const run of runs)
@@ -75,6 +76,7 @@ async function main(): Promise<number> {
   const results: ScenarioResult[] = [];
   const docker = new Docker(runId);
   let env: Environment | undefined;
+  let status: number | undefined;
   try {
     if (source.kind !== 'external') {
       const started = Date.now();
@@ -159,8 +161,12 @@ async function main(): Promise<number> {
     }
     return finish();
   } finally {
-    if (!values.keep) await docker.cleanup();
-    else log(`kept containers labelled with run ${runId}`);
+    if (source.kind !== 'external') {
+      if (values.keep) log(`kept containers labelled with run ${runId}`);
+      else if (status === 0) await docker.cleanup();
+      // Keep the original failure or exception, and report cleanup separately.
+      else await docker.cleanup().catch((error) => console.error(error));
+    }
   }
 
   function finish(): number {
@@ -169,11 +175,12 @@ async function main(): Promise<number> {
     console.log(renderMarkdown(results, meta));
     log(`report ${written.markdown}`);
     const counts = summarize(results);
-    return counts.fail + counts.blocked === 0 ? 0 : 1;
+    status = counts.fail + counts.blocked === 0 ? 0 : 1;
+    return status;
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === import.meta.filename)) {
   main().then(
     (code) => {
       process.exitCode = code;

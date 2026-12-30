@@ -11,11 +11,13 @@
 // --pin writes corpus/miwg-blocked.json from a run: every failing process with its reason. A compile failure on JUEL or
 // XPath gets `juel` or `xpath`; a failure matching a known gap in ENGINE_ISSUES gets `engine:#<issue>` (the issue must be
 // open, checked with gh). Anything else is refused: it is a defect to fix, not a blocker.
+
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { isMain } from '../../../scripts/is-main.mjs';
 import { compileBpmn } from '../../bpmn/src/index.ts';
 import { standInFeel } from '../../bpmn/test/support/feelin-compiler.mjs';
 import { byLanguage, initialState, step } from '../../bpmn-runtime/src/index.ts';
@@ -153,7 +155,7 @@ export async function runMiwg(dir = MIWG_DIR, variablesByProcess = existsSync(VA
 
 export const rowKey = (row) => `${row.file}#${row.process}`;
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta)) {
   const { values } = parseArgs({ options: { json: { type: 'boolean' }, pin: { type: 'boolean' } } });
   const rows = await runMiwg();
   if (values.json) console.log(JSON.stringify(rows, null, 2));

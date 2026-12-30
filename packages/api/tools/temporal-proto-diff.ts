@@ -4,7 +4,9 @@
 // with the new pins and classify any new RPC in the access table.
 //
 //   npx tsx tools/temporal-proto-diff.ts --candidate <path to a temporalio/api checkout> [--base <proto root>] [--fail-on-change]
+
 import { join } from 'node:path';
+import { isMain } from '../../../scripts/is-main.mjs';
 import { PACKAGE_ROOT } from './generate-temporal.ts';
 import { apiV1Bindings, type RpcInventoryEntry, readInventory } from './proto-inventory.ts';
 
@@ -55,4 +57,4 @@ function main(args: readonly string[]): number {
   return args.includes('--fail-on-change') && total > 0 ? 1 : 0;
 }
 
-if (process.argv[1]?.endsWith('temporal-proto-diff.ts')) process.exitCode = main(process.argv.slice(2));
+if (isMain(import.meta)) process.exitCode = main(process.argv.slice(2));

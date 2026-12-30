@@ -11,11 +11,13 @@
 // openapiv3.yaml and metadata.go are not vendored: they contain em dashes, which this repository refuses. Their content is
 // pinned by sha256 and only derived data is committed. The OpenAPI fragment keeps the upstream operations under /api/v1,
 // prefixes component names with `Temporal` and operation ids with `Temporal_`, and replaces em and en dashes with hyphens.
+
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { isMain } from '../../../scripts/is-main.mjs';
 import { apiV1Bindings, type RpcInventoryEntry, readInventory } from './proto-inventory.ts';
 
 export const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -205,4 +207,4 @@ async function main(args: readonly string[]): Promise<number> {
   return 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = await main(process.argv.slice(2));
+if (isMain(import.meta)) process.exitCode = await main(process.argv.slice(2));

@@ -75,12 +75,17 @@ interface FeelSliceEvaluator<V> {
 ## Gate
 
 ```sh
-npm run tck -w @moabualruz/rice-flow-dmn-tck -- run --engine <module> [--slice feel] [--out <dir>]
+npm run tck -w @moabualruz/rice-flow-dmn-tck -- run --engine <module> [--slice feel] [--out <dir>] [--error-flag strict|expected|ignore]
 npm run tck -w @moabualruz/rice-flow-dmn-tck -- score --results <tck_results.csv>
 npm run tck -w @moabualruz/rice-flow-dmn-tck -- verify
 ```
 
-The engine module exports `createTckEngine()` (or `createFeelSliceEvaluator()` for `--slice feel`). Exit 0 only when every
+The installed `rice-flow-dmn-tck` command takes the same arguments, including through a symbolic link. Missing or blank
+option values stop the command with exit code 2 before it loads the engine. With `--out`, the command writes both
+`report.json` and `tck_results.csv` in full before replacing either file. If the second replacement fails, it undoes the first.
+
+The engine module exports `createTckEngine()` (or `createFeelSliceEvaluator()` for `--slice feel`). An unfinished run fails.
+The command exits 0 only when every
 compliance level 2 and 3 test case passes (G1), or every slice test case for the slice. U04 wires its engine into
 `npm run gate` with this command once G1 is green.
 

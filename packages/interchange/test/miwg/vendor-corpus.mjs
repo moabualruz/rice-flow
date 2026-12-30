@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../../../../scripts/is-main.mjs';
 
 export const PINNED_COMMIT = 'deaaeab5b5003a10da283256ae4a9100529437fb';
 export const SOURCE_URL = 'https://github.com/bpmn-miwg/bpmn-miwg-test-suite.git';
@@ -79,7 +80,7 @@ export function verifyCorpus(root = CORPUS_DIR) {
   return problems;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta)) {
   const from = process.argv.indexOf('--from');
   if (from > 0) vendor(process.argv[from + 1]);
   else if (process.argv.includes('--verify')) {

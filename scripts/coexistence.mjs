@@ -7,10 +7,12 @@
 //                                           in the change description and docs/ORIGIN.md (AGENTS.md rules)
 //
 // Needs `npm run build` first: the evaluator implementation digest hashes the built decision engine and model files.
+
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const snapshotPath = join(repoRoot, 'scripts/coexistence/bounded-identity.json');
@@ -131,7 +133,7 @@ export function compareIdentity(recorded, current) {
   return problems;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta)) {
   const current = await computeBoundedIdentity();
   if (process.argv.includes('--record')) {
     writeFileSync(snapshotPath, `${JSON.stringify(current, null, 2)}\n`);

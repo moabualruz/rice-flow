@@ -116,9 +116,23 @@ export class Docker {
 
   /** Removes every container and the network labelled with this run id, and nothing else. */
   async cleanup(): Promise<void> {
-    const listed = await this.docker(['ps', '-aq', '--filter', `label=${RUN_LABEL}=${this.runId}`], { allowFailure: true });
-    const ids = listed.stdout.split(/\s+/).filter(Boolean);
-    if (ids.length > 0) await this.docker(['rm', '-f', '-v', ...ids], { allowFailure: true });
-    await this.docker(['network', 'rm', this.network], { allowFailure: true });
+    const failures: string[] = [];
+    const attempt = async (args: string[], absent?: RegExp) => {
+      try {
+        const result = await this.docker(args, { allowFailure: true });
+        if (result.code === 0) return result.stdout;
+        const detail = result.stderr.trim();
+        if (absent && detail.split('\n').every((line) => absent.test(line))) return '';
+        failures.push(`${args[0]} (${result.code}): ${detail.slice(0, 400)}`);
+      } catch (error) {
+        failures.push(String(error));
+      }
+      return '';
+    };
+    const listed = await attempt(['ps', '-aq', '--filter', `label=${RUN_LABEL}=${this.runId}`]);
+    const ids = listed.split(/\s+/).filter(Boolean);
+    if (ids.length > 0) await attempt(['rm', '-f', '-v', ...ids], /^(?:Error response from daemon: )?No such container: \S+$/i);
+    await attempt(['network', 'rm', this.network], /^(?:Error response from daemon: )?(?:network \S+ not found|No such network: \S+)$/i);
+    if (failures.length) throw new Error(`cleanup failed for ${this.runId}: ${failures.join('; ')}`);
   }
 }

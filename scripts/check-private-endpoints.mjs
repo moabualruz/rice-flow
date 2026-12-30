@@ -6,11 +6,13 @@
 //   node scripts/check-private-endpoints.mjs [--root <git work tree>] [--rules <file>] [--no-pack]
 //
 // Exit 0 clean, 1 a private endpoint was found, 2 the scan could not run (a failed pack or an unreadable archive is never read as clean).
+
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { extractJson, globToRegExp, packEntries } from './pack-lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -150,7 +152,7 @@ export function main(argv) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta)) {
   try {
     process.exitCode = main(process.argv.slice(2));
   } catch (error) {

@@ -15,9 +15,14 @@ npm run e2e -- --self-check                  # also run the G6 scenarios straigh
 npm run e2e -- --list                        # the planned scenario runs
 ```
 
+Each comma-separated part of `--only` must match a scenario id or a prefix ending at a dot boundary. An empty or
+unmatched part exits 2 before setup, including with `--list`.
+
 Each run gets a unique id (`rice-flow-e2e-<time>-<random>`). Its containers and network carry that name and the label
 `rice-flow.e2e.run=<id>`, publish only on `127.0.0.1`, and are removed at the end (`--keep` leaves them). Cleanup filters
-by that label alone, so no other stack on the engine is touched. The Docker context is `desktop-linux` unless
+containers by label and removes the run network by name. It tries both removals even if one fails. Resources already
+gone count as removed. Other cleanup errors name the run and turn a pass into exit 2. A failed or blocked scenario
+keeps exit 1. The Docker context is `desktop-linux` unless
 `RICE_FLOW_E2E_DOCKER_CONTEXT` names another one. Reports go to `packages/e2e/reports/<id>.{json,md}`; the process exits 1
 when any scenario does not pass. A blocked scenario (no server yet) counts as not passing.
 
