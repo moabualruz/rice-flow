@@ -19,36 +19,34 @@ test('rounds never overlap, and stopping waits for the round that runs', async (
     },
     (error) => assert.fail(String(error)),
   );
-  await pause(60);
+  while (done < 2) await pause(5);
   await stop();
   assert.equal(most, 1);
   assert.equal(open, 0);
   const after = done;
-  assert.ok(after >= 2);
   await pause(30);
   assert.equal(done, after, 'nothing runs after the stop');
 });
 
-test('every failure is reported, the pause grows, and a success resets it', async () => {
-  const at: number[] = [];
+test('every failure is reported, the pause grows, and a success resets it', async (t) => {
+  const timers = t.mock.method(globalThis, 'setTimeout');
+  let rounds = 0;
   const errors: unknown[] = [];
   const stop = every(
     10,
     async () => {
-      at.push(Date.now());
-      if (at.length <= 3) throw new Error(`round ${at.length}`);
+      if (++rounds <= 3) throw new Error(`round ${rounds}`);
     },
     (error) => errors.push(error),
   );
-  while (at.length < 5) await pause(5);
+  while (rounds < 5) await pause(5);
   await stop();
   assert.deepEqual(
     errors.map((e) => (e as Error).message),
     ['round 1', 'round 2', 'round 3'],
   );
-  const gap = (i: number) => (at[i] as number) - (at[i - 1] as number);
-  assert.ok(gap(3) >= 75, `the third failure waits about 80 ms, not ${gap(3)}`);
-  assert.ok(gap(4) < 75, `a success goes back to the short pause, not ${gap(4)}`);
+  const pauses = timers.mock.calls.map((call) => call.arguments[1]).filter((ms) => ms !== 5);
+  assert.deepEqual(pauses.slice(0, 4), [20, 40, 80, 10]);
 });
 
 test('stopping aborts the running round', async () => {

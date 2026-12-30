@@ -4,6 +4,9 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 
 ## Unreleased
 
+- `runtime-services`: a timer of an older version that is installed late, after a newer deployment took over, is removed.
+- `bpmn-temporal`: a timer start moves to the new task queue when only the queue changed; its anchor and remaining runs stay.
+
 - `runtime-services`, `api`: job outcomes that cannot be handed to Temporal make one report for each pass, and the server
   waits longer after each failed round, up to 30 seconds. Before, it tried twice a second and reported every outcome.
 

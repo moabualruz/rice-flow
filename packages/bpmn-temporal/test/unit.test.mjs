@@ -194,5 +194,9 @@ test('an overdue start fires once and a finite cycle keeps its anchor and remain
   await upsertTimerStartSchedule(client, finite);
   assert.equal(current.state.remainingActions, 1);
   assert.equal(current.spec, spec);
+  await upsertTimerStartSchedule(client, { ...finite, taskQueue: 'q2' });
+  assert.equal(current.action.taskQueue, 'q2');
+  assert.equal(current.state.remainingActions, 1);
+  assert.equal(current.spec, spec);
   assert.equal(fires, 1);
 });

@@ -58,7 +58,10 @@ export interface DeployRequest {
   readonly resources: readonly DeploymentResource[];
   readonly tenantId?: string;
   readonly options?: EngineOptions;
-  /** JUEL beans scoped to this deployment's definitions. */
+  /**
+   * JUEL beans scoped to this deployment's definitions. An unchanged process keeps its definition, so new beans count for its
+   * running instances too; deploy the process with a change when they must keep the old ones.
+   */
   readonly beans?: JuelBeanMap;
 }
 
@@ -233,7 +236,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
   }
 
   /** Make the store's start subscriptions and Temporal's timer Schedules of a process those of `target` (none: clear). */
-  async function applyStarts(tenantId: string, bpmnProcessId: string, target: StartTarget | undefined, owner: string): Promise<string[]> {
+  async function applyStarts(tenantId: string, bpmnProcessId: string, target: StartTarget | undefined, owner: string, tried: Set<string>): Promise<string[]> {
     const subscriptions: StartSubscription[] = [];
     const starts = target?.starts ?? { message: [], signal: [], timer: [] };
     for (const [kind, list] of [
@@ -254,9 +257,11 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
     }
     await store.correlation.replaceStartSubscriptions(bpmnProcessId, tenantId, subscriptions, owner);
     const keep = new Set(starts.timer.map((t) => t.elementId));
-    // The schedule list is eventually consistent. Include every id we could have installed.
+    // The schedule list is eventually consistent. Include every id we could have installed, also with a claim that ran out
+    // while a call was under way: the newer owner does not know of that call.
+    for (const id of keep) tried.add(id);
     const known = await store.projections.renewStarts(bpmnProcessId, tenantId, owner, [...keep]);
-    for (const startEvent of new Set([...known, ...(await schedules.list({ tenantId, bpmnProcessId }))])) {
+    for (const startEvent of new Set([...known, ...tried, ...(await schedules.list({ tenantId, bpmnProcessId }))])) {
       if (!keep.has(startEvent)) {
         await store.projections.renewStarts(bpmnProcessId, tenantId, owner);
         await schedules.remove({ tenantId, bpmnProcessId, startEvent });
@@ -299,6 +304,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
 
   async function reconcileStarts(bpmnProcessId: string, tenantId: string): Promise<void> {
     const { projections } = store;
+    const tried = new Set<string>();
     for (let attempt = 0; attempt < 100; attempt++) {
       const owner = await projections.claimStarts(bpmnProcessId, tenantId);
       if (!owner) {
@@ -307,7 +313,7 @@ export function createDeploymentService(options: DeploymentServiceOptions): Depl
       }
       let installed: string[];
       try {
-        installed = await applyStarts(tenantId, bpmnProcessId, await currentStarts(bpmnProcessId, tenantId), owner);
+        installed = await applyStarts(tenantId, bpmnProcessId, await currentStarts(bpmnProcessId, tenantId), owner, tried);
       } catch (error) {
         await projections.finishStarts(bpmnProcessId, tenantId, owner);
         if (isStoreError(error, 'conflict')) continue;
