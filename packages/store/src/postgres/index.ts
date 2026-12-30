@@ -5,7 +5,7 @@
 // transaction.
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
-import { compileCamundaQuery, compileTextPredicate, formatCamundaPage } from '../camunda.js';
+import { compileCamundaQuery, compileRankedQuery, formatCamundaPage } from '../camunda.js';
 import { LATEST_FLAGGED, planApply, planRowWrites, VERSIONED, versionGroup } from '../core/apply.js';
 import {
   checkMessage,
@@ -414,7 +414,7 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
   }
 
   function rankSql(entity: Entity, query: RankedTextQuery): { text: string; values: unknown[] } {
-    const predicate = compileTextPredicate(entity, query) as Extract<Predicate, { kind: 'text' }>;
+    const { predicate, limit, from } = compileRankedQuery(entity, query);
     textLanguageOf(predicate);
     const params = new Params();
     const where = [`t.entity = ${params.add(entity)}`, textPredicate(S, params, 't', entity, predicate)];
@@ -441,10 +441,6 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
       const fold = stored ? 't.search_fold' : `${S}.rf_fold(concat_ws(' ', ${predicate.fields.map((f) => `t.data->>'${f}'`).join(', ')}))`;
       score = `public.word_similarity(${S}.rf_fold(${params.add(query.query)}::text), ${fold})`;
     }
-    const limit = query.limit ?? 10;
-    const from = query.from ?? 0;
-    if (!Number.isSafeInteger(limit) || limit < 0 || !Number.isSafeInteger(from) || from < 0)
-      throw new StoreError('invalid-query', 'rank limit and from must be non-negative integers');
     // The RUM index serves an ORDER BY on the distance alone; ties are ordered by key after the fetch.
     const order = rum ? `t.search_tsv <=> ${tsq()}` : `score DESC, ${keyOrder(entity, 't')}`;
     return {

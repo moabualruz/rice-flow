@@ -11,6 +11,7 @@ import type { ApplyContext, ApplyResult, ProjectionRecord, RowWrite } from './re
 export type SearchQuery = CamundaSearchBody;
 export type SearchPage = CamundaSearchResult;
 
+/** Limit and from must be non-negative safe integers. They default to 10 and 0 respectively. */
 export interface RankedTextQuery extends TextQuery {
   readonly limit?: number;
   readonly from?: number;

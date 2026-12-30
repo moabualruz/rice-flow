@@ -20,6 +20,14 @@ async function recordingStore(t, answer, options = {}) {
   return { store, statements };
 }
 
+test('rank SQL checks pagination and keeps the default page', async (t) => {
+  const { store } = await recordingStore(t, () => []);
+  const rank = (page) => store.sql.rank('processDefinition', { query: 'receipt', ...page });
+  assert.throws(() => rank({ limit: -1 }), { code: 'invalid-query' });
+  assert.throws(() => rank({ from: 0.5 }), { code: 'invalid-query' });
+  assert.match(rank({}).text, /LIMIT 10 OFFSET 0$/);
+});
+
 test('one statement writes the selected jobs and queues their search updates', async (t) => {
   let now = 0;
   const { store, statements } = await recordingStore(

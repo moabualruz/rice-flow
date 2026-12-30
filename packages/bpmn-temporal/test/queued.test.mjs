@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { testEvaluator } from '../../bpmn-runtime/test/support/feel.mjs';
-import { chain, end, process, serviceTask, start, userTask } from '../../bpmn-runtime/test/support/ir.mjs';
-import { handlers, prepare } from './support/workflow.mjs';
+import { chain, end, job, process, serviceTask, start, userTask } from '../../bpmn-runtime/test/support/ir.mjs';
+import { handlers, jobOptions, prepare } from './support/workflow.mjs';
 
 const hook = registerHooks({
   resolve(name, context, next) {
@@ -18,8 +18,8 @@ const model = (sha256, ...tasks) => ({
   ...process({ elements: [start('s'), ...tasks, end('e')], flows: chain('s', ...tasks.map((t) => t.id), 'e') }),
   sha256,
 });
-const run = (maxUpdatesPerRun) =>
-  createBpmnProcessInstance({ feel: testEvaluator, limits: { maxUpdatesPerRun } })({
+const run = (maxUpdatesPerRun, jobTimeout) =>
+  createBpmnProcessInstance({ feel: testEvaluator, limits: { maxUpdatesPerRun }, jobTimeout })({
     definitionKey: '1',
     irSha256: 'v1',
     processDefinitionVersion: 1,
@@ -29,6 +29,21 @@ const run = (maxUpdatesPerRun) =>
     if (!next.resumed) throw next;
     return next.resumed;
   });
+
+for (const [mode, activity, attempts] of [
+  ['native', 'pay', 3],
+  ['job', 'rf.job', 1],
+]) {
+  test(`jobTimeout bounds the entire ${activity} activity and each attempt`, async () => {
+    const task = serviceTask('task', 'pay', { binding: job('pay', { mode, retries: 3 }) });
+    prepare({ 1: model('v1', task) }, [() => handlers.get('setVariables').run({ inputId: 'update', scopeKey: '100', variables: {} })]);
+    await run(1, '10 seconds');
+    const options = jobOptions.get(activity);
+    assert.equal(options.retry.maximumAttempts, attempts);
+    assert.equal(options.startToCloseTimeout, '10 seconds');
+    assert.equal(options.scheduleToCloseTimeout, '10 seconds');
+  });
+}
 
 test('migration carries the renamed job into the next run', async () => {
   prepare({ 1: model('v1', serviceTask('old', 'pay')), 2: model('v2', serviceTask('new', 'pay')) }, [

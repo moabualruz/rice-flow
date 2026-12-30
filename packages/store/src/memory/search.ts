@@ -1,6 +1,6 @@
 // The in-memory search backend: the reference implementation of the normalized query semantics in `query.ts`.
 
-import { compileTextPredicate } from '../camunda.js';
+import { compileRankedQuery, sortValues } from '../camunda.js';
 import { type Entity, type EntityRow, entitySpec } from '../entities.js';
 import { StoreError } from '../errors.js';
 import { compareKeys } from '../keys.js';
@@ -65,10 +65,6 @@ function evaluate(tables: Tables, entity: Entity, row: Row, p: Predicate): boole
       if (p.language !== undefined) throw new StoreError('unsupported', 'the memory store supports the simple text configuration only');
       return textMatcher(p.query, p.mode)(p.fields.map((f) => row[f]).filter((v): v is string => typeof v === 'string'));
   }
-}
-
-function sortValues(row: Row, sort: readonly SortSpec[]): SortValues {
-  return sort.map((s) => (row[s.field] ?? null) as SortValues[number]);
 }
 
 function compareTuples(entity: Entity, sort: readonly SortSpec[], a: SortValues, b: SortValues): number {
@@ -141,7 +137,7 @@ export function createMemorySearch(tables: Tables): SearchBackend & { rank<E ext
       return table(tables, entity).get(key) as EntityRow<E> | undefined;
     },
     async rank<E extends Entity>(entity: E, query: RankedTextQuery): Promise<RankedHit<E>[]> {
-      const predicate = compileTextPredicate(entity, query) as Extract<Predicate, { kind: 'text' }>;
+      const { predicate, limit, from } = compileRankedQuery(entity, query);
       const terms = words(query.query);
       const spec = entitySpec(entity);
       const hits: { row: Row; score: number }[] = [];
@@ -159,8 +155,7 @@ export function createMemorySearch(tables: Tables): SearchBackend & { rank<E ext
         });
       }
       hits.sort((a, b) => b.score - a.score || compareKeys(String(a.row[spec.key]), String(b.row[spec.key])));
-      const from = query.from ?? 0;
-      return hits.slice(from, from + (query.limit ?? 10)).map((h) => ({ row: h.row as unknown as EntityRow<E>, score: h.score }));
+      return hits.slice(from, from + limit).map((h) => ({ row: h.row as unknown as EntityRow<E>, score: h.score }));
     },
   };
 }

@@ -8,7 +8,7 @@ import { describe, test } from 'node:test';
 import { initialState, step } from '../../bpmn-runtime/src/index.ts';
 import { testEvaluator } from '../../bpmn-runtime/test/support/feel.mjs';
 import { chain, end, process, serviceTask, start } from '../../bpmn-runtime/test/support/ir.mjs';
-import { FIRST_KEY, isStoreError } from '../src/index.ts';
+import { decodeCursor, encodeCursor, FIRST_KEY, isStoreError, validateRow } from '../src/index.ts';
 
 const T0 = Date.parse('2026-01-01T00:00:00.000Z');
 
@@ -642,6 +642,41 @@ export function runContract(name, factory) {
       assert.deepEqual(keysOf(await search(store, { filter: { processDefinitionName: { $like: '%' } } }), 'processInstanceKey'), []);
     });
 
+    const invalidInstants = ['2026-02-30T00:00:00Z', '2026-02-28T12:00:00', '2026-02-28'];
+    const byStart = [
+      { field: 'startDate', order: 'ASC' },
+      { field: 'processInstanceKey', order: 'ASC' },
+    ];
+
+    test('a row may hold the date its model gave, also without an offset', () => {
+      for (const dueDate of ['2026-02-28T12:00:00', '2024-02-29T12:00:00+02:00']) {
+        const row = userTask('9', '9', { dueDate });
+        assert.equal(validateRow('userTask', row), row);
+      }
+    });
+
+    withStore('date filters require calendar instants with an explicit offset', async (store) => {
+      for (const value of invalidInstants) {
+        for (const startDate of [value, { $gte: value }, { $in: [value] }]) {
+          await rejectsCode(search(store, { filter: { startDate } }), 'invalid-query');
+        }
+      }
+      for (const startDate of ['2024-02-29T12:00Z', '2024-02-29T12:00:00.123456+02:00', '2024-02-29T12:00:00.123456789Z']) {
+        assert.deepEqual((await search(store, { filter: { startDate } })).items, [], startDate);
+      }
+    });
+
+    test('date cursors reject invalid operands but can page over legacy rows', () => {
+      for (const startDate of invalidInstants) {
+        const cursor = Buffer.from(JSON.stringify([startDate, 9])).toString('base64');
+        assert.throws(() => decodeCursor('processInstance', byStart, cursor), { code: 'invalid-cursor' }, startDate);
+        if (startDate.includes('T')) {
+          const saved = encodeCursor('processInstance', byStart, processInstance('9', { startDate }));
+          assert.deepEqual(decodeCursor('processInstance', byStart, saved), [new Date(startDate).toISOString(), '9']);
+        }
+      }
+    });
+
     withStore('range operators compare ints, dates and keys by value', async (store) => {
       await seed(store);
       assert.deepEqual(keysOf(await search(store, { filter: { processDefinitionVersion: { $gte: 3, $lt: 5 } } }), 'processInstanceKey'), ['12', '2251799813685249']);
@@ -960,6 +995,20 @@ export function runContract(name, factory) {
       await seed(store);
       assert.deepEqual(await text(store, 'receipt', 'match', { filter: { processDefinitionKey: { $neq: '1' } } }), ['4']);
       assert.deepEqual(await text(store, 'receipt', 'match', { page: { limit: 1 } }), ['1']);
+    });
+
+    withStore('rank rejects invalid limits and offsets', async (store) => {
+      await seed(store);
+      const rank = (page) => store.projections.rank('processDefinition', { query: 'receipt', fields: ['name'], ...page });
+      for (const value of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+        await rejectsCode(rank({ limit: value }), 'invalid-query');
+        await rejectsCode(rank({ from: value }), 'invalid-query');
+      }
+      assert.deepEqual(await rank({ limit: 0, from: 0 }), []);
+      assert.deepEqual(
+        (await rank({ from: 1, limit: 1 })).map((h) => h.row.processDefinitionKey),
+        ['1'],
+      );
     });
 
     withStore('rank orders the strongest match first', async (store) => {

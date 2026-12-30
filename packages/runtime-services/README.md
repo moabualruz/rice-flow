@@ -36,7 +36,9 @@ API servers and activity workers, never in the workflow sandbox.
 - `createDerivedSearchService`: correlated message subscriptions (a store entity the correlation table writes on every
   correlation), variable names per process definition, a user task's local and effective variables (the innermost scope
   wins across all pages), and element instance wait states (jobs, messages and user tasks; timer, signal and condition
-  waits need rows the store does not keep yet). Wait state totals count all matches before paging.
+  waits need rows the store does not keep yet). Wait states follow the element instance sort across all pages.
+  The default is ascending element instance key. Totals count all matches before paging. Wait states and variable
+  names take `page.from` and `page.limit` and reject `page.after` and `page.before`.
 - `createHistoryService`: sequence flow history includes every taken flow in ascending flow key order.
 - `createDecisionActivity` (`rf.decision`): evaluates through the injected DMN evaluator (C2) and writes decision
   instance rows. A retry returns the first committed result and keeps that version of the definition.

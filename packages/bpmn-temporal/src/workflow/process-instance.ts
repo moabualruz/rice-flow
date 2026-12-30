@@ -119,8 +119,8 @@ export interface BpmnWorkflowOptions {
   readonly limits?: BpmnWorkflowLimits;
   /** Task queue of the job broker's `rf.job` activity (default: the workflow's own task queue). */
   readonly jobTaskQueue?: string;
-  /** Upper bound on how long one job may stay open, across Camunda retries (default 365 days). */
-  readonly jobTimeout?: ActivityOptions['startToCloseTimeout'];
+  /** Upper bound on one brokered or native activity, including queue time and Temporal retries (default 365 days). */
+  readonly jobTimeout?: ActivityOptions['scheduleToCloseTimeout'];
   /** Set the `Rf*` search attributes on child instances; they must be registered in the namespace (default true). */
   readonly searchAttributes?: boolean;
   /** Keep every engine command of the run for the `commandLog` query: conformance tests only, never production. */
@@ -244,9 +244,11 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
     const rootProcessInstanceKey = input.parent?.rootProcessInstanceKey ?? processInstanceKey;
     let businessId = input.resumed?.businessId !== undefined ? input.resumed.businessId : (input.businessId ?? null);
     const short = proxyActivities<BpmnInstanceActivities>({ startToCloseTimeout: '1 minute' });
+    const jobTimeout = options.jobTimeout ?? '365 days';
+    const jobTimeouts = { scheduleToCloseTimeout: jobTimeout, startToCloseTimeout: jobTimeout };
     const jobs = proxyActivities<BpmnInstanceActivities>({
       taskQueue: options.jobTaskQueue ?? info.taskQueue,
-      startToCloseTimeout: options.jobTimeout ?? '365 days',
+      ...jobTimeouts,
       retry: { maximumAttempts: 1 },
     });
     const local = proxyLocalActivities<BpmnInstanceActivities>({ startToCloseTimeout: '30 seconds' });
@@ -581,7 +583,7 @@ export function createBpmnProcessInstance(options: BpmnWorkflowOptions): (input:
           ? inScope(key, () => {
               const native = proxyActivities<Record<string, (input: NativeJobInput) => Promise<JsonObject>>>({
                 taskQueue: job.taskQueue ?? info.taskQueue,
-                startToCloseTimeout: options.jobTimeout ?? '365 days',
+                ...jobTimeouts,
                 retry: { maximumAttempts: Math.max(1, job.retries) },
               });
               const nativeInput: NativeJobInput = { jobKey: job.jobKey, processInstanceKey, headers: job.headers, variables: job.variables };
