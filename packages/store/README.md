@@ -125,6 +125,10 @@ refused. A row may hold a date without an offset, because a process model can su
 Cursors are the standard Base64 of the JSON sort values. Where the documentation is silent these choices live in that one
 module and follow the golden fixtures recorded against Camunda 8.10 (ADR 0001 byte-level ruling).
 
+An empty `$or` is no condition, as in Camunda. An empty `$in` matches nothing. An empty `$notIn` excludes nothing. Fields combine by AND. An empty filter
+matches every row. The filter has no `$and` operator.
+A substring that becomes empty after normalization matches nothing in search and ranking. Punctuation stays literal.
+
 ## Sources
 
 Provenance: Camunda 8 response shapes (field names and order, filter and sort fields, enum values, the cursor format)
