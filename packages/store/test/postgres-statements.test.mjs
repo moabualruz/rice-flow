@@ -21,6 +21,14 @@ async function recordingStore(t, answer, options = {}) {
   return { store, statements };
 }
 
+test('a publication saved as just a message key replays without routing', async (t) => {
+  const { store } = await recordingStore(t, (sql, values) => {
+    if (sql.includes('rf_operation') && values[0] === 'publish:old') return [{ value: '42' }];
+  });
+  const result = await store.correlation.publish({ name: 'paid', tenantId: '<default>', correlationKey: 'o-1', variables: {}, timeToLiveMs: 1000, operationId: 'old' });
+  assert.deepEqual(result, { messageKey: '42', duplicate: false, buffered: true, deliveries: [] });
+});
+
 test('rank SQL checks pagination and keeps the default page', async (t) => {
   const { store } = await recordingStore(t, () => []);
   const rank = (page) => store.sql.rank('processDefinition', { query: 'receipt', ...page });

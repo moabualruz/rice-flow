@@ -12,6 +12,9 @@ API servers and activity workers, never in the workflow sandbox.
   counts it once. Each pass continues past failed handovers to other jobs and retries failed handovers on the next
   pass. `retryOutcomes` is the same pass for a periodic round and rejects when a handover failed. Failures with retries left stay with the broker; the last failure reaches the workflow, which raises
   the JOB_NO_RETRIES incident. A disconnect releases only the activation made for that request.
+- `createConditionalEvaluationService`: evaluates a specified definition or follows search cursors to find the latest
+  active version of each process. With an `operationId`, it saves all matching starts and their keys before sending
+  the first start. Retrying the same request reuses that list, even when empty or only partly sent.
 - `createMessageRouter`: `publish`, `correlate` (the new instance first in the response) and `broadcastSignal`; deliveries
   go through the `deliverMessage` Update or update-with-start of `pi-<key>`; a rejection re-routes or re-buffers; `sweep`
   expires messages and redelivers deliveries whose lease ran out. A signal retry uses the original subscriptions and start events.
@@ -24,7 +27,8 @@ API servers and activity workers, never in the workflow sandbox.
   Schedules of each changed process. `loadDefinition` serves `rf.loadDefinition` and refuses a hash mismatch.
 - `createInstanceActivities`: `rf.allocateInstance` and `rf.allocateKeys` (half-open key blocks; the instance key is
   the block's first key), `rf.prepareChild` (latest, version, versionTag and deployment bindings) and `rf.broadcastSignal`
-  and `rf.publishMessage` for an instance's own throws (a retried publish of the same message id is idempotent).
+  and `rf.publishMessage` for an instance's own throws. Retrying a publication with the same operation id preserves
+  its original result, including a duplicate, even after the message expires.
 - `createResourceService`: forms by key, the start form of a process and the form of a user task (linked forms only;
   embedded and external forms answer no form), generic resources (RPA scripts) with their content, and resource
   deletion: forms, resources and decision requirements go at once; a process definition drains while starts are reserved or instances run,

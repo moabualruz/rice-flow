@@ -4,6 +4,12 @@ A release is the tag `rice-flow-v<version>`. Each package has its own version; a
 
 ## Unreleased
 
+- runtime-services: a conditional evaluation with an operation id saves the matching definitions, start events and
+  instance keys before the first start. A retry uses the same selection even after a deployment or a partial start.
+- store: a duplicate publication keeps its message key and duplicate result for retries with the same operation id,
+  even after the buffered message expires.
+- runtime-services: conditional evaluation follows search cursors so it can read all active definitions at and beyond
+  the search result window.
 - store: a PostgreSQL server that accepts a connection and says nothing ends the wait after 30 seconds
   (`connectTimeoutMs`). A caller also waits that long at most for a free connection.
 - store: a transaction that does nothing for 60 seconds is ended by the server, so a lost process holds no lock. A value in the

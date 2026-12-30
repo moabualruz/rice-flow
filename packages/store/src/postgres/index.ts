@@ -18,6 +18,8 @@ import {
   migrateSubscription,
   partition,
   primaryDelivery,
+  publicationOutcome,
+  replayPublication,
   sameSubscription,
   selectInstanceTargets,
   selectStarts,
@@ -232,12 +234,13 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
     live();
     if (operationId !== undefined) {
       const id = `keys:${operationId}`;
-      const found = await pool.query(`SELECT value FROM ${S}.rf_operation WHERE operation_id = $1`, [id]);
+      const read = `SELECT value - 'plan' AS value FROM ${S}.rf_operation WHERE operation_id = $1`;
+      const found = await pool.query(read, [id]);
       if (found.rows.length > 0) return found.rows[0].value as KeyBlock;
       const fresh = await allocate(count);
       // A concurrent claim of the same id wins the insert; both callers then read the winner.
       await pool.query(`INSERT INTO ${S}.rf_operation (operation_id, value) VALUES ($1, $2::jsonb) ON CONFLICT DO NOTHING`, [id, JSON.stringify(fresh)]);
-      return (await pool.query(`SELECT value FROM ${S}.rf_operation WHERE operation_id = $1`, [id])).rows[0].value as KeyBlock;
+      return (await pool.query(read, [id])).rows[0].value as KeyBlock;
     }
     const r = await keyPool.query(`UPDATE ${S}.rf_key_counter SET next = next + $1 WHERE id = 1 RETURNING (next - $1)::text AS start`, [count]);
     return makeBlock(BigInt(r.rows[0].start), count);
@@ -713,6 +716,21 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
     rank: (entity, query) => (external ? external.rank(entity, query) : rank(entity, query)),
     get: (entity, key) => search.get(entity, key),
     allocateKeys: allocate,
+    async conditionalPlan(operationId, proposal) {
+      live();
+      const id = `keys:${operationId}`;
+      if (proposal) {
+        const saved = await pool.query(
+          `UPDATE ${S}.rf_operation SET value = jsonb_set(value, '{plan}', $2::jsonb)
+           WHERE operation_id = $1 AND NOT (value ? 'plan')`,
+          [id, json(proposal)],
+        );
+        if (saved.rowCount) return proposal;
+      }
+      const block = await operation(pool, id);
+      if (proposal && !block) throw new StoreError('not-found', 'Missing conditional evaluation key');
+      return block?.plan;
+    },
     async deleteProcessInstance(processInstanceKey) {
       assertKey(processInstanceKey, 'processInstanceKey');
       return tx(async (c) => {
@@ -1061,24 +1079,27 @@ async function openStore(options: PostgresStoreOptions, pool: pg.Pool, keyPool: 
       return tx(async (c): Promise<PublishResult> => {
         await lockPartition(c, input.tenantId, input.name, input.correlationKey);
         const now = clock();
-        if (input.operationId !== undefined) {
-          await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 17))', [`${S}:publish:${input.operationId}`]);
-          const done = await c.query(`SELECT value FROM ${S}.rf_operation WHERE operation_id = $1`, [`publish:${input.operationId}`]);
-          if (done.rows.length > 0) return { messageKey: String(done.rows[0].value), duplicate: false, deliveries: [], buffered: input.timeToLiveMs > 0 };
+        const id = input.operationId === undefined ? undefined : `publish:${input.operationId}`;
+        if (id) {
+          await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 17))', [`${S}:${id}`]);
+          const done = await operation(c, id);
+          if (done !== undefined) return replayPublication(done, input);
+        }
+        async function finish(messageKey: Key, duplicate: boolean, deliveries: Delivery[] = []) {
+          const outcome = publicationOutcome(input, messageKey, duplicate);
+          if (id) await c.query(`INSERT INTO ${S}.rf_operation (operation_id, value) VALUES ($1, $2::jsonb)`, [id, json(outcome)]);
+          return { ...outcome, deliveries };
         }
         if (input.messageId !== undefined) {
           const dup = await c.query(
             `SELECT message_key FROM ${S}.rf_message WHERE tenant_id = $1 AND name = $2 AND correlation_key = $3 AND message_id = $4 AND ttl_ms > 0 AND expires_at > $5::timestamptz LIMIT 1`,
             [input.tenantId, input.name, input.correlationKey, input.messageId, iso(now)],
           );
-          if (dup.rows.length > 0) return { messageKey: dup.rows[0].message_key, duplicate: true, deliveries: [], buffered: true };
+          if (dup.rows.length > 0) return finish(dup.rows[0].message_key, true);
         }
         const { m, out } = await route(c, input, now);
         if (input.timeToLiveMs === 0 && out.length === 0) await c.query(`DELETE FROM ${S}.rf_message WHERE message_key = $1`, [m.messageKey]);
-        if (input.operationId !== undefined) {
-          await c.query(`INSERT INTO ${S}.rf_operation (operation_id, value) VALUES ($1, $2::jsonb)`, [`publish:${input.operationId}`, JSON.stringify(m.messageKey)]);
-        }
-        return { messageKey: m.messageKey, duplicate: false, deliveries: out, buffered: input.timeToLiveMs > 0 };
+        return finish(m.messageKey, false, out);
       });
     },
     async correlate(input) {

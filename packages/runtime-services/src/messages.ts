@@ -90,7 +90,7 @@ export interface MessageRouterOptions {
 }
 
 export interface MessageRouter {
-  /** `operationId`: a retried publisher's stable id, so a retry publishes nothing new. */
+  /** A retry with the same operationId returns the same key or repeats the duplicate error, even after expiry. */
   publish(request: PublishRequest, operationId?: string): Promise<PublishResponse>;
   correlate(request: Omit<PublishRequest, 'timeToLive' | 'messageId'>): Promise<CorrelateResponse>;
   /** `operationId`: a retried broadcaster's stable id, so a retry reuses the signal key, recipients and started instance keys. */

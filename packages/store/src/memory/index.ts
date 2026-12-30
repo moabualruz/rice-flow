@@ -14,6 +14,8 @@ import {
   messageRow,
   migrateSubscription,
   primaryDelivery,
+  publicationOutcome,
+  replayPublication,
   sameSubscription,
   selectInstanceTargets,
   selectStarts,
@@ -45,6 +47,7 @@ import {
   DEFAULT_CLAIM_POLL_MS,
   DEFAULT_DELIVERY_LEASE_MS,
   DEFAULT_START_KEY_BLOCK,
+  type PlannedConditionalStart,
   type ProjectionStore,
   type RiceFlowStore,
   type SharedClock,
@@ -291,10 +294,19 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       live();
       if (operationId === undefined) return allocate(count);
       const claimed = operations.get(`keys:${operationId}`) as KeyBlock | undefined;
-      if (claimed) return claimed;
+      if (claimed) return { start: claimed.start, end: claimed.end };
       const block = allocate(count);
       operations.set(`keys:${operationId}`, block);
       return block;
+    },
+    async conditionalPlan(operationId, proposal) {
+      live();
+      const id = `keys:${operationId}`;
+      const block = operations.get(id) as (KeyBlock & { plan?: readonly PlannedConditionalStart[] }) | undefined;
+      if (!proposal || block?.plan) return structuredClone(block?.plan);
+      if (!block) throw new StoreError('not-found', 'Missing conditional evaluation key');
+      operations.set(id, { ...block, plan: structuredClone(proposal) });
+      return proposal;
     },
     async deleteProcessInstance(processInstanceKey) {
       live();
@@ -596,22 +608,24 @@ export function createMemoryStore(options: StoreOptions = {}): MemoryStore {
       live();
       checkMessage(input);
       const now = clock();
-      if (input.operationId !== undefined) {
-        const done = operations.get(`publish:${input.operationId}`) as string | undefined;
-        if (done) return { messageKey: done, duplicate: false, deliveries: [], buffered: input.timeToLiveMs > 0 } satisfies PublishResult;
+      const id = input.operationId === undefined ? undefined : `publish:${input.operationId}`;
+      if (id && operations.has(id)) return replayPublication(operations.get(id), input);
+      function finish(messageKey: Key, duplicate: boolean, deliveries: Delivery[] = []): PublishResult {
+        const outcome = publicationOutcome(input, messageKey, duplicate);
+        if (id) operations.set(id, outcome);
+        return { ...outcome, deliveries };
       }
       if (input.messageId !== undefined) {
         for (const m of messages.values()) {
           const r = m.row;
           if (r.messageId === input.messageId && r.tenantId === input.tenantId && r.name === input.name && r.correlationKey === input.correlationKey && isAlive(r, now)) {
-            return { messageKey: r.messageKey, duplicate: true, deliveries: [], buffered: true } satisfies PublishResult;
+            return finish(r.messageKey, true);
           }
         }
       }
       const { m, out } = route(input, now);
       if (input.timeToLiveMs > 0 || out.length > 0) messages.set(m.row.messageKey, m);
-      if (input.operationId !== undefined) operations.set(`publish:${input.operationId}`, m.row.messageKey);
-      return { messageKey: m.row.messageKey, duplicate: false, deliveries: out, buffered: input.timeToLiveMs > 0 };
+      return finish(m.row.messageKey, false, out);
     },
     async correlate(input) {
       live();

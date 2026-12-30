@@ -590,6 +590,21 @@ export function runContract(name, factory) {
       assert.equal(await store.projections.deleteDecisionRequirements('500'), 0, 'repeat deletion is idempotent');
     });
 
+    withStore('the first conditional plan stays with its evaluation key, even when empty', async (store) => {
+      const p = store.projections;
+      const id = 'op/conditional';
+      const block = await p.allocateKeys(1, id);
+      assert.equal(await p.conditionalPlan(id), undefined);
+      const starts = [{ definitionKey: '42', startEvent: 'start', keyBlock: await p.allocateKeys(10), processDefinitionVersion: 1, irSha256: 'hash', bpmnProcessId: 'p' }];
+      assert.deepEqual(await p.conditionalPlan(id, starts), starts);
+      assert.deepEqual(await p.conditionalPlan(id, []), starts);
+      assert.deepEqual(await p.conditionalPlan(id), starts);
+      assert.deepEqual(await p.allocateKeys(1, id), block);
+      await p.allocateKeys(1, 'empty');
+      assert.deepEqual(await p.conditionalPlan('empty', []), []);
+      assert.deepEqual(await p.conditionalPlan('empty', starts), []);
+    });
+
     withStore('allocateKeys hands out contiguous, disjoint 64-bit decimal blocks', async (store) => {
       const blocks = await Promise.all(Array.from({ length: 20 }, (_, i) => store.projections.allocateKeys(i + 1)));
       const seen = new Set();
@@ -1477,6 +1492,20 @@ export function runContract(name, factory) {
       assert.equal((await store.correlation.publish(msg({ messageId: 'm-1', correlationKey: 'other' }))).duplicate, false);
       clock.advance(1000);
       assert.equal((await store.correlation.publish(msg({ messageId: 'm-1' }))).duplicate, false);
+    });
+
+    withStore('a duplicate publication keeps its outcome at expiry for the same operation', async (store, clock) => {
+      const publish = (operationId) => store.correlation.publish(msg({ operationId, messageId: 'm', timeToLiveMs: 1000 }));
+      const first = await publish('A');
+      const duplicate = await publish('B');
+      assert.equal(duplicate.duplicate, true);
+      assert.equal(duplicate.messageKey, first.messageKey);
+      clock.advance(1000);
+      assert.deepEqual(await publish('B'), duplicate);
+      assert.deepEqual(await publish('A'), first);
+      const next = await publish('C');
+      assert.equal(next.duplicate, false);
+      assert.notEqual(next.messageKey, first.messageKey);
     });
 
     withStore('publish delivers once per process to the oldest open subscription', async (store) => {

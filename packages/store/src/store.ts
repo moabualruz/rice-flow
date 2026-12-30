@@ -1,5 +1,5 @@
 // The store surface units U11, U12 and U15 build on (plan contract C6).
-import type { Json } from '@moabualruz/rice-flow-bpmn-runtime';
+import type { EngineOptions, Json } from '@moabualruz/rice-flow-bpmn-runtime';
 import type { CamundaSearchBody, CamundaSearchResult, CompileOptions } from './camunda.js';
 import type { CorrelationTable } from './correlation.js';
 import type { Entity, EntityRow } from './entities.js';
@@ -30,6 +30,16 @@ export interface StoredDecision {
   readonly decisionDefinitionVersion: number;
   readonly output: Json;
   readonly failure?: string;
+}
+
+export interface PlannedConditionalStart {
+  readonly definitionKey: Key;
+  readonly processDefinitionVersion: number;
+  readonly irSha256: string;
+  readonly bpmnProcessId: string;
+  readonly startEvent: string;
+  readonly options?: EngineOptions;
+  readonly keyBlock: KeyBlock;
 }
 
 export interface SharedClock {
@@ -79,6 +89,8 @@ export interface ProjectionStore {
   finishStarts(bpmnProcessId: string, tenantId: string, owner: string, installed?: readonly string[]): Promise<boolean>;
   /** A fresh key block; with `operationId`, the same block for every call with that id (a retried activity). */
   allocateKeys(count: number, operationId?: string): Promise<KeyBlock>;
+  /** Read the plan on an allocated evaluation block. The first proposal wins, including an empty list. */
+  conditionalPlan(operationId: string, proposal?: readonly PlannedConditionalStart[]): Promise<readonly PlannedConditionalStart[] | undefined>;
   /** Delete every row of a completed or terminated process instance; refuses active, suspended or pending keyed release (`invalid-state`), idempotent when absent. */
   deleteProcessInstance(processInstanceKey: Key): Promise<boolean>;
   /** Delete every decisionInstance row for a decision evaluation key; returns deleted row count. */
