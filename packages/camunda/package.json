@@ -30,7 +30,7 @@
     "@moabualruz/rice-flow-bpmn": "0.1.2",
     "@moabualruz/rice-flow-feel": "0.1.2",
     "@moabualruz/rice-flow-juel": "0.1.1",
-    "bpmn-moddle": "10.4.0",
+    "bpmn-moddle": "10.6.0",
     "camunda-bpmn-moddle": "8.0.2",
     "zeebe-bpmn-moddle": "2.0.0"
   },

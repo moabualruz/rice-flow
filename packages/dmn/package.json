@@ -36,7 +36,7 @@
     "@floken-io/dmn": "0.0.3",
     "@moabualruz/rice-flow-dmn-tck": "0.1.0",
     "dmn-elements": "0.4.1",
-    "dmn-moddle": "12.3.0",
+    "dmn-moddle": "12.4.0",
     "feelin": "8.2.2"
   },
   "publishConfig": {

@@ -23,7 +23,7 @@
   },
   "dependencies": {
     "@moabualruz/rice-flow-api": "0.1.12",
-    "@camunda8/orchestration-cluster-api": "10.4.8",
+    "@camunda8/orchestration-cluster-api": "10.5.0",
     "@temporalio/client": "1.24.0",
     "@temporalio/worker": "1.24.0",
     "@temporalio/workflow": "1.24.0"
